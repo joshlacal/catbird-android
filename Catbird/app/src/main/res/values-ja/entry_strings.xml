@@ -4,6 +4,15 @@
     <string name="entry_identity">ハンドルまたはDID</string>
     <string name="entry_sign_in">サインイン</string>
     <string name="entry_signing_in">サインイン中…</string>
+    <string name="entry_add_account_title">アカウントを追加</string>
+    <string name="entry_cancel">キャンセル</string>
+    <string name="entry_create_account">アカウントを作成</string>
+    <string name="entry_sign_in_instead">サインインに戻る</string>
+    <string name="entry_choose_provider">アカウントプロバイダーを選択</string>
+    <string name="entry_custom_pds_label">サーバーアドレス (HTTPS)</string>
+    <string name="entry_custom_pds_error">有効なHTTPSサーバーアドレスを入力してください（例: https://pds.example.com）。</string>
+    <string name="entry_terms_of_service">利用規約</string>
+    <string name="entry_privacy_policy">プライバシーポリシー</string>
     <string name="entry_dismiss_notice">閉じる</string>
     <string name="entry_step_progress">ステップ %1$d / %2$d</string>
     <string name="onboarding_interests">興味のあるトピックは？</string>

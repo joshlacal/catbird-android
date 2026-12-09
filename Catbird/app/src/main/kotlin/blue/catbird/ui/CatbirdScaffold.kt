@@ -121,6 +121,7 @@ fun isFullScreenDestination(route: String?, isLightboxActive: Boolean = false): 
     if (isLightboxActive) return true
     val base = route?.substringBefore('?') ?: return false
     return base == Routes.LOGIN ||
+        base == Routes.ADD_ACCOUNT ||
         base == Routes.ONBOARDING ||
         base == Routes.STARTER_PACK_LANDING.substringBefore('?') ||
         base.startsWith("starterpack/short/") ||

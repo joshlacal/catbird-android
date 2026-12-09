@@ -367,6 +367,32 @@ fun CatbirdNavHost(
             )
         }
 
+        composable(
+            route = Routes.ADD_ACCOUNT,
+            arguments = listOf(
+                navArgument(blue.catbird.feature.auth.LoginViewModel.ARG_ADD_ACCOUNT) {
+                    type = NavType.BoolType
+                    defaultValue = true
+                },
+            ),
+        ) {
+            val ctx = LocalContext.current
+            LoginScreen(
+                onLoginSuccess = {
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+                onOpenAuthUrl = { url ->
+                    InAppBrowser.openUrl(ctx, url, useInApp = true)
+                },
+                onCancel = {
+                    navController.popBackStack()
+                },
+            )
+        }
+
         composable(Routes.ONBOARDING) {
             val ctx = LocalContext.current
             val settingsRepo = remember(ctx) { SettingsRepository(ctx) }
@@ -669,6 +695,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -683,6 +714,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -697,6 +733,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -711,6 +752,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -724,6 +770,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -738,6 +789,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -752,6 +808,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -766,6 +827,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -780,6 +846,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -794,6 +865,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -808,6 +884,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -822,6 +903,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -836,6 +922,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -850,6 +941,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -864,6 +960,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -878,6 +979,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -892,6 +998,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -906,6 +1017,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -920,6 +1036,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -934,6 +1055,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -948,6 +1074,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -969,6 +1100,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -983,6 +1119,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -997,6 +1138,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -1011,6 +1157,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -1025,6 +1176,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }
@@ -1039,6 +1195,11 @@ fun CatbirdNavHost(
                 onBack = { navController.popBackStack() },
                 onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
+                onAddAccount = {
+                    navController.navigate(Routes.ADD_ACCOUNT) {
+                        launchSingleTop = true
+                    }
+                },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) {
                         popUpTo(0) { inclusive = true }

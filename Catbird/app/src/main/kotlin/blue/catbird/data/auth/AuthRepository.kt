@@ -26,6 +26,7 @@ import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.client.gatewayCheckSession
 import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.petrel.client.gatewayStartOAuthFlow
+import blue.catbird.petrel.client.gatewayStartOAuthFlowForSignUp
 import blue.catbird.petrel.client.gatewayStrategy
 import blue.catbird.petrel.client.onSessionInvalidated
 import kotlinx.coroutines.withTimeout
@@ -1118,6 +1119,50 @@ class AuthRepository(
         // and a process-memory browser nonce. Nest binds both to the OAuth
         // initiation and returns only a short-lived, single-use exchange code.
         val authUrl = atProtoClient.gatewayStartOAuthFlow(identifier)
+        synchronized(stateLock) {
+            if (generation == stateGeneration.get()) {
+                _authState.value = AuthState.OAuthLoginRequired(authUrl)
+            }
+        }
+        authUrl
+    }
+
+    /**
+     * Initiates a gateway OAuth sign-in for adding an additional account WITHOUT clearing
+     * the currently active session or resetting the gateway client, so cancelling the modal
+     * or browser tab leaves the user signed in to their existing account.
+     */
+    suspend fun beginAddAccountGatewayLogin(identifier: String? = null): String = withContext(Dispatchers.IO) {
+        atProtoClient.gatewayStartOAuthFlow(identifier)
+    }
+
+    /**
+     * Initiates a gateway OAuth sign-up (`prompt=create`) against a featured or custom HTTPS PDS.
+     * When [preserveActiveSession] is true (modal add-account flow), the active session and
+     * [_authState] remain intact if the user cancels.
+     */
+    suspend fun beginGatewaySignUp(
+        pdsUrl: String? = null,
+        preserveActiveSession: Boolean = false,
+    ): String = withContext(Dispatchers.IO) {
+        val normalizedPds = pdsUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { candidate ->
+            require(isSafePdsEndpoint(candidate)) { "Enter a valid HTTPS server address." }
+            candidate.trimEnd('/')
+        }
+
+        if (preserveActiveSession) {
+            return@withContext atProtoClient.gatewayStartOAuthFlowForSignUp(normalizedPds)
+        }
+
+        val generation = synchronized(stateLock) {
+            val gen = stateGeneration.incrementAndGet()
+            inFlightOwner = gen
+            inFlightDid = null
+            _authState.value = AuthState.Unauthenticated
+            resetGatewayClient()
+            gen
+        }
+        val authUrl = atProtoClient.gatewayStartOAuthFlowForSignUp(normalizedPds)
         synchronized(stateLock) {
             if (generation == stateGeneration.get()) {
                 _authState.value = AuthState.OAuthLoginRequired(authUrl)

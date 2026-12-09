@@ -72,6 +72,8 @@ import blue.catbird.ui.components.AvatarImage
 fun SettingsHomeScreen(
     onBack: () -> Unit,
     onNavigate: (String) -> Unit,
+    onAddAccount: () -> Unit = { onNavigate(Routes.ADD_ACCOUNT) },
+    onSignedOut: () -> Unit = { onNavigate(Routes.LOGIN) },
     selectedRoute: String? = null,
     viewModel: SettingsHomeViewModel = hiltViewModel(),
 ) {
@@ -80,6 +82,8 @@ fun SettingsHomeScreen(
         uiState = uiState,
         onBack = onBack,
         onNavigate = onNavigate,
+        onAddAccount = onAddAccount,
+        onSignedOut = onSignedOut,
         onSignOutAll = viewModel::signOutAll,
         selectedRoute = selectedRoute,
     )
@@ -92,6 +96,8 @@ internal fun SettingsHomeContent(
     onBack: () -> Unit,
     onNavigate: (String) -> Unit,
     onSignOutAll: (onDone: () -> Unit) -> Unit,
+    onAddAccount: () -> Unit = { onNavigate(Routes.ADD_ACCOUNT) },
+    onSignedOut: () -> Unit = { onNavigate(Routes.LOGIN) },
     selectedRoute: String? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -384,7 +390,7 @@ internal fun SettingsHomeContent(
             onDismiss = { showAccountSwitcher = false },
             onAddAccount = {
                 showAccountSwitcher = false
-                onNavigate(Routes.LOGIN)
+                onAddAccount()
             },
         )
     }
@@ -416,7 +422,7 @@ internal fun SettingsHomeContent(
                     onClick = {
                         onSignOutAll {
                             showSignOutAllDialog = false
-                            onNavigate(Routes.LOGIN)
+                            onSignedOut()
                         }
                     },
                     enabled = !uiState.isSigningOut,

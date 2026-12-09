@@ -5,6 +5,7 @@ import java.net.URLEncoder
 
 object Routes {
     const val LOGIN = "login"
+    const val ADD_ACCOUNT = "auth/add_account"
     const val ONBOARDING = "onboarding"
 
     // Tab roots

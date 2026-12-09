@@ -2,10 +2,13 @@ package blue.catbird.feature.auth
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,12 +33,19 @@ import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -72,54 +83,88 @@ import blue.catbird.theme.CatbirdMotion
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
     onOpenAuthUrl: (String) -> Unit = {},
+    onCancel: (() -> Unit)? = null,
     viewModel: LoginViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
+
     LaunchedEffect(uiState.isAuthenticated) {
         if (uiState.isAuthenticated) onLoginSuccess()
     }
     LaunchedEffect(uiState.authUrl) {
-        uiState.authUrl?.let(onOpenAuthUrl)
+        uiState.authUrl?.let { url ->
+            viewModel.consumeAuthUrl()
+            onOpenAuthUrl(url)
+        }
     }
     LoginContent(
         uiState = uiState,
         onSubmit = viewModel::login,
+        onSignUp = viewModel::signUp,
+        onModeChange = viewModel::setMode,
+        onSelectProvider = viewModel::selectProvider,
+        onCustomPdsUrlChange = viewModel::updateCustomPdsUrl,
+        onOpenExternalUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onCancel = onCancel,
         onDismissLocalWipeNotice = viewModel::dismissLocalWipeNotice,
         onDismissPendingStarterPack = viewModel::dismissPendingStarterPack,
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LoginContent(
     uiState: LoginUiState,
     onSubmit: (String) -> Unit,
     onDismissLocalWipeNotice: () -> Unit = {},
     onDismissPendingStarterPack: () -> Unit = {},
+    onSignUp: () -> Unit = {},
+    onModeChange: (LoginMode) -> Unit = {},
+    onSelectProvider: (AccountProvider) -> Unit = {},
+    onCustomPdsUrlChange: (String) -> Unit = {},
+    onOpenExternalUrl: (String) -> Unit = {},
+    onCancel: (() -> Unit)? = null,
 ) {
     var handle by rememberSaveable { mutableStateOf("") }
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+
+    val body: @Composable (Modifier) -> Unit = { containerModifier ->
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+            modifier = containerModifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
             val shortLandscape = maxWidth >= 480.dp && maxHeight <= 400.dp && maxWidth > maxHeight
             val wide = shortLandscape || (maxWidth >= 680.dp && LocalDensity.current.fontScale <= 1.5f)
             val form: @Composable () -> Unit = {
-                LoginForm(
-                    handle = handle,
-                    onHandleChange = { handle = it },
-                    uiState = uiState,
-                    onSubmit = onSubmit,
-                    onDismissLocalWipeNotice = onDismissLocalWipeNotice,
-                    onDismissPendingStarterPack = onDismissPendingStarterPack,
-                )
+                when (uiState.mode) {
+                    LoginMode.SIGN_IN -> LoginForm(
+                        handle = handle,
+                        onHandleChange = { handle = it },
+                        uiState = uiState,
+                        onSubmit = onSubmit,
+                        onSwitchToCreateAccount = { onModeChange(LoginMode.CREATE_ACCOUNT) },
+                        onDismissLocalWipeNotice = onDismissLocalWipeNotice,
+                        onDismissPendingStarterPack = onDismissPendingStarterPack,
+                        compact = shortLandscape,
+                    )
+                    LoginMode.CREATE_ACCOUNT -> CreateAccountForm(
+                        uiState = uiState,
+                        onSelectProvider = onSelectProvider,
+                        onCustomPdsUrlChange = onCustomPdsUrlChange,
+                        onSignUp = onSignUp,
+                        onSwitchToSignIn = { onModeChange(LoginMode.SIGN_IN) },
+                        onOpenExternalUrl = onOpenExternalUrl,
+                    )
+                }
             }
             if (wide) {
                 Row(
                     modifier = Modifier.widthIn(max = 980.dp).fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = if (shortLandscape) 16.dp else 32.dp,
-                            vertical = if (shortLandscape) 8.dp else 32.dp),
+                        .padding(
+                            horizontal = if (shortLandscape) 16.dp else 32.dp,
+                            vertical = if (shortLandscape) 8.dp else 32.dp,
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(if (shortLandscape) 20.dp else 40.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -131,13 +176,37 @@ internal fun LoginContent(
             } else {
                 Column(
                     modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                        .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(32.dp),
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = if (uiState.isAddingAccount) 16.dp else 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (uiState.isAddingAccount) 20.dp else 32.dp),
                 ) {
-                    WordmarkAndPrint()
+                    if (!uiState.isAddingAccount) {
+                        WordmarkAndPrint()
+                    }
                     form()
                 }
             }
+        }
+    }
+
+    if (uiState.isAddingAccount && onCancel != null) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.entry_add_account_title)) },
+                    navigationIcon = {
+                        TextButton(onClick = onCancel) {
+                            Text(stringResource(R.string.entry_cancel))
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            body(Modifier.padding(padding))
+        }
+    } else {
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+            body(Modifier.safeDrawingPadding())
         }
     }
 }
@@ -177,8 +246,10 @@ private fun LoginForm(
     onHandleChange: (String) -> Unit,
     uiState: LoginUiState,
     onSubmit: (String) -> Unit,
+    onSwitchToCreateAccount: () -> Unit,
     onDismissLocalWipeNotice: () -> Unit,
     onDismissPendingStarterPack: () -> Unit,
+    compact: Boolean = false,
 ) {
     val focus = LocalFocusManager.current
     val canSubmit = handle.isNotBlank() && !uiState.isLoading
@@ -189,10 +260,10 @@ private fun LoginForm(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)) {
         Text(
             text = stringResource(R.string.entry_sign_in_title),
-            style = MaterialTheme.typography.headlineMedium,
+            style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
             modifier = Modifier.semantics { heading() },
         )
         uiState.pendingStarterPack?.let { pending ->
@@ -225,7 +296,7 @@ private fun LoginForm(
         Button(
             onClick = submit,
             enabled = canSubmit,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -250,6 +321,167 @@ private fun LoginForm(
                     )
                 }
             }
+        }
+        if (!compact) {
+            OutlinedButton(
+                onClick = onSwitchToCreateAccount,
+                enabled = !uiState.isLoading,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.entry_create_account))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CreateAccountForm(
+    uiState: LoginUiState,
+    onSelectProvider: (AccountProvider) -> Unit,
+    onCustomPdsUrlChange: (String) -> Unit,
+    onSignUp: () -> Unit,
+    onSwitchToSignIn: () -> Unit,
+    onOpenExternalUrl: (String) -> Unit,
+) {
+    val provider = uiState.selectedProvider
+    val isCustom = provider == AccountProvider.Custom
+    val customValid = !isCustom || AccountProvider.validateCustomPdsUrl(uiState.customPdsUrl) != null
+    val canContinue = !uiState.isLoading && customValid
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(
+            text = stringResource(R.string.entry_create_account),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.entry_choose_provider),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column {
+                AccountProvider.entries.forEachIndexed { index, candidate ->
+                    val selected = candidate == provider
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !uiState.isLoading) { onSelectProvider(candidate) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onSelectProvider(candidate) },
+                            enabled = !uiState.isLoading,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = candidate.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                            candidate.hostLabel?.let { host ->
+                                Text(
+                                    text = host,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    if (index < AccountProvider.entries.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 52.dp, end = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isCustom) {
+            OutlinedTextField(
+                value = uiState.customPdsUrl,
+                onValueChange = onCustomPdsUrlChange,
+                label = { Text(stringResource(R.string.entry_custom_pds_label)) },
+                placeholder = { Text(stringResource(R.string.entry_custom_pds_hint)) },
+                singleLine = true,
+                isError = uiState.customPdsError != null,
+                supportingText = uiState.customPdsError?.let {
+                    {
+                        Text(
+                            text = stringResource(R.string.entry_custom_pds_error),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(onGo = { if (canContinue) onSignUp() }),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        uiState.error?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+
+        Button(
+            onClick = onSignUp,
+            enabled = canContinue,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+            if (uiState.isLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Text(
+                    text = stringResource(R.string.onboarding_continue),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
+            }
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TextButton(onClick = { onOpenExternalUrl(provider.termsUrl) }) {
+                Text(stringResource(R.string.entry_terms_of_service))
+            }
+            TextButton(onClick = { onOpenExternalUrl(provider.privacyUrl) }) {
+                Text(stringResource(R.string.entry_privacy_policy))
+            }
+        }
+
+        OutlinedButton(
+            onClick = onSwitchToSignIn,
+            enabled = !uiState.isLoading,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(R.string.entry_sign_in_instead))
         }
     }
 }

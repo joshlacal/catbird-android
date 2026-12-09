@@ -4,6 +4,15 @@
     <string name="entry_identity">Identificador o DID</string>
     <string name="entry_sign_in">Iniciar sesión</string>
     <string name="entry_signing_in">Iniciando sesión…</string>
+    <string name="entry_add_account_title">Añadir cuenta</string>
+    <string name="entry_cancel">Cancelar</string>
+    <string name="entry_create_account">Crear cuenta</string>
+    <string name="entry_sign_in_instead">Iniciar sesión</string>
+    <string name="entry_choose_provider">Elige tu proveedor de cuenta</string>
+    <string name="entry_custom_pds_label">Dirección del servidor (HTTPS)</string>
+    <string name="entry_custom_pds_error">Introduce una dirección HTTPS válida (por ejemplo, https://pds.example.com).</string>
+    <string name="entry_terms_of_service">Condiciones del servicio</string>
+    <string name="entry_privacy_policy">Política de privacidad</string>
     <string name="entry_dismiss_notice">Cerrar</string>
     <string name="entry_step_progress">Paso %1$d de %2$d</string>
     <string name="onboarding_interests">¿Cuáles son tus intereses?</string>
