@@ -29,6 +29,20 @@ object InAppBrowser {
                 if (rawScheme == scheme) uri else Uri.parse("$scheme:${url.substring(rawScheme.length + 1)}")
             }
             in WEB_SCHEMES -> {
+                if (!url.startsWith("$rawScheme://")) return null
+                val rawAuthority = url
+                    .substring(rawScheme.length + 3)
+                    .substringBefore('/')
+                    .substringBefore('?')
+                    .substringBefore('#')
+                val encodedAuthority = uri.encodedAuthority
+                if (rawAuthority.isEmpty() ||
+                    encodedAuthority.isNullOrBlank() ||
+                    rawAuthority != encodedAuthority ||
+                    rawAuthority.contains('\\')
+                ) {
+                    return null
+                }
                 if (uri.host.isNullOrBlank()) return null
                 if (rawScheme == scheme) uri else uri.buildUpon().scheme(scheme).build()
             }

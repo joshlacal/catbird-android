@@ -226,4 +226,73 @@ class AndroidKeyStoreEncryptedStoreTest {
         store.putString("user_did", "did:plc:fresh")
         assertEquals("did:plc:fresh", store.getString("user_did"))
     }
+
+    @Test
+    fun `legacy plaintext fallback throwing IllegalArgumentException or SecurityException wipes legacy file and recovers`() {
+        for (err in listOf(
+            IllegalArgumentException("bad base-64"),
+            SecurityException("unreadable legacy keyset"),
+        )) {
+            val key = testAes256Key()
+            val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
+            var legacyDeleted = false
+            val migrator = AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
+                legacyFileName = SessionManager.LEGACY_PREFS_FILENAME,
+                legacyExists = { !legacyDeleted },
+                readLegacyEntries = { throw err },
+                deleteLegacyFile = { legacyDeleted = true },
+            )
+            val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                storeName = SessionManager.PREFS_FILENAME_V2,
+                wrappingKey = key,
+                backing = backing,
+                legacyMigrator = migrator,
+            )
+
+            assertNull("Legacy error ${err::class.simpleName} must recover cleanly to null", store.getString("user_did"))
+            assertTrue("Legacy file must be deleted on ${err::class.simpleName}", legacyDeleted)
+            assertEquals(
+                AndroidKeyStoreEncryptedStore.MIGRATION_DONE_VALUE,
+                backing.getString(AndroidKeyStoreEncryptedStore.MIGRATION_DONE_KEY),
+            )
+
+            store.putString("user_did", "did:plc:recovered")
+            assertEquals("did:plc:recovered", store.getString("user_did"))
+        }
+    }
+
+    @Test
+    fun `leftover legacy file after prior completed migration is deleted opportunistically without re-reading`() {
+        val key = testAes256Key()
+        val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
+        backing.putString(
+            AndroidKeyStoreEncryptedStore.MIGRATION_DONE_KEY,
+            AndroidKeyStoreEncryptedStore.MIGRATION_DONE_VALUE,
+        )
+        var legacyExists = true
+        var legacyReadCount = 0
+        var legacyDeleted = false
+        val migrator = AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
+            legacyFileName = AndroidGatewaySessionStore.LEGACY_PREFS_FILE,
+            legacyExists = { legacyExists },
+            readLegacyEntries = {
+                legacyReadCount += 1
+                mapOf("current_did" to "should-not-read")
+            },
+            deleteLegacyFile = {
+                legacyDeleted = true
+                legacyExists = false
+            },
+        )
+        val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+            storeName = AndroidGatewaySessionStore.PREFS_FILE_V2,
+            wrappingKey = key,
+            backing = backing,
+            legacyMigrator = migrator,
+        )
+
+        assertNull(store.getString("current_did"))
+        assertEquals("Completed migration must never re-read legacy file", 0, legacyReadCount)
+        assertTrue("Leftover legacy file must be opportunistically deleted", legacyDeleted)
+    }
 }

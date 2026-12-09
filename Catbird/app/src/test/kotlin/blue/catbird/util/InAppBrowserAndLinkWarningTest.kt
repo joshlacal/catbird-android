@@ -88,6 +88,9 @@ class InAppBrowserAndLinkWarningTest {
             "https://bsky.app ",
             "https://",
             "http:///no-host",
+            "https:bsky.app",
+            "https://evil.com\\@bsky.app/login",
+            "https://bsky.app\\@evil.com/login",
             "mailto:",
             "tel:   ",
             "https://bsky.app\nnewline",
@@ -136,6 +139,10 @@ class InAppBrowserAndLinkWarningTest {
             "https://",
             "mailto:",
             "tel:",
+            "https://evil.com%40bsky.app/login",
+            "https://evil.com\\@bsky.app/login",
+            "https://bsky.app\\@evil.com/login",
+            "https://user:pass@bsky.app/login",
         )
         for (target in unsafeTargets) {
             assertTrue(

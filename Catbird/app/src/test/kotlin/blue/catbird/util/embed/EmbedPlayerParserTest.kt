@@ -174,6 +174,13 @@ class EmbedPlayerParserTest {
             "https://user:pass@www.youtube.com/watch?v=dQw4w9WgXcQ",
             "https://bandcamp.com:8443/EmbeddedPlayer/album=12345",
             "https://bandcamp.com/EmbeddedPlayer/../../secret",
+            "https://evil.com%40artist.bandcamp.com/EmbeddedPlayer/album=1",
+            "https://evil.com%40www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://evil.com\\@www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://evil.com\\@artist.bandcamp.com/EmbeddedPlayer/album=1",
+            "https://www.youtube.com\\@evil.com/watch?v=dQw4w9WgXcQ",
+            "https://artist.bandcamp.com\\@evil.com/EmbeddedPlayer/album=1",
+            "https://artist.bandcamp.com%2F.evil.com/EmbeddedPlayer/album=1",
             " https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         )
         for (badUrl in rejectedUrls) {
@@ -238,5 +245,37 @@ class EmbedPlayerParserTest {
             source = EmbedPlayerSource.BANDCAMP,
         )
         assertFalse(EmbedWebViewPolicy.isAllowedPlayerUri(forgedHostParams.playerUri, forgedHostParams.source))
+
+        // Encoded authority (@ / %40 / \) hostname confusion MUST be rejected by EmbedWebViewPolicy
+        val encodedAuthBandcamp = EmbedPlayerParams(
+            type = "bandcamp_album",
+            playerUri = "https://evil.com%40artist.bandcamp.com/EmbeddedPlayer/album=1",
+            source = EmbedPlayerSource.BANDCAMP,
+        )
+        assertFalse(EmbedWebViewPolicy.isAllowedPlayerUri(encodedAuthBandcamp.playerUri, encodedAuthBandcamp.source))
+        assertFalse(
+            EmbedWebViewPolicy.shouldAllowNavigation(
+                Uri.parse("https://evil.com%40www.youtube.com/embed/1"),
+                ytParams,
+            ),
+        )
+        assertFalse(
+            EmbedWebViewPolicy.shouldAllowNavigation(
+                Uri.parse("https://evil.com\\@www.youtube.com/embed/1"),
+                ytParams,
+            ),
+        )
+        assertFalse(
+            EmbedWebViewPolicy.shouldAllowNavigation(
+                Uri.parse("https://www.youtube.com\\@evil.com/embed/1"),
+                ytParams,
+            ),
+        )
+        val backslashBandcamp = EmbedPlayerParams(
+            type = "bandcamp_album",
+            playerUri = "https://artist.bandcamp.com\\@evil.com/EmbeddedPlayer/album=1",
+            source = EmbedPlayerSource.BANDCAMP,
+        )
+        assertFalse(EmbedWebViewPolicy.isAllowedPlayerUri(backslashBandcamp.playerUri, backslashBandcamp.source))
     }
 }
