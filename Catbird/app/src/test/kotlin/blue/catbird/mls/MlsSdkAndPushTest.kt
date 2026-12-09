@@ -1891,6 +1891,51 @@ class MlsSdkAndPushTest {
             }.exceptionOrNull()
             assertTrue(retiredErr is IllegalArgumentException)
             assertTrue(retiredErr!!.message.orEmpty().contains("spaceURI"))
+
+            // Arbitrary HTTP/HTTPS URLs (external, loopback, PDS/gateway) and malformed locators must fail closed with zero HTTP calls
+            val rejectedLocators = listOf(
+                "http://evil.example/image.enc",
+                "https://evil.example/image.enc",
+                "HTTPS://127.0.0.1:8443/internal",
+                "https://api.catbird.blue/xrpc/com.atproto.server.getSession",
+                "https://chat.catbird.blue/xrpc/blue.catbird.chat.getEntries",
+                "https://swan.place/xrpc/com.atproto.space.getBlob?cid=abc",
+                "https://evil.example/space|$repoDid|$cid",
+                "$spaceUri|not-a-did|$cid",
+                "$spaceUri|$repoDid|bafy invalid cid",
+                "$spaceUri|$repoDid|$cid|extra-segment",
+                "$spaceUri|$repoDid|../traversal",
+            )
+            val callsBeforeRejections = httpCalls
+            for (bad in rejectedLocators) {
+                val err = runCatching {
+                    cache.downloadEncryptedBlob(bad)
+                }.exceptionOrNull()
+                assertTrue("Expected IllegalArgumentException for '$bad', got $err", err is IllegalArgumentException)
+                val getErr = runCatching {
+                    cache.getImageBytes(bad, key, iv, sha256Hex)
+                }.exceptionOrNull()
+                assertTrue("Expected IllegalArgumentException from getImageBytes for '$bad', got $getErr", getErr is IllegalArgumentException)
+            }
+            assertEquals("Rejected locators must issue zero HTTP requests", callsBeforeRejections, httpCalls)
+
+            // fetchSpaceBlob must reject non-HTTPS PDS base endpoints and invalid locator parts with zero HTTP calls
+            val nonHttpsManager = MlsSdkManager.forTesting(
+                filesDir = tempFolder.newFolder("space-blob-http-files"),
+                databasesDir = tempFolder.newFolder("space-blob-http-dbs"),
+                keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+                transport = AndroidPlatformTransport(okHttp, authHeaderProvider = { "Bearer pds-token" }),
+                mlsOptInProvider = { true },
+            )
+            nonHttpsManager.onAccountSessionAvailable(
+                did = repoDid,
+                evidence = sessionEvidence(pdsEndpoint = "http://swan.place"),
+            )
+            val nonHttpsErr = runCatching {
+                nonHttpsManager.fetchSpaceBlob(spaceUri, repoDid, cid)
+            }.exceptionOrNull()
+            assertTrue("Expected IllegalStateException for non-HTTPS PDS base, got $nonHttpsErr", nonHttpsErr is IllegalStateException)
+            assertEquals("Non-HTTPS PDS base must issue zero HTTP requests", callsBeforeRejections, httpCalls)
         }
 
     @Test

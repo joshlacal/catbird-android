@@ -60,33 +60,14 @@ class MLSImageCache @Inject constructor(
     }
 
     internal fun downloadEncryptedBlob(blobId: String): ByteArray {
-        val trimmed = blobId.trim()
-        val parts = trimmed.split('|', limit = 3)
-        if (parts.size == 3 && parts.all { it.isNotBlank() }) {
-            return sdkManager.fetchSpaceBlob(
-                spaceUri = parts[0],
-                repoDid = parts[1],
-                cid = parts[2],
+        val locator = MlsSdkManager.parseSpaceBlobLocator(blobId)
+            ?: throw IllegalArgumentException(
+                "Attachment locator must be a 3-part Space locator `{spaceURI}|{repoDID}|{cid}` (mls-ds getBlob is retired): $blobId"
             )
-        }
-        if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
-            val transport = sdkManager.pushFetchTransportOrNull() as? AndroidPlatformTransport
-                ?: throw IllegalStateException("MLS Space media transport unavailable for $blobId")
-            val response = transport.executeHttp(
-                PlatformHttpRequest(
-                    method = "GET",
-                    url = trimmed,
-                    headers = emptyList(),
-                    body = null,
-                )
-            )
-            if (response.status.toInt() !in 200..299) {
-                throw IllegalStateException("Space media fetch failed for $blobId: HTTP ${response.status}")
-            }
-            return response.body
-        }
-        throw IllegalArgumentException(
-            "Attachment locator must be a 3-part Space locator `{spaceURI}|{repoDID}|{cid}` (mls-ds getBlob is retired): $blobId"
+        return sdkManager.fetchSpaceBlob(
+            spaceUri = locator.spaceUri,
+            repoDid = locator.repoDid,
+            cid = locator.cid,
         )
     }
 }

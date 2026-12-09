@@ -31,6 +31,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
@@ -1878,30 +1879,37 @@ class MlsSdkManager private constructor(
     }
 
     fun fetchSpaceBlob(spaceUri: String, repoDid: String, cid: String): ByteArray {
-        val s = spaceUri.trim()
-        val r = repoDid.trim()
-        val c = cid.trim()
-        require(s.isNotEmpty() && r.isNotEmpty() && c.isNotEmpty()) {
-            "Space attachment locator components must be non-empty"
-        }
+        val locator = validateSpaceBlobLocatorParts(spaceUri, repoDid, cid)
+            ?: throw IllegalArgumentException(
+                "Space attachment locator components must be a valid `{spaceURI}|{repoDID}|{cid}`"
+            )
         val transport = synchronized(clientLock) {
             activeTransport ?: if (isMlsChatEnabled()) transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this) else null
         } ?: throw IllegalStateException("MLS Space media transport unavailable")
         val pdsBase = currentPdsEndpoint().takeIf { it.isNotBlank() }?.trimEnd('/')
             ?: throw IllegalStateException("Authenticated PDS API endpoint is unavailable; retry eligibility")
-        val encSpace = java.net.URLEncoder.encode(s, Charsets.UTF_8.name())
-        val encRepo = java.net.URLEncoder.encode(r, Charsets.UTF_8.name())
-        val encCid = java.net.URLEncoder.encode(c, Charsets.UTF_8.name())
+        val parsedPds = pdsBase.toHttpUrlOrNull()
+        check(parsedPds != null && parsedPds.isHttps && parsedPds.host.isNotBlank()) {
+            "Authenticated PDS API endpoint must use https://"
+        }
+        val requestUrl = parsedPds.newBuilder()
+            .addPathSegment("xrpc")
+            .addPathSegment("com.atproto.space.getBlob")
+            .addQueryParameter("space", locator.spaceUri)
+            .addQueryParameter("repo", locator.repoDid)
+            .addQueryParameter("cid", locator.cid)
+            .build()
+            .toString()
         val response = transport.executeHttp(
             PlatformHttpRequest(
                 method = "GET",
-                url = "$pdsBase/xrpc/com.atproto.space.getBlob?space=$encSpace&repo=$encRepo&cid=$encCid",
+                url = requestUrl,
                 headers = listOf(PlatformHttpHeader("Accept", "application/octet-stream")),
                 body = null,
             )
         )
         if (response.status.toInt() !in 200..299) {
-            throw IllegalStateException("Space getBlob failed for $s|$r|$c: HTTP ${response.status}")
+            throw IllegalStateException("Space getBlob failed for ${locator.spaceUri}|${locator.repoDid}|${locator.cid}: HTTP ${response.status}")
         }
         return response.body
     }
@@ -2628,6 +2636,43 @@ class MlsSdkManager private constructor(
             return text.contains("PendingDeviceAccess", ignoreCase = true) ||
                 text.contains("DevicePendingApproval", ignoreCase = true) ||
                 text.contains("pending_approval", ignoreCase = true)
+        }
+
+        private val SPACE_LOCATOR_DID_REGEX = Regex("^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$")
+        private val SPACE_LOCATOR_CID_REGEX = Regex("^[A-Za-z0-9_-]+$")
+
+        internal data class SpaceBlobLocator(
+            val spaceUri: String,
+            val repoDid: String,
+            val cid: String,
+        )
+
+        internal fun parseSpaceBlobLocator(raw: String): SpaceBlobLocator? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            val parts = trimmed.split('|')
+            if (parts.size != 3) return null
+            if (parts.any { it != it.trim() }) return null
+            return validateSpaceBlobLocatorParts(parts[0], parts[1], parts[2])
+        }
+
+        internal fun validateSpaceBlobLocatorParts(
+            spaceUri: String,
+            repoDid: String,
+            cid: String,
+        ): SpaceBlobLocator? {
+            val s = spaceUri.trim()
+            val r = repoDid.trim()
+            val c = cid.trim()
+            if (s.isEmpty() || r.isEmpty() || c.isEmpty()) return null
+            if (!s.startsWith("at://") || s.length <= "at://".length) return null
+            val afterScheme = s.removePrefix("at://")
+            if (afterScheme.startsWith("/") || s.any { it.isWhitespace() || it.isISOControl() || it == '|' }) {
+                return null
+            }
+            if (!SPACE_LOCATOR_DID_REGEX.matches(r)) return null
+            if (!SPACE_LOCATOR_CID_REGEX.matches(c)) return null
+            return SpaceBlobLocator(spaceUri = s, repoDid = r, cid = c)
         }
 
     }
