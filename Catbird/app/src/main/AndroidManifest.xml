@@ -109,6 +109,18 @@
                     android:scheme="https"
                     android:host="bsky.app"
                     android:path="/messages" />
+                <data
+                    android:scheme="https"
+                    android:host="bsky.app"
+                    android:pathPrefix="/starter-pack" />
+                <data
+                    android:scheme="https"
+                    android:host="bsky.app"
+                    android:pathPrefix="/start" />
+                <data
+                    android:scheme="https"
+                    android:host="bsky.app"
+                    android:pathPrefix="/starter-pack-short" />
             </intent-filter>
 
             <!-- Deep links: at:// URIs -->

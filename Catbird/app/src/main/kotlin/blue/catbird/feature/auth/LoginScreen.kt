@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +65,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.theme.CatbirdMotion
 
 @Composable
@@ -83,6 +85,7 @@ fun LoginScreen(
         uiState = uiState,
         onSubmit = viewModel::login,
         onDismissLocalWipeNotice = viewModel::dismissLocalWipeNotice,
+        onDismissPendingStarterPack = viewModel::dismissPendingStarterPack,
     )
 }
 
@@ -91,6 +94,7 @@ internal fun LoginContent(
     uiState: LoginUiState,
     onSubmit: (String) -> Unit,
     onDismissLocalWipeNotice: () -> Unit = {},
+    onDismissPendingStarterPack: () -> Unit = {},
 ) {
     var handle by rememberSaveable { mutableStateOf("") }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -101,7 +105,14 @@ internal fun LoginContent(
             val shortLandscape = maxWidth >= 480.dp && maxHeight <= 400.dp && maxWidth > maxHeight
             val wide = shortLandscape || (maxWidth >= 680.dp && LocalDensity.current.fontScale <= 1.5f)
             val form: @Composable () -> Unit = {
-                LoginForm(handle, { handle = it }, uiState, onSubmit, onDismissLocalWipeNotice)
+                LoginForm(
+                    handle = handle,
+                    onHandleChange = { handle = it },
+                    uiState = uiState,
+                    onSubmit = onSubmit,
+                    onDismissLocalWipeNotice = onDismissLocalWipeNotice,
+                    onDismissPendingStarterPack = onDismissPendingStarterPack,
+                )
             }
             if (wide) {
                 Row(
@@ -167,6 +178,7 @@ private fun LoginForm(
     uiState: LoginUiState,
     onSubmit: (String) -> Unit,
     onDismissLocalWipeNotice: () -> Unit,
+    onDismissPendingStarterPack: () -> Unit,
 ) {
     val focus = LocalFocusManager.current
     val canSubmit = handle.isNotBlank() && !uiState.isLoading
@@ -183,6 +195,12 @@ private fun LoginForm(
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.semantics { heading() },
         )
+        uiState.pendingStarterPack?.let { pending ->
+            PendingStarterPackBanner(
+                context = pending,
+                onDismiss = onDismissPendingStarterPack,
+            )
+        }
         if (uiState.localWipeIncomplete) {
             IncompleteWipeNoticeCard(onDismiss = onDismissLocalWipeNotice)
         }
@@ -231,6 +249,59 @@ private fun LoginForm(
                         modifier = Modifier.offset { IntOffset(advance.roundToPx(), 0) },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingStarterPackBanner(
+    context: PendingStarterPackContext,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = context.name?.takeIf { it.isNotBlank() }?.let {
+        stringResource(R.string.entry_joining_starter_pack_named, it)
+    } ?: stringResource(R.string.entry_joining_starter_pack)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        tonalElevation = 1.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.GroupAdd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.entry_joining_starter_pack_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.entry_dismiss_notice),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
             }
         }
     }

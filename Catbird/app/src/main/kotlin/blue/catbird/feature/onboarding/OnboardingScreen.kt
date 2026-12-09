@@ -1,7 +1,6 @@
 package blue.catbird.feature.onboarding
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,35 +25,37 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -72,17 +72,24 @@ fun OnboardingScreen(
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(uiState.isCompleted) {
+        if (uiState.isCompleted) {
+            onFinished()
+        }
+    }
+
     OnboardingContent(
         state = uiState,
         onPrevious = viewModel::previousStep,
         onNext = viewModel::nextStep,
-        onFinished = {
-            viewModel.finishOnboarding()
-            onFinished()
-        },
+        onFinished = viewModel::finishOnboarding,
         onInterest = viewModel::toggleInterest,
         onFollow = viewModel::toggleFollowUser,
         onFollowPack = viewModel::toggleFollowStarterPack,
+        onSkip = viewModel::skipOnboarding,
+        onRetry = viewModel::retryCurrentStep,
+        onDismissActionError = viewModel::dismissActionError,
     )
 }
 
@@ -96,28 +103,45 @@ internal fun OnboardingContent(
     onInterest: (String) -> Unit,
     onFollow: (String) -> Unit,
     onFollowPack: (String) -> Unit,
+    onSkip: () -> Unit = onFinished,
+    onRetry: () -> Unit = {},
+    onDismissActionError: () -> Unit = {},
 ) {
     val step = state.currentStep
-    val finished = step == OnboardingStep.FINISHED
+    val isFinalStep = step == OnboardingStep.SUGGESTED_STARTER_PACKS
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
                     Button(
-                        onClick = if (finished) onFinished else onNext,
+                        onClick = if (isFinalStep) onFinished else onNext,
+                        enabled = !state.isSaving,
                         modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
                             .padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 54.dp),
                     ) {
-                        Text(
-                            stringResource(if (finished) R.string.onboarding_start else R.string.onboarding_continue),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.padding(start = 10.dp),
-                        )
+                        if (state.isSaving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Text(
+                                stringResource(R.string.onboarding_saving),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(start = 10.dp),
+                            )
+                        } else {
+                            Text(
+                                stringResource(if (isFinalStep) R.string.onboarding_start else R.string.onboarding_continue),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.padding(start = 10.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -134,7 +158,44 @@ internal fun OnboardingContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    StepHeader(step, onPrevious, onNext)
+                    StepHeader(
+                        step = step,
+                        onPrevious = onPrevious,
+                        onSkip = onSkip,
+                        skipEnabled = !state.isSaving,
+                    )
+                }
+                state.actionError?.let { actionError ->
+                    item(key = "action_error") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = actionError,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = onDismissActionError) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.entry_dismiss_notice),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 when (step) {
                     OnboardingStep.INTERESTS -> {
@@ -167,8 +228,15 @@ internal fun OnboardingContent(
                         }
                     }
                     OnboardingStep.SUGGESTED_ACCOUNTS -> {
-                        if (state.isLoading || state.suggestedAccounts.isEmpty()) {
-                            item { SuggestionsStatus(state.isLoading, stringResource(R.string.onboarding_accounts_empty)) }
+                        if (state.isLoading || state.error != null || state.suggestedAccounts.isEmpty()) {
+                            item {
+                                SuggestionsStatus(
+                                    loading = state.isLoading,
+                                    error = state.error?.let { stringResource(R.string.onboarding_error_accounts) },
+                                    emptyMessage = stringResource(R.string.onboarding_accounts_empty),
+                                    onRetry = onRetry,
+                                )
+                            }
                         } else {
                             items(state.suggestedAccounts, key = { it.did }, contentType = { "account" }) { profile ->
                                 SuggestedAccount(profile, profile.did in state.followedDids) { onFollow(profile.did) }
@@ -176,30 +244,24 @@ internal fun OnboardingContent(
                         }
                     }
                     OnboardingStep.SUGGESTED_STARTER_PACKS -> {
-                        if (state.isLoading || state.suggestedStarterPacks.isEmpty()) {
-                            item { SuggestionsStatus(state.isLoading, stringResource(R.string.onboarding_packs_empty)) }
+                        if (state.isLoading || state.error != null || state.suggestedStarterPacks.isEmpty()) {
+                            item {
+                                SuggestionsStatus(
+                                    loading = state.isLoading,
+                                    error = state.error?.let { stringResource(R.string.onboarding_error_packs) },
+                                    emptyMessage = stringResource(R.string.onboarding_packs_empty),
+                                    onRetry = onRetry,
+                                )
+                            }
                         } else {
                             items(state.suggestedStarterPacks, key = { it.uri }, contentType = { "pack" }) { pack ->
-                                SuggestedPack(pack, pack.uri in state.followedStarterPackUris) { onFollowPack(pack.uri) }
+                                SuggestedPack(
+                                    pack = pack,
+                                    followed = pack.uri in state.followedStarterPackUris,
+                                    isFollowing = pack.uri in state.followingPackUris,
+                                    onFollow = { onFollowPack(pack.uri) },
+                                )
                             }
-                        }
-                    }
-                    OnboardingStep.FINISHED -> {
-                        item {
-                            Image(
-                                painterResource(R.drawable.entry_perched_catbird),
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(5f / 3f)
-                                    .clip(RoundedCornerShape(24.dp, 60.dp, 24.dp, 24.dp)),
-                            )
-                        }
-                        item {
-                            Text(
-                                stringResource(R.string.onboarding_finished_detail),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 }
@@ -209,7 +271,12 @@ internal fun OnboardingContent(
 }
 
 @Composable
-private fun StepHeader(step: OnboardingStep, onPrevious: () -> Unit, onNext: () -> Unit) {
+private fun StepHeader(
+    step: OnboardingStep,
+    onPrevious: () -> Unit,
+    onSkip: () -> Unit,
+    skipEnabled: Boolean,
+) {
     val progress = stringResource(R.string.entry_step_progress, step.ordinal + 1, OnboardingStep.entries.size)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(
@@ -217,7 +284,7 @@ private fun StepHeader(step: OnboardingStep, onPrevious: () -> Unit, onNext: () 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (step != OnboardingStep.INTERESTS && step != OnboardingStep.FINISHED) {
+            if (step != OnboardingStep.INTERESTS) {
                 IconButton(onClick = onPrevious) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.onboarding_back))
                 }
@@ -238,14 +305,15 @@ private fun StepHeader(step: OnboardingStep, onPrevious: () -> Unit, onNext: () 
                     Spacer(Modifier.weight(1f).height(6.dp).background(color, CircleShape))
                 }
             }
-            if (step != OnboardingStep.FINISHED) TextButton(onClick = onNext) { Text(stringResource(R.string.onboarding_skip)) }
+            TextButton(onClick = onSkip, enabled = skipEnabled) {
+                Text(stringResource(R.string.onboarding_skip))
+            }
         }
         Text(
             text = when (step) {
                 OnboardingStep.INTERESTS -> stringResource(R.string.onboarding_interests)
                 OnboardingStep.SUGGESTED_ACCOUNTS -> stringResource(R.string.onboarding_accounts)
                 OnboardingStep.SUGGESTED_STARTER_PACKS -> stringResource(R.string.onboarding_packs)
-                OnboardingStep.FINISHED -> stringResource(R.string.onboarding_finished)
             },
             style = MaterialTheme.typography.displaySmall,
             modifier = Modifier.semantics { heading() },
@@ -254,13 +322,39 @@ private fun StepHeader(step: OnboardingStep, onPrevious: () -> Unit, onNext: () 
 }
 
 @Composable
-private fun SuggestionsStatus(loading: Boolean, emptyMessage: String) {
+private fun SuggestionsStatus(
+    loading: Boolean,
+    error: String?,
+    emptyMessage: String,
+    onRetry: () -> Unit,
+) {
     Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (loading) CircularProgressIndicator()
-        else Text(emptyMessage, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            loading -> CircularProgressIndicator()
+            error != null -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Text(
+                    text = error,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                )
+                OutlinedButton(onClick = onRetry) {
+                    Text(stringResource(R.string.onboarding_retry))
+                }
+            }
+            else -> Text(
+                text = emptyMessage,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -298,7 +392,12 @@ private fun SuggestedAccount(profile: ProfileView, followed: Boolean, onFollow: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SuggestedPack(pack: StarterPackItem, followed: Boolean, onFollow: () -> Unit) {
+private fun SuggestedPack(
+    pack: StarterPackItem,
+    followed: Boolean,
+    isFollowing: Boolean,
+    onFollow: () -> Unit,
+) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(pack.name, style = MaterialTheme.typography.titleLarge)
@@ -315,8 +414,19 @@ private fun SuggestedPack(pack: StarterPackItem, followed: Boolean, onFollow: ()
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
                 )
-                FilledTonalButton(onClick = onFollow, modifier = Modifier.align(Alignment.CenterVertically)) {
-                    Text(stringResource(if (followed) R.string.onboarding_pack_added else R.string.onboarding_follow_pack))
+                FilledTonalButton(
+                    onClick = onFollow,
+                    enabled = !followed && !isFollowing,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                ) {
+                    if (isFollowing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(stringResource(if (followed) R.string.onboarding_pack_added else R.string.onboarding_follow_pack))
+                    }
                 }
             }
         }

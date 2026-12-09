@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -142,6 +143,14 @@ data class UiPreferences(
   val textSize: TextSize = TextSize.DEFAULT,
   val largeAltBadgeEnabled: Boolean = false,
   val hapticsDisabled: Boolean = false,
+)
+
+@Serializable
+data class PendingStarterPackContext(
+  val uri: String? = null,
+  val shortCode: String? = null,
+  val name: String? = null,
+  val creatorHandle: String? = null,
 )
 
 data class MLSPushTokenTerminalFailureNotice(
@@ -503,6 +512,26 @@ class SettingsRepository(context: Context) {
   fun observeOnboardingCompleted(): Flow<Boolean> =
     observeKey(KEY_ONBOARDING_COMPLETED) { onboardingCompleted }
 
+  var pendingStarterPack: PendingStarterPackContext?
+    get() {
+      val raw = prefs.getString(KEY_PENDING_STARTER_PACK, null) ?: return null
+      return try {
+        Json.decodeFromString<PendingStarterPackContext>(raw)
+      } catch (_: Exception) {
+        null
+      }
+    }
+    set(value) {
+      if (value == null) {
+        prefs.edit().remove(KEY_PENDING_STARTER_PACK).apply()
+      } else {
+        prefs.edit().putString(KEY_PENDING_STARTER_PACK, Json.encodeToString(value)).apply()
+      }
+    }
+
+  fun observePendingStarterPack(): Flow<PendingStarterPackContext?> =
+    observeKey(KEY_PENDING_STARTER_PACK) { pendingStarterPack }
+
   var progressGuideDismissed: Boolean
     get() = prefs.getBoolean(KEY_PROGRESS_GUIDE_DISMISSED, false)
     set(value) = prefs.edit().putBoolean(KEY_PROGRESS_GUIDE_DISMISSED, value).apply()
@@ -715,6 +744,7 @@ class SettingsRepository(context: Context) {
     private const val KEY_SELECTED_FEED = "selected_feed_key"
     private const val KEY_IN_APP_BROWSER_CONSENT_ASKED = "in_app_browser_consent_asked"
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+    private const val KEY_PENDING_STARTER_PACK = "pending_starter_pack_context"
     private const val KEY_PROGRESS_GUIDE_DISMISSED = "progress_guide_dismissed"
     private const val KEY_PROGRESS_GUIDE_FOLLOW_COUNT = "progress_guide_follow_count"
     private const val KEY_COMPLETED_NUXS = "completed_nuxs"

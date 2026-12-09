@@ -67,7 +67,9 @@ import blue.catbird.feature.settings.BlockedAccountsScreen
 import blue.catbird.feature.moderation.ModerationListsScreen
 import blue.catbird.feature.profile.LabelerLikedByScreen
 import blue.catbird.feature.settings.NotificationSettingsScreen
+import blue.catbird.feature.starterpacks.StarterPackLandingScreen
 import blue.catbird.feature.starterpacks.StarterPackScreen
+import blue.catbird.feature.starterpacks.StarterPackShortResolverScreen
 import blue.catbird.feature.starterpacks.WizardScreen
 import blue.catbird.feature.settings.AccountSettingsScreen
 import blue.catbird.feature.settings.AboutScreen
@@ -345,6 +347,18 @@ fun CatbirdNavHost(
                     navController.navigate(target) {
                         popUpTo(Routes.LOGIN) { inclusive = true }
                     }
+                    if (target == Routes.HOME) {
+                        val pendingPack = settingsRepo.pendingStarterPack
+                        if (pendingPack != null) {
+                            settingsRepo.pendingStarterPack = null
+                            val packRoute = when {
+                                !pendingPack.uri.isNullOrBlank() -> Routes.starterPack(pendingPack.uri)
+                                !pendingPack.shortCode.isNullOrBlank() -> Routes.starterPackShort(pendingPack.shortCode)
+                                else -> null
+                            }
+                            packRoute?.let { navController.navigate(it) }
+                        }
+                    }
                 },
                 onOpenAuthUrl = { url ->
                     InAppBrowser.openUrl(ctx, url, useInApp = true)
@@ -353,10 +367,22 @@ fun CatbirdNavHost(
         }
 
         composable(Routes.ONBOARDING) {
+            val ctx = LocalContext.current
+            val settingsRepo = remember(ctx) { SettingsRepository(ctx) }
             OnboardingScreen(
                 onFinished = {
                     navController.navigate(Routes.HOME) {
                         popUpTo(Routes.ONBOARDING) { inclusive = true }
+                    }
+                    val pendingPack = settingsRepo.pendingStarterPack
+                    if (pendingPack != null) {
+                        settingsRepo.pendingStarterPack = null
+                        val packRoute = when {
+                            !pendingPack.uri.isNullOrBlank() -> Routes.starterPack(pendingPack.uri)
+                            !pendingPack.shortCode.isNullOrBlank() -> Routes.starterPackShort(pendingPack.shortCode)
+                            else -> null
+                        }
+                        packRoute?.let { navController.navigate(it) }
                     }
                 },
             )
@@ -1166,6 +1192,54 @@ fun CatbirdNavHost(
                 onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
                 onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
                 onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
+            )
+        }
+
+        composable(
+            route = Routes.STARTER_PACK_LANDING,
+            arguments = listOf(
+                navArgument("uri") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("shortCode") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) {
+            StarterPackLandingScreen(
+                onJoinStarterPack = {
+                    navController.navigate(Routes.LOGIN) {
+                        launchSingleTop = true
+                    }
+                },
+                onSignIn = {
+                    navController.navigate(Routes.LOGIN) {
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+
+        composable(
+            route = Routes.STARTER_PACK_SHORT,
+            arguments = listOf(
+                navArgument("code") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        ) {
+            StarterPackShortResolverScreen(
+                onResolved = { resolvedAtUri ->
+                    navController.navigate(Routes.starterPack(resolvedAtUri)) {
+                        popUpTo(Routes.STARTER_PACK_SHORT) { inclusive = true }
+                    }
+                },
+                onBack = { navController.popBackStack() },
             )
         }
 

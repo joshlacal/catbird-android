@@ -14,6 +14,8 @@ object Routes {
     const val HASHTAG = "hashtag/{tag}?author={author}"
     const val TOPIC = "topic/{topic}"
     const val STARTER_PACK = "starterpack/{did}/{rkey}?new={new}"
+    const val STARTER_PACK_SHORT = "starterpack/short/{code}"
+    const val STARTER_PACK_LANDING = "starterpack_landing?uri={uri}&shortCode={shortCode}"
     const val STARTER_PACK_WIZARD = "starterpack/wizard?editRkey={editRkey}&targetDid={targetDid}"
     const val PROFILE_SEARCH = "profile/{did}/search"
     const val NOTIFICATIONS = "notifications"
@@ -146,6 +148,16 @@ object Routes {
             "starterpack/${URLEncoder.encode(uri, "UTF-8")}/main?new=false"
         }
     }
+    fun starterPackShort(code: String): String =
+        "starterpack/short/${URLEncoder.encode(code, "UTF-8")}"
+
+    fun starterPackLanding(uri: String? = null, shortCode: String? = null): String {
+        val params = mutableListOf<String>()
+        if (!uri.isNullOrBlank()) params.add("uri=${URLEncoder.encode(uri, "UTF-8")}")
+        if (!shortCode.isNullOrBlank()) params.add("shortCode=${URLEncoder.encode(shortCode, "UTF-8")}")
+        return if (params.isEmpty()) "starterpack_landing" else "starterpack_landing?${params.joinToString("&")}"
+    }
+
     fun starterPackWizard(editRkey: String? = null, targetDid: String? = null): String {
         val params = mutableListOf<String>()
         if (editRkey != null) params.add("editRkey=${URLEncoder.encode(editRkey, "UTF-8")}")
