@@ -7,6 +7,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,10 +58,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import blue.catbird.BuildConfig
+import blue.catbird.theme.CatbirdCornerShapes
+import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.theme.LocalCatbirdSemanticColors
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.theme.topBarInlineTitleStyle
+import blue.catbird.ui.components.CatbirdLockup
+import blue.catbird.ui.components.LockupOrientation
+import blue.catbird.ui.components.WordmarkVariant
 import blue.catbird.util.LocalCrashLogStore
 import kotlinx.coroutines.launch
 
@@ -105,32 +113,35 @@ private fun openExternalUriSafely(
 fun AboutScreen(
     onBack: () -> Unit,
     supporterUrl: String = SupportLinks.SUPPORTER_WEB_URL,
+    companionSlot: (@Composable () -> Unit)? = null,
 ) {
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     var showLicenses by remember { mutableStateOf(false) }
+    val cardMaterial = LocalCatbirdMaterials.current.glassSubtle
 
-    val libraries = remember {
-        listOf(
-            LibraryInfo("Jetpack Compose", "1.7.0", "Apache 2.0"),
-            LibraryInfo("Kotlin", "2.2.0", "Apache 2.0"),
-            LibraryInfo("Hilt", "2.51.1", "Apache 2.0"),
-            LibraryInfo("Room", "2.6.1", "Apache 2.0"),
-            LibraryInfo("Ktor", "2.3.12", "Apache 2.0"),
-            LibraryInfo("Coil", "2.7.0", "Apache 2.0"),
-            LibraryInfo("Kotlinx Coroutines", "1.8.1", "Apache 2.0"),
-            LibraryInfo("Kotlinx Serialization", "1.7.1", "Apache 2.0"),
-            LibraryInfo("Material 3", "1.3.0", "Apache 2.0"),
-            LibraryInfo("Timber", "5.0.1", "Apache 2.0"),
-        )
-    }
+    val libraries =
+        remember {
+            listOf(
+                LibraryInfo("Jetpack Compose", "1.7.0", "Apache 2.0"),
+                LibraryInfo("Kotlin", "2.2.0", "Apache 2.0"),
+                LibraryInfo("Hilt", "2.51.1", "Apache 2.0"),
+                LibraryInfo("Room", "2.6.1", "Apache 2.0"),
+                LibraryInfo("Ktor", "2.3.12", "Apache 2.0"),
+                LibraryInfo("Coil", "2.7.0", "Apache 2.0"),
+                LibraryInfo("Kotlinx Coroutines", "1.8.1", "Apache 2.0"),
+                LibraryInfo("Kotlinx Serialization", "1.7.1", "Apache 2.0"),
+                LibraryInfo("Material 3", "1.3.0", "Apache 2.0"),
+                LibraryInfo("Timber", "5.0.1", "Apache 2.0"),
+            )
+        }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Help & About", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text("Help & About", style = topBarInlineTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -143,36 +154,42 @@ fun AboutScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
         ) {
-            // App Header
+            // App Header — canonical Catbird wordmark lockup
             item {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    shape = CatbirdCornerShapes.xl,
+                    color = cardMaterial.containerColor,
+                    tonalElevation = cardMaterial.tonalElevation,
+                    border = if (cardMaterial.isOpaqueFallback) cardMaterial.borderStroke() else null,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = "Catbird",
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                        CatbirdLockup(
+                            orientation = LockupOrientation.Horizontal,
+                            variant = WordmarkVariant.SurfaceTinted,
+                            fontSize = 34.sp,
+                            includeClearSpace = false,
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "A modern Bluesky client with end-to-end encrypted messaging",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -187,17 +204,32 @@ fun AboutScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        color = cardMaterial.containerColor,
+                        tonalElevation = cardMaterial.tonalElevation,
+                        border = if (cardMaterial.isOpaqueFallback) cardMaterial.borderStroke() else null,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            if (companionSlot != null) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    companionSlot()
+                                }
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -215,7 +247,9 @@ fun AboutScreen(
                                 )
                             }
                             Text(
-                                text = "Optional tips help fund independent development and hosting. Contributions are completely voluntary and do not unlock extra app features.",
+                                text =
+                                    "Optional tips help fund independent development and hosting. " +
+                                        "Contributions are completely voluntary and do not unlock extra app features.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -223,12 +257,14 @@ fun AboutScreen(
                                 onClick = {
                                     openExternalUriSafely(uriHandler, context, supporterUrl)
                                 },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .semantics {
-                                        contentDescription = "Support Catbird on the web, opens external website in browser"
-                                    },
+                                shape = CatbirdCornerShapes.pill,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .semantics {
+                                            contentDescription = "Support Catbird on the web, opens external website in browser"
+                                        },
                             ) {
                                 Text("Support Catbird on the web")
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -257,9 +293,10 @@ fun AboutScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Column {
                         ExternalLinkRow(
@@ -304,9 +341,10 @@ fun AboutScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Column {
                         ExternalLinkRow(
@@ -347,9 +385,10 @@ fun AboutScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Column {
                         ListItem(
@@ -361,15 +400,20 @@ fun AboutScreen(
                                     fontFamily = FontFamily.Monospace,
                                 )
                             },
-                            modifier = Modifier.clickable {
-                                val diagnosticInfo = "Version: ${BuildConfig.VERSION_NAME} ; Build: ${BuildConfig.VERSION_CODE} ; Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) ; Device: ${Build.MANUFACTURER} ${Build.MODEL}"
-                                coroutineScope.launch {
-                                    clipboard.setClipEntry(
-                                        ClipEntry(ClipData.newPlainText("Diagnostic Info", diagnosticInfo))
-                                    )
-                                    Toast.makeText(context, "Diagnostic info copied to clipboard", Toast.LENGTH_SHORT).show()
-                                }
-                            },
+                            modifier =
+                                Modifier.clickable {
+                                    val diagnosticInfo =
+                                        "Version: ${BuildConfig.VERSION_NAME} ; " +
+                                            "Build: ${BuildConfig.VERSION_CODE} ; " +
+                                            "Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) ; " +
+                                            "Device: ${Build.MANUFACTURER} ${Build.MODEL}"
+                                    coroutineScope.launch {
+                                        clipboard.setClipEntry(
+                                            ClipEntry(ClipData.newPlainText("Diagnostic Info", diagnosticInfo)),
+                                        )
+                                        Toast.makeText(context, "Diagnostic info copied to clipboard", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
                         )
                         AboutRowDivider()
                         ListItem(
@@ -391,23 +435,25 @@ fun AboutScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                             },
-                            modifier = Modifier.clickable {
-                                val crashLog = LocalCrashLogStore.readLastCrashLog(context)
-                                if (crashLog == null) {
-                                    Toast.makeText(context, "No crash log recorded on this device", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Catbird Android Crash Log")
-                                        putExtra(Intent.EXTRA_TEXT, crashLog)
+                            modifier =
+                                Modifier.clickable {
+                                    val crashLog = LocalCrashLogStore.readLastCrashLog(context)
+                                    if (crashLog == null) {
+                                        Toast.makeText(context, "No crash log recorded on this device", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        val shareIntent =
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_SUBJECT, "Catbird Android Crash Log")
+                                                putExtra(Intent.EXTRA_TEXT, crashLog)
+                                            }
+                                        runCatching {
+                                            context.startActivity(Intent.createChooser(shareIntent, "Export Crash Log"))
+                                        }.onFailure {
+                                            Toast.makeText(context, "Unable to open share sheet", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
-                                    runCatching {
-                                        context.startActivity(Intent.createChooser(shareIntent, "Export Crash Log"))
-                                    }.onFailure {
-                                        Toast.makeText(context, "Unable to open share sheet", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
+                                },
                         )
                         AboutRowDivider()
                         ListItem(
@@ -419,9 +465,10 @@ fun AboutScreen(
                                     contentDescription = if (showLicenses) "Collapse" else "Expand",
                                 )
                             },
-                            modifier = Modifier.clickable {
-                                showLicenses = !showLicenses
-                            },
+                            modifier =
+                                Modifier.clickable {
+                                    showLicenses = !showLicenses
+                                },
                         )
                     }
                 }
@@ -460,9 +507,10 @@ private fun ExternalLinkRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 contentDescription = "Opens external website",
-                modifier = Modifier
-                    .padding(end = 4.dp)
-                    .size(18.dp),
+                modifier =
+                    Modifier
+                        .padding(end = 4.dp)
+                        .size(18.dp),
             )
         },
         modifier = Modifier.clickable(onClick = onClick),

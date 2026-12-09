@@ -21,7 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.MessageDeliveryStatus
@@ -45,6 +47,7 @@ internal fun ChatMessageBubbleShell(
     timestampMs: Long,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    bubbleBackgroundBrush: Brush? = null,
     rowHighlightColor: Color = Color.Transparent,
     showSenderName: Boolean = false,
     senderName: String? = null,
@@ -63,9 +66,10 @@ internal fun ChatMessageBubbleShell(
     val isFailed = deliveryStatus.isFailed
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(rowHighlightColor),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(rowHighlightColor),
         horizontalAlignment = if (isOwn) Alignment.End else Alignment.Start,
     ) {
         if (showSenderName && !senderName.isNullOrBlank()) {
@@ -73,11 +77,12 @@ internal fun ChatMessageBubbleShell(
                 text = senderName,
                 style = MaterialTheme.typography.labelMedium,
                 color = senderColor,
-                modifier = Modifier.padding(
-                    start = if (!isOwn) 12.dp else 0.dp,
-                    end = if (isOwn) 12.dp else 0.dp,
-                    bottom = 2.dp,
-                ),
+                modifier =
+                    Modifier.padding(
+                        start = if (!isOwn) 12.dp else 0.dp,
+                        end = if (isOwn) 12.dp else 0.dp,
+                        bottom = 2.dp,
+                    ),
             )
         }
 
@@ -103,20 +108,24 @@ internal fun ChatMessageBubbleShell(
             }
 
             Box {
+                val bubbleShape = if (isOwn) SentBubbleShape else ReceivedBubbleShape
                 Box(
-                    modifier = Modifier
-                        .widthIn(max = maxWidth)
-                        .clip(if (isOwn) SentBubbleShape else ReceivedBubbleShape)
-                        .background(bubbleBackgroundColor)
-                        .combinedClickable(
-                            onClick = {
-                                if (isFailed) {
-                                    onRetrySend?.invoke()
-                                }
-                            },
-                            onLongClick = onLongClick,
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .widthIn(max = maxWidth)
+                            .clip(bubbleShape)
+                            .bubbleSurfaceBackground(
+                                shape = bubbleShape,
+                                color = bubbleBackgroundColor,
+                                brush = bubbleBackgroundBrush,
+                            ).combinedClickable(
+                                onClick = {
+                                    if (isFailed) {
+                                        onRetrySend?.invoke()
+                                    }
+                                },
+                                onLongClick = onLongClick,
+                            ).padding(horizontal = 12.dp, vertical = 8.dp),
                     content = content,
                 )
 
@@ -136,3 +145,14 @@ internal fun ChatMessageBubbleShell(
         )
     }
 }
+
+private fun Modifier.bubbleSurfaceBackground(
+    shape: Shape,
+    color: Color,
+    brush: Brush?,
+): Modifier =
+    if (brush != null) {
+        background(brush, shape)
+    } else {
+        background(color, shape)
+    }

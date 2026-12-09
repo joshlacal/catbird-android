@@ -1,12 +1,15 @@
 package blue.catbird.brand
 
 import android.content.Context
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/// Aggregate snapshot of the design-system tokens.
-/// Matches the top-level structure of docs/brand/tokens/Catbird.pkl
-/// via the JSON produced by `pkl eval --format json`.
+/**
+ * Aggregate snapshot of the design-system tokens.
+ * Matches the top-level structure of docs/brand/tokens/Catbird.pkl
+ * via the JSON produced by `pkl eval --format json`.
+ */
 @Serializable
 data class BrandTokens(
     val version: String,
@@ -19,10 +22,17 @@ data class BrandTokens(
     val material: Material,
 )
 
-/// Single entry-point for the Catbird design system on Android.
-/// Decodes tokens.json from assets on first access.
+/**
+ * Single entry-point for the Catbird design system on Android.
+ * Decodes tokens.json from assets on first access.
+ */
 object Brand {
-    private val json = Json { ignoreUnknownKeys = true }
+    @OptIn(ExperimentalSerializationApi::class)
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
 
     @Volatile
     private var cached: BrandTokens? = null
@@ -31,7 +41,11 @@ object Brand {
         cached?.let { return it }
         synchronized(this) {
             cached?.let { return it }
-            val raw = context.assets.open("brand/tokens.json").bufferedReader().use { it.readText() }
+            val raw =
+                context.assets
+                    .open("brand/tokens.json")
+                    .bufferedReader()
+                    .use { it.readText() }
             val decoded = json.decodeFromString(BrandTokens.serializer(), raw)
             cached = decoded
             return decoded

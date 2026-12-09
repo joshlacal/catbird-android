@@ -37,13 +37,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.theme.DarkThemeMode
+import blue.catbird.theme.LocalCatbirdMaterials
 
 /**
  * Shared centered error-recovery card using Material 3 Expressive surface tokens,
  * [LiveRegionMode.Polite] announcements, pill CTA buttons, and optional secondary action slots
  * (e.g., View author / Remove feed for feed generator errors).
+ *
+ * Per `docs/brand/10-delight.md`, error states strictly NEVER display a mascot or companion slot:
+ * the bird keeps users company on friendly empty screens and never appears next to failures.
  */
 @Composable
 fun CatbirdErrorState(
@@ -55,19 +60,24 @@ fun CatbirdErrorState(
     icon: ImageVector = Icons.Filled.CloudOff,
     secondaryActions: (@Composable () -> Unit)? = null,
 ) {
+    val surfaceMaterial = LocalCatbirdMaterials.current.glassSubtle
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(24.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth()
-                .semantics { liveRegion = LiveRegionMode.Polite },
+            shape = CatbirdCornerShapes.xl,
+            color = surfaceMaterial.containerColor,
+            tonalElevation = surfaceMaterial.tonalElevation,
+            border = if (surfaceMaterial.isOpaqueFallback) surfaceMaterial.borderStroke() else null,
+            modifier =
+                Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite },
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -140,19 +150,21 @@ fun CatbirdInlineErrorBanner(
         shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = 14.dp,
-                    top = 8.dp,
-                    end = if (onDismiss != null || onRetry != null) 4.dp else 14.dp,
-                    bottom = 8.dp,
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 14.dp,
+                        top = 8.dp,
+                        end = if (onDismiss != null || onRetry != null) 4.dp else 14.dp,
+                        bottom = 8.dp,
+                    ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -188,7 +200,11 @@ fun CatbirdInlineErrorBanner(
 }
 
 /**
- * Shared centered empty-state card with heading semantics and optional primary action pill.
+ * Shared centered empty-state card with heading semantics, optional primary action pill,
+ * and an optional [companionSlot] for friendly "nothing yet" screens (`docs/brand/10-delight.md`).
+ *
+ * When [companionSlot] is supplied, it sits above the 2-4 word title and single-sentence warm copy
+ * with generous unclipped inset for the bird companion's 1.4x overhang.
  */
 @Composable
 fun CatbirdEmptyState(
@@ -198,25 +214,39 @@ fun CatbirdEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     icon: ImageVector? = null,
+    companionSlot: (@Composable () -> Unit)? = null,
 ) {
+    val surfaceMaterial = LocalCatbirdMaterials.current.glassSubtle
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(24.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth(),
+            shape = CatbirdCornerShapes.xl,
+            color = surfaceMaterial.containerColor,
+            tonalElevation = surfaceMaterial.tonalElevation,
+            border = if (surfaceMaterial.isOpaqueFallback) surfaceMaterial.borderStroke() else null,
+            modifier =
+                Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (icon != null) {
+                if (companionSlot != null) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        companionSlot()
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                } else if (icon != null) {
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
