@@ -147,4 +147,39 @@ class LinkResolverTest {
         assertEquals("Example Description", link.description)
         assertEquals("https://example.com/thumb.jpg", link.thumbUrl)
     }
+
+    @Test
+    fun `resolves at protocol post uri with author and text metadata`() = runTest {
+        val atUri = "at://did:plc:alice123/app.bsky.feed.post/3atpost1"
+        val postView = AppBskyFeedDefsPostView(
+            uri = ATProtocolURI(atUri),
+            cid = CID("bafyreiatcid1"),
+            author = AppBskyActorDefsProfileViewBasic(
+                did = DID.parse("did:plc:alice123"),
+                handle = Handle("alice.bsky.social"),
+                displayName = "Alice",
+            ),
+            record = kotlinx.serialization.json.buildJsonObject {
+                put("text", kotlinx.serialization.json.JsonPrimitive("Hello from AT URI"))
+            },
+            indexedAt = ATProtocolDate("2026-12-09T00:00:00Z"),
+        )
+
+        coEvery {
+            atProtoClient.app.bsky.feed.getPosts(any())
+        } returns ATProtoResponse(
+            responseCode = 200,
+            data = AppBskyFeedGetPostsOutput(posts = listOf(postView)),
+        )
+
+        val result = resolver.resolve(atUri)
+        assertTrue(result.isSuccess)
+        val link = result.getOrThrow() as ResolvedLink.Record
+        assertEquals(atUri, link.uri)
+        assertEquals("bafyreiatcid1", link.cid)
+        assertEquals(ResolvedLink.Record.Kind.POST, link.kind)
+        assertEquals("alice.bsky.social", link.authorHandle)
+        assertEquals("Alice", link.authorDisplayName)
+        assertEquals("Hello from AT URI", link.text)
+    }
 }

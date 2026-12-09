@@ -20,8 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -179,7 +179,7 @@ fun ListsScreen(
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    imageVector = Icons.Default.List,
+                                                    imageVector = Icons.AutoMirrored.Filled.List,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(30.dp),
                                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -339,7 +339,7 @@ private fun CurateListCard(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.List,
+                        imageVector = Icons.AutoMirrored.Filled.List,
                         contentDescription = null,
                         modifier = Modifier.padding(13.dp),
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,

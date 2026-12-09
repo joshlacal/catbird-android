@@ -8,6 +8,7 @@ import blue.catbird.data.feed.FeedFeedbackSession
 import blue.catbird.data.feed.FeedInteractionEvent
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.feed.AuthorFilter
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.FeedEmbed
@@ -37,6 +38,7 @@ data class VideoFeedUiState(
     val currentIndex: Int = 0,
     val isLoading: Boolean = true,
     val error: String? = null,
+    val errorTitle: String? = null,
 )
 
 @HiltViewModel
@@ -114,14 +116,20 @@ class VideoFeedViewModel @Inject constructor(
                     _uiState.value.currentIndex.coerceIn(0, (videoItems.size - 1).coerceAtLeast(0))
                 }
 
+                val mappedError = pageState.error?.let(UiErrorMapper::mapFeedError)
                 _uiState.value = _uiState.value.copy(
                     items = videoItems,
                     currentIndex = targetIndex,
                     isLoading = pageState.isLoading && videoItems.isEmpty(),
-                    error = pageState.error?.message,
+                    error = mappedError?.message,
+                    errorTitle = mappedError?.title,
                 )
             }
         }
+    }
+
+    fun retry() {
+        pager?.refresh()
     }
 
     fun onPageChanged(index: Int) {

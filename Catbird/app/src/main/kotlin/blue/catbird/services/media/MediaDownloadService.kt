@@ -12,18 +12,28 @@ import androidx.core.app.NotificationCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import timber.log.Timber
 import java.io.File
-import java.io.ByteArrayOutputStream
-import java.io.OutputStream
-import java.net.URL
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class MediaDownloadService @Inject constructor(
-  @ApplicationContext private val context: Context,
+class MediaDownloadService internal constructor(
+  private val context: Context,
+  okHttpClient: OkHttpClient,
+  private val maxDownloadBytes: Long,
 ) {
+  @Inject
+  constructor(
+    @ApplicationContext context: Context,
+    okHttpClient: OkHttpClient,
+  ) : this(context, okHttpClient, MediaTransferSecurity.DEFAULT_MAX_MEDIA_BYTES)
+
+  private val httpsClient: OkHttpClient = MediaTransferSecurity.httpsOnlyClient(okHttpClient)
+
   companion object {
     private const val CHANNEL_ID = "media_download"
     private const val CHANNEL_NAME = "Media Downloads"
@@ -40,13 +50,12 @@ class MediaDownloadService @Inject constructor(
     mimeType: String = "image/jpeg",
   ): Result<String> = withContext(Dispatchers.IO) {
     try {
-      val extension = when {
-        mimeType.contains("png") -> "png"
-        mimeType.contains("gif") -> "gif"
-        else -> "jpg"
+      val safeMime = when {
+        mimeType.contains("png", ignoreCase = true) -> "image/png"
+        else -> "image/jpeg"
       }
-      val fileName = "$displayName.$extension"
-      val format = if (mimeType.contains("png")) {
+      val fileName = MediaTransferSecurity.sanitizedFileName(displayName, safeMime, "catbird")
+      val format = if (safeMime == "image/png") {
         Bitmap.CompressFormat.PNG
       } else {
         Bitmap.CompressFormat.JPEG
@@ -55,7 +64,7 @@ class MediaDownloadService @Inject constructor(
       if (Build.VERSION.SDK_INT >= 29) {
         val contentValues = ContentValues().apply {
           put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-          put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+          put(MediaStore.Images.Media.MIME_TYPE, safeMime)
           put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Catbird")
           put(MediaStore.Images.Media.IS_PENDING, 1)
         }
@@ -65,13 +74,20 @@ class MediaDownloadService @Inject constructor(
           contentValues,
         ) ?: return@withContext Result.failure(Exception("Failed to create MediaStore entry"))
 
-        context.contentResolver.openOutputStream(uri)?.use { stream ->
-          bitmap.compress(format, 95, stream)
-        } ?: return@withContext Result.failure(Exception("Failed to open output stream"))
+        try {
+          val stream = context.contentResolver.openOutputStream(uri)
+            ?: throw IOException("Failed to open output stream")
+          stream.use { output ->
+            bitmap.compress(format, 95, output)
+          }
 
-        contentValues.clear()
-        contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
-        context.contentResolver.update(uri, contentValues, null, null)
+          contentValues.clear()
+          contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
+          context.contentResolver.update(uri, contentValues, null, null)
+        } catch (e: Throwable) {
+          runCatching { context.contentResolver.delete(uri, null, null) }
+          throw e
+        }
 
         showDownloadCompleteNotification(fileName)
         Result.success(uri.toString())
@@ -80,15 +96,14 @@ class MediaDownloadService @Inject constructor(
           Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
           "Catbird",
         )
-        if (!picturesDir.exists()) picturesDir.mkdirs()
-        val imageFile = File(picturesDir, fileName)
+        val imageFile = MediaTransferSecurity.resolveConfinedFile(picturesDir, displayName, safeMime, "catbird")
         imageFile.outputStream().use { stream ->
           bitmap.compress(format, 95, stream)
         }
 
         val contentValues = ContentValues().apply {
-          put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-          put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+          put(MediaStore.Images.Media.DISPLAY_NAME, imageFile.name)
+          put(MediaStore.Images.Media.MIME_TYPE, safeMime)
           @Suppress("DEPRECATION")
           put(MediaStore.Images.Media.DATA, imageFile.absolutePath)
         }
@@ -98,7 +113,7 @@ class MediaDownloadService @Inject constructor(
           contentValues,
         ) ?: return@withContext Result.failure(Exception("Failed to create MediaStore entry"))
 
-        showDownloadCompleteNotification(fileName)
+        showDownloadCompleteNotification(imageFile.name)
         Result.success(uri.toString())
       }
     } catch (e: Exception) {
@@ -114,8 +129,7 @@ class MediaDownloadService @Inject constructor(
     isVideo: Boolean = false,
   ): Result<String> = withContext(Dispatchers.IO) {
     try {
-      val extension = mimeType.substringAfterLast("/")
-      val fileName = "$displayName.$extension"
+      val fileName = MediaTransferSecurity.sanitizedFileName(displayName, mimeType, "catbird")
 
       val collection = if (isVideo) {
         MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -140,13 +154,20 @@ class MediaDownloadService @Inject constructor(
         val uri = context.contentResolver.insert(collection, contentValues)
           ?: return@withContext Result.failure(Exception("Failed to create MediaStore entry"))
 
-        context.contentResolver.openOutputStream(uri)?.use { stream ->
-          stream.write(bytes)
-        } ?: return@withContext Result.failure(Exception("Failed to open output stream"))
+        try {
+          val stream = context.contentResolver.openOutputStream(uri)
+            ?: throw IOException("Failed to open output stream")
+          stream.use { output ->
+            output.write(bytes)
+          }
 
-        contentValues.clear()
-        contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-        context.contentResolver.update(uri, contentValues, null, null)
+          contentValues.clear()
+          contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+          context.contentResolver.update(uri, contentValues, null, null)
+        } catch (e: Throwable) {
+          runCatching { context.contentResolver.delete(uri, null, null) }
+          throw e
+        }
 
         showDownloadCompleteNotification(fileName)
         Result.success(uri.toString())
@@ -156,14 +177,13 @@ class MediaDownloadService @Inject constructor(
         } else {
           File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Catbird")
         }
-        if (!targetDir.exists()) targetDir.mkdirs()
-        val targetFile = File(targetDir, fileName)
+        val targetFile = MediaTransferSecurity.resolveConfinedFile(targetDir, displayName, mimeType, "catbird")
         targetFile.outputStream().use { stream ->
           stream.write(bytes)
         }
 
         val contentValues = ContentValues().apply {
-          put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+          put(MediaStore.MediaColumns.DISPLAY_NAME, targetFile.name)
           put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
           @Suppress("DEPRECATION")
           put(MediaStore.MediaColumns.DATA, targetFile.absolutePath)
@@ -172,7 +192,7 @@ class MediaDownloadService @Inject constructor(
         val uri = context.contentResolver.insert(collection, contentValues)
           ?: return@withContext Result.failure(Exception("Failed to create MediaStore entry"))
 
-        showDownloadCompleteNotification(fileName)
+        showDownloadCompleteNotification(targetFile.name)
         Result.success(uri.toString())
       }
     } catch (e: Exception) {
@@ -187,74 +207,112 @@ class MediaDownloadService @Inject constructor(
     mimeType: String,
     isVideo: Boolean = false,
   ): Result<String> = withContext(Dispatchers.IO) {
+    var notifiedFileName: String? = null
     try {
-      showDownloadStartNotification(displayName)
-      val extension = mimeType.substringAfterLast("/")
-      val fileName = "$displayName.$extension"
+      val safeUrl = MediaTransferSecurity.validateHttpsMediaUrl(url)
+      val fileName = MediaTransferSecurity.sanitizedFileName(displayName, mimeType, "catbird")
+      notifiedFileName = fileName
+      showDownloadStartNotification(fileName)
 
-      val collection = if (isVideo) {
-        MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-      } else {
-        MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-      }
+      val request = Request.Builder()
+        .url(safeUrl)
+        .get()
+        .build()
 
-      if (Build.VERSION.SDK_INT >= 29) {
-        val relativePath = if (isVideo) {
-          "${Environment.DIRECTORY_MOVIES}/Catbird"
+      httpsClient.newCall(request).execute().use { response ->
+        if (!response.request.url.isHttps) {
+          throw IOException("Refused redirect to non-HTTPS URL")
+        }
+        if (!response.isSuccessful) {
+          throw IOException("Media download failed with HTTP ${response.code}")
+        }
+        val body = response.body
+        val declaredLength = body.contentLength()
+        if (declaredLength > maxDownloadBytes) {
+          throw MediaSizeLimitExceededException(
+            "Media Content-Length $declaredLength exceeds maximum allowed size of $maxDownloadBytes bytes",
+          )
+        }
+
+        val collection = if (isVideo) {
+          MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         } else {
-          "${Environment.DIRECTORY_PICTURES}/Catbird"
+          MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         }
 
-        val contentValues = ContentValues().apply {
-          put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-          put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-          put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-          put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-
-        val uri = context.contentResolver.insert(collection, contentValues)
-          ?: return@withContext Result.failure(Exception("Failed to create MediaStore entry"))
-
-        context.contentResolver.openOutputStream(uri)?.use { output ->
-          URL(url).openStream().use { input ->
-            input.copyTo(output)
+        if (Build.VERSION.SDK_INT >= 29) {
+          val relativePath = if (isVideo) {
+            "${Environment.DIRECTORY_MOVIES}/Catbird"
+          } else {
+            "${Environment.DIRECTORY_PICTURES}/Catbird"
           }
-        } ?: return@withContext Result.failure(Exception("Failed to open output stream"))
 
-        contentValues.clear()
-        contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-        context.contentResolver.update(uri, contentValues, null, null)
+          val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+          }
 
-        showDownloadCompleteNotification(fileName)
-        Result.success(uri.toString())
-      } else {
-        val targetDir = if (isVideo) {
-          File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Catbird")
+          val uri = context.contentResolver.insert(collection, contentValues)
+            ?: return@withContext Result.failure(Exception("Failed to create MediaStore entry"))
+
+          try {
+            val output = context.contentResolver.openOutputStream(uri)
+              ?: throw IOException("Failed to open output stream")
+            output.use { out ->
+              body.byteStream().use { input ->
+                MediaTransferSecurity.copyBounded(input, out, maxDownloadBytes)
+              }
+            }
+
+            contentValues.clear()
+            contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            context.contentResolver.update(uri, contentValues, null, null)
+          } catch (e: Throwable) {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+            throw e
+          }
+
+          showDownloadCompleteNotification(fileName)
+          Result.success(uri.toString())
         } else {
-          File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Catbird")
-        }
-        if (!targetDir.exists()) targetDir.mkdirs()
-        val targetFile = File(targetDir, fileName)
-        targetFile.outputStream().use { output ->
-          URL(url).openStream().use { input ->
-            input.copyTo(output)
+          val targetDir = if (isVideo) {
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Catbird")
+          } else {
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Catbird")
           }
+          val targetFile = MediaTransferSecurity.resolveConfinedFile(targetDir, displayName, mimeType, "catbird")
+          try {
+            targetFile.outputStream().use { output ->
+              body.byteStream().use { input ->
+                MediaTransferSecurity.copyBounded(input, output, maxDownloadBytes)
+              }
+            }
+          } catch (e: Throwable) {
+            runCatching { targetFile.delete() }
+            throw e
+          }
+
+          val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, targetFile.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            @Suppress("DEPRECATION")
+            put(MediaStore.MediaColumns.DATA, targetFile.absolutePath)
+          }
+
+          val uri = context.contentResolver.insert(collection, contentValues)
+            ?: run {
+              runCatching { targetFile.delete() }
+              return@withContext Result.failure(Exception("Failed to create MediaStore entry"))
+            }
+
+          showDownloadCompleteNotification(targetFile.name)
+          Result.success(uri.toString())
         }
-
-        val contentValues = ContentValues().apply {
-          put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-          put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-          @Suppress("DEPRECATION")
-          put(MediaStore.MediaColumns.DATA, targetFile.absolutePath)
-        }
-
-        val uri = context.contentResolver.insert(collection, contentValues)
-          ?: return@withContext Result.failure(Exception("Failed to create MediaStore entry"))
-
-        showDownloadCompleteNotification(fileName)
-        Result.success(uri.toString())
       }
     } catch (e: Exception) {
+      notifiedFileName?.let(::cancelDownloadNotification)
       Timber.e(e, "$TAG: Failed to download media from URL")
       Result.failure(e)
     }
@@ -295,5 +353,10 @@ class MediaDownloadService @Inject constructor(
 
     val manager = context.getSystemService(NotificationManager::class.java)
     manager.notify(fileName.hashCode(), notification)
+  }
+
+  private fun cancelDownloadNotification(fileName: String) {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    manager.cancel(fileName.hashCode())
   }
 }

@@ -5,6 +5,7 @@ import java.net.URLEncoder
 
 object Routes {
     const val LOGIN = "login"
+    const val ADD_ACCOUNT = "auth/add_account"
     const val ONBOARDING = "onboarding"
 
     // Tab roots
@@ -14,6 +15,8 @@ object Routes {
     const val HASHTAG = "hashtag/{tag}?author={author}"
     const val TOPIC = "topic/{topic}"
     const val STARTER_PACK = "starterpack/{did}/{rkey}?new={new}"
+    const val STARTER_PACK_SHORT = "starterpack/short/{code}"
+    const val STARTER_PACK_LANDING = "starterpack_landing?uri={uri}&shortCode={shortCode}"
     const val STARTER_PACK_WIZARD = "starterpack/wizard?editRkey={editRkey}&targetDid={targetDid}"
     const val PROFILE_SEARCH = "profile/{did}/search"
     const val NOTIFICATIONS = "notifications"
@@ -37,7 +40,7 @@ object Routes {
     const val GROUP_DETAIL = "group_detail/{conversationId}"
     const val ADD_MEMBER = "add_member/{conversationId}"
     const val MEMBER_HISTORY = "member_history/{conversationId}"
-    const val POST_COMPOSER = "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}&initialText={initialText}&openGallery={openGallery}"
+    const val POST_COMPOSER = "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}&initialText={initialText}&openGallery={openGallery}&sharedImageUris={sharedImageUris}&sharedVideoUri={sharedVideoUri}"
     const val FEED_PICKER = "feed_picker"
     const val FEED_DETAIL = "feed/{feedUri}"
     const val FEED_DISCOVERY = "feeds/discover"
@@ -95,22 +98,23 @@ object Routes {
         return if (params.isEmpty()) "video_feed" else "video_feed?${params.joinToString("&")}"
     }
     fun listDetail(listUri: String) = "lists/${URLEncoder.encode(listUri, "UTF-8")}"
-    fun profile(did: String) = "profile/$did"
-    fun profileFollowers(did: String) = "profile/$did/followers"
-    fun profileFollowing(did: String) = "profile/$did/following"
-    fun profileKnownFollowers(did: String) = "profile/$did/known_followers"
-    fun conversationDetail(conversationId: String) = "conversation/$conversationId"
-    fun labelerLikedBy(did: String) = "profile/$did/labeler/liked-by"
+    fun profile(did: String) = "profile/${encodePathSegment(did)}"
+    fun profileFollowers(did: String) = "profile/${encodePathSegment(did)}/followers"
+    fun profileFollowing(did: String) = "profile/${encodePathSegment(did)}/following"
+    fun profileKnownFollowers(did: String) = "profile/${encodePathSegment(did)}/known_followers"
+    fun conversationDetail(conversationId: String) = "conversation/${encodePathSegment(conversationId)}"
+    fun labelerLikedBy(did: String) = "profile/${encodePathSegment(did)}/labeler/liked-by"
     fun bskyConversation(convoId: String, pendingEmbedUri: String? = null): String {
+        val encodedConvoId = encodePathSegment(convoId)
         return if (pendingEmbedUri != null) {
-            "bsky_conversation/$convoId?pendingEmbedUri=${URLEncoder.encode(pendingEmbedUri, "UTF-8")}"
+            "bsky_conversation/$encodedConvoId?pendingEmbedUri=${URLEncoder.encode(pendingEmbedUri, "UTF-8")}"
         } else {
-            "bsky_conversation/$convoId"
+            "bsky_conversation/$encodedConvoId"
         }
     }
-    fun groupDetail(conversationId: String) = "group_detail/$conversationId"
-    fun addMember(conversationId: String) = "add_member/$conversationId"
-    fun memberHistory(conversationId: String) = "member_history/$conversationId"
+    fun groupDetail(conversationId: String) = "group_detail/${encodePathSegment(conversationId)}"
+    fun addMember(conversationId: String) = "add_member/${encodePathSegment(conversationId)}"
+    fun memberHistory(conversationId: String) = "member_history/${encodePathSegment(conversationId)}"
     fun search(q: String? = null, tab: String? = null): String {
         val params = mutableListOf<String>()
         if (q != null) params.add("q=${URLEncoder.encode(q, "UTF-8")}")
@@ -146,13 +150,23 @@ object Routes {
             "starterpack/${URLEncoder.encode(uri, "UTF-8")}/main?new=false"
         }
     }
+    fun starterPackShort(code: String): String =
+        "starterpack/short/${URLEncoder.encode(code, "UTF-8")}"
+
+    fun starterPackLanding(uri: String? = null, shortCode: String? = null): String {
+        val params = mutableListOf<String>()
+        if (!uri.isNullOrBlank()) params.add("uri=${URLEncoder.encode(uri, "UTF-8")}")
+        if (!shortCode.isNullOrBlank()) params.add("shortCode=${URLEncoder.encode(shortCode, "UTF-8")}")
+        return if (params.isEmpty()) "starterpack_landing" else "starterpack_landing?${params.joinToString("&")}"
+    }
+
     fun starterPackWizard(editRkey: String? = null, targetDid: String? = null): String {
         val params = mutableListOf<String>()
         if (editRkey != null) params.add("editRkey=${URLEncoder.encode(editRkey, "UTF-8")}")
         if (targetDid != null) params.add("targetDid=${URLEncoder.encode(targetDid, "UTF-8")}")
         return if (params.isEmpty()) "starterpack/wizard" else "starterpack/wizard?${params.joinToString("&")}"
     }
-    fun profileSearch(did: String): String = "profile/$did/search"
+    fun profileSearch(did: String): String = "profile/${encodePathSegment(did)}/search"
 
     fun composer(
         replyToUri: String? = null,
@@ -160,6 +174,8 @@ object Routes {
         mention: String? = null,
         initialText: String? = null,
         openGallery: Boolean = false,
+        sharedImageUris: List<String>? = null,
+        sharedVideoUri: String? = null,
     ): String {
         val params = mutableListOf<String>()
         if (replyToUri != null) {
@@ -177,6 +193,12 @@ object Routes {
         if (openGallery) {
             params.add("openGallery=true")
         }
+        if (!sharedImageUris.isNullOrEmpty()) {
+            params.add("sharedImageUris=${ShareIntentParser.encodeUriList(sharedImageUris)}")
+        }
+        if (!sharedVideoUri.isNullOrBlank()) {
+            params.add("sharedVideoUri=${ShareIntentParser.encodeSingleUri(sharedVideoUri)}")
+        }
         return if (params.isEmpty()) {
             "post_composer"
         } else {
@@ -184,7 +206,18 @@ object Routes {
         }
     }
 
+    internal fun encodePathSegment(value: String): String {
+        val encoded = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        return when (encoded) {
+            "." -> "%2E"
+            ".." -> "%2E%2E"
+            else -> encoded
+        }
+    }
+
     // Extractors
+    fun decodeRouteParam(encoded: String): String =
+        runCatching { URLDecoder.decode(encoded, "UTF-8") }.getOrDefault(encoded)
     fun decodePostUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")
     fun decodeFeedUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")
     fun decodeListUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")

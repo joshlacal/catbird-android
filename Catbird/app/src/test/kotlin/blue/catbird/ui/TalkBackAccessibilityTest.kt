@@ -10,7 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
-import blue.catbird.feature.chat.QuotedParentChip
+import blue.catbird.feature.chat.components.QuotedParentChip
 import blue.catbird.ui.components.ActionButton
 import org.junit.Rule
 import org.junit.Test

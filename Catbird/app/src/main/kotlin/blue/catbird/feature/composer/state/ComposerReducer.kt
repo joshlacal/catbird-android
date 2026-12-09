@@ -7,7 +7,13 @@ private val BSKY_POST_URL_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 
-fun isBskyPostUrl(url: String): Boolean = BSKY_POST_URL_REGEX.containsMatchIn(url)
+private val AT_POST_URI_REGEX = Regex(
+    "^at://([^/]+)/app\\.bsky\\.feed\\.post/([^/?#]+)$",
+    RegexOption.IGNORE_CASE
+)
+
+fun isBskyPostUrl(url: String): Boolean =
+    BSKY_POST_URL_REGEX.containsMatchIn(url) || AT_POST_URI_REGEX.matches(url.trim())
 
 const val MAX_GALLERY_IMAGES = 10
 const val MAX_POST_LANGUAGES = 3
@@ -117,7 +123,18 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
 
         is ComposerAction.SetVideoState -> {
             state.updatePost(action.postId) { post ->
-                post.copy(video = action.videoState)
+                val existing = post.video
+                val mergedAlt = action.videoState.altText.ifBlank { existing?.altText ?: "" }
+                val mergedCaptions = action.videoState.captions.ifEmpty { existing?.captions ?: emptyList() }
+                val mergedVideo = when (val next = action.videoState) {
+                    is ComposerVideoState.Idle -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Transcoding -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Uploading -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Processing -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Done -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    is ComposerVideoState.Error -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                }
+                post.copy(video = mergedVideo)
             }
         }
 
@@ -227,9 +244,28 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
             }.copy(isDirty = true)
         }
 
+        is ComposerAction.SetQuote -> {
+            state.updatePost(action.postId) { post ->
+                post.copy(
+                    quoteUri = action.uri,
+                    quotePreview = action.preview,
+                )
+            }.copy(isDirty = true)
+        }
+
+        is ComposerAction.UpdateQuotePreview -> {
+            state.updatePost(action.postId) { post ->
+                if (post.quoteUri == null) {
+                    post
+                } else {
+                    post.copy(quotePreview = action.preview)
+                }
+            }
+        }
+
         is ComposerAction.RemoveQuote -> {
             state.updatePost(action.postId) { post ->
-                post.copy(quoteUri = null)
+                post.copy(quoteUri = null, quotePreview = null)
             }.copy(isDirty = true)
         }
 

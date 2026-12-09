@@ -5,20 +5,17 @@ import androidx.core.os.LocaleListCompat
 import java.util.Locale
 
 object AppLocales {
+    /**
+     * Verified locales that ship packaged Android string resources (`res/values` + `res/values-<tag>`).
+     * Keep this registry strictly in sync with `res/xml/locales_config.xml` and `res/values-<tag>/`.
+     */
+    val SHIPPED_LOCALE_TAGS: Set<String> = setOf("en", "es", "ja")
+
     val APP_LANGUAGES: List<Pair<String, String>> = listOf(
         "" to "System Default",
         "en" to "English",
-        "de" to "Deutsch",
-        "es" to "Español",
-        "fr" to "Français",
-        "it" to "Italiano",
-        "ja" to "日本語",
-        "ko" to "한국어",
-        "pt-BR" to "Português (Brasil)",
-        "ru" to "Русский",
-        "uk" to "Українська",
-        "zh-CN" to "简体中文",
-        "zh-TW" to "繁體中文",
+        "es" to "Español (Beta)",
+        "ja" to "日本語 (Beta)",
     )
 
     val ALL_LANGUAGES: List<Pair<String, String>> by lazy {
@@ -32,11 +29,23 @@ object AppLocales {
             .sortedBy { it.second }
     }
 
+    /**
+     * Returns [tag] when it is blank (System Default) or maps to a shipped interface locale;
+     * otherwise falls back cleanly to `""` (System Default) so upgraded devices that previously
+     * selected an unshipped language never crash or render an invalid picker state.
+     */
+    fun sanitizeAppLanguageTag(tag: String?): String {
+        val normalized = tag?.trim().orEmpty()
+        if (normalized.isEmpty()) return ""
+        return if (normalized in SHIPPED_LOCALE_TAGS) normalized else ""
+    }
+
     fun applyAppLanguage(tag: String) {
-        val locales = if (tag.isBlank()) {
+        val sanitized = sanitizeAppLanguageTag(tag)
+        val locales = if (sanitized.isBlank()) {
             LocaleListCompat.getEmptyLocaleList()
         } else {
-            LocaleListCompat.forLanguageTags(tag)
+            LocaleListCompat.forLanguageTags(sanitized)
         }
         AppCompatDelegate.setApplicationLocales(locales)
     }

@@ -139,6 +139,7 @@ fun ConversationListScreen(
             }
         },
         onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+        onDismissSpacesBanner = viewModel::dismissSpacesBanner,
     )
 
     // MLS action sheet
@@ -273,6 +274,7 @@ internal fun ConversationInboxContent(
     onOpen: (UnifiedConversation) -> Unit,
     onLongPress: (UnifiedConversation) -> Unit,
     onOpenLabyrinthSettings: () -> Unit = {},
+    onDismissSpacesBanner: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val listState = rememberLazyListState()
@@ -345,11 +347,15 @@ internal fun ConversationInboxContent(
                 }
             } else if (showEmpty) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    blue.catbird.mls.SpacesRequiredBanner(
-                        status = uiState.spacesStatus,
-                        mlsEnabled = uiState.mlsEnabled,
-                        onOpenLabyrinthSettings = onOpenLabyrinthSettings,
-                    )
+                    if (uiState.mlsEnabled && !uiState.spacesStatus.eligible && !uiState.isSpacesBannerDismissed) {
+                        blue.catbird.mls.SpacesRequiredBanner(
+                            status = uiState.spacesStatus,
+                            mlsEnabled = uiState.mlsEnabled,
+                            isDismissed = uiState.isSpacesBannerDismissed,
+                            onDismiss = onDismissSpacesBanner,
+                            onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -367,12 +373,16 @@ internal fun ConversationInboxContent(
                         .fillMaxSize()
                         .testTag("conversation_list"),
                 ) {
-                    item(key = "spaces_required_banner") {
-                        blue.catbird.mls.SpacesRequiredBanner(
-                            status = uiState.spacesStatus,
-                            mlsEnabled = uiState.mlsEnabled,
-                            onOpenLabyrinthSettings = onOpenLabyrinthSettings,
-                        )
+                    if (uiState.mlsEnabled && !uiState.spacesStatus.eligible && !uiState.isSpacesBannerDismissed) {
+                        item(key = "spaces_required_banner") {
+                            blue.catbird.mls.SpacesRequiredBanner(
+                                status = uiState.spacesStatus,
+                                mlsEnabled = uiState.mlsEnabled,
+                                isDismissed = uiState.isSpacesBannerDismissed,
+                                onDismiss = onDismissSpacesBanner,
+                                onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                            )
+                        }
                     }
                     val inlineError = uiState.error
                     if (inlineError != null) {

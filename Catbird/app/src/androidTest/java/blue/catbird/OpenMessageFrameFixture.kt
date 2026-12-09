@@ -10,6 +10,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import blue.catbird.mls.CatbirdMlsClient
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.navigation.InternalNotificationIntentAuth
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,8 +23,11 @@ internal fun verifyOpenMessageRemoval(
     did: String, conversation: String, removedId: String, guardId: String, removedText: String, guardText: String,
 ): JSONObject {
     val ui = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-    val intent = Intent(context, MainActivity::class.java).putExtra("notification_route", "conversation/$conversation")
-        .putExtra("notification_recipient_did", did)
+    val intent = InternalNotificationIntentAuth.attachToken(
+        Intent(context, MainActivity::class.java)
+            .putExtra("notification_route", "conversation/$conversation")
+            .putExtra("notification_recipient_did", did),
+    )
     val ready = File(context.filesDir, "chat-open-marker-ready")
     val committed = File(context.filesDir, "chat-open-marker-committed")
     ready.delete()

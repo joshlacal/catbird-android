@@ -191,6 +191,21 @@ class FeedTunerTest {
     }
 
     @Test
+    fun `preferredLangOnly does not leak non-matching posts on subsequent pages once matched`() {
+        val tuner = FeedTuner(listOf(FeedTuner.preferredLangOnly(listOf("en"))))
+        val page1 = tuner.tune(listOf(post("at://p/en1", langs = listOf("en"))))
+        assertEquals(1, page1.size)
+
+        // Page 2 has only non-matching posts -> must be dropped instead of falling back
+        val page2 = tuner.tune(listOf(post("at://p/fr1", langs = listOf("fr")), post("at://p/ja1", langs = listOf("ja"))))
+        assertTrue("Non-matching page 2 must not leak once page 1 matched", page2.isEmpty())
+
+        // Dry-run peek with non-matching post also returns empty
+        val peek = tuner.tune(listOf(post("at://p/fr2", langs = listOf("fr"))), dryRun = true)
+        assertTrue("Dry run must respect prior preferred-lang match", peek.isEmpty())
+    }
+
+    @Test
     fun `removeOrphans and removeMutedThreads drop matching slices`() {
         val tuner = FeedTuner(listOf(FeedTuner.removeOrphans, FeedTuner.removeMutedThreads))
 

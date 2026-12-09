@@ -371,13 +371,11 @@ class WizardAndOnboardingInsetsAdversarialTest {
     fun test9_onboardingScreen_allStepsActionButtons_housedWithinBottomBar() {
         // Step 1: INTERESTS -> Button("Continue")
         // Step 2: SUGGESTED_ACCOUNTS -> Button("Continue")
-        // Step 3: SUGGESTED_STARTER_PACKS -> Button("Continue")
-        // Step 4: FINISHED -> Button("Get Started")
+        // Step 3: SUGGESTED_STARTER_PACKS -> Button("Get Started")
         val steps = listOf(
             OnboardingStep.INTERESTS to "Continue",
             OnboardingStep.SUGGESTED_ACCOUNTS to "Continue",
-            OnboardingStep.SUGGESTED_STARTER_PACKS to "Continue",
-            OnboardingStep.FINISHED to "Get Started",
+            OnboardingStep.SUGGESTED_STARTER_PACKS to "Get Started",
         )
 
         steps.forEach { (step, expectedButton) ->

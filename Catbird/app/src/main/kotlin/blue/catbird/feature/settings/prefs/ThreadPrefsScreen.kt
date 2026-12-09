@@ -2,6 +2,7 @@ package blue.catbird.feature.settings.prefs
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.feature.settings.SettingsSectionHeader
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,7 +68,11 @@ fun ThreadPrefsScreen(
                 .padding(paddingValues),
         ) {
             item {
-                SectionHeader("Sort Replies")
+                SettingsSectionHeader(
+                    title = "Sort Replies",
+                    style = MaterialTheme.typography.titleSmall,
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
 
             item {
@@ -116,7 +122,11 @@ fun ThreadPrefsScreen(
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             item {
-                SectionHeader("Layout")
+                SettingsSectionHeader(
+                    title = "Layout",
+                    style = MaterialTheme.typography.titleSmall,
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
 
             item {
@@ -151,15 +161,5 @@ private fun SortOptionRow(
             )
         },
         modifier = Modifier.clickable(onClick = onClick),
-    )
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
 }

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bottom navigation chrome -->
+    <string name="nav_home">Inicio</string>
+    <string name="nav_search">Buscar</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_notifications">Notificaciones</string>
+    <string name="nav_alerts_short">Alertas</string>
+    <string name="nav_profile">Perfil</string>
+
+    <!-- Settings home shell -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_back">Atrás</string>
+    <string name="settings_switch_account">Cambiar de cuenta</string>
+    <string name="settings_add_another_account">Añadir otra cuenta</string>
+    <string name="settings_group_account_privacy">Cuenta y privacidad</string>
+    <string name="settings_row_account">Cuenta</string>
+    <string name="settings_row_privacy_security">Privacidad y seguridad</string>
+    <string name="settings_row_moderation">Moderación</string>
+    <string name="settings_row_notifications">Notificaciones</string>
+    <string name="settings_group_preferences">Preferencias</string>
+    <string name="settings_row_content_media">Contenido y multimedia</string>
+    <string name="settings_row_appearance">Apariencia</string>
+    <string name="settings_row_accessibility">Accesibilidad</string>
+    <string name="settings_row_languages">Idiomas</string>
+    <string name="settings_row_app_icon">Icono de la app</string>
+    <string name="settings_row_automation_label">Etiqueta de automatización</string>
+    <string name="settings_row_beta_features">Funciones beta</string>
+    <string name="settings_group_communication_devices">Comunicación y dispositivos</string>
+    <string name="settings_row_chat">Chat</string>
+    <string name="settings_row_devices_mls">Dispositivos</string>
+    <string name="settings_group_about">Acerca de</string>
+    <string name="settings_row_about">Ayuda y acerca de</string>
+    <string name="settings_sign_out_all">Cerrar sesión en todas las cuentas</string>
+
+    <!-- Language settings -->
+    <string name="languages_title">Idiomas</string>
+    <string name="languages_section_app">Idioma de la app</string>
+    <string name="languages_app_interface_label">Idioma de la interfaz</string>
+    <string name="languages_system_default">Predeterminado del sistema</string>
+    <string name="languages_rollout_notice">Más idiomas de interfaz se irán añadiendo progresivamente. La traducción y los filtros de idioma de contenido ya admiten todos los idiomas.</string>
+    <string name="languages_section_translation">Traducción</string>
+    <string name="languages_primary_label">Idioma principal (destino de traducción)</string>
+    <string name="languages_section_content">Idiomas de contenido</string>
+    <string name="languages_content_description">Selecciona los idiomas que quieres ver en tus feeds.</string>
+    <string name="languages_content_all_shown">Se mostrarán todos los idiomas en tus feeds.</string>
+    <string name="languages_add_more">Añadir más idiomas…</string>
+    <string name="languages_dialog_title">Seleccionar idiomas de contenido</string>
+    <string name="languages_search_hint">Buscar idiomas</string>
+    <string name="languages_done">Listo</string>
+</resources>

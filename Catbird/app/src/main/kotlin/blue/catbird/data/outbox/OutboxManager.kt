@@ -36,7 +36,11 @@ interface OutboxManager {
      * Optimistically enqueues an unlike action.
      * Returns the generated action ID.
      */
-    suspend fun enqueueUnlike(likeUri: String, ownerDid: String? = null): String
+    suspend fun enqueueUnlike(
+        likeUri: String,
+        ownerDid: String? = null,
+        postUri: String = "",
+    ): String
 
     /**
      * Optimistically enqueues a repost action.
@@ -48,7 +52,11 @@ interface OutboxManager {
      * Optimistically enqueues an unrepost action.
      * Returns the generated action ID.
      */
-    suspend fun enqueueUnrepost(repostUri: String, ownerDid: String? = null): String
+    suspend fun enqueueUnrepost(
+        repostUri: String,
+        ownerDid: String? = null,
+        postUri: String = "",
+    ): String
 
     /**
      * Optimistically enqueues an MLS chat message.

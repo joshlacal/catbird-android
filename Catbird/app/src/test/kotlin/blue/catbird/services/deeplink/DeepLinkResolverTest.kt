@@ -352,30 +352,46 @@ class DeepLinkResolverTest {
   // -----------------------------------------------------------------------
 
   @Test
-  fun `intent with MLS conversationId routes to conversation detail`() {
+  fun `unauthenticated intent with conversationId extra is rejected`() {
     val intent = android.content.Intent().apply {
       putExtra("conversationId", "mls-convo-123")
       putExtra("is_bsky", false)
     }
     val result = DeepLinkHandler.parse(intent)
+    assertNull(result.route)
+  }
+
+  @Test
+  fun `authenticated intent with MLS conversationId routes to conversation detail`() {
+    val intent = blue.catbird.navigation.InternalNotificationIntentAuth.attachToken(
+      android.content.Intent().apply {
+        putExtra("conversationId", "mls-convo-123")
+        putExtra("is_bsky", false)
+      },
+    )
+    val result = DeepLinkHandler.parse(intent)
     assertEquals(Routes.conversationDetail("mls-convo-123"), result.route)
   }
 
   @Test
-  fun `intent with Bluesky conversationId routes to bsky conversation detail`() {
-    val intent = android.content.Intent().apply {
-      putExtra("conversationId", "bsky-convo-456")
-      putExtra("is_bsky", true)
-    }
+  fun `authenticated intent with Bluesky conversationId routes to bsky conversation detail`() {
+    val intent = blue.catbird.navigation.InternalNotificationIntentAuth.attachToken(
+      android.content.Intent().apply {
+        putExtra("conversationId", "bsky-convo-456")
+        putExtra("is_bsky", true)
+      },
+    )
     val result = DeepLinkHandler.parse(intent)
     assertEquals(Routes.bskyConversation("bsky-convo-456"), result.route)
   }
 
   @Test
-  fun `intent with convo_id alias routes properly`() {
-    val intent = android.content.Intent().apply {
-      putExtra("convo_id", "mls-alias-789")
-    }
+  fun `authenticated intent with convo_id alias routes properly`() {
+    val intent = blue.catbird.navigation.InternalNotificationIntentAuth.attachToken(
+      android.content.Intent().apply {
+        putExtra("convo_id", "mls-alias-789")
+      },
+    )
     val result = DeepLinkHandler.parse(intent)
     assertEquals(Routes.conversationDetail("mls-alias-789"), result.route)
   }

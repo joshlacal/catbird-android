@@ -25,8 +25,7 @@ import androidx.room.PrimaryKey
     tableName = "bluesky_conversations",
     primaryKeys = ["ownerDid", "convoId"],
     indices = [
-        Index(value = ["ownerDid"]),
-        Index(value = ["lastActivityAt"]),
+        Index(value = ["ownerDid", "lastActivityAt"]),
     ],
 )
 data class BlueskyConversationEntity(

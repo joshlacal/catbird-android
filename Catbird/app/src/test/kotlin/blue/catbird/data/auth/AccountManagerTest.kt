@@ -65,4 +65,26 @@ class AccountManagerTest {
 
         assertEquals("did:plc:b", manager.currentDid.value)
     }
+
+    @Test
+    fun `degrades cleanly to empty state when encrypted store fails closed on init`() = runTest {
+        coEvery { gatewayStore.getAllDids() } throws EncryptedStoreException("AndroidKeyStore unavailable")
+
+        val manager = AccountManager(gatewayStore, sessionManager)
+
+        assertEquals(emptyList<Account>(), manager.accounts.value)
+        assertNull(manager.currentDid.value)
+    }
+
+    @Test
+    fun `degrades cleanly to empty state when SessionManager fails closed on init`() = runTest {
+        coEvery { gatewayStore.getAllDids() } returns listOf("did:plc:a")
+        coEvery { gatewayStore.getCurrentDid() } returns "did:plc:a"
+        every { sessionManager.getAccountsMetadata() } throws EncryptedStoreException("AndroidKeyStore unavailable")
+
+        val manager = AccountManager(gatewayStore, sessionManager)
+
+        assertEquals(emptyList<Account>(), manager.accounts.value)
+        assertNull(manager.currentDid.value)
+    }
 }

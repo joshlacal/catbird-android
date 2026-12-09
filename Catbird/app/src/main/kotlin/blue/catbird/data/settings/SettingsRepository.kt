@@ -2,10 +2,13 @@ package blue.catbird.data.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -131,6 +134,25 @@ sealed class AccentChoice {
   }
 }
 
+@Immutable
+data class UiPreferences(
+  val themeMode: ThemeMode = ThemeMode.SYSTEM,
+  val darkThemeStyle: DarkThemeStyle = DarkThemeStyle.DIM,
+  val accentColor: AccentChoice = AccentChoice.Brand("catbird"),
+  val fontFamily: AppFontFamily = AppFontFamily.SYSTEM,
+  val textSize: TextSize = TextSize.DEFAULT,
+  val largeAltBadgeEnabled: Boolean = false,
+  val hapticsDisabled: Boolean = false,
+)
+
+@Serializable
+data class PendingStarterPackContext(
+  val uri: String? = null,
+  val shortCode: String? = null,
+  val name: String? = null,
+  val creatorHandle: String? = null,
+)
+
 data class MLSPushTokenTerminalFailureNotice(
   val responseCode: Int?,
   val reason: String,
@@ -193,6 +215,42 @@ class SettingsRepository(context: Context) {
     set(value) = prefs.edit().putBoolean(KEY_HAPTICS_DISABLED, value).apply()
 
   fun observeHapticsDisabled(): Flow<Boolean> = observeKey(KEY_HAPTICS_DISABLED) { hapticsDisabled }
+
+  val uiPreferences: UiPreferences
+    get() = UiPreferences(
+      themeMode = themeMode,
+      darkThemeStyle = darkThemeStyle,
+      accentColor = accentColor,
+      fontFamily = fontFamily,
+      textSize = textSize,
+      largeAltBadgeEnabled = largeAltBadgeEnabled,
+      hapticsDisabled = hapticsDisabled,
+    )
+
+  fun observeUiPreferences(): Flow<UiPreferences> = combine(
+    combine(
+      observeTheme(),
+      observeDarkThemeStyle(),
+      observeAccentColor(),
+      observeFontFamily(),
+      observeTextSize(),
+    ) { theme, darkStyle, accent, font, size ->
+      UiPreferences(
+        themeMode = theme,
+        darkThemeStyle = darkStyle,
+        accentColor = accent,
+        fontFamily = font,
+        textSize = size,
+      )
+    },
+    observeLargeAltBadgeEnabled(),
+    observeHapticsDisabled(),
+  ) { base, largeAlt, hapticsOff ->
+    base.copy(
+      largeAltBadgeEnabled = largeAlt,
+      hapticsDisabled = hapticsOff,
+    )
+  }.distinctUntilChanged()
 
   // -- Content preferences --------------------------------------------------
 
@@ -454,6 +512,26 @@ class SettingsRepository(context: Context) {
   fun observeOnboardingCompleted(): Flow<Boolean> =
     observeKey(KEY_ONBOARDING_COMPLETED) { onboardingCompleted }
 
+  var pendingStarterPack: PendingStarterPackContext?
+    get() {
+      val raw = prefs.getString(KEY_PENDING_STARTER_PACK, null) ?: return null
+      return try {
+        Json.decodeFromString<PendingStarterPackContext>(raw)
+      } catch (_: Exception) {
+        null
+      }
+    }
+    set(value) {
+      if (value == null) {
+        prefs.edit().remove(KEY_PENDING_STARTER_PACK).apply()
+      } else {
+        prefs.edit().putString(KEY_PENDING_STARTER_PACK, Json.encodeToString(value)).apply()
+      }
+    }
+
+  fun observePendingStarterPack(): Flow<PendingStarterPackContext?> =
+    observeKey(KEY_PENDING_STARTER_PACK) { pendingStarterPack }
+
   var progressGuideDismissed: Boolean
     get() = prefs.getBoolean(KEY_PROGRESS_GUIDE_DISMISSED, false)
     set(value) = prefs.edit().putBoolean(KEY_PROGRESS_GUIDE_DISMISSED, value).apply()
@@ -490,8 +568,11 @@ class SettingsRepository(context: Context) {
     observeKey(KEY_TRENDING_VIDEOS_DISABLED) { trendingVideosDisabled }
 
   var appLanguage: String
-    get() = prefs.getString(KEY_APP_LANGUAGE, "") ?: ""
-    set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+    get() = blue.catbird.util.AppLocales.sanitizeAppLanguageTag(prefs.getString(KEY_APP_LANGUAGE, ""))
+    set(value) {
+      val sanitized = blue.catbird.util.AppLocales.sanitizeAppLanguageTag(value)
+      prefs.edit().putString(KEY_APP_LANGUAGE, sanitized).apply()
+    }
 
   fun observeAppLanguage(): Flow<String> =
     observeKey(KEY_APP_LANGUAGE) { appLanguage }
@@ -594,6 +675,21 @@ class SettingsRepository(context: Context) {
 
   fun observeMlsChatEnabled(): Flow<Boolean> = observeKey(KEY_MLS_CHAT_ENABLED) { mlsChatEnabled }
 
+  /**
+   * Persists the eligibility fingerprint for which the user dismissed the
+   * encrypted chat unavailability banner in the Chats tab. Automatically stops
+   * matching if eligibility status changes.
+   */
+  var encryptedChatBannerDismissedKey: String?
+    get() = prefs.getString(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED, null)
+    set(value) = prefs.edit().apply {
+      if (value == null) remove(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED)
+      else putString(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED, value)
+    }.apply()
+
+  fun observeEncryptedChatBannerDismissedKey(): Flow<String?> =
+    observeKey(KEY_ENCRYPTED_CHAT_BANNER_DISMISSED) { encryptedChatBannerDismissedKey }
+
   // -- Helpers --------------------------------------------------------------
 
   private fun <T> observeKey(key: String, reader: () -> T): Flow<T> = callbackFlow {
@@ -640,6 +736,7 @@ class SettingsRepository(context: Context) {
     private const val KEY_LOCK_SCOPE = "lock_scope"
     private const val KEY_MLS_CHAT_LOCK_ENABLED = "mls_chat_lock_enabled"
     private const val KEY_MLS_CHAT_ENABLED = "mls_chat_enabled"
+    private const val KEY_ENCRYPTED_CHAT_BANNER_DISMISSED = "encrypted_chat_banner_dismissed_key"
     private const val KEY_LOCKED_CONVERSATIONS = "locked_conversations"
 
     private const val KEY_EXTERNAL_EMBED_PREFIX = "external_embed_"
@@ -663,6 +760,7 @@ class SettingsRepository(context: Context) {
     private const val KEY_SELECTED_FEED = "selected_feed_key"
     private const val KEY_IN_APP_BROWSER_CONSENT_ASKED = "in_app_browser_consent_asked"
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+    private const val KEY_PENDING_STARTER_PACK = "pending_starter_pack_context"
     private const val KEY_PROGRESS_GUIDE_DISMISSED = "progress_guide_dismissed"
     private const val KEY_PROGRESS_GUIDE_FOLLOW_COUNT = "progress_guide_follow_count"
     private const val KEY_COMPLETED_NUXS = "completed_nuxs"

@@ -1,5 +1,6 @@
 package blue.catbird.feature.settings.account
 
+import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
@@ -34,16 +35,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import kotlinx.coroutines.launch
 
 @Composable
 fun ChangeHandleDialog(
@@ -56,7 +59,8 @@ fun ChangeHandleDialog(
     onSaveOwnDomain: () -> Unit,
     onSwitchPage: (HandlePage) -> Unit,
 ) {
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     var ownDomainTab by remember { mutableIntStateOf(0) }
 
@@ -176,8 +180,10 @@ fun ChangeHandleDialog(
                                                     style = MaterialTheme.typography.bodySmall,
                                                 )
                                                 IconButton(onClick = {
-                                                    clipboardManager.setText(AnnotatedString("did=$did"))
-                                                    Toast.makeText(context, "Copied DID value", Toast.LENGTH_SHORT).show()
+                                                    coroutineScope.launch {
+                                                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("DNS TXT Value", "did=$did")))
+                                                        Toast.makeText(context, "Copied DID value", Toast.LENGTH_SHORT).show()
+                                                    }
                                                 }) {
                                                     Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy TXT value")
                                                 }
@@ -212,8 +218,10 @@ fun ChangeHandleDialog(
                                                     style = MaterialTheme.typography.bodySmall,
                                                 )
                                                 IconButton(onClick = {
-                                                    clipboardManager.setText(AnnotatedString(did))
-                                                    Toast.makeText(context, "Copied DID", Toast.LENGTH_SHORT).show()
+                                                    coroutineScope.launch {
+                                                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("DID", did)))
+                                                        Toast.makeText(context, "Copied DID", Toast.LENGTH_SHORT).show()
+                                                    }
                                                 }) {
                                                     Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy DID")
                                                 }

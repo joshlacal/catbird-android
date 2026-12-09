@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entry_sign_in_title">Blueskyでサインイン</string>
+    <string name="entry_identity">ハンドルまたはDID</string>
+    <string name="entry_sign_in">サインイン</string>
+    <string name="entry_signing_in">サインイン中…</string>
+    <string name="entry_add_account_title">アカウントを追加</string>
+    <string name="entry_cancel">キャンセル</string>
+    <string name="entry_create_account">アカウントを作成</string>
+    <string name="entry_sign_in_instead">サインインに戻る</string>
+    <string name="entry_choose_provider">アカウントプロバイダーを選択</string>
+    <string name="entry_custom_pds_label">サーバーアドレス (HTTPS)</string>
+    <string name="entry_custom_pds_error">有効なHTTPSサーバーアドレスを入力してください（例: https://pds.example.com）。</string>
+    <string name="entry_terms_of_service">利用規約</string>
+    <string name="entry_privacy_policy">プライバシーポリシー</string>
+    <string name="entry_dismiss_notice">閉じる</string>
+    <string name="entry_step_progress">ステップ %1$d / %2$d</string>
+    <string name="onboarding_interests">興味のあるトピックは？</string>
+    <string name="onboarding_choose_interests">興味のあるトピックを選んで、フィードとおすすめをカスタマイズしましょう。</string>
+    <string name="onboarding_accounts">フォローする人を探す</string>
+    <string name="onboarding_packs">スターターパック</string>
+    <string name="onboarding_finished">Catbirdへようこそ！</string>
+    <string name="onboarding_finished_detail">フィードとフォローリストの準備ができました。いつでも新しいアカウントやカスタムフィード、スターターパックを探せます。</string>
+    <string name="onboarding_accounts_empty">現在おすすめを表示できません。このステップはスキップできます。</string>
+    <string name="onboarding_packs_empty">スターターパックが見つかりませんでした。次のステップへ進めます。</string>
+    <string name="onboarding_back">戻る</string>
+    <string name="onboarding_skip">セットアップをスキップ</string>
+    <string name="onboarding_continue">続行</string>
+    <string name="onboarding_start">はじめる</string>
+    <string name="onboarding_saving">保存中…</string>
+    <string name="onboarding_retry">再試行</string>
+    <string name="onboarding_error_accounts">おすすめアカウントを読み込めませんでした。</string>
+    <string name="onboarding_error_packs">スターターパックを読み込めませんでした。</string>
+    <string name="onboarding_follow">フォロー</string>
+    <string name="onboarding_following">フォロー中</string>
+    <string name="onboarding_pack_added">追加済み</string>
+    <string name="onboarding_follow_pack">すべてフォロー</string>
+    <string name="entry_joining_starter_pack">サインイン後にスターターパックを開きます</string>
+    <string name="entry_joining_starter_pack_named">サインイン後に「%1$s」に参加します</string>
+    <string name="entry_joining_starter_pack_subtitle">サインインしてこのスターターパックを開き、メンバーをフォローしましょう。</string>
+    <string name="starter_pack_landing_badge">スターターパック</string>
+    <string name="starter_pack_landing_title">スターターパック</string>
+    <string name="starter_pack_landing_by">作成者: @%1$s</string>
+    <string name="starter_pack_landing_join">スターターパックに参加</string>
+    <string name="starter_pack_landing_included_accounts">含まれるアカウント</string>
+    <string name="starter_pack_landing_included_feeds">含まれるフィード</string>
+    <string name="starter_pack_landing_preview_error">このスターターパックのプレビューを読み込めませんでした。サインインすると開けます。</string>
+    <string name="starter_pack_short_resolve_error">そのスターターパックのリンクを開けませんでした。</string>
+    <plurals name="onboarding_joined">
+        <item quantity="other">%1$d人が参加</item>
+    </plurals>
+</resources>

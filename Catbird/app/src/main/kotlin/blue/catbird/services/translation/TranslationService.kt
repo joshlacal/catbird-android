@@ -9,9 +9,13 @@ import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import timber.log.Timber
 import java.net.URLEncoder
@@ -32,12 +36,22 @@ class TranslationService @Inject constructor(
         data class Error(val message: String) : TranslationState
     }
 
-    private val states = ConcurrentHashMap<String, MutableStateFlow<TranslationState>>()
+    private val _states = MutableStateFlow<Map<String, TranslationState>>(emptyMap())
+    val states: StateFlow<Map<String, TranslationState>> = _states.asStateFlow()
     private val translators = ConcurrentHashMap<String, Translator>()
 
-    fun stateFor(key: String): StateFlow<TranslationState> {
-        return states.getOrPut(key) { MutableStateFlow(TranslationState.Idle) }.asStateFlow()
-    }
+    /**
+     * Returns a non-allocating [Flow] of translation states for [key]. Observing keys that have
+     * never been translated does not insert entries into [_states].
+     */
+    fun observeState(key: String): Flow<TranslationState> =
+        _states.map { it[key] ?: TranslationState.Idle }.distinctUntilChanged()
+
+    /**
+     * Reads the current translation state for [key] without allocating a map entry.
+     */
+    fun currentState(key: String): TranslationState =
+        _states.value[key] ?: TranslationState.Idle
 
     suspend fun translate(
         key: String,
@@ -45,8 +59,7 @@ class TranslationService @Inject constructor(
         targetLang: String = Locale.getDefault().language.ifBlank { "en" },
         sourceLangHints: List<String> = emptyList(),
     ) {
-        val stateFlow = states.getOrPut(key) { MutableStateFlow(TranslationState.Idle) }
-        stateFlow.value = TranslationState.Loading
+        _states.update { it + (key to TranslationState.Loading) }
 
         try {
             val sourceLang = resolveSourceLang(text, sourceLangHints)
@@ -54,12 +67,16 @@ class TranslationService @Inject constructor(
             val mlKitTarget = TranslateLanguage.fromLanguageTag(targetLang)
 
             if (mlKitSource == null || mlKitTarget == null) {
-                stateFlow.value = TranslationState.Error("Language not supported for on-device translation")
+                _states.update {
+                    it + (key to TranslationState.Error("Language not supported for on-device translation"))
+                }
                 return
             }
 
             if (mlKitSource == mlKitTarget) {
-                stateFlow.value = TranslationState.Success(translatedText = text, sourceLang = sourceLang)
+                _states.update {
+                    it + (key to TranslationState.Success(translatedText = text, sourceLang = sourceLang))
+                }
                 return
             }
 
@@ -76,15 +93,19 @@ class TranslationService @Inject constructor(
             translator.downloadModelIfNeeded(conditions).awaitTask()
 
             val translated = translator.translate(text).awaitTask()
-            stateFlow.value = TranslationState.Success(translatedText = translated, sourceLang = sourceLang)
+            _states.update {
+                it + (key to TranslationState.Success(translatedText = translated, sourceLang = sourceLang))
+            }
         } catch (e: Exception) {
             Timber.e(e, "Translation failed for key $key")
-            stateFlow.value = TranslationState.Error(e.message ?: "Translation failed")
+            _states.update {
+                it + (key to TranslationState.Error(e.message ?: "Translation failed"))
+            }
         }
     }
 
     fun clear(key: String) {
-        states[key]?.value = TranslationState.Idle
+        _states.update { current -> if (key in current) current - key else current }
     }
 
     fun googleTranslateUrl(
