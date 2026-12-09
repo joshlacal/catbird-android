@@ -8,12 +8,24 @@ plugins {
 
 android {
     namespace = "blue.catbird.baselineprofile"
-    compileSdk = libs.versions.compileSdk.get().toInt()
-    compileSdkMinor = libs.versions.compileSdkMinor.get().toInt()
+    compileSdk =
+        libs.versions.compileSdk
+            .get()
+            .toInt()
+    compileSdkMinor =
+        libs.versions.compileSdkMinor
+            .get()
+            .toInt()
 
     defaultConfig {
-        minSdk = libs.versions.minSdk.get().toInt()
-        targetSdk = libs.versions.targetSdk.get().toInt()
+        minSdk =
+            libs.versions.minSdk
+                .get()
+                .toInt()
+        targetSdk =
+            libs.versions.targetSdk
+                .get()
+                .toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -46,7 +58,9 @@ ktlint {
     baseline.set(file("config/ktlint/baseline.xml"))
     filter {
         exclude { element ->
-            element.file.path.replace('\\', '/').contains("/build/")
+            element.file.path
+                .replace('\\', '/')
+                .contains("/build/")
         }
     }
 }

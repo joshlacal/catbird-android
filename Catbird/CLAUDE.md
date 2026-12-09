@@ -35,6 +35,10 @@ All commands run from `android/Catbird/`:
 # Shrinked release (fails closed unless release signing credentials are configured)
 ./gradlew :app:assembleRelease
 
+# Versioned release build (defaults to versionCode=1, versionName="1.0.0")
+./gradlew :app:bundleRelease :app:assembleRelease \
+  -PcatbirdVersionCode=10200 -PcatbirdVersionName=1.2.0 -PcatbirdRequireReleaseSigning=true
+
 # Local-only shrinked release signed with ~/.android/debug.keystore (DO NOT SHIP)
 ./gradlew :app:assembleRelease -PcatbirdAllowDebugReleaseSigning=true
 
