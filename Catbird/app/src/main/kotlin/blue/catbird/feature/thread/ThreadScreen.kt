@@ -72,7 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import blue.catbird.data.repository.toFeedPost
+import blue.catbird.data.repository.toDomainModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import androidx.compose.runtime.setValue
@@ -128,6 +128,8 @@ private val AVATAR_COLUMN_WIDTH = 52.dp
 
 private val rootTimestampFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("h:mm a · MMM d, yyyy", Locale.getDefault())
+
+private val threadPostJson: Json = Json { ignoreUnknownKeys = true }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -426,7 +428,7 @@ fun ThreadScreen(
     // Fallback Overflows & Sheets (used only when ThreadScreen is mounted outside PostActionControllerHost)
     val threadCoroutineScope = rememberCoroutineScope()
     menuPost?.let { post ->
-        val record = remember(post) { decodePostRecord(post) }
+        val record = remember(post.record) { decodePostRecord(post) }
         val quoteEmbed = remember(post, uiState.viewerDid) { viewModel.quoteEmbedOf(post) }
         val visibility = remember(post, record, uiState.viewerDid, hiddenPosts, uiState.threadgateHiddenReplies, quoteEmbed) {
             computePostMenuVisibility(
@@ -619,7 +621,8 @@ private fun RootPostItem(
     onRepostedByClick: () -> Unit,
     onQuotesClick: () -> Unit,
 ) {
-    val text = extractText(post)
+    val record = remember(post.record) { decodePostRecord(post) }
+    val text = record?.text.orEmpty()
     val postUri = post.uri.value
     val translationFlow = remember(translationService, postUri) {
         translationService.observeState(postUri)
@@ -747,7 +750,7 @@ private fun RootPostItem(
         )
 
         // Full timestamp
-        val timestamp = remember(post.record) { formatRootTimestamp(post) }
+        val timestamp = remember(record) { formatRootTimestamp(record) }
         if (timestamp != null) {
             Text(
                 text = timestamp,
@@ -932,7 +935,8 @@ private fun ThreadRowItem(
     onOverflowClick: () -> Unit,
 ) {
     val post = item.item.post ?: return
-    val text = extractText(post)
+    val record = remember(post.record) { decodePostRecord(post) }
+    val text = record?.text.orEmpty()
     val postUri = post.uri.value
     val translationFlow = remember(translationService, postUri) {
         translationService.observeState(postUri)
@@ -1404,8 +1408,9 @@ private fun ThreadPostEmbed(
     onPostClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val domainModel = remember(post) { post.toFeedPost() }
-    val embed = domainModel?.embed
+    val embed = remember(post.embed) {
+        runCatching { post.embed?.toDomainModel() }.getOrNull()
+    }
     if (embed != null) {
         PostEmbed(
             embed = embed,
@@ -1416,23 +1421,21 @@ private fun ThreadPostEmbed(
     }
 }
 
-private fun decodePostRecord(post: AppBskyFeedDefsPostView): AppBskyFeedPost? {
+internal fun decodePostRecord(post: AppBskyFeedDefsPostView): AppBskyFeedPost? {
     return try {
-        Json { ignoreUnknownKeys = true }.decodeFromJsonElement(AppBskyFeedPost.serializer(), post.record)
+        threadPostJson.decodeFromJsonElement(AppBskyFeedPost.serializer(), post.record)
     } catch (e: Exception) {
         null
     }
 }
 
-private fun extractText(post: AppBskyFeedDefsPostView): String {
-    val record = decodePostRecord(post)
-    return record?.text ?: ""
-}
+internal fun formatRootTimestamp(record: AppBskyFeedPost?): String? =
+    formatRootTimestampString(record?.createdAt?.value)
 
-private fun formatRootTimestamp(post: AppBskyFeedDefsPostView): String? {
-    val record = decodePostRecord(post) ?: return null
+internal fun formatRootTimestampString(createdAt: String?): String? {
+    if (createdAt.isNullOrBlank()) return null
     return try {
-        val parsed = OffsetDateTime.parse(record.createdAt.value)
+        val parsed = OffsetDateTime.parse(createdAt)
         parsed.format(rootTimestampFormatter)
     } catch (e: Exception) {
         null
