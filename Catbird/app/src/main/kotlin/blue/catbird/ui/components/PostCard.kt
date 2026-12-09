@@ -85,6 +85,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -286,6 +287,21 @@ fun PostCard(
     var showOverflowMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
+    val postActionController = LocalPostActionController.current
+    val effectiveOverflowClick: (() -> Unit)? = onOverflowClick ?: if (postActionController != null && post.postUri.isNotBlank()) {
+        {
+            postActionController.openMenu(
+                PostMenuRequest(
+                    target = post.toPostMenuTarget(),
+                    onShowMore = onShowMoreClick,
+                    onShowLess = onShowLessClick,
+                )
+            )
+        }
+    } else null
+    val effectiveShareClick: (() -> Unit)? = onShareClick ?: if (postActionController != null && post.postUri.isNotBlank()) {
+        { postActionController.openShare(post.toPostMenuTarget()) }
+    } else null
     val hapticController = rememberHapticFeedbackController()
     val timeAgo = post.formattedTimeAgo
     val a11yDescription = remember(post, timeAgo, isBookmarked) {
@@ -353,7 +369,7 @@ fun PostCard(
                                 }
                             )
                         },
-                        onShareClick?.let { shareAction ->
+                        effectiveShareClick?.let { shareAction ->
                             CustomAccessibilityAction(
                                 label = "Share post",
                                 action = {
@@ -373,8 +389,8 @@ fun PostCard(
                         CustomAccessibilityAction(
                             label = "More post options",
                             action = {
-                                if (onOverflowClick != null) {
-                                    onOverflowClick()
+                                if (effectiveOverflowClick != null) {
+                                    effectiveOverflowClick()
                                 } else {
                                     showOverflowMenu = true
                                 }
@@ -456,8 +472,8 @@ fun PostCard(
                     Box {
                         IconButton(
                             onClick = {
-                                if (onOverflowClick != null) {
-                                    onOverflowClick.invoke()
+                                if (effectiveOverflowClick != null) {
+                                    effectiveOverflowClick.invoke()
                                 } else {
                                     showOverflowMenu = true
                                 }
@@ -510,20 +526,22 @@ fun PostCard(
                                         },
                                     )
                                 }
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onBookmarkClick?.invoke()
-                                    },
-                                )
+                                onBookmarkClick?.let { bookmarkAction ->
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            bookmarkAction()
+                                        },
+                                    )
+                                }
                                 if (post.text.isNotBlank()) {
                                     DropdownMenuItem(
                                         leadingIcon = {
@@ -542,54 +560,60 @@ fun PostCard(
                                         },
                                     )
                                 }
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.VolumeMute,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    text = { Text("Mute author") },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onMuteAuthorClick?.invoke()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Block,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    text = { Text("Block author") },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onBlockAuthorClick?.invoke()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Flag,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    text = {
-                                        Text(
-                                            text = "Report post",
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onReportClick?.invoke()
-                                    },
-                                )
+                                onMuteAuthorClick?.let { muteAction ->
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.VolumeMute,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        text = { Text("Mute author") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            muteAction()
+                                        },
+                                    )
+                                }
+                                onBlockAuthorClick?.let { blockAction ->
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Block,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        text = { Text("Block author") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            blockAction()
+                                        },
+                                    )
+                                }
+                                onReportClick?.let { reportAction ->
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Flag,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                text = "Report post",
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            reportAction()
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -602,6 +626,20 @@ fun PostCard(
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(top = 6.dp),
                     )
+                    if (postActionController != null && post.postUri.isNotBlank()) {
+                        val translationService = postActionController.translationService
+                        val translationFlow = remember(translationService, post.postUri) {
+                            translationService.observeState(post.postUri)
+                        }
+                        val translationState by translationFlow.collectAsStateWithLifecycle(
+                            initialValue = translationService.currentState(post.postUri),
+                        )
+                        InlinePostTranslation(
+                            state = translationState,
+                            onHide = { translationService.clear(post.postUri) },
+                            onRetry = { postActionController.translate(post.toPostMenuTarget()) },
+                        )
+                    }
                 }
 
                 // Media + quote embeds
@@ -725,8 +763,8 @@ fun PostCard(
                         contentDescription = "Share",
                         onClick = {
                             hapticController.performTap()
-                            if (onShareClick != null) {
-                                onShareClick()
+                            if (effectiveShareClick != null) {
+                                effectiveShareClick()
                             } else if (post.postUri.isNotBlank()) {
                                 val rkey = post.postUri.substringAfterLast('/')
                                 val handleOrDid = post.authorHandle.ifBlank { post.authorDid }
@@ -801,6 +839,19 @@ fun PostCard(
     showDivider: Boolean = true,
 ) {
     val cardData = precomputedCardData ?: remember(post) { post.toPostCardData() }
+    val postActionController = LocalPostActionController.current
+    val resolvedOverflow = onOverflow ?: if (postActionController != null && post.uri.isNotBlank()) {
+        {
+            postActionController.openMenu(
+                post = post,
+                onShowMore = onShowMore,
+                onShowLess = onShowLess,
+            )
+        }
+    } else null
+    val resolvedShare = onShare ?: if (postActionController != null && post.uri.isNotBlank()) {
+        { postActionController.openShare(post) }
+    } else null
     PostCard(
         post = cardData,
         onPostClick = onPostClick ?: onClick ?: NoOpAction,
@@ -815,8 +866,8 @@ fun PostCard(
         onReportClick = onReport,
         onMuteAuthorClick = onMuteAuthor,
         onBlockAuthorClick = onBlockAuthor,
-        onShareClick = onShare,
-        onOverflowClick = onOverflow,
+        onShareClick = resolvedShare,
+        onOverflowClick = resolvedOverflow,
         isBookmarked = post.isBookmarked,
         onQuotePostClick = onQuotePostClick,
         modifier = modifier,

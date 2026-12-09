@@ -4,10 +4,13 @@ import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.feature.composer.state.ThreadgateSetting
+import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.composerReduce
+import blue.catbird.feature.composer.state.isBskyPostUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -129,5 +132,68 @@ class ComposerReducerTest {
         var s = initialState()
         s = composerReduce(s, ComposerAction.SetLanguages(listOf("en", "ja", "de", "fr")))
         assertEquals(listOf("en", "ja", "de"), s.languages)
+    }
+
+    @Test
+    fun `attach link routes at protocol post uri to quoteUri`() {
+        val atUri = "at://did:plc:alice123/app.bsky.feed.post/3abc123"
+        assertTrue(isBskyPostUrl(atUri))
+        val s = composerReduce(initialState(), ComposerAction.AttachLink("post-1", atUri))
+        assertEquals(atUri, s.posts[0].quoteUri)
+        assertNull(s.posts[0].linkUrl)
+    }
+
+    @Test
+    fun `setQuote and updateQuotePreview manage preview and dirty state`() {
+        val preview = ComposerQuotePreview(
+            uri = "at://did:plc:alice/app.bsky.feed.post/3q1",
+            cid = "bafyQ1",
+            authorHandle = "alice.bsky.social",
+            text = "Quoted body",
+        )
+        var s = composerReduce(initialState(), ComposerAction.SetQuote("post-1", preview.uri, null))
+        assertEquals(preview.uri, s.posts[0].quoteUri)
+        assertNull(s.posts[0].quotePreview)
+        assertTrue(s.isDirty)
+
+        s = composerReduce(s, ComposerAction.MarkSaved("draft-1"))
+        assertFalse(s.isDirty)
+
+        s = composerReduce(s, ComposerAction.UpdateQuotePreview("post-1", preview))
+        assertEquals(preview, s.posts[0].quotePreview)
+        assertFalse(s.isDirty)
+
+        s = composerReduce(s, ComposerAction.RemoveQuote("post-1"))
+        assertNull(s.posts[0].quoteUri)
+        assertNull(s.posts[0].quotePreview)
+        assertTrue(s.isDirty)
+    }
+
+    @Test
+    fun `setVideoState preserves existing altText and captions across progress transitions`() {
+        var s = initialState()
+        s = composerReduce(s, ComposerAction.SetVideo("post-1", ComposerVideoState.Idle("file://v.mp4")))
+        s = composerReduce(s, ComposerAction.SetVideoAlt("post-1", "Sunset waves"))
+        val captions = listOf(VideoCaption(lang = "en", vttUri = "file://en.vtt"))
+        s = composerReduce(s, ComposerAction.SetVideoCaptions("post-1", captions))
+
+        // Upload progress update arrives with default blank altText and empty captions
+        s = composerReduce(
+            s,
+            ComposerAction.SetVideoState(
+                "post-1",
+                ComposerVideoState.Done(
+                    uri = "file://v.mp4",
+                    jobId = "j1",
+                    blobJson = "{}",
+                    width = 1280,
+                    height = 720,
+                )
+            )
+        )
+
+        val video = s.posts[0].video as ComposerVideoState.Done
+        assertEquals("Sunset waves", video.altText)
+        assertEquals(captions, video.captions)
     }
 }

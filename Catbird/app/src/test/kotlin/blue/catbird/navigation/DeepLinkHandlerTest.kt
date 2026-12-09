@@ -78,4 +78,22 @@ class DeepLinkHandlerTest {
         assertNotNull(result.route)
         assertEquals(Routes.starterPack("at://alice.bsky.social/app.bsky.graph.starterpack/3l123"), result.route)
     }
+
+    @Test
+    fun `starter pack two-segment short link parses to starterPackShort route`() {
+        val uri = mockUri(
+            pathSegments = listOf("starter-pack-short", "AbCdEf123"),
+        )
+        val result = DeepLinkHandler.parseUri(uri)
+        assertEquals(Routes.starterPackShort("AbCdEf123"), result.route)
+    }
+
+    @Test
+    fun `start short alias starter pack link builds at protocol uri`() {
+        val uri = mockUri(
+            pathSegments = listOf("start", "alice.bsky.social", "3l456"),
+        )
+        val result = DeepLinkHandler.parseUri(uri)
+        assertEquals(Routes.starterPack("at://alice.bsky.social/app.bsky.graph.starterpack/3l456"), result.route)
+    }
 }

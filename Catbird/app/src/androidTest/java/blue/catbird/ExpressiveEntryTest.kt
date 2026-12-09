@@ -154,14 +154,11 @@ class ExpressiveEntryTest {
         captureExpressiveScreen("entry-onboarding-accounts", compose.onRoot())
         compose.onNodeWithContentDescription("Back").performClick()
         music.assertIsSelected()
-        compose.onNodeWithText("Skip").performClick()
+        compose.onNodeWithText("Continue").performClick()
         compose.onNodeWithText("Continue").performClick()
         compose.onNodeWithText("Follow All").performClick()
         compose.onNodeWithText("Added").assertIsDisplayed()
         captureExpressiveScreen("entry-onboarding-packs", compose.onRoot())
-        compose.onNodeWithText("Continue").performClick()
-        compose.onNodeWithText("Welcome to Catbird!").assertIsDisplayed()
-        captureExpressiveScreen("entry-onboarding-finished", compose.onRoot())
         compose.onNodeWithText("Get Started").performClick()
         compose.runOnIdle {
             assertEquals(setOf("music"), state.selectedInterests)
@@ -174,22 +171,25 @@ class ExpressiveEntryTest {
     @Test
     fun canSkipEmptyAndLoadingSuggestions() {
         var state by mutableStateOf(OnboardingUiState(currentStep = OnboardingStep.SUGGESTED_ACCOUNTS))
+        var skipped = 0
         compose.setContent {
             CatbirdTheme {
                 OnboardingContent(
                     state = state, onPrevious = {}, onNext = {
                         state = state.copy(currentStep = OnboardingStep.SUGGESTED_STARTER_PACKS, isLoading = true)
                     },
-                    onFinished = {}, onInterest = {}, onFollow = {}, onFollowPack = {},
+                    onFinished = { skipped++ }, onInterest = {}, onFollow = {}, onFollowPack = {},
                 )
             }
         }
         compose.onNodeWithText("No suggestions available", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Skip").performClick()
+        compose.onNodeWithText("Continue").performClick()
         compose.onNodeWithText("Starter Packs").assertIsDisplayed()
-        compose.onNodeWithText("Continue").assertIsEnabled()
+        compose.onNodeWithText("Get Started").assertIsEnabled()
         compose.runOnIdle { state = state.copy(isLoading = false) }
         compose.onNodeWithText("No starter packs found", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Skip setup").performClick()
+        compose.runOnIdle { assertEquals(1, skipped) }
     }
 
     private fun Set<String>.toggle(value: String) = if (value in this) this - value else this + value

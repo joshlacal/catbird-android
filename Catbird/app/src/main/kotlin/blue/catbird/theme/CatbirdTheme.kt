@@ -11,17 +11,48 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.brand.BrandConstants
+import blue.catbird.data.settings.AppFontFamily
+import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.data.settings.UiPreferences
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+
+@Immutable
+data class AccessibilityPreferences(
+    val largeAltBadgeEnabled: Boolean = false,
+    val hapticsDisabled: Boolean = false,
+)
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface CatbirdUiPreferencesEntryPoint {
+    fun settingsRepository(): SettingsRepository
+}
+
+private object NoOpHapticFeedback : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+}
 
 val LocalDarkThemeMode = staticCompositionLocalOf { DarkThemeMode.Dim }
 val LocalAccentColor = staticCompositionLocalOf { AccentColor.Catbird }
+val LocalAccessibilityPreferences = staticCompositionLocalOf { AccessibilityPreferences() }
+val LocalUiPreferences = staticCompositionLocalOf { UiPreferences() }
 
 private val LocalLinkColor = staticCompositionLocalOf { BrandConstants.CatbirdAccentText }
 
@@ -128,11 +159,11 @@ val CatbirdLightScheme: ColorScheme = lightColorScheme(
     onSurface = LightOnSurface,
     surfaceVariant = LightSurfaceContainerHighest,
     onSurfaceVariant = LightOnSurfaceVariant,
-    surfaceTint = BrandConstants.CatbirdAccentLight,
+    surfaceTint = BrandConstants.CatbirdAccentText,
     inverseSurface = Color(0xFF1D1F26),
     inverseOnSurface = Color(0xFFE6E6EC),
-    error = BrandConstants.Danger,
-    onError = legibleInk(BrandConstants.Danger),
+    error = LightCatbirdSemanticColors.danger,
+    onError = legibleInk(LightCatbirdSemanticColors.danger),
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
     outline = LightOutline,
@@ -148,9 +179,9 @@ val CatbirdLightScheme: ColorScheme = lightColorScheme(
 )
 
 // At this luminance black and white have equal WCAG contrast.
-private fun legibleInk(fill: Color) = if (fill.luminance() > 0.179f) Color.Black else Color.White
+internal fun legibleInk(fill: Color) = if (fill.luminance() > 0.179f) Color.Black else Color.White
 
-private fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): ColorScheme {
+internal fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): ColorScheme {
     if (accent == AccentColor.Catbird) return this
     return if (darkTheme) {
         copy(
@@ -167,8 +198,8 @@ private fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): Col
         )
     } else {
         copy(
-            primary = accent.seed,
-            onPrimary = legibleInk(accent.seed),
+            primary = accent.text,
+            onPrimary = legibleInk(accent.text),
             inversePrimary = accent.dark,
             primaryContainer = lerp(surfaceContainerLow, accent.seed, 0.18f),
             onPrimaryContainer = onSurface,
@@ -176,7 +207,7 @@ private fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): Col
             onSecondary = legibleInk(accent.text),
             secondaryContainer = lerp(surfaceContainerLow, accent.seed, 0.22f),
             onSecondaryContainer = onSurface,
-            surfaceTint = accent.seed,
+            surfaceTint = accent.text,
         )
     }
 }
@@ -188,11 +219,42 @@ fun CatbirdTheme(
     accentColor: AccentColor = AccentColor.Catbird,
     dynamicColor: Boolean = false,
     useEditorialTypography: Boolean = false,
+    accessibilityPreferences: AccessibilityPreferences? = null,
+    uiPreferences: UiPreferences? = null,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val observedUiPrefs = if (uiPreferences == null && accessibilityPreferences == null) {
+        val repo = remember(context) {
+            runCatching {
+                EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    CatbirdUiPreferencesEntryPoint::class.java,
+                ).settingsRepository()
+            }.getOrNull()
+        }
+        if (repo != null) {
+            val uiPrefsFlow = remember(repo) { repo.observeUiPreferences() }
+            val initialUiPrefs = remember(repo) { repo.uiPreferences }
+            val collected by uiPrefsFlow.collectAsStateWithLifecycle(initialValue = initialUiPrefs)
+            collected
+        } else {
+            UiPreferences()
+        }
+    } else {
+        uiPreferences ?: UiPreferences(
+            largeAltBadgeEnabled = accessibilityPreferences?.largeAltBadgeEnabled == true,
+            hapticsDisabled = accessibilityPreferences?.hapticsDisabled == true,
+        )
+    }
+
+    val resolvedAccessibility = accessibilityPreferences ?: AccessibilityPreferences(
+        largeAltBadgeEnabled = observedUiPrefs.largeAltBadgeEnabled,
+        hapticsDisabled = observedUiPrefs.hapticsDisabled,
+    )
+
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
             val base = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             if (darkTheme && darkThemeMode == DarkThemeMode.TrueBlack) {
                 base.copy(
@@ -221,7 +283,8 @@ fun CatbirdTheme(
         else -> CatbirdLightScheme.withAccent(accentColor, darkTheme = false)
     }
 
-    val typography = if (useEditorialTypography) CatbirdEditorialTypography else CatbirdTypography
+    val effectiveEditorial = useEditorialTypography || (uiPreferences?.fontFamily == AppFontFamily.THEME)
+    val typography = if (effectiveEditorial) CatbirdEditorialTypography else SystemTypography
 
     val linkColor = remember(colorScheme, accentColor, dynamicColor, darkTheme) {
         val accent = when {
@@ -232,10 +295,18 @@ fun CatbirdTheme(
         readableAccent(accent, colorScheme.surface, colorScheme.onSurface)
     }
 
+    val semanticColors = if (darkTheme) DarkCatbirdSemanticColors else LightCatbirdSemanticColors
+    val currentHaptic = LocalHapticFeedback.current
+    val effectiveHaptic = if (resolvedAccessibility.hapticsDisabled) NoOpHapticFeedback else currentHaptic
+
     CompositionLocalProvider(
         LocalLinkColor provides linkColor,
         LocalDarkThemeMode provides darkThemeMode,
         LocalAccentColor provides accentColor,
+        LocalCatbirdSemanticColors provides semanticColors,
+        LocalUiPreferences provides observedUiPrefs,
+        LocalAccessibilityPreferences provides resolvedAccessibility,
+        LocalHapticFeedback provides effectiveHaptic,
     ) {
         MaterialExpressiveTheme(
             motionScheme = CatbirdExpressiveMotionScheme,

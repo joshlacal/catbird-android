@@ -9,6 +9,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.Dns
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -20,9 +22,12 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import timber.log.Timber
 import java.io.IOException
+import java.net.InetAddress
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.Locale
 
 /**
  * Clean-slate OkHttp [PlatformTransport] and [PushFetchTransport] implementation.
@@ -47,7 +52,25 @@ class AndroidPlatformTransport(
 ) : PlatformTransport, PushFetchTransport {
 
     private val signedReadClient = okHttpClient.newBuilder().followRedirects(false).build()
+    private val peerFetchClient = okHttpClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .dns(PublicIpOnlyDns(okHttpClient.dns))
+        .build()
     private val wsLock = Any()
+
+    internal class PublicIpOnlyDns(private val delegate: Dns) : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            if (!isValidPublicDomainHostname(hostname)) {
+                throw UnknownHostException("Refused non-public peer hostname: $hostname")
+            }
+            val resolved = delegate.lookup(hostname)
+            if (resolved.isEmpty() || resolved.any { !isPublicIpAddress(it) }) {
+                throw UnknownHostException("Refused non-public resolved IP for peer hostname: $hostname")
+            }
+            return resolved
+        }
+    }
     private var activeWebSocket: WebSocket? = null
 
     override fun executeHttp(request: PlatformHttpRequest): PlatformHttpResponse {
@@ -209,16 +232,21 @@ class AndroidPlatformTransport(
     ): List<AuthorizedPeerDeviceKey> {
         val normalizedDid = did.trim()
         if (normalizedDid.isEmpty() || normalizedDid.contains('#')) return emptyList()
-        val pdsBase = resolvePeerPdsEndpoint(normalizedDid)?.trimEnd('/') ?: return emptyList()
-        val encodedDid = URLEncoder.encode(normalizedDid, StandardCharsets.UTF_8.name())
-        val listUrl = "$pdsBase/xrpc/com.atproto.repo.listRecords?repo=$encodedDid&collection=blue.catbird.chat.device&limit=100"
+        val pdsUrl = resolvePeerPdsEndpoint(normalizedDid) ?: return emptyList()
+        val listUrl = pdsUrl.newBuilder()
+            .addPathSegment("xrpc")
+            .addPathSegment("com.atproto.repo.listRecords")
+            .addQueryParameter("repo", normalizedDid)
+            .addQueryParameter("collection", "blue.catbird.chat.device")
+            .addQueryParameter("limit", "100")
+            .build()
         val req = Request.Builder()
             .url(listUrl)
             .get()
             .header("Accept", "application/json")
             .build()
         val bodyStr = runCatching {
-            okHttpClient.newCall(req).execute().use { resp ->
+            peerFetchClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return emptyList()
                 resp.body?.string()
             }
@@ -293,24 +321,15 @@ class AndroidPlatformTransport(
         }.getOrNull()
     }
 
-    private fun resolvePeerPdsEndpoint(did: String): String? {
-        val docUrl = when {
-            did.startsWith("did:plc:") -> "https://plc.directory/$did"
-            did.startsWith("did:web:") -> {
-                val host = did.removePrefix("did:web:")
-                    .replace("%3A", ":")
-                    .replace("%3a", ":")
-                "https://$host/.well-known/did.json"
-            }
-            else -> return null
-        }
+    private fun resolvePeerPdsEndpoint(did: String): HttpUrl? {
+        val docUrl = buildPeerDidDocumentUrl(did) ?: return null
         val req = Request.Builder()
             .url(docUrl)
             .get()
             .header("Accept", "application/json")
             .build()
         val rawDoc = runCatching {
-            okHttpClient.newCall(req).execute().use { resp ->
+            peerFetchClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 resp.body?.string()
             }
@@ -318,13 +337,19 @@ class AndroidPlatformTransport(
 
         return runCatching {
             val docObj = lenientJson.parseToJsonElement(rawDoc).jsonObject
+            val docId = docObj["id"]?.jsonPrimitive?.contentOrNull?.trim()
+            if (docId.isNullOrEmpty() || docId.contains('#') || !MlsSdkManager.canonicalDidEquals(docId, did)) {
+                return@runCatching null
+            }
             val services = docObj["service"]?.jsonArray ?: return@runCatching null
             services.firstNotNullOfOrNull { elem ->
                 val svc = elem.jsonObject
                 val id = svc["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val type = svc["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                if ((id == "#atproto_pds" || id == "$did#atproto_pds") && type == "AtprotoPersonalDataServer") {
-                    svc["serviceEndpoint"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("https://") }
+                if ((id == "#atproto_pds" || id == "$docId#atproto_pds" || id == "$did#atproto_pds") &&
+                    type == "AtprotoPersonalDataServer"
+                ) {
+                    validatePeerPdsEndpointUrl(svc["serviceEndpoint"]?.jsonPrimitive?.contentOrNull)
                 } else {
                     null
                 }
@@ -357,7 +382,162 @@ class AndroidPlatformTransport(
         private const val DEFAULT_NEST_GATEWAY_ORIGIN = "https://api.catbird.blue"
         private const val DEFAULT_NEST_GATEWAY_DID = "did:web:api.catbird.blue"
         private const val DEFAULT_HOME_DS_DID = "did:web:chat.catbird.blue"
+        private val DID_PLC_SUFFIX_REGEX = Regex("^[a-z2-7]{24}$")
+        private val DNS_LABEL_REGEX = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+        private val RESERVED_LOCAL_SUFFIXES = listOf(".localhost", ".local", ".internal", ".home.arpa", ".lan", ".arpa")
         private val lenientJson = Json { ignoreUnknownKeys = true }
+
+        internal fun buildPeerDidDocumentUrl(did: String): HttpUrl? {
+            if (did.isEmpty() || did != did.trim() || did.contains('#')) return null
+            return when {
+                did.startsWith("did:plc:") -> {
+                    val suffix = did.removePrefix("did:plc:")
+                    if (!DID_PLC_SUFFIX_REGEX.matches(suffix)) return null
+                    HttpUrl.Builder()
+                        .scheme("https")
+                        .host("plc.directory")
+                        .addPathSegment(did)
+                        .build()
+                }
+                did.startsWith("did:web:") -> {
+                    val rawHost = did.removePrefix("did:web:")
+                    if (!isValidPublicDomainHostname(rawHost)) return null
+                    HttpUrl.Builder()
+                        .scheme("https")
+                        .host(rawHost.lowercase(Locale.ROOT))
+                        .addPathSegment(".well-known")
+                        .addPathSegment("did.json")
+                        .build()
+                }
+                else -> null
+            }
+        }
+
+        internal fun validatePeerPdsEndpointUrl(rawEndpoint: String?): HttpUrl? {
+            val trimmed = rawEndpoint?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (trimmed.contains('\\') || trimmed.any { it.isWhitespace() || it.isISOControl() }) return null
+            val withoutTrailingSlash = trimmed.trimEnd('/')
+            val afterScheme = withoutTrailingSlash.substringAfter("://", "")
+            val rawPath = afterScheme.substringAfter('/', "")
+            if (rawPath.isNotEmpty()) {
+                val rawSegments = rawPath.split('/')
+                if (rawSegments.any { seg ->
+                        val lower = seg.lowercase(Locale.ROOT)
+                        seg.isEmpty() || seg == "." || seg == ".." ||
+                            lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c")
+                    }
+                ) {
+                    return null
+                }
+            }
+            val parsed = withoutTrailingSlash.toHttpUrlOrNull() ?: return null
+            if (!parsed.isHttps) return null
+            if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
+            if (parsed.encodedQuery != null || parsed.fragment != null) return null
+            if (!isValidPublicDomainHostname(parsed.host)) return null
+            if (parsed.pathSegments.any { it == "." || it == ".." }) return null
+            return parsed
+        }
+
+        internal fun isValidPublicDomainHostname(rawHost: String): Boolean {
+            if (rawHost.isEmpty() || rawHost.length > 253) return false
+            if (rawHost.any {
+                    it.isWhitespace() || it.isISOControl() ||
+                        it == ':' || it == '/' || it == '?' || it == '#' ||
+                        it == '@' || it == '%' || it == '\\' || it == '[' || it == ']'
+                }
+            ) {
+                return false
+            }
+            val lower = rawHost.lowercase(Locale.ROOT)
+            if (lower == "localhost" || RESERVED_LOCAL_SUFFIXES.any { lower.endsWith(it) }) {
+                return false
+            }
+            val labels = lower.split('.')
+            if (labels.size < 2) return false
+            if (labels.any { !DNS_LABEL_REGEX.matches(it) }) return false
+            val tld = labels.last()
+            // Reject numeric/hex/octal IPv4 literals: valid public DNS TLDs are alphabetic or punycode.
+            val isValidTld = (tld.length >= 2 && tld.all { it in 'a'..'z' }) ||
+                (tld.startsWith("xn--") && tld.length > 4)
+            return isValidTld
+        }
+
+        internal fun isPublicIpAddress(address: InetAddress): Boolean {
+            if (address.isAnyLocalAddress ||
+                address.isLoopbackAddress ||
+                address.isLinkLocalAddress ||
+                address.isSiteLocalAddress ||
+                address.isMulticastAddress
+            ) {
+                return false
+            }
+            val bytes = address.address
+            return when (bytes.size) {
+                4 -> isPublicIpv4Bytes(bytes)
+                16 -> isPublicIpv6Bytes(bytes)
+                else -> false
+            }
+        }
+
+        private fun isPublicIpv4Bytes(bytes: ByteArray): Boolean {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            val b2 = bytes[2].toInt() and 0xFF
+            return when {
+                b0 == 0 -> false // 0.0.0.0/8 "this network"
+                b0 == 10 -> false // 10.0.0.0/8 RFC 1918
+                b0 == 100 && (b1 and 0xC0) == 64 -> false // 100.64.0.0/10 CGNAT RFC 6598
+                b0 == 127 -> false // 127.0.0.0/8 loopback
+                b0 == 169 && b1 == 254 -> false // 169.254.0.0/16 link-local / metadata
+                b0 == 172 && (b1 and 0xF0) == 16 -> false // 172.16.0.0/12 RFC 1918
+                b0 == 192 && b1 == 0 && b2 == 0 -> false // 192.0.0.0/24 IETF protocol
+                b0 == 192 && b1 == 0 && b2 == 2 -> false // 192.0.2.0/24 TEST-NET-1
+                b0 == 192 && b1 == 168 -> false // 192.168.0.0/16 RFC 1918
+                b0 == 198 && (b1 and 0xFE) == 18 -> false // 198.18.0.0/15 benchmarking
+                b0 == 198 && b1 == 51 && b2 == 100 -> false // 198.51.100.0/24 TEST-NET-2
+                b0 == 203 && b1 == 0 && b2 == 113 -> false // 203.0.113.0/24 TEST-NET-3
+                b0 >= 224 -> false // multicast (224/4), reserved (240/4), broadcast
+                else -> true
+            }
+        }
+
+        private fun isPublicIpv6Bytes(bytes: ByteArray): Boolean {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            val b2 = bytes[2].toInt() and 0xFF
+            val b3 = bytes[3].toInt() and 0xFF
+            val b4 = bytes[4].toInt() and 0xFF
+            val b5 = bytes[5].toInt() and 0xFF
+            // IPv4-mapped ::ffff:0:0/96 -> delegate to IPv4 public-address policy.
+            val isIpv4Mapped = (0..9).all { bytes[it] == 0.toByte() } &&
+                bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
+            if (isIpv4Mapped) {
+                return isPublicIpv4Bytes(bytes.copyOfRange(12, 16))
+            }
+            // NAT64 well-known prefix 64:ff9b::/96 -> delegate to IPv4 public-address policy.
+            val isNat64WellKnown = b0 == 0x00 && b1 == 0x64 &&
+                b2 == 0xFF && b3 == 0x9B &&
+                (4..11).all { bytes[it] == 0.toByte() }
+            if (isNat64WellKnown) {
+                return isPublicIpv4Bytes(bytes.copyOfRange(12, 16))
+            }
+            // Fail closed: permit only IANA global unicast 2000::/3, excluding special-purpose prefixes.
+            if ((b0 and 0xE0) != 0x20) {
+                return false
+            }
+            // 2001::/32 Teredo
+            if (b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00) return false
+            // 2001:2::/48 Benchmarking
+            if (b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && b3 == 0x02 && b4 == 0x00 && b5 == 0x00) return false
+            // 2001:10::/28 ORCHID and 2001:20::/28 ORCHIDv2
+            if (b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && ((b3 and 0xF0) == 0x10 || (b3 and 0xF0) == 0x20)) return false
+            // 2001:db8::/32 Documentation
+            if (b0 == 0x20 && b1 == 0x01 && b2 == 0x0D && b3 == 0xB8) return false
+            // 2002::/16 6to4 (deprecated; can embed arbitrary private IPv4 targets)
+            if (b0 == 0x20 && b1 == 0x02) return false
+            return true
+        }
 
         internal fun decodePushGetEntriesBundle(rawJson: String): PushFetchBundle {
             val root = runCatching {

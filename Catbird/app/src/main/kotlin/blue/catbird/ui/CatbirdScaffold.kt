@@ -1,8 +1,11 @@
 package blue.catbird.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DrawerState
@@ -33,7 +36,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -47,15 +52,35 @@ import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowHeightSizeClass
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.WindowWidthSizeClass
+import blue.catbird.R
+import blue.catbird.data.settings.PendingStarterPackContext
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.home.FeedPickerDrawerContent
 import blue.catbird.feature.home.HomeViewModel
+import blue.catbird.feature.shell.nux.NuxItem
+import blue.catbird.feature.shell.nux.NuxManager
 import blue.catbird.navigation.CatbirdNavHost
 import blue.catbird.navigation.Routes
 import blue.catbird.navigation.SCROLL_TO_TOP_KEY
 import blue.catbird.navigation.TopLevelDestination
+import blue.catbird.ui.components.NuxDialog
 import blue.catbird.ui.lightbox.LightboxController
 import blue.catbird.ui.lightbox.LocalLightboxController
+import blue.catbird.ui.outbox.OutboxQueueSheet
+import blue.catbird.ui.outbox.OutboxStatusBar
+import blue.catbird.ui.outbox.OutboxStatusViewModel
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.launch
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface CatbirdScaffoldShellEntryPoint {
+    fun settingsRepository(): SettingsRepository
+    fun nuxManager(): NuxManager
+}
 
 /**
  * CompositionLocal providing access to the hoisted [DrawerState] for the feeds drawer.
@@ -102,7 +127,10 @@ fun isFullScreenDestination(route: String?, isLightboxActive: Boolean = false): 
     if (isLightboxActive) return true
     val base = route?.substringBefore('?') ?: return false
     return base == Routes.LOGIN ||
+        base == Routes.ADD_ACCOUNT ||
         base == Routes.ONBOARDING ||
+        base == Routes.STARTER_PACK_LANDING.substringBefore('?') ||
+        base.startsWith("starterpack/short/") ||
         base == Routes.POST_COMPOSER.substringBefore('?') ||
         base == Routes.VIDEO_FEED.substringBefore('?') ||
         base == Routes.STARTER_PACK_WIZARD.substringBefore('?') ||
@@ -148,6 +176,7 @@ fun CatbirdScaffold(
     notificationBadgeLabel: String = if (unreadNotificationCount > 0) unreadNotificationCount.toString() else "",
     homeViewModel: HomeViewModel = hiltViewModel(),
     lightboxController: LightboxController = remember { LightboxController() },
+    outboxStatusViewModel: OutboxStatusViewModel = hiltViewModel(),
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -179,11 +208,67 @@ fun CatbirdScaffold(
         isLightboxActive = isLightboxActive,
     )
 
-    LaunchedEffect(isAuthenticated, currentRoute) {
-        if (!isAuthenticated && currentRoute != null && currentRoute != Routes.LOGIN) {
+    val appContext = LocalContext.current.applicationContext
+    val shellEntryPoint = remember(appContext) {
+        runCatching {
+            EntryPointAccessors.fromApplication(
+                appContext,
+                CatbirdScaffoldShellEntryPoint::class.java,
+            )
+        }.getOrNull()
+    }
+
+    LaunchedEffect(isAuthenticated, currentRoute, navBackStackEntry) {
+        val routeBase = currentRoute?.substringBefore('?')
+        val isUnauthenticatedAllowed = routeBase == Routes.LOGIN ||
+            routeBase == Routes.ADD_ACCOUNT ||
+            routeBase == Routes.STARTER_PACK_LANDING.substringBefore('?')
+        if (!isAuthenticated && currentRoute != null && !isUnauthenticatedAllowed) {
+            if (currentRoute == Routes.STARTER_PACK) {
+                val did = navBackStackEntry?.arguments?.getString("did").orEmpty()
+                val rkey = navBackStackEntry?.arguments?.getString("rkey").orEmpty()
+                val atUri = when {
+                    did.startsWith("at://") -> did
+                    did.isNotBlank() && rkey.isNotBlank() -> "at://$did/app.bsky.graph.starterpack/$rkey"
+                    else -> null
+                }
+                if (atUri != null) {
+                    shellEntryPoint?.settingsRepository()?.pendingStarterPack =
+                        PendingStarterPackContext(uri = atUri)
+                    navController.navigate(Routes.starterPackLanding(uri = atUri)) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                    return@LaunchedEffect
+                }
+            } else if (currentRoute == Routes.STARTER_PACK_SHORT) {
+                val code = navBackStackEntry?.arguments?.getString("code").orEmpty()
+                if (code.isNotBlank()) {
+                    shellEntryPoint?.settingsRepository()?.pendingStarterPack =
+                        PendingStarterPackContext(shortCode = code)
+                    navController.navigate(Routes.starterPackLanding(shortCode = code)) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                    return@LaunchedEffect
+                }
+            }
             navController.navigate(Routes.LOGIN) {
                 popUpTo(0) { inclusive = true }
                 launchSingleTop = true
+            }
+        }
+    }
+
+    var nuxCheckedThisSession by rememberSaveable { mutableStateOf(false) }
+    var activeNuxItem by remember { mutableStateOf<NuxItem?>(null) }
+    LaunchedEffect(isAuthenticated, currentRoute) {
+        if (isAuthenticated && currentRoute == Routes.HOME && !nuxCheckedThisSession) {
+            val settingsRepo = shellEntryPoint?.settingsRepository()
+            val nuxManager = shellEntryPoint?.nuxManager()
+            if (settingsRepo != null && nuxManager != null && settingsRepo.onboardingCompleted) {
+                nuxCheckedThisSession = true
+                activeNuxItem = nuxManager.getNextEligibleNux()
             }
         }
     }
@@ -194,6 +279,8 @@ fun CatbirdScaffold(
 
     val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val pinnedFeeds = homeUiState.pinnedFeeds
+    val outboxUiState by outboxStatusViewModel.uiState.collectAsStateWithLifecycle()
+    var showOutboxSheet by rememberSaveable { mutableStateOf(false) }
 
     CompositionLocalProvider(
         LocalFeedDrawerState provides drawerState,
@@ -320,13 +407,65 @@ fun CatbirdScaffold(
                 } else {
                     Modifier
                 }
-                CatbirdNavHost(
-                    navController = navController,
-                    isAuthenticated = isAuthenticated,
-                    modifier = contentModifier,
-                    lightboxController = lightboxController,
-                )
+                val showOutboxBar = isAuthenticated &&
+                    !isFullScreenDestination(currentRoute, isLightboxActive) &&
+                    outboxUiState.shouldShowBar
+                val navHostModifier = if (showOutboxBar) {
+                    contentModifier.consumeWindowInsets(WindowInsets.statusBars)
+                } else {
+                    contentModifier
+                }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (showOutboxBar) {
+                        OutboxStatusBar(
+                            uiState = outboxUiState,
+                            onClick = { showOutboxSheet = true },
+                        )
+                    }
+                    CatbirdNavHost(
+                        navController = navController,
+                        isAuthenticated = isAuthenticated,
+                        modifier = navHostModifier.weight(1f),
+                        lightboxController = lightboxController,
+                    )
+                }
+
+                if (showOutboxSheet) {
+                    OutboxQueueSheet(
+                        uiState = outboxUiState,
+                        onRetryAction = outboxStatusViewModel::retryAction,
+                        onRemoveAction = outboxStatusViewModel::removeAction,
+                        onRetryAll = outboxStatusViewModel::retryAllFailed,
+                        onDismiss = { showOutboxSheet = false },
+                    )
+                }
             }
+        }
+
+        activeNuxItem?.let { nuxItem ->
+            NuxDialog(
+                item = nuxItem,
+                onTryIt = {
+                    shellEntryPoint?.nuxManager()?.markNuxCompleted(nuxItem)
+                    activeNuxItem = null
+                    when (nuxItem) {
+                        NuxItem.BOOKMARKS -> navController.navigate(Routes.BOOKMARKS)
+                        NuxItem.INVITE_FRIENDS -> navController.navigate(Routes.INVITE_FRIENDS)
+                        NuxItem.GROUP_CHATS -> {
+                            currentTab = Routes.CHATS
+                            navController.navigate(Routes.CHATS) {
+                                popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    }
+                },
+                onDismiss = {
+                    shellEntryPoint?.nuxManager()?.dismissNux(nuxItem)
+                    activeNuxItem = null
+                },
+            )
         }
     }
 }
@@ -396,10 +535,12 @@ internal fun CatbirdDestinationScaffold(
                             destination == TopLevelDestination.Notifications
                         val useShortLabel = compactNotifications &&
                             (LocalConfiguration.current.screenWidthDp < 360 || LocalDensity.current.fontScale > 1.1f)
+                        val resolvedLabel = stringResource(destination.labelRes)
+                        val shortAlertsLabel = stringResource(R.string.nav_alerts_short)
                         Text(
-                            text = if (useShortLabel) "Alerts" else destination.label,
+                            text = if (useShortLabel) shortAlertsLabel else resolvedLabel,
                             modifier = if (useShortLabel) Modifier.clearAndSetSemantics {
-                                text = AnnotatedString(destination.label)
+                                text = AnnotatedString(resolvedLabel)
                             } else Modifier,
                             style = if (compactNotifications && !useShortLabel) MaterialTheme.typography.labelSmall
                                 else MaterialTheme.typography.labelMedium,

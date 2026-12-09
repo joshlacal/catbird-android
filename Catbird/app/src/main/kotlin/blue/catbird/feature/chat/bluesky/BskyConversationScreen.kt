@@ -103,6 +103,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -118,21 +120,13 @@ import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.BlueskyReaction
 import blue.catbird.domain.model.BlueskyRepliedTo
 import blue.catbird.domain.model.MessageDeliveryStatus
-import blue.catbird.theme.ReceivedBubbleShape
-import blue.catbird.theme.SentBubbleShape
+import blue.catbird.feature.chat.components.ChatMessageBubbleShell
+import blue.catbird.feature.chat.components.ReplyPreviewBar
+import blue.catbird.feature.chat.components.SystemMessage
+import blue.catbird.feature.chat.components.TypingIndicatorBubble
+import blue.catbird.feature.chat.components.senderColorForDid
 import blue.catbird.ui.components.AvatarImage
 import kotlinx.coroutines.launch
-
-private val SenderColors = listOf(
-    0xFF6366F1, // Indigo
-    0xFF14B8A6, // Teal
-    0xFFF97316, // Orange
-    0xFFEC4899, // Pink
-    0xFF8B5CF6, // Violet
-    0xFF06B6D4, // Cyan
-    0xFFEAB308, // Yellow
-    0xFFEF4444, // Red
-).map { androidx.compose.ui.graphics.Color(it) }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -143,6 +137,9 @@ fun BskyConversationScreen(
     onBack: () -> Unit,
     onNavigateToProfile: ((String) -> Unit)? = null,
     onNavigateToThread: ((String) -> Unit)? = null,
+    onNavigateToFeed: ((String) -> Unit)? = null,
+    onNavigateToList: ((String) -> Unit)? = null,
+    onNavigateToStarterPack: ((String) -> Unit)? = null,
     viewModel: BskyConversationViewModel = run {
         val owner = checkNotNull(LocalViewModelStoreOwner.current)
         val context = LocalContext.current
@@ -425,6 +422,7 @@ fun BskyConversationScreen(
                     MessageInputBar(
                         text = inputText,
                         graphemeCount = uiState.graphemeCount,
+                        hasStagedEmbed = uiState.stagedEmbed != null,
                         onTextChange = {
                             inputText = it
                             viewModel.onComposerTextChanged(it)
@@ -500,6 +498,7 @@ fun BskyConversationScreen(
                                 ?: rt.senderDid.takeLast(12)
                         }
 
+                        val uriHandler = LocalUriHandler.current
                         MessageBubble(
                             message = message,
                             myDid = viewModel.session.myDid,
@@ -513,6 +512,11 @@ fun BskyConversationScreen(
                             onToggleReaction = { emoji -> viewModel.toggleReaction(message.id, emoji) },
                             onShowReactionsDetail = { selectedMessageForReactionsDetailId = message.id },
                             onPostEmbedClick = { uri -> onNavigateToThread?.invoke(uri) },
+                            onFeedEmbedClick = { uri -> onNavigateToFeed?.invoke(uri) },
+                            onListEmbedClick = { uri -> onNavigateToList?.invoke(uri) },
+                            onLabelerEmbedClick = { did -> onNavigateToProfile?.invoke(did) },
+                            onStarterPackEmbedClick = { uri -> onNavigateToStarterPack?.invoke(uri) },
+                            onGroupInviteEmbedClick = { url -> runCatching { uriHandler.openUri(url) } },
                             onQuotedParentClick = onParentClick@{
                                 val parentId = repliedTo?.id?.takeIf { it.isNotEmpty() }
                                     ?: return@onParentClick
@@ -797,120 +801,6 @@ private fun BlockedFooter(
 }
 
 @Composable
-private fun SystemMessage(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium.copy(fontStyle = FontStyle.Italic),
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    )
-}
-
-@Composable
-private fun QuotedParentChip(
-    repliedTo: BlueskyRepliedTo,
-    senderName: String?,
-    isOwn: Boolean,
-    maxWidth: androidx.compose.ui.unit.Dp,
-    onClick: () -> Unit,
-) {
-    val label = if (repliedTo.isUnavailable) "Original message unavailable"
-    else (senderName ?: "Unknown")
-    val preview = if (repliedTo.isUnavailable) "" else repliedTo.textPreview
-
-    Box(
-        modifier = Modifier
-            .widthIn(max = maxWidth)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
-            .clickable(enabled = !repliedTo.isUnavailable, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(if (preview.isNotBlank()) 28.dp else 16.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
-            )
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (repliedTo.isUnavailable) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    fontStyle = if (repliedTo.isUnavailable) FontStyle.Italic else FontStyle.Normal,
-                    maxLines = 1,
-                )
-                if (preview.isNotBlank()) {
-                    Text(
-                        text = preview,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReplyPreviewBar(
-    senderName: String,
-    preview: String,
-    onCancel: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(32.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Replying to $senderName",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-            Text(
-                text = preview,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onCancel) {
-            Icon(Icons.Default.Close, contentDescription = "Cancel reply")
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
 private fun MessageBubble(
     message: BlueskyMessage,
     myDid: String,
@@ -924,205 +814,78 @@ private fun MessageBubble(
     onToggleReaction: (String) -> Unit,
     onShowReactionsDetail: () -> Unit,
     onPostEmbedClick: (String) -> Unit,
+    onFeedEmbedClick: (String) -> Unit = {},
+    onListEmbedClick: (String) -> Unit = {},
+    onLabelerEmbedClick: (String) -> Unit = {},
+    onStarterPackEmbedClick: (String) -> Unit = {},
+    onGroupInviteEmbedClick: (String) -> Unit = {},
     onQuotedParentClick: () -> Unit,
 ) {
     val isOwn = message.isFromMe
     val isFailed = message.deliveryStatus.isFailed
     val senderColor = remember(message.senderDid) {
-        SenderColors[message.senderDid.hashCode().let { (it % SenderColors.size + SenderColors.size) % SenderColors.size }]
+        senderColorForDid(message.senderDid)
     }
+    val normalBg = when {
+        isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
+        isOwn -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val bubbleBg by animateColorAsState(
+        targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else normalBg,
+        label = "bubbleHighlight",
+    )
+    val repliedTo = message.repliedTo
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = if (isOwn) Alignment.End else Alignment.Start,
+    ChatMessageBubbleShell(
+        isOwn = isOwn,
+        maxWidth = maxWidth,
+        bubbleBackgroundColor = bubbleBg,
+        showSenderName = showSenderName,
+        senderName = senderName,
+        senderColor = senderColor,
+        hasReplyRef = repliedTo != null,
+        replyParentName = repliedToSenderName,
+        replyParentPreview = repliedTo?.textPreview,
+        isReplyParentUnavailable = repliedTo?.isUnavailable == true,
+        onQuotedParentClick = onQuotedParentClick,
+        deliveryStatus = message.deliveryStatus,
+        timestampMs = message.sentAt.time,
+        onRetrySend = onRetrySend?.let { retry -> { retry(message.id) } },
+        onLongClick = onLongPress,
+        reactions = {
+            ReactionChipsRow(
+                message = message,
+                myDid = myDid,
+                onToggle = onToggleReaction,
+                onShowDetail = onShowReactionsDetail,
+                modifier = Modifier.widthIn(max = maxWidth),
+            )
+        },
     ) {
-        if (showSenderName) {
-            Text(
-                text = senderName,
-                style = MaterialTheme.typography.labelMedium,
-                color = senderColor,
-                modifier = Modifier.padding(
-                    start = if (!isOwn) 12.dp else 0.dp,
-                    end = if (isOwn) 12.dp else 0.dp,
-                    bottom = 2.dp,
-                ),
-            )
-        }
-
-        message.repliedTo?.let { repliedTo ->
-            QuotedParentChip(
-                repliedTo = repliedTo,
-                senderName = repliedToSenderName,
-                isOwn = isOwn,
-                maxWidth = maxWidth,
-                onClick = onQuotedParentClick,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-        }
-
-        val normalBg = when {
-            isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
-            isOwn -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-        val bubbleBg by animateColorAsState(
-            targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else normalBg,
-            label = "bubbleHighlight",
-        )
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (isOwn) Arrangement.End else Arrangement.Start,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (isOwn && isFailed) {
-                IconButton(
-                    onClick = { onRetrySend?.invoke(message.id) },
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Retry sending message",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-
-            Box(
-                modifier = Modifier
-                    .widthIn(max = maxWidth)
-                    .clip(if (isOwn) SentBubbleShape else ReceivedBubbleShape)
-                    .background(bubbleBg)
-                    .combinedClickable(
-                        onClick = {
-                            if (isFailed) {
-                                onRetrySend?.invoke(message.id)
-                            }
-                        },
-                        onLongClick = onLongPress,
-                    )
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (message.text.isNotBlank()) {
-                        val highlightedText = blue.catbird.ui.components.rememberHighlightedPostText(message.text)
-                        Text(
-                            text = highlightedText,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = when {
-                                isFailed -> MaterialTheme.colorScheme.onErrorContainer
-                                isOwn -> MaterialTheme.colorScheme.onPrimaryContainer
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-
-                    message.embed?.let { embed ->
-                        MessageEmbedCard(
-                            embed = embed,
-                            onPostClick = onPostEmbedClick,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Reaction chips row
-        ReactionChipsRow(
-            message = message,
-            myDid = myDid,
-            onToggle = onToggleReaction,
-            onShowDetail = onShowReactionsDetail,
-            modifier = Modifier.widthIn(max = maxWidth),
-        )
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(horizontal = 4.dp),
-        ) {
-            Text(
-                text = formatMessageTimestamp(message.sentAt.time),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-
-            when (message.deliveryStatus) {
-                MessageDeliveryStatus.PENDING -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(10.dp),
-                        strokeWidth = 1.2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                MessageDeliveryStatus.FAILED_RETRYABLE,
-                MessageDeliveryStatus.FAILED_TERMINAL -> {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = "Failed to send",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = "Failed — Tap to retry",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.clickable { onRetrySend?.invoke(message.id) },
-                    )
-                }
-                MessageDeliveryStatus.DELIVERED -> {
-                    if (isOwn) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Delivered",
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TypingIndicatorBubble(
-    typingState: TypingIndicatorState,
-    modifier: Modifier = Modifier,
-) {
-    if (typingState is TypingIndicatorState.None) return
-
-    val label = remember(typingState) {
-        TypingIndicatorManager.formatTypingText(typingState)
-    }
-    if (label.isBlank()) return
-
-    Row(
-        modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ThreeDotPulsingAnimation()
-                Spacer(modifier = Modifier.width(4.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (message.text.isNotBlank()) {
+                val highlightedText = blue.catbird.ui.components.rememberHighlightedPostText(message.text)
                 Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = highlightedText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = when {
+                        isFailed -> MaterialTheme.colorScheme.onErrorContainer
+                        isOwn -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
+
+            message.embed?.let { embed ->
+                MessageEmbedCard(
+                    embed = embed,
+                    onPostClick = onPostEmbedClick,
+                    onFeedClick = onFeedEmbedClick,
+                    onListClick = onListEmbedClick,
+                    onLabelerClick = onLabelerEmbedClick,
+                    onStarterPackClick = onStarterPackEmbedClick,
+                    onGroupInviteClick = onGroupInviteEmbedClick,
                 )
             }
         }
@@ -1130,35 +893,10 @@ fun TypingIndicatorBubble(
 }
 
 @Composable
-fun ThreeDotPulsingAnimation() {
-    val infiniteTransition = rememberInfiniteTransition(label = "dots")
-    val alpha1 by infiniteTransition.animateFloat(
-        initialValue = 0.2f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(600), repeatMode = RepeatMode.Reverse),
-        label = "dot1",
-    )
-    val alpha2 by infiniteTransition.animateFloat(
-        initialValue = 0.2f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(600, delayMillis = 200), repeatMode = RepeatMode.Reverse),
-        label = "dot2",
-    )
-    val alpha3 by infiniteTransition.animateFloat(
-        initialValue = 0.2f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(600, delayMillis = 400), repeatMode = RepeatMode.Reverse),
-        label = "dot3",
-    )
-
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha1)))
-        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha2)))
-        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha3)))
-    }
-}
-
-@Composable
-private fun MessageInputBar(
+internal fun MessageInputBar(
     text: String,
     graphemeCount: Int,
+    hasStagedEmbed: Boolean = false,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
@@ -1212,8 +950,10 @@ private fun MessageInputBar(
 
         FilledIconButton(
             onClick = onSend,
-            enabled = text.isNotBlank() && !isOverLimit,
-            modifier = Modifier.size(48.dp),
+            enabled = (text.isNotBlank() || hasStagedEmbed) && !isOverLimit,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("bsky_send_button"),
             shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -1225,9 +965,4 @@ private fun MessageInputBar(
             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
         }
     }
-}
-
-private fun formatMessageTimestamp(epochMs: Long): String {
-    val sdf = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-    return sdf.format(java.util.Date(epochMs))
 }

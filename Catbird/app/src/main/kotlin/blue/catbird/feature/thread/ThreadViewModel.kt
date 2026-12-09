@@ -8,28 +8,41 @@ import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.PostInteractionRepository
 import blue.catbird.data.repository.PostgateRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.data.repository.QuoteEmbedInfo
 import blue.catbird.data.repository.ThreadMuteRepository
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.data.repository.ThreadgateRepository
 import blue.catbird.data.repository.toFeedPost
-import blue.catbird.util.combine
+import blue.catbird.di.ApplicationScope
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedPost
 import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.feed.ProfileShadowManager
+import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.services.translation.TranslationService
+import blue.catbird.ui.components.PostActionFeedback
+import blue.catbird.util.combine
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-
+import kotlinx.coroutines.flow.combine as stdCombine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 import java.net.URLDecoder
 import javax.inject.Inject
@@ -41,6 +54,9 @@ data class ThreadUiState(
     val hasOtherReplies: Boolean = false,
     val otherItemsVisible: Boolean = false,
     val serverOtherItems: List<ThreadItemV2> = emptyList(),
+    val viewerDid: String? = null,
+    val threadRootUri: String = "",
+    val threadgateHiddenReplies: Set<String> = emptySet(),
     val isLoading: Boolean = true,
     val error: String? = null,
 )
@@ -52,12 +68,15 @@ class ThreadViewModel @Inject constructor(
     private val postInteractionRepository: PostInteractionRepository,
     private val postInteractionService: PostInteractionService,
     private val postShadowManager: PostShadowManager,
+    private val profileShadowManager: ProfileShadowManager,
     private val profileRepository: ProfileRepository,
     private val preferencesRepository: PreferencesRepository,
     private val threadMuteRepository: ThreadMuteRepository,
     private val threadgateRepository: ThreadgateRepository,
     private val postgateRepository: PostgateRepository,
     private val sessionManager: SessionManager,
+    val translationService: TranslationService,
+    @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
 
     private val _postUri = MutableStateFlow(
@@ -80,13 +99,45 @@ class ThreadViewModel @Inject constructor(
     }
 
     private val threadPrefs = preferencesRepository.preferences.map { it.threadViewPrefs }
+    private val _localSortOverride = MutableStateFlow<ThreadSortOption?>(null)
+    private val _localViewOverride = MutableStateFlow<ThreadViewOption?>(null)
 
-    val sort: StateFlow<ThreadSortOption> = threadPrefs.map { ThreadSortOption.fromWire(it.sort) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ThreadSortOption.HOTNESS)
+    private fun effectiveSort(): ThreadSortOption =
+        _localSortOverride.value
+            ?: ThreadSortOption.fromWire(preferencesRepository.preferences.value.threadViewPrefs.sort)
 
-    val view: StateFlow<ThreadViewOption> = threadPrefs.map {
-        if (it.treeViewEnabled) ThreadViewOption.TREE else ThreadViewOption.LINEAR
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, ThreadViewOption.LINEAR)
+    private fun effectiveView(): ThreadViewOption =
+        _localViewOverride.value ?: if (preferencesRepository.preferences.value.threadViewPrefs.treeViewEnabled) {
+            ThreadViewOption.TREE
+        } else {
+            ThreadViewOption.LINEAR
+        }
+
+    val sort: StateFlow<ThreadSortOption> = stdCombine(
+        threadPrefs,
+        _localSortOverride,
+    ) { prefs, override ->
+        override ?: ThreadSortOption.fromWire(prefs.sort)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = ThreadSortOption.fromWire(preferencesRepository.preferences.value.threadViewPrefs.sort),
+    )
+
+    val view: StateFlow<ThreadViewOption> = stdCombine(
+        threadPrefs,
+        _localViewOverride,
+    ) { prefs, override ->
+        override ?: if (prefs.treeViewEnabled) ThreadViewOption.TREE else ThreadViewOption.LINEAR
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = if (preferencesRepository.preferences.value.threadViewPrefs.treeViewEnabled) {
+            ThreadViewOption.TREE
+        } else {
+            ThreadViewOption.LINEAR
+        },
+    )
 
     private val _rawThreadItems = MutableStateFlow<List<ThreadItemV2>>(emptyList())
     private val _hasServerOtherReplies = MutableStateFlow(false)
@@ -97,11 +148,17 @@ class ThreadViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(true)
     private val _error = MutableStateFlow<String?>(null)
 
-    private var persistPrefsJob: Job? = null
+    private val _actionFeedback = MutableSharedFlow<PostActionFeedback>(extraBufferCapacity = 8)
+    val actionFeedback: SharedFlow<PostActionFeedback> = _actionFeedback.asSharedFlow()
+
+    private var loadThreadJob: Job? = null
 
     val hiddenPosts: StateFlow<Set<String>> = preferencesRepository.preferences
         .map { it.moderationPrefs.hiddenPosts }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun quoteEmbedOf(post: AppBskyFeedDefsPostView): QuoteEmbedInfo? =
+        postgateRepository.quoteEmbedOf(post, sessionManager.getSession()?.did)
 
     private data class OtherRepliesState(
         val visible: Boolean = false,
@@ -129,6 +186,19 @@ class ThreadViewModel @Inject constructor(
         LoadingErrorState(loading, err)
     }
 
+    private fun resolveThreadRootUri(items: List<ThreadItemV2>, fallbackUri: String): String {
+        val anchor = items.firstOrNull { it.isAnchor } ?: items.firstOrNull { it.uri == fallbackUri }
+        val replyRootUri = anchor?.post?.record?.let { recordEl ->
+            runCatching {
+                recordEl.jsonObject["reply"]?.jsonObject
+                    ?.get("root")?.jsonObject
+                    ?.get("uri")?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+        }
+        if (!replyRootUri.isNullOrBlank()) return replyRootUri
+        return items.minByOrNull { it.depth }?.uri ?: fallbackUri
+    }
+
     val uiState: StateFlow<ThreadUiState> = combine(
         _rawThreadItems,
         hiddenPosts,
@@ -140,11 +210,13 @@ class ThreadViewModel @Inject constructor(
         loadingErrorState,
         _postUri,
     ) { items, hiddenPostUris, localHidden, _, otherState, currentView, collapsedBranches, loadErr, currentUri ->
-        val localHiddenForRoot = localHidden[currentUri].orEmpty()
+        val viewerDid = sessionManager.getSession()?.did
+        val resolvedRootUri = resolveThreadRootUri(items, currentUri)
+        val localHiddenForRoot = localHidden[resolvedRootUri].orEmpty()
         val display = buildThreadDisplay(
             items = items,
             view = currentView,
-            viewerDid = sessionManager.getSession()?.did,
+            viewerDid = viewerDid,
             hiddenPostUris = hiddenPostUris,
             threadgateHiddenReplies = localHiddenForRoot,
             otherItemsVisible = otherState.visible,
@@ -159,10 +231,21 @@ class ThreadViewModel @Inject constructor(
             hasOtherReplies = otherState.hasServer,
             otherItemsVisible = otherState.visible,
             serverOtherItems = otherState.serverItems,
+            viewerDid = viewerDid,
+            threadRootUri = resolvedRootUri,
+            threadgateHiddenReplies = localHiddenForRoot,
             isLoading = loadErr.isLoading,
             error = loadErr.error,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadUiState(isLoading = true))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        ThreadUiState(
+            isLoading = true,
+            viewerDid = sessionManager.getSession()?.did,
+            threadRootUri = _postUri.value,
+        ),
+    )
 
     fun toggleBranchCollapse(uri: String) {
         _collapsedBranchUris.update { current ->
@@ -189,52 +272,85 @@ class ThreadViewModel @Inject constructor(
     fun loadThread() {
         val currentUri = _postUri.value
         if (currentUri.isBlank()) return
-        viewModelScope.launch {
+        loadThreadJob?.cancel()
+        loadThreadJob = viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
 
-            val isTree = view.value == ThreadViewOption.TREE
+            val currentView = effectiveView()
+            val currentSort = effectiveSort()
+            val isTree = currentView == ThreadViewOption.TREE
             val below = if (isTree) 4 else 10
             val branchingFactor = if (isTree) null else 1
-            val querySort = sort.value.queryValue
+            val querySort = currentSort.queryValue
 
-            threadRepository.getThreadV2(
-                anchor = currentUri,
-                above = true,
-                below = below,
-                branchingFactor = branchingFactor,
-                sort = querySort
-            ).onSuccess { thread ->
-                _rawThreadItems.value = thread.items
-                _hasServerOtherReplies.value = thread.hasOtherReplies
-                _isLoading.value = false
-                _error.value = null
-            }.onFailure { e ->
-                Timber.e(e, "Failed to load thread: $postUri")
-                _isLoading.value = false
-                _error.value = e.message ?: "Failed to load thread"
+            try {
+                threadRepository.getThreadV2(
+                    anchor = currentUri,
+                    above = true,
+                    below = below,
+                    branchingFactor = branchingFactor,
+                    sort = querySort,
+                ).onSuccess { thread ->
+                    _rawThreadItems.value = thread.items
+                    _hasServerOtherReplies.value = thread.hasOtherReplies
+                    _isLoading.value = false
+                    _error.value = null
+                }.onFailure { e ->
+                    if (e is CancellationException) throw e
+                    Timber.e(e, "Failed to load thread: $currentUri")
+                    _isLoading.value = false
+                    _error.value = e.message ?: "Failed to load thread"
+                }
+            } catch (e: CancellationException) {
+                throw e
             }
         }
     }
 
     fun setSort(newSort: ThreadSortOption) {
-        if (newSort == sort.value) return
-        persistPrefsJob?.cancel()
-        persistPrefsJob = viewModelScope.launch {
-            delay(2000)
-            preferencesRepository.setThreadViewPrefs(sort = newSort.wire)
-        }
+        if (newSort == effectiveSort()) return
+        _localSortOverride.value = newSort
         loadThread()
+        applicationScope.launch {
+            preferencesRepository.setThreadViewPrefs(sort = newSort.wire)
+                .onSuccess {
+                    _localSortOverride.update { current -> if (current == newSort) null else current }
+                }
+                .onFailure { e ->
+                    Timber.w(e, "Failed to persist thread sort preference (%s)", newSort.wire)
+                }
+        }
     }
 
     fun setView(newView: ThreadViewOption) {
-        if (newView == view.value) return
-        persistPrefsJob?.cancel()
-        persistPrefsJob = viewModelScope.launch {
-            delay(2000)
-            preferencesRepository.setThreadViewPrefs(treeViewEnabled = newView == ThreadViewOption.TREE)
-        }
+        if (newView == effectiveView()) return
+        _localViewOverride.value = newView
         loadThread()
+        applicationScope.launch {
+            preferencesRepository.setThreadViewPrefs(treeViewEnabled = newView == ThreadViewOption.TREE)
+                .onSuccess {
+                    _localViewOverride.update { current -> if (current == newView) null else current }
+                }
+                .onFailure { e ->
+                    Timber.w(e, "Failed to persist thread view preference (%s)", newView)
+                }
+        }
+    }
+
+    fun translatePost(postUri: String, text: String, sourceLangHints: List<String> = emptyList()) {
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            translationService.translate(
+                key = postUri,
+                text = text,
+                sourceLangHints = sourceLangHints,
+            )
+        }
+    }
+
+    fun clearTranslation(postUri: String) {
+        translationService.clear(postUri)
     }
 
     fun showOtherReplies() {
@@ -277,56 +393,168 @@ class ThreadViewModel @Inject constructor(
     fun toggleThreadMute(post: AppBskyFeedDefsPostView, record: AppBskyFeedPost?, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             threadMuteRepository.toggleThreadMute(post, record)
-                .onSuccess { muted -> onResult(muted) }
-                .onFailure { e -> Timber.e(e, "toggleThreadMute failed") }
+                .onSuccess { muted ->
+                    onResult(muted)
+                    val msg = if (muted) {
+                        "You will no longer receive notifications for this thread"
+                    } else {
+                        "You will now receive notifications for this thread"
+                    }
+                    _actionFeedback.emit(PostActionFeedback.Success(msg))
+                }
+                .onFailure { e ->
+                    Timber.e(e, "toggleThreadMute failed")
+                    _actionFeedback.emit(
+                        PostActionFeedback.Error(
+                            message = e.message ?: "Failed to update thread mute",
+                            retry = { toggleThreadMute(post, record, onResult) },
+                        )
+                    )
+                }
         }
     }
 
     fun hidePostForMe(uri: String) {
         viewModelScope.launch {
             preferencesRepository.hidePost(uri)
-                .onFailure { Timber.e(it, "hidePost failed") }
+                .onSuccess { _actionFeedback.emit(PostActionFeedback.Success("Post hidden")) }
+                .onFailure { e ->
+                    Timber.e(e, "hidePost failed")
+                    _actionFeedback.emit(
+                        PostActionFeedback.Error(
+                            message = e.message ?: "Failed to hide post",
+                            retry = { hidePostForMe(uri) },
+                        )
+                    )
+                }
         }
     }
 
-    fun toggleReplyVisibility(replyUri: String, hide: Boolean) {
+    fun toggleReplyVisibility(
+        replyUri: String,
+        hide: Boolean,
+        rootPostUri: String = resolveThreadRootUri(_rawThreadItems.value, postUri),
+    ) {
         viewModelScope.launch {
-            threadgateRepository.setReplyVisibility(postUri, replyUri, hide)
-                .onFailure { Timber.e(it, "toggleReplyVisibility failed") }
+            threadgateRepository.setReplyVisibility(rootPostUri, replyUri, hide)
+                .onSuccess {
+                    _actionFeedback.emit(
+                        PostActionFeedback.Success(
+                            if (hide) "Reply hidden for everyone" else "Reply visible for everyone"
+                        )
+                    )
+                }
+                .onFailure { e ->
+                    Timber.e(e, "toggleReplyVisibility failed")
+                    _actionFeedback.emit(
+                        PostActionFeedback.Error(
+                            message = e.message ?: if (hide) "Failed to hide reply" else "Failed to show reply",
+                            retry = { toggleReplyVisibility(replyUri, hide, rootPostUri) },
+                        )
+                    )
+                }
         }
     }
 
     fun toggleQuoteDetach(quotingPostUri: String, quotedPostUri: String, detach: Boolean) {
         viewModelScope.launch {
             postgateRepository.toggleQuoteDetachment(quotingPostUri, quotedPostUri, detach)
-                .onFailure { Timber.e(it, "toggleQuoteDetach failed") }
+                .onSuccess {
+                    _actionFeedback.emit(
+                        PostActionFeedback.Success(
+                            if (detach) "Quote detached" else "Quote re-attached"
+                        )
+                    )
+                }
+                .onFailure { e ->
+                    Timber.e(e, "toggleQuoteDetach failed")
+                    _actionFeedback.emit(
+                        PostActionFeedback.Error(
+                            message = e.message ?: if (detach) "Failed to detach quote" else "Failed to re-attach quote",
+                            retry = { toggleQuoteDetach(quotingPostUri, quotedPostUri, detach) },
+                        )
+                    )
+                }
         }
     }
 
     fun setPinnedPost(postUri: String, postCid: String, pin: Boolean) {
         viewModelScope.launch {
             profileRepository.setPinnedPost(postUri, postCid, pin)
-                .onFailure { Timber.e(it, "setPinnedPost failed") }
+                .onSuccess {
+                    postShadowManager.update(postUri) { it.copy(pinned = pin) }
+                    _actionFeedback.emit(
+                        PostActionFeedback.Success(
+                            if (pin) "Pinned to profile" else "Unpinned from profile"
+                        )
+                    )
+                }
+                .onFailure { e ->
+                    Timber.e(e, "setPinnedPost failed")
+                    _actionFeedback.emit(
+                        PostActionFeedback.Error(
+                            message = e.message ?: if (pin) "Failed to pin post" else "Failed to unpin post",
+                            retry = { setPinnedPost(postUri, postCid, pin) },
+                        )
+                    )
+                }
         }
     }
 
     fun deletePost(uri: String, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
             postInteractionService.deletePost(uri)
-                .onSuccess { onSuccess() }
-                .onFailure { Timber.e(it, "deletePost failed") }
+                .onSuccess {
+                    onSuccess()
+                    _actionFeedback.emit(PostActionFeedback.Success("Post deleted"))
+                }
+                .onFailure { e ->
+                    Timber.e(e, "deletePost failed")
+                    _actionFeedback.emit(
+                        PostActionFeedback.Error(
+                            message = e.message ?: "Failed to delete post",
+                            retry = { deletePost(uri, onSuccess) },
+                        )
+                    )
+                }
         }
     }
 
     fun muteAuthor(did: String) {
         viewModelScope.launch {
-            profileRepository.muteUser(did).onFailure { Timber.e(it, "muteAuthor failed") }
+            profileRepository.muteUser(did)
+                .onSuccess {
+                    profileShadowManager.update(did) { it.copy(muted = true) }
+                    _actionFeedback.emit(PostActionFeedback.Success("Account muted"))
+                }
+                .onFailure { e ->
+                    Timber.e(e, "muteAuthor failed")
+                    _actionFeedback.emit(
+                        PostActionFeedback.Error(
+                            message = e.message ?: "Failed to mute account",
+                            retry = { muteAuthor(did) },
+                        )
+                    )
+                }
         }
     }
 
     fun blockAuthor(did: String) {
         viewModelScope.launch {
-            profileRepository.blockUser(did).onFailure { Timber.e(it, "blockAuthor failed") }
+            profileRepository.blockUser(did)
+                .onSuccess { blockUri ->
+                    profileShadowManager.update(did) { it.copy(blockingUri = ShadowUri.Set(blockUri)) }
+                    _actionFeedback.emit(PostActionFeedback.Success("Account blocked"))
+                }
+                .onFailure { e ->
+                    Timber.e(e, "blockAuthor failed")
+                    _actionFeedback.emit(
+                        PostActionFeedback.Error(
+                            message = e.message ?: "Failed to block account",
+                            retry = { blockAuthor(did) },
+                        )
+                    )
+                }
         }
     }
 
@@ -348,10 +576,5 @@ class ThreadViewModel @Inject constructor(
             currentItems + newItem
         }
         _rawThreadItems.value = updated
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        persistPrefsJob?.cancel()
     }
 }

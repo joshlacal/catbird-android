@@ -73,8 +73,8 @@ class MLSSyncWorker @AssistedInject constructor(
             return Result.success()
         }
         return try {
-            sdkManager.resumeFromBackground()
-            runCatching { sdkManager.sync() }
+            sdkManager.resumeFromBackground(refreshState = false)
+            runCatching { sdkManager.sync(refreshState = false) }
                 .onFailure { Timber.d(it, "Background MLS catch-up sync deferred; refreshing local snapshot") }
             sdkManager.refreshStateFromSdk(conversationId = null)
             sdkManager.prepareForBackground()

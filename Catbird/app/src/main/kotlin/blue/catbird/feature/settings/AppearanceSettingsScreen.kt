@@ -46,15 +46,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.brand.BrandConstants
 import blue.catbird.data.settings.AccentChoice
 import blue.catbird.data.settings.AppFontFamily
 import blue.catbird.data.settings.DarkThemeStyle
 import blue.catbird.data.settings.TextSize
 import blue.catbird.data.settings.ThemeMode
+import blue.catbird.theme.AccentColor
+import blue.catbird.theme.CatbirdEditorialTypography
+import blue.catbird.theme.SystemTypography
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.rememberHighlightedPostText
 
@@ -91,7 +96,11 @@ fun AppearanceSettingsScreen(
             // Theme Mode
             item {
                 Column {
-                    SectionHeader("Color Mode")
+                    SettingsSectionHeader(
+                        title = "Color Mode",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -129,7 +138,11 @@ fun AppearanceSettingsScreen(
             if (uiState.themeMode != ThemeMode.LIGHT) {
                 item {
                     Column {
-                        SectionHeader("Dark Theme Style")
+                        SettingsSectionHeader(
+                            title = "Dark Theme Style",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                        )
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -160,7 +173,11 @@ fun AppearanceSettingsScreen(
             // Font Family
             item {
                 Column {
-                    SectionHeader("Typography")
+                    SettingsSectionHeader(
+                        title = "Typography",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -174,6 +191,7 @@ fun AppearanceSettingsScreen(
                                 subtitle = "Default Android system typeface",
                                 selected = uiState.fontFamily == AppFontFamily.SYSTEM,
                                 onClick = { viewModel.setFontFamily(AppFontFamily.SYSTEM) },
+                                specimenFontFamily = SystemTypography.bodyLarge.fontFamily,
                             )
                             GroupDivider()
                             ThemeOptionRow(
@@ -181,6 +199,7 @@ fun AppearanceSettingsScreen(
                                 subtitle = "Catbird styled typeface",
                                 selected = uiState.fontFamily == AppFontFamily.THEME,
                                 onClick = { viewModel.setFontFamily(AppFontFamily.THEME) },
+                                specimenFontFamily = CatbirdEditorialTypography.titleMedium.fontFamily,
                             )
                         }
                     }
@@ -190,24 +209,29 @@ fun AppearanceSettingsScreen(
             // Accent Color
             item {
                 val context = LocalContext.current
-                val dynamicSwatchColor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    dynamicLightColorScheme(context).primary
+                val (dynamicSwatchColor, dynamicCheckTint) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val scheme = dynamicLightColorScheme(context)
+                    scheme.primary to scheme.onPrimary
                 } else {
-                    Color(0xFF3B608F)
+                    BrandConstants.CatbirdAccentText to BrandConstants.CatbirdOnAccentLight
                 }
                 val brandColors = listOf(
-                    "dynamic" to (dynamicSwatchColor to "Dynamic (Material You)"),
-                    "catbird" to (blue.catbird.brand.BrandConstants.CatbirdAccentLight to "Catbird Blue"),
-                    "twilight" to (blue.catbird.brand.BrandConstants.TwilightAccentLight to "Twilight Indigo"),
-                    "lavender" to (blue.catbird.brand.BrandConstants.LavenderAccentLight to "Lavender Purple"),
-                    "aurora" to (blue.catbird.brand.BrandConstants.AuroraAccentLight to "Aurora Teal"),
-                    "sunrise" to (blue.catbird.brand.BrandConstants.SunriseAccentLight to "Sunrise Orange"),
-                    "dusk" to (blue.catbird.brand.BrandConstants.DuskAccentLight to "Dusk Rose"),
-                    "midnight" to (blue.catbird.brand.BrandConstants.MidnightAccentLight to "Midnight Slate"),
+                    Triple("dynamic", dynamicSwatchColor, dynamicCheckTint to "Dynamic (Material You)"),
+                    Triple("catbird", AccentColor.Catbird.seed, AccentColor.Catbird.onAccentLight to "Catbird Blue"),
+                    Triple("twilight", AccentColor.Twilight.seed, AccentColor.Twilight.onAccentLight to "Twilight Indigo"),
+                    Triple("lavender", AccentColor.Lavender.seed, AccentColor.Lavender.onAccentLight to "Lavender Purple"),
+                    Triple("aurora", AccentColor.Aurora.seed, AccentColor.Aurora.onAccentLight to "Aurora Teal"),
+                    Triple("sunrise", AccentColor.Sunrise.seed, AccentColor.Sunrise.onAccentLight to "Sunrise Orange"),
+                    Triple("dusk", AccentColor.Dusk.seed, AccentColor.Dusk.onAccentLight to "Dusk Rose"),
+                    Triple("midnight", AccentColor.Midnight.seed, AccentColor.Midnight.onAccentLight to "Midnight Slate"),
                 )
 
                 Column {
-                    SectionHeader("Accent Color")
+                    SettingsSectionHeader(
+                        title = "Accent Color",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -220,8 +244,8 @@ fun AppearanceSettingsScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(brandColors, key = { it.first }) { (key, colorPair) ->
-                                val (color, name) = colorPair
+                            items(brandColors, key = { it.first }) { (key, color, meta) ->
+                                val (checkTint, name) = meta
                                 val isSelected = when (val choice = uiState.accentColor) {
                                     is AccentChoice.Dynamic -> key == "dynamic"
                                     is AccentChoice.Brand -> {
@@ -258,7 +282,7 @@ fun AppearanceSettingsScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Check,
                                             contentDescription = name,
-                                            tint = Color.White,
+                                            tint = checkTint,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
@@ -272,7 +296,11 @@ fun AppearanceSettingsScreen(
             // Text Size
             item {
                 Column {
-                    SectionHeader("Text Size")
+                    SettingsSectionHeader(
+                        title = "Text Size",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -318,7 +346,11 @@ fun AppearanceSettingsScreen(
             // Preview Card
             item {
                 Column {
-                    SectionHeader("Preview")
+                    SettingsSectionHeader(
+                        title = "Preview",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                    )
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -381,6 +413,7 @@ private fun ThemeOptionRow(
     subtitle: String,
     selected: Boolean,
     onClick: () -> Unit,
+    specimenFontFamily: FontFamily? = null,
 ) {
     ListItem(
         colors = ListItemDefaults.colors(
@@ -393,10 +426,16 @@ private fun ThemeOptionRow(
         headlineContent = {
             Text(
                 text = title,
+                fontFamily = specimenFontFamily,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
         },
-        supportingContent = { Text(subtitle) },
+        supportingContent = {
+            Text(
+                text = subtitle,
+                fontFamily = specimenFontFamily,
+            )
+        },
         leadingContent = {
             RadioButton(
                 selected = selected,
@@ -413,17 +452,6 @@ private fun GroupDivider() {
         modifier = Modifier.padding(start = 56.dp, end = 16.dp),
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-    )
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
     )
 }
 

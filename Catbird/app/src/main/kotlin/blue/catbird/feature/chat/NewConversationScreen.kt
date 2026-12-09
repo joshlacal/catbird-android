@@ -86,14 +86,14 @@ fun NewConversationScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Segmented control: Encrypted (MLS) | Bluesky DM
+            // Segmented control: Encrypted | Bluesky DM
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = uiState.kind == ChatKind.MLS,
                     onClick = { viewModel.setKind(ChatKind.MLS) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                 ) {
-                    Text("Encrypted (MLS)")
+                    Text("Encrypted")
                 }
                 SegmentedButton(
                     selected = uiState.kind == ChatKind.BLUESKY,

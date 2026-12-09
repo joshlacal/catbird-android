@@ -58,4 +58,52 @@ class PostShadowManagerTest {
         val merged = manager.mergeInto(post)
         assertNull("Deleted post should merge to null", merged)
     }
+
+    @Test
+    fun tracks_mutated_uris_across_bursts_and_invalidates_on_clearAll() {
+        val startRev = manager.revision.value
+        manager.update("at://p/1") { it.copy(likeUri = ShadowUri.Pending) }
+        manager.update("at://p/2") { it.copy(repostUri = ShadowUri.Pending) }
+        val burstRev = manager.revision.value
+
+        assertEquals("at://p/2", manager.lastEvent.value.uri)
+        assertEquals(burstRev, manager.lastEvent.value.revision)
+        assertEquals(setOf("at://p/1", "at://p/2"), manager.changedUrisSince(startRev, burstRev))
+
+        manager.clearAll()
+        val clearedRev = manager.revision.value
+        assertNull(manager.lastEvent.value.uri)
+        assertNull("clearAll must force full Stage B resync", manager.changedUrisSince(startRev, clearedRev))
+    }
+
+    @Test
+    fun concurrent_updates_publish_monotonic_revision_without_losing_uris() {
+        val threadCount = 8
+        val perThread = 10
+        val total = threadCount * perThread
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threadCount)
+        try {
+            val latch = java.util.concurrent.CountDownLatch(1)
+            val futures = (0 until threadCount).map { t ->
+                pool.submit {
+                    latch.await()
+                    for (i in 0 until perThread) {
+                        val uri = "at://p/$t/$i"
+                        manager.update(uri) { it.copy(likeUri = ShadowUri.Pending) }
+                    }
+                }
+            }
+            latch.countDown()
+            futures.forEach { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        val finalRev = manager.revision.value
+        assertEquals(total.toLong(), finalRev)
+        assertEquals(finalRev, manager.lastEvent.value.revision)
+        val changed = manager.changedUrisSince(0L, finalRev)
+        assertNotNull(changed)
+        assertEquals(total, changed!!.size)
+    }
 }

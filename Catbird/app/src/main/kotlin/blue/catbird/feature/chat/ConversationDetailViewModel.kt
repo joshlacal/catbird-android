@@ -80,9 +80,9 @@ data class QuarantineState(
 ) {
     val description: String
         get() = when (reasonTag) {
-            "peer_bad_commit" -> "Repeated invalid group updates from a participant"
-            "framing_error" -> "Repeated unreadable group messages"
-            "equivocation" -> "Conflicting sequencer epoch receipts detected"
+            "peer_bad_commit" -> "A security check paused this chat after an invalid group update"
+            "framing_error" -> "A security check paused this chat after unreadable messages"
+            "equivocation" -> "A security check paused this chat after conflicting message records"
             else -> "This conversation is paused"
         }
 }

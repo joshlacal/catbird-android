@@ -6,8 +6,10 @@ import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.UnifiedChatRepository
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.domain.model.UnreadCounts
+import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.SpacesEligibilityStatus
@@ -51,21 +53,36 @@ class ConversationListViewModelTest {
     private val unreadCountsHolder = mockk<UnreadCountsHolder>(relaxed = true)
     private val chatEventBus = mockk<ChatEventBus>(relaxed = true)
     private val mlsClient = mockk<MLSClient>(relaxed = true)
+    private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
+    private val dismissedKeyFlow = MutableStateFlow<String?>(null)
+    private val spacesStatusFlow = MutableStateFlow(
+        SpacesEligibilityStatus(
+            eligible = false,
+            blueskyDmsAvailable = true,
+            reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+            userMessage = "Encrypted chat is not yet available on your account server. Standard Bluesky DMs remain active.",
+        )
+    )
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        dismissedKeyFlow.value = null
+        spacesStatusFlow.value = SpacesEligibilityStatus(
+            eligible = false,
+            blueskyDmsAvailable = true,
+            reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+            userMessage = "Encrypted chat is not yet available on your account server. Standard Bluesky DMs remain active.",
+        )
         every { sessionManager.getSession() } returns SessionData(did = "did:plc:user", email = null, handle = null)
         every { unreadCountsHolder.counts } returns MutableStateFlow(UnreadCounts(accepted = 0, requests = 0))
         every { mlsSdkManager.mlsEnabledFlow } returns MutableStateFlow(false)
-        every { mlsSdkManager.spacesStatusFlow } returns MutableStateFlow(
-            SpacesEligibilityStatus(
-                eligible = false,
-                blueskyDmsAvailable = true,
-                reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
-                userMessage = "ATProto Spaces is required for encrypted MLS chat. Bluesky DMs remain active.",
-            )
-        )
+        every { mlsSdkManager.spacesStatusFlow } returns spacesStatusFlow
+        every { settingsRepository.observeEncryptedChatBannerDismissedKey() } returns dismissedKeyFlow
+        every { settingsRepository.encryptedChatBannerDismissedKey = any() } answers {
+            dismissedKeyFlow.value = firstArg()
+        }
+        every { settingsRepository.encryptedChatBannerDismissedKey } answers { dismissedKeyFlow.value }
     }
 
     @After
@@ -82,6 +99,7 @@ class ConversationListViewModelTest {
             unreadCountsHolder = unreadCountsHolder,
             chatEventBus = chatEventBus,
             mlsClient = mlsClient,
+            settingsRepository = settingsRepository,
             ioDispatcher = Dispatchers.Unconfined,
             applicationScope = CoroutineScope(Dispatchers.Unconfined),
         )
@@ -287,5 +305,51 @@ class ConversationListViewModelTest {
         assertNull("Error should clear once observer emits successfully", stateAfterEmit.error)
         assertEquals("Conversations should update to new emission", 1, stateAfterEmit.conversations.size)
         assertEquals("updated-chat", stateAfterEmit.conversations.first().id)
+    }
+
+    @Test
+    fun `dismissSpacesBanner persists dismissal and resets when eligibility status changes`() = runTest {
+        every { unifiedChatRepository.conversations(any()) } returns flowOf(emptyList())
+        coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isSpacesBannerDismissed)
+
+        viewModel.dismissSpacesBanner()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isSpacesBannerDismissed)
+        assertEquals(
+            EncryptedChatCopy.eligibilityFingerprint(spacesStatusFlow.value),
+            dismissedKeyFlow.value,
+        )
+
+        // Eligibility reason changes -> banner automatically re-shows
+        spacesStatusFlow.value = SpacesEligibilityStatus(
+            eligible = false,
+            blueskyDmsAvailable = true,
+            reason = SpacesUnavailableReason.MissingOAuthScopes(listOf("atproto")),
+            userMessage = "Sign out and sign back in to grant encrypted chat permissions, then retry.",
+        )
+        advanceUntilIdle()
+
+        assertFalse(
+            "Banner dismissal must reset when eligibility reason changes",
+            viewModel.uiState.value.isSpacesBannerDismissed,
+        )
+
+        // Becoming eligible clears persisted dismissal
+        spacesStatusFlow.value = SpacesEligibilityStatus(
+            eligible = true,
+            blueskyDmsAvailable = true,
+            reason = SpacesUnavailableReason.Available,
+            userMessage = "Encrypted chat is available.",
+        )
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isSpacesBannerDismissed)
+        assertNull(dismissedKeyFlow.value)
     }
 }

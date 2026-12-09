@@ -17,21 +17,30 @@ enum class AccentColor(
     val dark: Color,
     val text: Color,
     val textDark: Color,
+    val onAccentLight: Color,
+    val onAccentDark: Color,
 ) {
     Catbird (BrandConstants.CatbirdAccentLight,  BrandConstants.CatbirdAccentDark,
-             BrandConstants.CatbirdAccentText,   BrandConstants.CatbirdAccentTextDark),
+             BrandConstants.CatbirdAccentText,   BrandConstants.CatbirdAccentTextDark,
+             BrandConstants.CatbirdOnAccentLight, BrandConstants.CatbirdOnAccentDark),
     Twilight(BrandConstants.TwilightAccentLight, BrandConstants.TwilightAccentDark,
-             BrandConstants.TwilightAccentText,  BrandConstants.TwilightAccentTextDark),
+             BrandConstants.TwilightAccentText,  BrandConstants.TwilightAccentTextDark,
+             BrandConstants.TwilightOnAccentLight, BrandConstants.TwilightOnAccentDark),
     Lavender(BrandConstants.LavenderAccentLight, BrandConstants.LavenderAccentDark,
-             BrandConstants.LavenderAccentText,  BrandConstants.LavenderAccentTextDark),
+             BrandConstants.LavenderAccentText,  BrandConstants.LavenderAccentTextDark,
+             BrandConstants.LavenderOnAccentLight, BrandConstants.LavenderOnAccentDark),
     Sunrise (BrandConstants.SunriseAccentLight,  BrandConstants.SunriseAccentDark,
-             BrandConstants.SunriseAccentText,   BrandConstants.SunriseAccentTextDark),
+             BrandConstants.SunriseAccentText,   BrandConstants.SunriseAccentTextDark,
+             BrandConstants.SunriseOnAccentLight, BrandConstants.SunriseOnAccentDark),
     Aurora  (BrandConstants.AuroraAccentLight,   BrandConstants.AuroraAccentDark,
-             BrandConstants.AuroraAccentText,    BrandConstants.AuroraAccentTextDark),
+             BrandConstants.AuroraAccentText,    BrandConstants.AuroraAccentTextDark,
+             BrandConstants.AuroraOnAccentLight, BrandConstants.AuroraOnAccentDark),
     Dusk    (BrandConstants.DuskAccentLight,     BrandConstants.DuskAccentDark,
-             BrandConstants.DuskAccentText,      BrandConstants.DuskAccentTextDark),
+             BrandConstants.DuskAccentText,      BrandConstants.DuskAccentTextDark,
+             BrandConstants.DuskOnAccentLight,   BrandConstants.DuskOnAccentDark),
     Midnight(BrandConstants.MidnightAccentLight, BrandConstants.MidnightAccentDark,
-             BrandConstants.MidnightAccentText,  BrandConstants.MidnightAccentTextDark);
+             BrandConstants.MidnightAccentText,  BrandConstants.MidnightAccentTextDark,
+             BrandConstants.MidnightOnAccentLight, BrandConstants.MidnightOnAccentDark);
 
     companion object {
         fun fromTokenKey(tokenKey: String): AccentColor = when (tokenKey.trim().lowercase()) {

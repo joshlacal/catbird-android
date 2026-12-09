@@ -21,35 +21,57 @@ object DeepLinkHandler {
         val shareText: String? = null,
         val requiredDid: String? = null,
     )
+    private val VALID_DID_REGEX = Regex("^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$")
+
     /**
      * Parse an intent into a navigation route or special action.
+     *
+     * Internal notification extras (`notification_route`, `notification_recipient_did`,
+     * `conversationId`, `convo_id`) are accepted ONLY when the intent carries the
+     * per-process token attached by non-exported `NotificationTrampolineActivity`.
      */
     fun parse(intent: Intent?): DeepLinkResult {
         if (intent == null) return DeepLinkResult()
 
-        // Notification route via Intent extras
-        val notificationRoute = intent.getStringExtra("notification_route")
-        if (!notificationRoute.isNullOrBlank()) {
-            val recipientDid = intent.getStringExtra("notification_recipient_did")
-            return DeepLinkResult(route = notificationRoute, requiredDid = recipientDid)
-        }
-
-        // Notification / Direct conversation routing via Intent extras
-        val conversationId = intent.getStringExtra("conversationId")
-            ?: intent.getStringExtra("convo_id")
-        if (!conversationId.isNullOrBlank()) {
-            val isBsky = intent.getBooleanExtra("is_bsky", false) ||
-                intent.getBooleanExtra("isBsky", false)
-            val route = if (isBsky) {
-                Routes.bskyConversation(conversationId)
-            } else {
-                Routes.conversationDetail(conversationId)
+        if (InternalNotificationIntentAuth.isAuthenticated(intent)) {
+            // Notification route via authenticated internal Intent extras
+            val notificationRoute = intent.getStringExtra("notification_route")
+            if (!notificationRoute.isNullOrBlank()) {
+                val safeRoute = validateNotificationRoute(notificationRoute) ?: return DeepLinkResult()
+                val rawRecipientDid = intent.getStringExtra("notification_recipient_did")?.trim()
+                val safeRecipientDid = when {
+                    rawRecipientDid.isNullOrEmpty() -> null
+                    VALID_DID_REGEX.matches(rawRecipientDid) -> rawRecipientDid
+                    else -> return DeepLinkResult()
+                }
+                return DeepLinkResult(route = safeRoute, requiredDid = safeRecipientDid)
             }
-            return DeepLinkResult(route = route)
+
+            // Notification / Direct conversation routing via authenticated internal Intent extras
+            val conversationId = intent.getStringExtra("conversationId")
+                ?: intent.getStringExtra("convo_id")
+            if (!conversationId.isNullOrBlank()) {
+                val isBsky = intent.getBooleanExtra("is_bsky", false) ||
+                    intent.getBooleanExtra("isBsky", false)
+                val route = if (isBsky) {
+                    Routes.bskyConversation(conversationId)
+                } else {
+                    Routes.conversationDetail(conversationId)
+                }
+                return DeepLinkResult(route = route)
+            }
         }
 
         // Share intents (ACTION_SEND and ACTION_SEND_MULTIPLE)
         if (intent.action == Intent.ACTION_SEND) {
+            // Direct share shortcuts set blue.catbird://conversation/{id} or blue.catbird://bsky_conversation/{id}
+            val directShareUri = intent.data
+            if (directShareUri != null && directShareUri.scheme.equals("blue.catbird", ignoreCase = true)) {
+                val host = directShareUri.host?.lowercase()
+                if (host == "conversation" || host == "bsky_conversation") {
+                    return parseCatbirdUri(host, directShareUri)
+                }
+            }
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             val hasStream = intent.hasExtra(Intent.EXTRA_STREAM)
             val route = Routes.composer(initialText = text, openGallery = hasStream)
@@ -63,6 +85,56 @@ object DeepLinkHandler {
 
         val uri = intent.data ?: return DeepLinkResult()
         return parseUri(uri)
+    }
+
+    /**
+     * Explicit allowlist for notification routes emitted by `SocialNotificationRenderer`
+     * and conversation notifications:
+     * - `notifications`
+     * - `thread/{postUri}`
+     * - `profile/{didOrHandle}`
+     * - `conversation/{id}`
+     * - `bsky_conversation/{id}`
+     *
+     * Rejects arbitrary internal destinations (e.g. `settings/account`, `post_composer`),
+     * extra path segments, query/fragment smuggling, and dot-segment traversal.
+     */
+    internal fun validateNotificationRoute(rawRoute: String): String? {
+        val trimmed = rawRoute.trim()
+        if (trimmed.isEmpty() || trimmed.contains('?') || trimmed.contains('#') || trimmed.contains('\\')) {
+            return null
+        }
+        if (trimmed == Routes.NOTIFICATIONS) {
+            return Routes.NOTIFICATIONS
+        }
+        val parts = trimmed.split('/')
+        if (parts.size != 2) return null
+        val prefix = parts[0]
+        val rawSegment = parts[1]
+        if (rawSegment.isBlank() || rawSegment == "." || rawSegment == "..") {
+            return null
+        }
+        val decoded = runCatching { Routes.decodeRouteParam(rawSegment) }.getOrNull()?.trim() ?: return null
+        if (decoded.isEmpty() || decoded == "." || decoded == "..") {
+            return null
+        }
+        return when (prefix) {
+            "thread" -> {
+                if (!decoded.startsWith("at://") || decoded.contains("..")) return null
+                Routes.thread(decoded)
+            }
+            "profile" -> {
+                if (decoded == "me" || decoded.contains('/') || decoded.contains("..")) return null
+                Routes.profile(decoded)
+            }
+            "conversation" -> {
+                Routes.conversationDetail(decoded)
+            }
+            "bsky_conversation" -> {
+                Routes.bskyConversation(decoded)
+            }
+            else -> null
+        }
     }
 
     fun parseUri(uri: Uri): DeepLinkResult {
@@ -190,7 +262,19 @@ object DeepLinkHandler {
                     DeepLinkResult(route = Routes.SEARCH)
                 }
             }
-            "starter-pack", "start", "starter-pack-short" -> {
+            "starter-pack-short" -> {
+                if (pathSegments.size >= 3) {
+                    val handleOrDid = pathSegments[1]
+                    val rkey = pathSegments[2]
+                    val atUri = "at://$handleOrDid/app.bsky.graph.starterpack/$rkey"
+                    DeepLinkResult(route = Routes.starterPack(atUri))
+                } else if (pathSegments.size >= 2 && pathSegments[1].isNotBlank()) {
+                    DeepLinkResult(route = Routes.starterPackShort(pathSegments[1]))
+                } else {
+                    DeepLinkResult()
+                }
+            }
+            "starter-pack", "start" -> {
                 if (pathSegments.size >= 3) {
                     val handleOrDid = pathSegments[1]
                     val rkey = pathSegments[2]
@@ -250,11 +334,15 @@ object DeepLinkHandler {
         val pathSegments = uri.pathSegments
         return when (host) {
             "conversation" -> {
-                val id = pathSegments.firstOrNull() ?: return DeepLinkResult()
+                val id = pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: return DeepLinkResult()
                 DeepLinkResult(route = Routes.conversationDetail(id))
             }
+            "bsky_conversation" -> {
+                val id = pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: return DeepLinkResult()
+                DeepLinkResult(route = Routes.bskyConversation(id))
+            }
             "profile" -> {
-                val did = pathSegments.firstOrNull() ?: return DeepLinkResult()
+                val did = pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: return DeepLinkResult()
                 DeepLinkResult(route = Routes.profile(did))
             }
             else -> DeepLinkResult()

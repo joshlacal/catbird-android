@@ -3,6 +3,7 @@ package blue.catbird.data.repository
 import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyEmbedInput
+import blue.catbird.domain.model.BlueskyEmbedMediaThumbnail
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyMessageEmbed
 import blue.catbird.domain.model.BlueskyProfile
@@ -662,59 +663,230 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
 
   private fun mapEmbedUnionToDomain(
     embedUnion: ChatBskyConvoDefsMessageViewEmbedUnion,
-  ): BlueskyMessageEmbed = when (embedUnion) {
-    is ChatBskyConvoDefsMessageViewEmbedUnion.View -> {
-      when (val record = embedUnion.value.record) {
-        is AppBskyEmbedRecordViewRecordUnion.ViewRecord -> {
-          val mediaCount = record.value.embeds.orEmpty().sumOf { embed ->
-            when (embed) {
-              is AppBskyEmbedRecordViewRecordEmbedsUnion.View -> embed.value.images.size
-              is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedVideoView -> 1
-              is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedGalleryView -> embed.value.items.size
-              else -> 0
-            }
-          }
-          val text = (record.value.value as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull.orEmpty()
-          val labels = record.value.labels.orEmpty().map { it.`val` }
-          BlueskyMessageEmbed.Post(
-            uri = record.value.uri.toString(),
-            cid = record.value.cid.toString(),
-            authorDid = record.value.author.did.toString(),
-            authorHandle = record.value.author.handle.toString(),
-            authorDisplayName = record.value.author.displayName,
-            authorAvatarUrl = record.value.author.avatar?.toString(),
-            text = text,
-            mediaCount = mediaCount,
-            indexedAt = record.value.indexedAt.toString().parseIsoDate(),
-            labels = labels,
-          )
-        }
-        is AppBskyEmbedRecordViewRecordUnion.ViewNotFound -> BlueskyMessageEmbed.NotFound
-        is AppBskyEmbedRecordViewRecordUnion.ViewBlocked -> BlueskyMessageEmbed.Blocked
-        is AppBskyEmbedRecordViewRecordUnion.ViewDetached -> BlueskyMessageEmbed.NotFound
-        is AppBskyEmbedRecordViewRecordUnion.GeneratorView,
-        is AppBskyEmbedRecordViewRecordUnion.ListView,
-        is AppBskyEmbedRecordViewRecordUnion.LabelerView,
-        is AppBskyEmbedRecordViewRecordUnion.StarterPackViewBasic,
-        is AppBskyEmbedRecordViewRecordUnion.Unexpected -> BlueskyMessageEmbed.Unsupported
-      }
-    }
-    is ChatBskyConvoDefsMessageViewEmbedUnion.ChatBskyEmbedJoinLinkView,
-    is ChatBskyConvoDefsMessageViewEmbedUnion.Unexpected -> BlueskyMessageEmbed.Unsupported
-  }
+  ): BlueskyMessageEmbed = mapDmEmbedUnionToDomain(embedUnion)
 
   @Suppress("TooGenericExceptionCaught")
-  private fun String.parseIsoDate(): Date = try {
-    Date.from(Instant.parse(this))
+  private fun String.parseIsoDate(): Date = parseDmIsoDate(this)
+}
+
+@Suppress("TooGenericExceptionCaught")
+internal fun parseDmIsoDate(value: String): Date = try {
+  Date.from(Instant.parse(value))
+} catch (_: Exception) {
+  try {
+    SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+      .apply { timeZone = TimeZone.getTimeZone("UTC") }
+      .parse(value) ?: Date()
   } catch (_: Exception) {
-    try {
-      SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-        .apply { timeZone = TimeZone.getTimeZone("UTC") }
-        .parse(this) ?: Date()
-    } catch (_: Exception) {
-      Date()
+    Date()
+  }
+}
+
+internal fun mapDmEmbedUnionToDomain(
+  embedUnion: ChatBskyConvoDefsMessageViewEmbedUnion,
+): BlueskyMessageEmbed = when (embedUnion) {
+  is ChatBskyConvoDefsMessageViewEmbedUnion.View -> {
+    when (val record = embedUnion.value.record) {
+      is AppBskyEmbedRecordViewRecordUnion.ViewRecord -> {
+        val thumbnails = mutableListOf<BlueskyEmbedMediaThumbnail>()
+        var mediaCount = 0
+        record.value.embeds.orEmpty().forEach { embed ->
+          when (embed) {
+            is AppBskyEmbedRecordViewRecordEmbedsUnion.View -> {
+              mediaCount += embed.value.images.size
+              embed.value.images.forEach { img ->
+                thumbnails += BlueskyEmbedMediaThumbnail(
+                  thumbUrl = img.thumb.toString(),
+                  alt = img.alt.takeIf { it.isNotBlank() },
+                  isVideo = false,
+                )
+              }
+            }
+            is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedVideoView -> {
+              mediaCount += 1
+              embed.value.thumbnail?.toString()?.takeIf { it.isNotBlank() }?.let { thumb ->
+                thumbnails += BlueskyEmbedMediaThumbnail(
+                  thumbUrl = thumb,
+                  alt = embed.value.alt?.takeIf { it.isNotBlank() },
+                  isVideo = true,
+                )
+              }
+            }
+            is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedGalleryView -> {
+              mediaCount += embed.value.items.size
+              embed.value.items.forEach { item ->
+                if (item is AppBskyEmbedGalleryViewItemsUnion.ViewImage) {
+                  thumbnails += BlueskyEmbedMediaThumbnail(
+                    thumbUrl = item.value.thumbnail.toString(),
+                    alt = item.value.alt.takeIf { it.isNotBlank() },
+                    isVideo = false,
+                  )
+                }
+              }
+            }
+            is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedRecordWithMediaView -> {
+              when (val media = embed.value.media) {
+                is AppBskyEmbedRecordWithMediaViewMediaUnion.View -> {
+                  mediaCount += media.value.images.size
+                  media.value.images.forEach { img ->
+                    thumbnails += BlueskyEmbedMediaThumbnail(
+                      thumbUrl = img.thumb.toString(),
+                      alt = img.alt.takeIf { it.isNotBlank() },
+                      isVideo = false,
+                    )
+                  }
+                }
+                is AppBskyEmbedRecordWithMediaViewMediaUnion.AppBskyEmbedVideoView -> {
+                  mediaCount += 1
+                  media.value.thumbnail?.toString()?.takeIf { it.isNotBlank() }?.let { thumb ->
+                    thumbnails += BlueskyEmbedMediaThumbnail(
+                      thumbUrl = thumb,
+                      alt = media.value.alt?.takeIf { it.isNotBlank() },
+                      isVideo = true,
+                    )
+                  }
+                }
+                is AppBskyEmbedRecordWithMediaViewMediaUnion.AppBskyEmbedGalleryView -> {
+                  mediaCount += media.value.items.size
+                  media.value.items.forEach { item ->
+                    if (item is AppBskyEmbedGalleryViewItemsUnion.ViewImage) {
+                      thumbnails += BlueskyEmbedMediaThumbnail(
+                        thumbUrl = item.value.thumbnail.toString(),
+                        alt = item.value.alt.takeIf { it.isNotBlank() },
+                        isVideo = false,
+                      )
+                    }
+                  }
+                }
+                else -> Unit
+              }
+            }
+            else -> Unit
+          }
+        }
+        val text = (record.value.value as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull.orEmpty()
+        val labels = record.value.labels.orEmpty().map { it.`val` }
+        BlueskyMessageEmbed.Post(
+          uri = record.value.uri.toString(),
+          cid = record.value.cid.toString(),
+          authorDid = record.value.author.did.toString(),
+          authorHandle = record.value.author.handle.toString(),
+          authorDisplayName = record.value.author.displayName,
+          authorAvatarUrl = record.value.author.avatar?.toString(),
+          text = text,
+          mediaCount = maxOf(mediaCount, thumbnails.size),
+          indexedAt = parseDmIsoDate(record.value.indexedAt.toString()),
+          labels = labels,
+          mediaThumbnails = thumbnails,
+        )
+      }
+      is AppBskyEmbedRecordViewRecordUnion.ViewNotFound -> BlueskyMessageEmbed.NotFound
+      is AppBskyEmbedRecordViewRecordUnion.ViewBlocked -> BlueskyMessageEmbed.Blocked
+      is AppBskyEmbedRecordViewRecordUnion.ViewDetached -> BlueskyMessageEmbed.NotFound
+      is AppBskyEmbedRecordViewRecordUnion.GeneratorView -> {
+        val gen = record.value
+        BlueskyMessageEmbed.Feed(
+          uri = gen.uri.toString(),
+          cid = gen.cid.toString(),
+          displayName = gen.displayName,
+          creatorDid = gen.creator.did.toString(),
+          creatorHandle = gen.creator.handle.toString(),
+          description = gen.description,
+          avatarUrl = gen.avatar?.toString(),
+          likeCount = gen.likeCount?.toInt(),
+        )
+      }
+      is AppBskyEmbedRecordViewRecordUnion.ListView -> {
+        val list = record.value
+        BlueskyMessageEmbed.ListRecord(
+          uri = list.uri.toString(),
+          cid = list.cid.toString(),
+          name = list.name,
+          creatorDid = list.creator.did.toString(),
+          creatorHandle = list.creator.handle.toString(),
+          purpose = list.purpose.value,
+          description = list.description,
+          avatarUrl = list.avatar?.toString(),
+          listItemCount = list.listItemCount?.toInt(),
+        )
+      }
+      is AppBskyEmbedRecordViewRecordUnion.LabelerView -> {
+        val labeler = record.value
+        BlueskyMessageEmbed.Labeler(
+          uri = labeler.uri.toString(),
+          cid = labeler.cid.toString(),
+          creatorDid = labeler.creator.did.toString(),
+          creatorHandle = labeler.creator.handle.toString(),
+          creatorDisplayName = labeler.creator.displayName,
+          avatarUrl = labeler.creator.avatar?.toString(),
+          description = labeler.creator.description,
+          likeCount = labeler.likeCount?.toInt(),
+        )
+      }
+      is AppBskyEmbedRecordViewRecordUnion.StarterPackViewBasic -> {
+        val pack = record.value
+        val recordObj = pack.record as? JsonObject
+        val packName = recordObj?.get("name")?.jsonPrimitive?.contentOrNull
+          ?.takeIf { it.isNotBlank() }
+          ?: "Starter Pack"
+        val packDescription = recordObj?.get("description")?.jsonPrimitive?.contentOrNull
+          ?.takeIf { it.isNotBlank() }
+        BlueskyMessageEmbed.StarterPack(
+          uri = pack.uri.toString(),
+          cid = pack.cid.toString(),
+          name = packName,
+          creatorDid = pack.creator.did.toString(),
+          creatorHandle = pack.creator.handle.toString(),
+          description = packDescription,
+          listItemCount = pack.listItemCount?.toInt(),
+          joinedAllTimeCount = pack.joinedAllTimeCount?.toInt(),
+        )
+      }
+      is AppBskyEmbedRecordViewRecordUnion.Unexpected -> BlueskyMessageEmbed.Unsupported
     }
   }
+  is ChatBskyConvoDefsMessageViewEmbedUnion.ChatBskyEmbedJoinLinkView -> {
+    when (val preview = embedUnion.value.joinLinkPreview) {
+      is ChatBskyEmbedJoinLinkViewJoinLinkPreviewUnion.JoinLinkPreviewView -> {
+        val view = preview.value
+        BlueskyMessageEmbed.GroupInvite(
+          code = view.code,
+          name = view.name,
+          memberCount = view.memberCount.toInt(),
+          memberLimit = view.memberLimit.toInt(),
+          isAvailable = true,
+        )
+      }
+      is ChatBskyEmbedJoinLinkViewJoinLinkPreviewUnion.DisabledJoinLinkPreviewView -> {
+        BlueskyMessageEmbed.GroupInvite(
+          code = preview.value.code,
+          name = null,
+          memberCount = null,
+          memberLimit = null,
+          isAvailable = false,
+        )
+      }
+      is ChatBskyEmbedJoinLinkViewJoinLinkPreviewUnion.InvalidJoinLinkPreviewView -> {
+        BlueskyMessageEmbed.GroupInvite(
+          code = preview.value.code,
+          name = null,
+          memberCount = null,
+          memberLimit = null,
+          isAvailable = false,
+        )
+      }
+      is ChatBskyEmbedJoinLinkViewJoinLinkPreviewUnion.Unexpected -> {
+        BlueskyMessageEmbed.GroupInvite(
+          code = null,
+          name = null,
+          memberCount = null,
+          memberLimit = null,
+          isAvailable = false,
+        )
+      }
+    }
+  }
+  is ChatBskyConvoDefsMessageViewEmbedUnion.Unexpected -> BlueskyMessageEmbed.Unsupported
 }
 
 /**

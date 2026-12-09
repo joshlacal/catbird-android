@@ -5,6 +5,16 @@
     <string name="entry_identity_hint" translatable="false">name.bsky.social</string>
     <string name="entry_sign_in">Sign in</string>
     <string name="entry_signing_in">Signing in…</string>
+    <string name="entry_add_account_title">Add account</string>
+    <string name="entry_cancel">Cancel</string>
+    <string name="entry_create_account">Create account</string>
+    <string name="entry_sign_in_instead">Sign in instead</string>
+    <string name="entry_choose_provider">Choose your account provider</string>
+    <string name="entry_custom_pds_label">Server address (HTTPS)</string>
+    <string name="entry_custom_pds_hint" translatable="false">https://pds.example.com</string>
+    <string name="entry_custom_pds_error">Enter a valid HTTPS server address (for example, https://pds.example.com).</string>
+    <string name="entry_terms_of_service">Terms of Service</string>
+    <string name="entry_privacy_policy">Privacy Policy</string>
     <string name="entry_dismiss_notice">Dismiss</string>
     <string name="entry_step_progress">Step %1$d of %2$d</string>
     <string name="onboarding_interests">What are your interests?</string>
@@ -16,13 +26,28 @@
     <string name="onboarding_accounts_empty">No suggestions available right now. You can skip this step.</string>
     <string name="onboarding_packs_empty">No starter packs found. You can proceed to the next step.</string>
     <string name="onboarding_back">Back</string>
-    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_skip">Skip setup</string>
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_start">Get Started</string>
+    <string name="onboarding_saving">Saving…</string>
+    <string name="onboarding_retry">Try again</string>
+    <string name="onboarding_error_accounts">Couldn\'t load suggested accounts right now.</string>
+    <string name="onboarding_error_packs">Couldn\'t load starter packs right now.</string>
     <string name="onboarding_follow">Follow</string>
     <string name="onboarding_following">Following</string>
     <string name="onboarding_pack_added">Added</string>
     <string name="onboarding_follow_pack">Follow All</string>
+    <string name="entry_joining_starter_pack">Starter pack ready after sign-in</string>
+    <string name="entry_joining_starter_pack_named">Joining “%1$s” after sign-in</string>
+    <string name="entry_joining_starter_pack_subtitle">Sign in to open this starter pack and follow its members.</string>
+    <string name="starter_pack_landing_badge">STARTER PACK</string>
+    <string name="starter_pack_landing_title">Starter Pack</string>
+    <string name="starter_pack_landing_by">By @%1$s</string>
+    <string name="starter_pack_landing_join">Join Starter Pack</string>
+    <string name="starter_pack_landing_included_accounts">Included accounts</string>
+    <string name="starter_pack_landing_included_feeds">Included feeds</string>
+    <string name="starter_pack_landing_preview_error">Couldn\'t load a preview of this starter pack right now. You can still sign in to open it.</string>
+    <string name="starter_pack_short_resolve_error">Couldn\'t open that starter pack link.</string>
     <plurals name="onboarding_joined">
         <item quantity="one">%1$d joined</item>
         <item quantity="other">%1$d joined</item>

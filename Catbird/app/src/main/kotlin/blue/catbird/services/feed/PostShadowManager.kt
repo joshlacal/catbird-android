@@ -28,13 +28,26 @@ data class PostShadow(
     val detachedQuoteUris: Set<String>? = null
 )
 
+data class PostShadowEvent(
+    val revision: Long,
+    /** Mutated post URI, or null when [PostShadowManager.clearAll] was invoked. */
+    val uri: String?,
+)
+
 @Singleton
 class PostShadowManager @Inject constructor() {
 
     private val shadows = ConcurrentHashMap<String, PostShadow>()
     private val revCounter = AtomicLong(0)
+    private val historyLock = Any()
+    private val recentMutations = ArrayDeque<PostShadowEvent>(MAX_MUTATION_HISTORY)
+    private var clearAllRevision: Long = 0L
+
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
+
+    private val _lastEvent = MutableStateFlow(PostShadowEvent(revision = 0L, uri = null))
+    val lastEvent: StateFlow<PostShadowEvent> = _lastEvent.asStateFlow()
 
     fun shadow(uri: String): PostShadow? = shadows[uri]
 
@@ -42,12 +55,54 @@ class PostShadowManager @Inject constructor() {
         shadows.compute(uri) { _, existing ->
             transform(existing ?: PostShadow())
         }
-        _revision.value = revCounter.incrementAndGet()
+        synchronized(historyLock) {
+            val nextRev = revCounter.incrementAndGet()
+            val event = PostShadowEvent(revision = nextRev, uri = uri)
+            if (recentMutations.size >= MAX_MUTATION_HISTORY) {
+                recentMutations.removeFirst()
+            }
+            recentMutations.addLast(event)
+            _lastEvent.value = event
+            _revision.value = event.revision
+        }
     }
 
     fun clearAll() {
         shadows.clear()
-        _revision.value = revCounter.incrementAndGet()
+        synchronized(historyLock) {
+            val nextRev = revCounter.incrementAndGet()
+            clearAllRevision = nextRev
+            recentMutations.clear()
+            val event = PostShadowEvent(revision = nextRev, uri = null)
+            _lastEvent.value = event
+            _revision.value = event.revision
+        }
+    }
+
+    /**
+     * Returns the set of post URIs mutated strictly after [sinceRevision] up to [upToRevision],
+     * or null when a full resync is required (e.g., [clearAll] ran or the bounded history window
+     * was exceeded).
+     */
+    fun changedUrisSince(sinceRevision: Long, upToRevision: Long = _revision.value): Set<String>? {
+        if (upToRevision <= sinceRevision) return emptySet()
+        synchronized(historyLock) {
+            if (clearAllRevision > sinceRevision) return null
+            val oldest = recentMutations.firstOrNull() ?: return null
+            if (oldest.revision > sinceRevision + 1) return null
+            val uris = HashSet<String>()
+            for (event in recentMutations) {
+                if (event.revision > sinceRevision && event.revision <= upToRevision) {
+                    val mutatedUri = event.uri ?: return null
+                    uris.add(mutatedUri)
+                }
+            }
+            return uris
+        }
+    }
+
+    companion object {
+        internal const val MAX_MUTATION_HISTORY = 128
     }
 
     fun mergeInto(post: FeedPost): FeedPost? {

@@ -97,7 +97,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.chat.TypingIndicatorState
 import blue.catbird.domain.model.MessageDeliveryStatus
-import blue.catbird.feature.chat.bluesky.TypingIndicatorBubble
+import blue.catbird.feature.chat.components.ChatMessageBubbleShell
+import blue.catbird.feature.chat.components.ReplyPreviewBar
+import blue.catbird.feature.chat.components.SystemMessage
+import blue.catbird.feature.chat.components.TypingIndicatorBubble
+import blue.catbird.feature.chat.components.formatMessageTimestamp
+import blue.catbird.feature.chat.components.senderColorForDid
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -141,18 +146,6 @@ import coil3.request.ImageRequest
 import androidx.compose.ui.graphics.painter.ColorPainter
 import timber.log.Timber
 import kotlin.math.roundToInt
-
-
-private val SenderColors = listOf(
-    0xFF6366F1, // Indigo
-    0xFF14B8A6, // Teal
-    0xFFF97316, // Orange
-    0xFFEC4899, // Pink
-    0xFF8B5CF6, // Violet
-    0xFF06B6D4, // Cyan
-    0xFFEAB308, // Yellow
-    0xFFEF4444, // Red
-).map { androidx.compose.ui.graphics.Color(it) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -587,7 +580,7 @@ fun ConversationDetailScreen(
                     }
 
                     if (message.isSystem) {
-                        SystemMessage(message)
+                        SystemMessage(text = message.text)
                     } else {
                         // Resolve the reply parent from the loaded window. Absent
                         // parent (paged out / deleted) → render "unavailable".
@@ -779,20 +772,6 @@ fun ConversationDetailScreen(
 }
 
 @Composable
-private fun SystemMessage(message: ChatMessageItem) {
-    Text(
-        text = message.text,
-        style = MaterialTheme.typography.labelMedium.copy(fontStyle = FontStyle.Italic),
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    )
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
 private fun MessageBubble(
     message: ChatMessageItem,
     maxWidth: androidx.compose.ui.unit.Dp,
@@ -815,7 +794,7 @@ private fun MessageBubble(
     val isOwn = message.isOwn
     val isFailed = message.deliveryStatus.isFailed
     val senderColor = remember(message.senderDid) {
-        SenderColors[message.senderDid.hashCode().let { (it % SenderColors.size + SenderColors.size) % SenderColors.size }]
+        senderColorForDid(message.senderDid)
     }
     var showReactionsPopup by remember { mutableStateOf(false) }
     val highlightColor by animateColorAsState(
@@ -826,223 +805,124 @@ private fun MessageBubble(
         },
         label = "replyHighlight",
     )
+    val normalBg = when {
+        isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
+        isOwn -> SentBubble
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val grouped = remember(reactions, ownDid) {
+        groupReactionsByEmoji(reactions, ownDid)
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(highlightColor),
-        horizontalAlignment = if (isOwn) Alignment.End else Alignment.Start,
-    ) {
-        if (showSenderName) {
-            Text(
-                text = message.senderName ?: message.senderDid.takeLast(12),
-                style = MaterialTheme.typography.labelMedium,
-                color = senderColor,
-                modifier = Modifier.padding(
-                    start = if (!isOwn) 12.dp else 0.dp,
-                    end = if (isOwn) 12.dp else 0.dp,
-                    bottom = 2.dp,
-                ),
-            )
-        }
-
-        // Quoted-parent chip for replies. Rendered above the bubble; when the
-        // parent is not in the loaded window it shows an "unavailable" state.
-        if (hasReplyRef) {
-            QuotedParentChip(
-                senderName = replyParentName,
-                preview = replyParentPreview,
-                isUnavailable = replyParentName == null,
-                maxWidth = maxWidth,
-                onClick = onQuotedParentClick,
-            )
-            Spacer(Modifier.height(2.dp))
-        }
-
-        val normalBg = when {
-            isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
-            isOwn -> SentBubble
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (isOwn) Arrangement.End else Arrangement.Start,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (isOwn && isFailed) {
-                IconButton(
-                    onClick = { onRetrySend?.invoke(message.id) },
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Retry sending message",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-
-            Box {
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = maxWidth)
-                        .clip(if (isOwn) SentBubbleShape else ReceivedBubbleShape)
-                        .background(normalBg)
-                        .combinedClickable(
-                            onClick = {
-                                if (isFailed) {
-                                    onRetrySend?.invoke(message.id)
-                                }
-                            },
-                            onLongClick = { showReactionsPopup = true }
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    when (val parsed = message.parsedMessage) {
-                        is ParsedMlsMessage.ImageMessage -> {
-                            DecryptedImageBubble(
-                                embed = parsed.embed,
-                                caption = parsed.caption,
-                                isOwn = isOwn,
-                                onImageClick = onImageClick,
-                                loadImageBytes = loadImageBytes
-                            )
-                        }
-                        is ParsedMlsMessage.PlainText -> {
-                            val displayText = if (isOwn) {
-                                androidx.compose.ui.text.AnnotatedString(parsed.text)
-                            } else {
-                                blue.catbird.ui.components.rememberHighlightedPostText(parsed.text)
-                            }
-                            Text(
-                                text = displayText,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = when {
-                                    isFailed -> MaterialTheme.colorScheme.onErrorContainer
-                                    isOwn -> androidx.compose.ui.graphics.Color.White
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                },
-                            )
-                        }
-                    }
-                }
-
-                DropdownMenu(
-                    expanded = showReactionsPopup,
-                    onDismissRequest = { showReactionsPopup = false },
-                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val quickEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
-                        quickEmojis.forEach { emoji ->
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(CircleShape)
-                                    .semantics {
-                                        role = Role.Button
-                                        contentDescription = "React with $emoji"
-                                    }
-                                    .clickable {
-                                        onToggleReaction(emoji)
-                                        showReactionsPopup = false
-                                    }
-                                    .padding(8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = emoji,
-                                    style = MaterialTheme.typography.titleLarge,
-                                )
-                            }
-                        }
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Reply") },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
-                        },
-                        onClick = {
-                            showReactionsPopup = false
-                            onReply()
-                        },
-                    )
-                }
-            }
-        }
-
-        val grouped = remember(reactions, ownDid) {
-            groupReactionsByEmoji(reactions, ownDid)
-        }
-        if (grouped.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .padding(top = 4.dp, start = if (isOwn) 0.dp else 8.dp, end = if (isOwn) 8.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ChatMessageBubbleShell(
+        isOwn = isOwn,
+        maxWidth = maxWidth,
+        bubbleBackgroundColor = normalBg,
+        rowHighlightColor = highlightColor,
+        showSenderName = showSenderName,
+        senderName = message.senderName ?: message.senderDid.takeLast(12),
+        senderColor = senderColor,
+        hasReplyRef = hasReplyRef,
+        replyParentName = replyParentName,
+        replyParentPreview = replyParentPreview,
+        isReplyParentUnavailable = replyParentName == null,
+        onQuotedParentClick = onQuotedParentClick,
+        deliveryStatus = message.deliveryStatus,
+        timestampMs = message.timestamp,
+        onRetrySend = { onRetrySend(message.id) },
+        onLongClick = { showReactionsPopup = true },
+        overlayMenu = {
+            DropdownMenu(
+                expanded = showReactionsPopup,
+                onDismissRequest = { showReactionsPopup = false },
+                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
             ) {
-                grouped.forEach { group ->
-                    ReactionChip(
-                        emoji = group.emoji,
-                        count = group.count,
-                        hasReacted = group.hasReacted,
-                        onClick = { onToggleReaction(group.emoji) }
-                    )
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val quickEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
+                    quickEmojis.forEach { emoji ->
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = "React with $emoji"
+                                }
+                                .clickable {
+                                    onToggleReaction(emoji)
+                                    showReactionsPopup = false
+                                }
+                                .padding(8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = emoji,
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        }
+                    }
                 }
+                DropdownMenuItem(
+                    text = { Text("Reply") },
+                    leadingIcon = {
+                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
+                    },
+                    onClick = {
+                        showReactionsPopup = false
+                        onReply()
+                    },
+                )
             }
-        }
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(horizontal = 4.dp),
-        ) {
-            Text(
-                text = formatMessageTimestamp(message.timestamp),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-
-            when (message.deliveryStatus) {
-                MessageDeliveryStatus.PENDING -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(10.dp),
-                        strokeWidth = 1.2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                MessageDeliveryStatus.FAILED_RETRYABLE,
-                MessageDeliveryStatus.FAILED_TERMINAL -> {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = "Failed to send",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = "Failed — Tap to retry",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.clickable { onRetrySend?.invoke(message.id) },
-                    )
-                }
-                MessageDeliveryStatus.DELIVERED -> {
-                    if (isOwn) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Delivered",
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(12.dp),
+        },
+        reactions = if (grouped.isNotEmpty()) {
+            {
+                Row(
+                    modifier = Modifier
+                        .padding(top = 4.dp, start = if (isOwn) 0.dp else 8.dp, end = if (isOwn) 8.dp else 0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    grouped.forEach { group ->
+                        ReactionChip(
+                            emoji = group.emoji,
+                            count = group.count,
+                            hasReacted = group.hasReacted,
+                            onClick = { onToggleReaction(group.emoji) },
                         )
                     }
                 }
+            }
+        } else {
+            null
+        },
+    ) {
+        when (val parsed = message.parsedMessage) {
+            is ParsedMlsMessage.ImageMessage -> {
+                DecryptedImageBubble(
+                    embed = parsed.embed,
+                    caption = parsed.caption,
+                    isOwn = isOwn,
+                    onImageClick = onImageClick,
+                    loadImageBytes = loadImageBytes,
+                )
+            }
+            is ParsedMlsMessage.PlainText -> {
+                val displayText = if (isOwn) {
+                    androidx.compose.ui.text.AnnotatedString(parsed.text)
+                } else {
+                    blue.catbird.ui.components.rememberHighlightedPostText(parsed.text)
+                }
+                Text(
+                    text = displayText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = when {
+                        isFailed -> MaterialTheme.colorScheme.onErrorContainer
+                        isOwn -> androidx.compose.ui.graphics.Color.White
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                )
             }
         }
     }
@@ -1084,119 +964,6 @@ internal fun ReactionChip(
     ) {
         Text(text = emoji, style = MaterialTheme.typography.bodySmall)
         Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = contentColor)
-    }
-}
-
-/**
- * Compact quoted-parent chip rendered above a reply message's bubble. Mirrors
- * the Bluesky DM reply chip for cross-surface consistency. `senderName == null`
- * (i.e. the parent is not in the loaded window) renders an italic "unavailable"
- * state and is non-tappable.
- */
-@Composable
-internal fun QuotedParentChip(
-    senderName: String?,
-    preview: String?,
-    isUnavailable: Boolean,
-    maxWidth: androidx.compose.ui.unit.Dp,
-    onClick: () -> Unit,
-) {
-    val label = if (isUnavailable) "Original message unavailable" else (senderName ?: "Unknown")
-    val previewText = if (isUnavailable) "" else (preview ?: "")
-
-    Box(
-        modifier = Modifier
-            .widthIn(max = maxWidth)
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
-            .semantics(mergeDescendants = true) {
-                if (!isUnavailable) {
-                    role = Role.Button
-                    contentDescription = "Replying to $label: $previewText"
-                }
-            }
-            .clickable(enabled = !isUnavailable, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(if (previewText.isNotBlank()) 28.dp else 16.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
-            )
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isUnavailable) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    fontStyle = if (isUnavailable) FontStyle.Italic else FontStyle.Normal,
-                    maxLines = 1,
-                )
-                if (previewText.isNotBlank()) {
-                    Text(
-                        text = previewText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Bar shown above the composer indicating the message being replied to. */
-@Composable
-private fun ReplyPreviewBar(
-    senderName: String,
-    preview: String,
-    onCancel: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(32.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Replying to $senderName",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = preview,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onCancel) {
-            Icon(Icons.Default.Close, contentDescription = "Cancel reply")
-        }
     }
 }
 
@@ -1282,17 +1049,6 @@ private fun MessageInputBar(
             }
         }
     }
-}
-
-private fun formatMessageTimestamp(epochMs: Long): String {
-    val now = System.currentTimeMillis()
-    val diff = now - epochMs
-    val sdf = when {
-        diff < 86_400_000 -> java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-        diff < 604_800_000 -> java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault())
-        else -> java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault())
-    }
-    return sdf.format(java.util.Date(epochMs))
 }
 
 /**

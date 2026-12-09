@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entry_sign_in_title">Inicia sesión con Bluesky</string>
+    <string name="entry_identity">Identificador o DID</string>
+    <string name="entry_sign_in">Iniciar sesión</string>
+    <string name="entry_signing_in">Iniciando sesión…</string>
+    <string name="entry_add_account_title">Añadir cuenta</string>
+    <string name="entry_cancel">Cancelar</string>
+    <string name="entry_create_account">Crear cuenta</string>
+    <string name="entry_sign_in_instead">Iniciar sesión</string>
+    <string name="entry_choose_provider">Elige tu proveedor de cuenta</string>
+    <string name="entry_custom_pds_label">Dirección del servidor (HTTPS)</string>
+    <string name="entry_custom_pds_error">Introduce una dirección HTTPS válida (por ejemplo, https://pds.example.com).</string>
+    <string name="entry_terms_of_service">Condiciones del servicio</string>
+    <string name="entry_privacy_policy">Política de privacidad</string>
+    <string name="entry_dismiss_notice">Cerrar</string>
+    <string name="entry_step_progress">Paso %1$d de %2$d</string>
+    <string name="onboarding_interests">¿Cuáles son tus intereses?</string>
+    <string name="onboarding_choose_interests">Selecciona temas que te interesen para personalizar tu feed y tus recomendaciones.</string>
+    <string name="onboarding_accounts">Encuentra personas a las que seguir</string>
+    <string name="onboarding_packs">Paquetes de inicio</string>
+    <string name="onboarding_finished">¡Te damos la bienvenida a Catbird!</string>
+    <string name="onboarding_finished_detail">Tus feeds y listas de cuentas seguidas están listos. Siempre puedes descubrir más personas, feeds personalizados y paquetes de inicio en cualquier momento.</string>
+    <string name="onboarding_accounts_empty">No hay sugerencias disponibles ahora mismo. Puedes omitir este paso.</string>
+    <string name="onboarding_packs_empty">No se encontraron paquetes de inicio. Puedes continuar al siguiente paso.</string>
+    <string name="onboarding_back">Atrás</string>
+    <string name="onboarding_skip">Omitir configuración</string>
+    <string name="onboarding_continue">Continuar</string>
+    <string name="onboarding_start">Empezar</string>
+    <string name="onboarding_saving">Guardando…</string>
+    <string name="onboarding_retry">Reintentar</string>
+    <string name="onboarding_error_accounts">No se pudieron cargar las cuentas sugeridas.</string>
+    <string name="onboarding_error_packs">No se pudieron cargar los paquetes de inicio.</string>
+    <string name="onboarding_follow">Seguir</string>
+    <string name="onboarding_following">Siguiendo</string>
+    <string name="onboarding_pack_added">Añadido</string>
+    <string name="onboarding_follow_pack">Seguir a todos</string>
+    <string name="entry_joining_starter_pack">Paquete de inicio listo al iniciar sesión</string>
+    <string name="entry_joining_starter_pack_named">Te unirás a «%1$s» al iniciar sesión</string>
+    <string name="entry_joining_starter_pack_subtitle">Inicia sesión para abrir este paquete de inicio y seguir a sus miembros.</string>
+    <string name="starter_pack_landing_badge">PAQUETE DE INICIO</string>
+    <string name="starter_pack_landing_title">Paquete de inicio</string>
+    <string name="starter_pack_landing_by">Por @%1$s</string>
+    <string name="starter_pack_landing_join">Unirse al paquete de inicio</string>
+    <string name="starter_pack_landing_included_accounts">Cuentas incluidas</string>
+    <string name="starter_pack_landing_included_feeds">Feeds incluidos</string>
+    <string name="starter_pack_landing_preview_error">No se pudo cargar la vista previa de este paquete de inicio. Aún puedes iniciar sesión para abrirlo.</string>
+    <string name="starter_pack_short_resolve_error">No se pudo abrir ese enlace de paquete de inicio.</string>
+    <plurals name="onboarding_joined">
+        <item quantity="one">%1$d unido</item>
+        <item quantity="other">%1$d unidos</item>
+    </plurals>
+</resources>

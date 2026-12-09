@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import blue.catbird.theme.LocalAccessibilityPreferences
 
 /**
  * Helper providing tactile micro-interaction haptic feedback.
@@ -34,7 +35,7 @@ class HapticFeedbackController(
 
 @Composable
 fun rememberHapticFeedbackController(
-    hapticsDisabled: Boolean = false,
+    hapticsDisabled: Boolean = LocalAccessibilityPreferences.current.hapticsDisabled,
 ): HapticFeedbackController {
     val hapticFeedback = LocalHapticFeedback.current
     return remember(hapticFeedback, hapticsDisabled) {

@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -381,9 +382,10 @@ private fun getNotificationBadgeStyle(type: NotificationType): Triple<ImageVecto
     val primaryBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
     val neutral = MaterialTheme.colorScheme.onSurfaceVariant
     val neutralBg = MaterialTheme.colorScheme.surfaceContainerHigh
-    val likeColor = Color(0xFFE5484D)
-    val repostColor = Color(0xFF30A46C)
-    val feedColor = Color(0xFF8E4EC6)
+    val semanticColors = LocalCatbirdSemanticColors.current
+    val likeColor = semanticColors.like
+    val repostColor = semanticColors.repost
+    val feedColor = semanticColors.feedBadge
     return when (type) {
         NotificationType.POST_LIKE,
         NotificationType.LIKE_VIA_REPOST -> Triple(Icons.Filled.Favorite, likeColor, likeColor.copy(alpha = 0.14f))

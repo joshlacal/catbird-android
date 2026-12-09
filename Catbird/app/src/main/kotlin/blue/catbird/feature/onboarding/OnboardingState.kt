@@ -7,7 +7,6 @@ enum class OnboardingStep {
     INTERESTS,
     SUGGESTED_ACCOUNTS,
     SUGGESTED_STARTER_PACKS,
-    FINISHED,
 }
 
 data class InterestCategory(
@@ -41,9 +40,14 @@ data class OnboardingUiState(
     val availableInterests: List<InterestCategory> = DEFAULT_INTEREST_CATEGORIES,
     val suggestedAccounts: List<ProfileView> = emptyList(),
     val followedDids: Set<String> = emptySet(),
+    val inFlightFollowDids: Set<String> = emptySet(),
+    val followRecordUris: Map<String, String> = emptyMap(),
     val suggestedStarterPacks: List<StarterPackItem> = emptyList(),
     val followedStarterPackUris: Set<String> = emptySet(),
+    val followingPackUris: Set<String> = emptySet(),
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
+    val isCompleted: Boolean = false,
     val error: String? = null,
+    val actionError: String? = null,
 )

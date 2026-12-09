@@ -110,7 +110,7 @@ private fun EventRow(event: MembershipEventItem) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text = "${formatRelative(event.timestamp)} · epoch ${event.epoch}",
+                text = formatRelative(event.timestamp),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

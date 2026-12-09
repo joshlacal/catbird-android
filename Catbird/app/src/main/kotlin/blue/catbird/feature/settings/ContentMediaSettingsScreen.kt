@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.prefs.model.LabelPreference
-import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,7 +79,10 @@ fun ContentMediaSettingsScreen(
         ) {
             // Preferences links
             item {
-                SectionHeader("Feed & Thread Preferences")
+                SettingsSectionHeader(
+                    title = "Feed & Thread Preferences",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             item {
@@ -131,7 +134,10 @@ fun ContentMediaSettingsScreen(
 
             // General Media & Browsing Toggles
             item {
-                SectionHeader("Media & Links")
+                SettingsSectionHeader(
+                    title = "Media & Links",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             item {
@@ -194,7 +200,10 @@ fun ContentMediaSettingsScreen(
 
             // Content Filtering (Moderation Labels)
             item {
-                SectionHeader("Content Filtering")
+                SettingsSectionHeader(
+                    title = "Content Filtering",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             item {
@@ -222,7 +231,10 @@ fun ContentMediaSettingsScreen(
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             item {
-                SectionHeader("Content Labels")
+                SettingsSectionHeader(
+                    title = "Content Labels",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             items(
@@ -256,16 +268,6 @@ fun ContentMediaSettingsScreen(
             }
         }
     }
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = expressiveSectionHeaderStyle(),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-    )
 }
 
 @Composable

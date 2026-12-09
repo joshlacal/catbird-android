@@ -6,6 +6,7 @@ import blue.catbird.mls.AccountPurgeIncompleteException
 import blue.catbird.mls.AndroidKeyStoreBridge
 import blue.catbird.mls.AndroidPlatformTransport
 import blue.catbird.mls.CatbirdMlsClient
+import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.auth.gateway.GatewaySessionResponse
@@ -1980,6 +1981,57 @@ class AuthRepositoryTest {
         assertEquals(listOf<String?>("did:plc:alice"), pushUnregisteredAs)
         assertEquals(listOf("alice-session"), revokedSessions)
         assertEquals("bob-session", fakeSessions["did:plc:bob"])
+        assertEquals(AuthState.Unauthenticated, repo.authState.value)
+    }
+
+    @Test
+    fun `account switch, logout, removal, and purge evict MLSImageCache`() = runTest {
+        val imageCache = mockk<MLSImageCache>(relaxed = true)
+        val client = mockk<ATProtoClient>(relaxed = true)
+        coEvery { client.gatewayRestoreSession(any()) } returns "session-token"
+        coEvery { client.gatewayLogoutViaStrategy() } returns Unit
+        coEvery { client.gatewayLogoutViaStrategy(any()) } returns Unit
+        coEvery { client.gatewayAs<Any?>(any(), any()) } coAnswers { arg<suspend () -> Any?>(2).invoke() }
+
+        val repo = AuthRepository(
+            context = context,
+            atProtoClient = client,
+            sessionManager = sessionManager,
+            databaseProvider = databaseProvider,
+            gatewaySessionStore = gatewaySessionStore,
+            accountManager = accountManager,
+            mlsImageCache = imageCache,
+        )
+
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "sess-alice"
+        fakeSessions["did:plc:bob"] = "sess-bob"
+
+        // Switch from Alice -> Bob evicts Alice
+        val switched = repo.switchAccount("did:plc:bob")
+        assertTrue(switched.isSuccess)
+        verify(atLeast = 1) { imageCache.evictAccount("did:plc:alice") }
+
+        // Remove Alice evicts Alice in clearMLSData
+        repo.removeAccount("did:plc:alice")
+        verify(atLeast = 2) { imageCache.evictAccount("did:plc:alice") }
+
+        // Purge Bob evicts Bob in clearMLSData
+        repo.purgeLocalAccountData("did:plc:bob")
+        verify(atLeast = 1) { imageCache.evictAccount("did:plc:bob") }
+
+        // Logout clears entire image cache
+        repo.logout()
+        verify(atLeast = 1) { imageCache.clear() }
+    }
+
+    @Test
+    fun `restoreSession transitions to Unauthenticated when encrypted store fails with Keystore error`() = runTest {
+        val (repo, _) = createRepository()
+        coEvery { gatewaySessionStore.getCurrentDid() } throws java.security.GeneralSecurityException("Keystore unavailable")
+
+        repo.restoreSession()
+
         assertEquals(AuthState.Unauthenticated, repo.authState.value)
     }
 }

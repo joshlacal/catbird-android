@@ -104,10 +104,10 @@ object NetworkModule {
             // Install websocket support for MLS typing event stream
             install(WebSockets)
 
-            // Throttle outgoing requests to prevent 429 rate limiting
+            // Bound concurrency with separate interactive/bulk pools and reactive 429 backoff
             install(RequestThrottle) {
-                maxConcurrent = 4    // At most 4 requests in flight
-                minIntervalMs = 150L // At least 150ms between requests
+                interactiveMaxConcurrent = 8
+                bulkMaxConcurrent = 2
             }
 
             // Configure default request settings
@@ -183,7 +183,7 @@ object NetworkModule {
     }
 
     /**
-     * Single EncryptedSharedPreferences-backed store that implements both
+     * Single Android Keystore AES-256-GCM-backed store that implements both
      * [blue.catbird.petrel.auth.gateway.GatewaySessionStorage] and
      * [blue.catbird.petrel.auth.gateway.CurrentAccount]. Used to persist the gateway
      * session UUID per DID plus the current-account selection.

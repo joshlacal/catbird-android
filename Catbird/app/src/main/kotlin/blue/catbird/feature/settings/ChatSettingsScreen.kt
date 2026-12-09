@@ -184,7 +184,7 @@ fun ChatSettingsScreen(
                 onOpenLabyrinthSettings?.let { openLabyrinth ->
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Encrypted Spaces Chat & Backup",
+                        text = "Encrypted Chat & Backup",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -196,12 +196,12 @@ fun ChatSettingsScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "Spaces & Labyrinth Backup",
+                                text = "Encrypted Chat & Backup",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Manage ATProto Spaces opt-in, 40-char recovery codes, Passkey PRF, and 6-digit PQ pairing.",
+                                text = "Turn on encrypted chat, manage message backups, recovery codes, and linked devices.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

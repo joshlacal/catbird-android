@@ -1090,6 +1090,390 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `FCM wake parsing and DB sinks reject path traversal hashes and block v1 downgrade for sealed accounts`() {
+        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
+        val aliceDid = "did:plc:alice123"
+        val aliceHash = MlsSdkManager.accountDidHashHex(aliceDid)
+        val pushKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
+
+        // 1. Traversal, slash, non-hex, and wrong-length hashes are rejected in BOTH flat and nested v1 wakes.
+        val badHashes = listOf(
+            "../catbird_app",
+            "../../etc/passwd",
+            "sub/$aliceHash",
+            "a".repeat(63),
+            "a".repeat(65),
+            "g".repeat(64),
+            "../" + "a".repeat(61),
+            "",
+            "   ",
+        )
+        for (badHash in badHashes) {
+            val flatData = mapOf(
+                "kind" to "chat.entry",
+                "conversationId" to "convo-1",
+                "recipientAccountHash" to badHash,
+            )
+            assertNull(
+                "Flat wake with invalid hash '$badHash' must be rejected",
+                CatbirdFirebaseMessagingService.parsePushWakePayload(flatData),
+            )
+            val nestedData = mapOf(
+                "catbird" to """{"wakeKind":"applicationMessage","conversationId":"convo-1","recipientAccountHash":"$badHash"}""",
+            )
+            assertNull(
+                "Nested wake with invalid hash '$badHash' must be rejected",
+                CatbirdFirebaseMessagingService.parsePushWakePayload(nestedData),
+            )
+        }
+
+        // 2. Direct sink calls (processWakeSafely & evaluatePushNotificationDecision) reject traversal even when
+        //    a target DB exists in the parent directory!
+        val parentDir = tempFolder.newFolder("fcm-parent")
+        val storageRoot = File(parentDir, "mls-storage").apply { mkdirs() }
+        val escapedDb = File(parentDir, "secret.db").apply { writeBytes(ByteArray(32) { 7 }) }
+        assertTrue(escapedDb.exists())
+        assertNull(CatbirdFirebaseMessagingService.resolveConfinedAccountDbFile(storageRoot.absolutePath, "../secret"))
+
+        val traversalWake = PushWakePayload(
+            kind = "applicationMessage",
+            conversationId = "convo-trav",
+            generation = 1L,
+            entrySeq = 1L,
+            messageId = "msg-1",
+            recipientAccountHash = "../secret",
+            inlineCiphertext = byteArrayOf(1, 2, 3),
+            fetchRequired = false,
+            senderDid = null,
+        )
+        val safePreview = CatbirdFirebaseMessagingService.processWakeSafely(
+            storageRoot = storageRoot.absolutePath,
+            keystore = bridge,
+            transport = null,
+            wake = traversalWake,
+        )
+        assertTrue("Traversal hash in processWakeSafely must fail closed to generic fallback", safePreview.fallbackGeneric)
+
+        val forgedRichPreview = NotificationPreview(
+            messageId = "msg-1",
+            conversationId = "convo-trav",
+            senderDid = "did:plc:bob456",
+            senderDisplayName = "Bob",
+            groupTitle = null,
+            body = "Sensitive",
+            epoch = 1L,
+            seq = 1L,
+            fromCache = false,
+            fallbackGeneric = false,
+            darwinNotificationName = "blue.catbird.mls.message-decrypted",
+            receiptVerified = true,
+            isOwnSiblingSender = false,
+        )
+        val traversalDecision = CatbirdFirebaseMessagingService.evaluatePushNotificationDecision(
+            preview = forgedRichPreview,
+            wake = traversalWake,
+            storageRoot = storageRoot.absolutePath,
+            recipientAccountDid = aliceDid,
+            receiptVerifiedOverride = true,
+        )
+        assertTrue(
+            "Traversal hash in evaluatePushNotificationDecision must fail closed to ShowGenericFallback",
+            traversalDecision is CatbirdFirebaseMessagingService.PushNotificationDecision.ShowGenericFallback,
+        )
+
+        // 3. Account with stored pushKey drops unsealed v1 wakes (both flat and nested) to block downgrade,
+        //    while still accepting valid v2 sealed wakes.
+        assertFalse(bridge.hasPushWakeKey(aliceHash))
+        assertFalse(bridge.hasPushWakeKey("../secret"))
+
+        val flatV1 = mapOf(
+            "kind" to "chat.entry",
+            "conversationId" to "convo-v1",
+            "recipientAccountHash" to aliceHash,
+        )
+        val nestedV1 = mapOf(
+            "catbird" to """{"wakeKind":"applicationMessage","conversationId":"convo-v1","recipientAccountHash":"$aliceHash"}""",
+        )
+        // Before pushKey enrollment: valid 64-hex v1 wake still parses for legacy compatibility.
+        assertNotNull(CatbirdFirebaseMessagingService.parsePushWakePayload(flatV1, bridge::loadPushWakeKeyForKid, bridge::hasPushWakeKey))
+        assertNotNull(CatbirdFirebaseMessagingService.parsePushWakePayload(nestedV1, bridge::loadPushWakeKeyForKid, bridge::hasPushWakeKey))
+
+        // After pushKey enrollment: unsealed v1 wakes targeting aliceHash MUST be dropped.
+        bridge.storePushWakeKey(aliceDid, pushKey)
+        assertTrue(bridge.hasPushWakeKey(aliceHash))
+        assertNull(
+            "Flat v1 wake must be dropped for sealed account",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(flatV1, bridge::loadPushWakeKeyForKid, bridge::hasPushWakeKey),
+        )
+        assertNull(
+            "Nested v1 wake must be dropped for sealed account",
+            CatbirdFirebaseMessagingService.parsePushWakePayload(nestedV1, bridge::loadPushWakeKeyForKid, bridge::hasPushWakeKey),
+        )
+        // Sealed v2 wake for the same enrolled account MUST still open cleanly.
+        val v2Envelope = SealedWakeTestSupport.envelope(
+            pushKey = pushKey,
+            header = SealedWakeTestSupport.header("convo-v2", seq = 12, fetchRequired = true),
+        )
+        val v2Wake = CatbirdFirebaseMessagingService.parsePushWakePayload(
+            mapOf("catbird" to v2Envelope.toString()),
+            bridge::loadPushWakeKeyForKid,
+            bridge::hasPushWakeKey,
+        )
+        assertNotNull("Valid v2 sealed wake must still open", v2Wake)
+        assertEquals(aliceHash, v2Wake!!.recipientAccountHash)
+
+        // Removing pushKey resets hasPushWakeKey to false.
+        bridge.deletePushWakeKey(aliceHash)
+        assertFalse(bridge.hasPushWakeKey(aliceHash))
+    }
+
+    @Test
+    fun `AndroidPlatformTransport blocks peer DID SSRF across syntax, doc id, PDS endpoint, redirects, and private DNS`() {
+        val requestedUrls = mutableListOf<String>()
+        var didDocResponseCode = 200
+        var didDocResponseLocation: String? = null
+        var didDocBody = "{}"
+        var listRecordsCode = 200
+        var listRecordsLocation: String? = null
+        var listRecordsBody = """{"records":[]}"""
+
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val url = chain.request().url.toString()
+                requestedUrls += url
+                val isDidDoc = url.contains("plc.directory/") || url.endsWith("/.well-known/did.json")
+                val code = if (isDidDoc) didDocResponseCode else listRecordsCode
+                val location = if (isDidDoc) didDocResponseLocation else listRecordsLocation
+                val body = if (isDidDoc) didDocBody else listRecordsBody
+                val headersBuilder = Headers.Builder().add("Content-Type", "application/json")
+                if (location != null) headersBuilder.add("Location", location)
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message(if (code in 200..299) "OK" else "Redirect")
+                    .headers(headersBuilder.build())
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val transport = AndroidPlatformTransport(okHttpClient = okHttp, authHeaderProvider = { null })
+
+        // 1. Invalid did:web and did:plc syntax MUST be rejected with zero outbound HTTP calls.
+        val badDids = listOf(
+            "did:web:127.0.0.1%3A8443",
+            "did:web:127.0.0.1:8443",
+            "did:web:127.0.0.1",
+            "did:web:169.254.169.254",
+            "did:web:evil.example/path?q=1",
+            "did:web:user@127.0.0.1",
+            "did:web:user@evil.example",
+            "did:web:localhost",
+            "did:web:printer.local",
+            "did:web:service.internal",
+            "did:web:singlelabel",
+            "did:web:example.com#frag",
+            "did:plc:short123",
+            "did:plc:UPPERCASE234567234567234",
+            "did:plc:invalidchar8901234567890",
+            "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+        )
+        for (badDid in badDids) {
+            assertTrue(
+                "Malformed peer DID '$badDid' must return empty list",
+                transport.getAuthorizedDeviceKeys(badDid, null).isEmpty(),
+            )
+        }
+        assertTrue("Rejected peer DIDs must issue zero HTTP requests (saw $requestedUrls)", requestedUrls.isEmpty())
+
+        // 2. Mismatched docObj["id"] MUST be rejected before touching serviceEndpoint.
+        val validWebDid = "did:web:peer.example"
+        didDocBody = """
+            {
+              "id": "did:web:other.example",
+              "service": [
+                {"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "https://pds.example"}
+              ]
+            }
+        """.trimIndent()
+        assertTrue(transport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty())
+        assertEquals(listOf("https://peer.example/.well-known/did.json"), requestedUrls)
+        requestedUrls.clear()
+
+        // 3. Unsafe serviceEndpoint URLs (IP literal, HTTP, userinfo, query, fragment, traversal, .local) MUST be rejected.
+        val badEndpoints = listOf(
+            "http://pds.example",
+            "https://127.0.0.1",
+            "https://169.254.169.254",
+            "https://[::1]",
+            "https://user:pass@pds.example",
+            "https://pds.example?probe=1",
+            "https://pds.example#frag",
+            "https://pds.example/a/../admin",
+            "https://pds.example/%2e%2e/admin",
+            "https://localhost",
+            "https://host.local",
+        )
+        for (endpoint in badEndpoints) {
+            didDocBody = """
+                {
+                  "id": "$validWebDid",
+                  "service": [
+                    {"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "$endpoint"}
+                  ]
+                }
+            """.trimIndent()
+            requestedUrls.clear()
+            assertTrue(
+                "Unsafe serviceEndpoint '$endpoint' must be rejected",
+                transport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty(),
+            )
+            assertEquals(
+                "Unsafe serviceEndpoint '$endpoint' must not trigger listRecords",
+                1,
+                requestedUrls.size,
+            )
+        }
+
+        // 4. HTTP 302 redirects on DID doc or listRecords MUST NOT be followed.
+        requestedUrls.clear()
+        didDocResponseCode = 302
+        didDocResponseLocation = "https://127.0.0.1/internal"
+        assertTrue(transport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty())
+        assertEquals("302 redirect on DID doc must not be followed", 1, requestedUrls.size)
+
+        requestedUrls.clear()
+        didDocResponseCode = 200
+        didDocResponseLocation = null
+        didDocBody = """
+            {
+              "id": "$validWebDid",
+              "service": [
+                {"id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "https://pds.example"}
+              ]
+            }
+        """.trimIndent()
+        listRecordsCode = 302
+        listRecordsLocation = "https://169.254.169.254/latest/meta-data/"
+        assertTrue(transport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty())
+        assertEquals("302 redirect on listRecords must not be followed", 2, requestedUrls.size)
+
+        // 5. PublicIpOnlyDns rejects private, loopback, link-local, CGNAT, ULA, IPv4-mapped IPv6, and split-horizon responses.
+        val privateIps = listOf(
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fc00::1",
+            "fd12:3456:789a::1",
+            "fe80::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.5",
+            "::127.0.0.1",
+            "::ffff:0:127.0.0.1",
+            "64:ff9b::127.0.0.1",
+            "64:ff9b:1::127.0.0.1",
+            "2002:7f00:0001::1",
+            "2001::1",
+            "2001:2::1",
+            "2001:10::1",
+            "2001:20::1",
+            "2001:db8::1",
+            "100::1",
+        )
+        for (ip in privateIps) {
+            val addr = java.net.InetAddress.getByName(ip)
+            assertFalse("Non-public IP $ip must be rejected", AndroidPlatformTransport.isPublicIpAddress(addr))
+            val dns = AndroidPlatformTransport.PublicIpOnlyDns(okhttp3.Dns { listOf(addr) })
+            assertTrue(
+                "PublicIpOnlyDns must throw UnknownHostException for $ip",
+                runCatching { dns.lookup("peer.example") }.exceptionOrNull() is java.net.UnknownHostException,
+            )
+        }
+        // Split-horizon DNS (mix of public + private) must fail closed.
+        val splitDns = AndroidPlatformTransport.PublicIpOnlyDns(
+            okhttp3.Dns {
+                listOf(
+                    java.net.InetAddress.getByName("93.184.216.34"),
+                    java.net.InetAddress.getByName("10.0.0.1"),
+                )
+            },
+        )
+        assertTrue(
+            "Split-horizon DNS containing any private IP must fail closed",
+            runCatching { splitDns.lookup("peer.example") }.exceptionOrNull() is java.net.UnknownHostException,
+        )
+        // Public IPv4 and IPv6 addresses are allowed.
+        val publicAddresses = listOf(
+            java.net.InetAddress.getByName("93.184.216.34"),
+            java.net.InetAddress.getByName("2606:2800:220:1:248:1893:25c8:1946"),
+        )
+        val publicDns = AndroidPlatformTransport.PublicIpOnlyDns(okhttp3.Dns { publicAddresses })
+        assertEquals(publicAddresses, publicDns.lookup("peer.example"))
+
+        // End-to-end DNS block with real peerFetchClient when delegate resolves to loopback: fails closed cleanly.
+        val privateDnsTransport = AndroidPlatformTransport(
+            okHttpClient = OkHttpClient.Builder()
+                .dns(okhttp3.Dns { listOf(java.net.InetAddress.getByName("127.0.0.1")) })
+                .build(),
+            authHeaderProvider = { null },
+        )
+        assertTrue(privateDnsTransport.getAuthorizedDeviceKeys(validWebDid, null).isEmpty())
+
+        // 6. Valid public did:web and did:plc peers with matching doc id and valid HTTPS PDS succeed cleanly.
+        val pubKeyB64 = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 0x11 })
+        listRecordsCode = 200
+        listRecordsLocation = null
+        listRecordsBody = """
+            {
+              "records": [
+                {
+                  "uri": "at://$validWebDid/blue.catbird.chat.device/dev-1",
+                  "value": {
+                    "algorithm": "ed25519",
+                    "mlsSignaturePublicKey": {"${'$'}bytes": "$pubKeyB64"}
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val webKeys = transport.getAuthorizedDeviceKeys(validWebDid, null)
+        assertEquals(1, webKeys.size)
+        assertEquals("dev-1", webKeys[0].deviceId)
+
+        val validPlcDid = "did:plc:abcdefghijklmnopqrstuvwx"
+        didDocBody = """
+            {
+              "id": "$validPlcDid",
+              "service": [
+                {"id": "$validPlcDid#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "https://pds.example/"}
+              ]
+            }
+        """.trimIndent()
+        listRecordsBody = """
+            {
+              "records": [
+                {
+                  "uri": "at://$validPlcDid/blue.catbird.chat.device/dev-plc",
+                  "value": {
+                    "algorithm": "ed25519",
+                    "mlsSignaturePublicKey": {"${'$'}bytes": "$pubKeyB64"}
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val plcKeys = transport.getAuthorizedDeviceKeys(validPlcDid, null)
+        assertEquals(1, plcKeys.size)
+        assertEquals("dev-plc", plcKeys[0].deviceId)
+    }
+
+    @Test
     fun `AndroidKeyStoreBridge keeps one pushKey per account, replaces it on reissue and clears it on sign-out`() {
         val bridge = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey())
         val firstKey = SealedWakeTestSupport.VECTOR_PUSH_KEY
@@ -1891,6 +2275,164 @@ class MlsSdkAndPushTest {
             }.exceptionOrNull()
             assertTrue(retiredErr is IllegalArgumentException)
             assertTrue(retiredErr!!.message.orEmpty().contains("spaceURI"))
+
+            // Arbitrary HTTP/HTTPS URLs (external, loopback, PDS/gateway) and malformed locators must fail closed with zero HTTP calls
+            val rejectedLocators = listOf(
+                "http://evil.example/image.enc",
+                "https://evil.example/image.enc",
+                "HTTPS://127.0.0.1:8443/internal",
+                "https://api.catbird.blue/xrpc/com.atproto.server.getSession",
+                "https://chat.catbird.blue/xrpc/blue.catbird.chat.getEntries",
+                "https://swan.place/xrpc/com.atproto.space.getBlob?cid=abc",
+                "https://evil.example/space|$repoDid|$cid",
+                "$spaceUri|not-a-did|$cid",
+                "$spaceUri|$repoDid|bafy invalid cid",
+                "$spaceUri|$repoDid|$cid|extra-segment",
+                "$spaceUri|$repoDid|../traversal",
+            )
+            val callsBeforeRejections = httpCalls
+            for (bad in rejectedLocators) {
+                val err = runCatching {
+                    cache.downloadEncryptedBlob(bad)
+                }.exceptionOrNull()
+                assertTrue("Expected IllegalArgumentException for '$bad', got $err", err is IllegalArgumentException)
+                val getErr = runCatching {
+                    cache.getImageBytes(bad, key, iv, sha256Hex)
+                }.exceptionOrNull()
+                assertTrue("Expected IllegalArgumentException from getImageBytes for '$bad', got $getErr", getErr is IllegalArgumentException)
+            }
+            assertEquals("Rejected locators must issue zero HTTP requests", callsBeforeRejections, httpCalls)
+
+            // fetchSpaceBlob must reject non-HTTPS PDS base endpoints and invalid locator parts with zero HTTP calls
+            val nonHttpsManager = MlsSdkManager.forTesting(
+                filesDir = tempFolder.newFolder("space-blob-http-files"),
+                databasesDir = tempFolder.newFolder("space-blob-http-dbs"),
+                keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+                transport = AndroidPlatformTransport(okHttp, authHeaderProvider = { "Bearer pds-token" }),
+                mlsOptInProvider = { true },
+            )
+            nonHttpsManager.onAccountSessionAvailable(
+                did = repoDid,
+                evidence = sessionEvidence(pdsEndpoint = "http://swan.place"),
+            )
+            val nonHttpsErr = runCatching {
+                nonHttpsManager.fetchSpaceBlob(spaceUri, repoDid, cid)
+            }.exceptionOrNull()
+            assertTrue("Expected IllegalStateException for non-HTTPS PDS base, got $nonHttpsErr", nonHttpsErr is IllegalStateException)
+            assertEquals("Non-HTTPS PDS base must issue zero HTTP requests", callsBeforeRejections, httpCalls)
+        }
+
+    @Test
+    fun `MLSImageCache scopes entries by canonical account DID and crypto digest and zero-fills on eviction`() =
+        kotlinx.coroutines.test.runTest {
+            val plaintext = "secret-decrypted-chat-photo".toByteArray(Charsets.UTF_8)
+            val (ciphertext, key, iv) = MLSBlobCrypto.encrypt(plaintext)
+            val sha256Hex = MLSBlobCrypto.bytesToHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(ciphertext),
+            )
+            val aliceDid = "did:plc:alice123"
+            val bobDid = "did:plc:bob456"
+            val spaceUri = "at://did:plc:alice123/blue.catbird.labyrinth.conversation/convo-iso"
+            val cid = "bafkreiisolationtest123"
+            val locator = "$spaceUri|$aliceDid|$cid"
+
+            var httpCalls = 0
+            val okHttp = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    httpCalls += 1
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .headers(Headers.headersOf("Content-Type", "application/octet-stream"))
+                        .body(ciphertext.toResponseBody("application/octet-stream".toMediaType()))
+                        .build()
+                }
+                .build()
+
+            val manager = MlsSdkManager.forTesting(
+                filesDir = tempFolder.newFolder("cache-iso-files"),
+                databasesDir = tempFolder.newFolder("cache-iso-dbs"),
+                keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+                transport = AndroidPlatformTransport(okHttp, authHeaderProvider = { "Bearer token" }),
+                mlsOptInProvider = { true },
+            )
+            manager.onAccountSessionAvailable(
+                did = "$aliceDid#device-1",
+                evidence = sessionEvidence(pdsEndpoint = "https://swan.place"),
+            )
+
+            val cache = MLSImageCache(manager)
+
+            // 1. Alice populates cache; uppercase sha256Hex still hits because digest is normalized.
+            val first = cache.getImageBytes(locator, key, iv, sha256Hex)
+            assertArrayEquals(plaintext, first)
+            assertEquals(1, httpCalls)
+            val second = cache.getImageBytes(locator, key, iv, sha256Hex.uppercase())
+            assertArrayEquals(plaintext, second)
+            assertEquals("Normalized sha256Hex for same account must hit cache", 1, httpCalls)
+
+            val aliceKey = cache.buildCacheKey(aliceDid, locator, key, iv, sha256Hex)!!
+            val storedAliceBuf = cache.peekStoredBytesForTesting(aliceKey)
+            assertNotNull(storedAliceBuf)
+
+            // 2. Wrong key, wrong iv, or wrong sha256 must NOT hit Alice's cached plaintext!
+            val wrongKey = key.copyOf().apply { this[0] = (this[0].toInt() xor 0xFF).toByte() }
+            val wrongIv = iv.copyOf().apply { this[0] = (this[0].toInt() xor 0xFF).toByte() }
+            assertTrue(runCatching { cache.getImageBytes(locator, wrongKey, iv, sha256Hex) }.isFailure)
+            assertTrue(runCatching { cache.getImageBytes(locator, key, wrongIv, sha256Hex) }.isFailure)
+            assertTrue(runCatching { cache.getImageBytes(locator, key, iv, "0".repeat(64)) }.isFailure)
+            assertEquals("Each mismatched crypto read must miss cache and fail decrypt", 4, httpCalls)
+
+            // 3. Switch active account to Bob: Bob MUST NOT hit Alice's cached entry even with the same blobId!
+            manager.onAccountSessionAvailable(
+                did = bobDid,
+                evidence = sessionEvidence(pdsEndpoint = "https://swan.place"),
+            )
+            assertTrue(
+                "Bob with wrong key must NOT read Alice's cached plaintext",
+                runCatching { cache.getImageBytes(locator, wrongKey, iv, sha256Hex) }.isFailure,
+            )
+            assertEquals(5, httpCalls)
+
+            // Bob with valid key fetches and caches under Bob's own scope.
+            val bobPlaintext = cache.getImageBytes(locator, key, iv, sha256Hex)
+            assertArrayEquals(plaintext, bobPlaintext)
+            assertEquals(6, httpCalls)
+            assertEquals(2, cache.cachedEntryCount())
+
+            val bobKey = cache.buildCacheKey(bobDid, locator, key, iv, sha256Hex)!!
+            val storedBobBuf = cache.peekStoredBytesForTesting(bobKey)
+            assertNotNull(storedBobBuf)
+
+            // 4. evictAccount(aliceDid#fragment) removes & zero-fills Alice only; Bob remains cached.
+            cache.evictAccount("DID:PLC:alice123#other-device")
+            assertEquals(1, cache.cachedEntryCount())
+            assertTrue("Evicted Alice buffer must be zero-filled", storedAliceBuf!!.all { it == 0.toByte() })
+            assertArrayEquals(plaintext, cache.getImageBytes(locator, key, iv, sha256Hex))
+            assertEquals("Bob's cache entry must remain warm after Alice eviction", 6, httpCalls)
+
+            // 5. clear() removes & zero-fills Bob's entry too.
+            cache.clear()
+            assertEquals(0, cache.cachedEntryCount())
+            assertEquals(0, cache.currentCacheBytes())
+            assertTrue("Cleared Bob buffer must be zero-filled", storedBobBuf!!.all { it == 0.toByte() })
+
+            // 6. Unscoped state (no active DID): decrypt works without caching into memory.
+            val nullDidManager = io.mockk.mockk<MlsSdkManager>(relaxed = true)
+            io.mockk.every { nullDidManager.currentDidOrNull() } returns null
+            var unscopedFetches = 0
+            io.mockk.every { nullDidManager.fetchSpaceBlob(spaceUri, aliceDid, cid) } answers {
+                unscopedFetches += 1
+                ciphertext
+            }
+            val noDidCache = MLSImageCache(nullDidManager)
+            assertNull(noDidCache.buildCacheKey("   ", locator, key, iv, sha256Hex))
+            assertArrayEquals(plaintext, noDidCache.getImageBytes(locator, key, iv, sha256Hex))
+            assertArrayEquals(plaintext, noDidCache.getImageBytes(locator, key, iv, sha256Hex))
+            assertEquals("No active DID must bypass cache insertion", 0, noDidCache.cachedEntryCount())
+            assertEquals("Unscoped reads must fetch each time without caching", 2, unscopedFetches)
         }
 
     @Test
@@ -2096,6 +2638,148 @@ class MlsSdkAndPushTest {
             manager.pendingRecoveryNoticeFlow.value?.replacementRecoveryCode,
         )
         assertEquals(77uL, manager.pendingRecoveryNoticeFlow.value?.generation)
+    }
+
+    @Test
+    fun `refreshStateFromSdk executes O(1) FFI queries with zero getGroupMetadata calls across 200 conversations and preserves cached description`() {
+        val client = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        val did = "did:plc:scale200"
+        val rows = (1..200).map { idx ->
+            ConversationRow(
+                conversationId = "convo-$idx",
+                groupId = byteArrayOf(idx.toByte()),
+                generation = 1L,
+                epoch = 3L,
+                lastSeq = 10L,
+                sequencerDid = "did:web:chat.catbird.blue",
+                spaceUri = "at://$did/com.atproto.space.group/convo-$idx",
+                title = "Group $idx",
+                unreadCount = 0L,
+                updatedAtMs = 1_760_000_000_000L + idx,
+            )
+        }
+        io.mockk.every { client.listConversations(null, 200u) } returns rows
+        io.mockk.every { client.listRequests("incomingPending") } returns emptyList()
+        io.mockk.every { client.getGroupMetadata("convo-42") } returns GroupMetadataRow(
+            conversationId = "convo-42",
+            metadataVersion = 1L,
+            epoch = 3L,
+            title = "Group 42 Updated",
+            description = "On-demand description",
+            avatarSetterDid = null,
+            avatarBlobCid = null,
+            avatarSymKey = null,
+            avatarSha256 = null,
+            avatarMimeType = null,
+            metadataJson = "{}",
+            updatedAtMs = 1_760_000_000_500L,
+        )
+
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("scale-200-files"),
+            databasesDir = tempFolder.newFolder("scale-200-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer test-token" }),
+            mlsOptInProvider = { true },
+        )
+        manager.setActiveClientForTesting(client, did, eligible = true)
+
+        manager.refreshStateFromSdk(conversationId = null)
+
+        assertEquals(200, manager.conversationsFlow.value.size)
+        io.mockk.verify(exactly = 1) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 1) { client.listRequests("incomingPending") }
+        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+
+        // On-demand metadata load updates target conversation
+        manager.refreshGroupMetadata("convo-42")
+        io.mockk.verify(exactly = 1) { client.getGroupMetadata("convo-42") }
+        val loaded42 = manager.getConversationSnapshot("convo-42")
+        assertEquals("Group 42 Updated", loaded42?.title)
+        assertEquals("On-demand description", loaded42?.description)
+
+        // Subsequent list refresh preserves already-loaded description without re-querying getGroupMetadata
+        manager.refreshStateFromSdk(conversationId = null)
+        io.mockk.verify(exactly = 1) { client.getGroupMetadata("convo-42") }
+        assertEquals("On-demand description", manager.getConversationSnapshot("convo-42")?.description)
+    }
+
+    @Test
+    fun `changeObserver and mutations scope FFI queries without N+1 metadata or duplicate listMembers`() {
+        val client = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        val did = "did:plc:scoped"
+        val row = ConversationRow(
+            conversationId = "convo-1",
+            groupId = byteArrayOf(1),
+            generation = 1L,
+            epoch = 2L,
+            lastSeq = 5L,
+            sequencerDid = "did:web:chat.catbird.blue",
+            spaceUri = null,
+            title = "Team",
+            unreadCount = 1L,
+            updatedAtMs = 1_760_000_000_000L,
+        )
+        val sentMsg = MessageRow(
+            messageId = "msg-1",
+            conversationId = "convo-1",
+            groupId = byteArrayOf(1),
+            epoch = 2L,
+            seq = 6L,
+            senderDid = did,
+            senderDeviceId = "dev-1",
+            plaintextJson = """{"version":1,"messageType":"text","text":"hi"}""",
+            createdAtMs = 1_760_000_001_000L,
+            isOwn = true,
+        )
+        io.mockk.every { client.listConversations(null, 200u) } returns listOf(row)
+        io.mockk.every { client.listRequests("incomingPending") } returns emptyList()
+        io.mockk.every { client.listMessages("convo-1", null, 100u) } returns listOf(sentMsg)
+        io.mockk.every { client.listMembers("convo-1") } returns listOf(did, "did:plc:bob")
+        io.mockk.every { client.sendMessage("convo-1", any(), any()) } returns sentMsg
+        io.mockk.every { client.addGroupMembers("convo-1", any()) } returns row
+
+        val manager = MlsSdkManager.forTesting(
+            filesDir = tempFolder.newFolder("scoped-files"),
+            databasesDir = tempFolder.newFolder("scoped-dbs"),
+            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+            transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer test-token" }),
+            mlsOptInProvider = { true },
+        )
+        manager.setActiveClientForTesting(client, did, eligible = true)
+
+        // MessagesUpdated -> refreshes conversations + messages only
+        manager.changeObserver.onChange(PlatformChangeEvent.MessagesUpdated("convo-1"))
+        io.mockk.verify(exactly = 1) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 1) { client.listMessages("convo-1", null, 100u) }
+        io.mockk.verify(exactly = 0) { client.listRequests(any()) }
+        io.mockk.verify(exactly = 0) { client.listMembers(any()) }
+        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+
+        // sendPayloadJson -> refreshes messages + conversations only
+        manager.sendPayloadJson("convo-1", """{"version":1,"messageType":"text","text":"hi"}""")
+        io.mockk.verify(exactly = 2) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 2) { client.listMessages("convo-1", null, 100u) }
+        io.mockk.verify(exactly = 0) { client.listRequests(any()) }
+        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+
+        // markConversationRead -> refreshes conversations only
+        manager.markConversationRead("convo-1")
+        io.mockk.verify(exactly = 3) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 2) { client.listMessages("convo-1", null, 100u) }
+        io.mockk.verify(exactly = 0) { client.listRequests(any()) }
+        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+
+        // addMembers -> calls listMembers ONCE (no duplicate call)
+        manager.addMembers("convo-1", listOf("did:plc:bob"))
+        io.mockk.verify(exactly = 1) { client.listMembers("convo-1") }
+        io.mockk.verify(exactly = 4) { client.listConversations(null, 200u) }
+        io.mockk.verify(exactly = 0) { client.listRequests(any()) }
+
+        // declineRequest -> refreshes requests only
+        manager.declineRequest("req-1")
+        io.mockk.verify(exactly = 1) { client.listRequests("incomingPending") }
+        io.mockk.verify(exactly = 4) { client.listConversations(null, 200u) }
     }
 }
 

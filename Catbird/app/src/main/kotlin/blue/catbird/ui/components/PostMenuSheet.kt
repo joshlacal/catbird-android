@@ -24,6 +24,8 @@ import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.VolumeMute
@@ -54,6 +56,8 @@ import blue.catbird.ui.adaptive.AdaptiveDimensions
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 
 class PostMenuActions(
+    val onShowMore: (() -> Unit)? = null,
+    val onShowLess: (() -> Unit)? = null,
     val onTranslate: () -> Unit = {},
     val onCopyText: () -> Unit = {},
     val onMuteThread: () -> Unit = {},
@@ -74,6 +78,22 @@ class PostMenuActions(
 fun PostMenuSheet(
     post: AppBskyFeedDefsPostView,
     record: AppBskyFeedPost?,
+    visibility: PostMenuVisibility,
+    actions: PostMenuActions,
+    onDismiss: () -> Unit,
+) {
+    PostMenuSheet(
+        target = post.toPostMenuTarget(record = record),
+        visibility = visibility,
+        actions = actions,
+        onDismiss = onDismiss,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PostMenuSheet(
+    target: PostMenuTarget,
     visibility: PostMenuVisibility,
     actions: PostMenuActions,
     onDismiss: () -> Unit,
@@ -140,6 +160,44 @@ fun PostMenuSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Optional Group 0: Feed feedback controls (when opened from a feed card)
+            if (actions.onShowMore != null || actions.onShowLess != null) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        actions.onShowMore?.let { onShowMore ->
+                            MenuItem(
+                                icon = Icons.Outlined.ThumbUp,
+                                text = "Show more like this",
+                                onClick = {
+                                    onShowMore()
+                                    onDismiss()
+                                },
+                            )
+                            if (actions.onShowLess != null) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
+                        actions.onShowLess?.let { onShowLess ->
+                            MenuItem(
+                                icon = Icons.Outlined.ThumbDown,
+                                text = "Show less like this",
+                                onClick = {
+                                    onShowLess()
+                                    onDismiss()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
             // Group 1: Content & utilities
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -279,7 +337,7 @@ fun PostMenuSheet(
 
             // Group 3: Non-author moderation items
             if (!visibility.isAuthor) {
-                val handle = post.author.handle.value
+                val handle = target.authorHandle.ifBlank { target.authorDid }
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
