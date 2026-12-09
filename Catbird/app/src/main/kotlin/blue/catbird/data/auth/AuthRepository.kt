@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import blue.catbird.BuildConfig
 import blue.catbird.mls.AccountPurgeIncompleteException
+import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.MlsSessionEvidence
 import blue.catbird.petrel.auth.OAuthConfig
@@ -67,6 +68,7 @@ class AuthRepository(
     private val databaseProvider: blue.catbird.di.DatabaseProvider,
     private val gatewaySessionStore: AndroidGatewaySessionStore,
     private val accountManager: AccountManager,
+    private val mlsImageCache: MLSImageCache? = null,
 ) {
     companion object {
         private const val TAG = "AuthRepository"
@@ -172,6 +174,7 @@ class AuthRepository(
                     stateGeneration.incrementAndGet()
                     inFlightOwner = 0L
                     inFlightDid = null
+                    mlsImageCache?.evictAccount(did)
                     sessionManager.clearSession()
                     resetGatewayClient()
                     _authState.value = AuthState.Unauthenticated
@@ -626,6 +629,7 @@ class AuthRepository(
                 leftovers += "$what (${e.message})"
             }
         }
+        attempt("MLS image cache") { mlsImageCache?.evictAccount(userDid) }
         attempt("MLS account state") { mlsSdkManager.purgeAccountState(userDid) }
         attempt("MLS database files") { databaseProvider.deleteDatabase(userDid) }
         if (leftovers.isEmpty()) return LocalWipeOutcome.Complete
@@ -707,6 +711,11 @@ class AuthRepository(
             val revision = selectionMutex.withLock {
                 val revision = claimAccount(generation, did)
                     ?: throw CancellationException("Account switch superseded")
+                if (prevDid != null && !sameAccount(prevDid, did)) {
+                    mlsImageCache?.evictAccount(prevDid)
+                } else if (prevDid == null) {
+                    mlsImageCache?.clear()
+                }
                 gatewaySessionStore.setCurrentDid(did)
                 resetGatewayClient()
                 accountManager.setCurrent(did)
@@ -1328,6 +1337,7 @@ class AuthRepository(
                 Log.e(TAG, "Logout error: ${e.message}")
             } finally {
                 synchronized(stateLock) {
+                    mlsImageCache?.clear()
                     sessionManager.clearSession()
                     resetGatewayClient()
                     _authState.value = AuthState.Unauthenticated

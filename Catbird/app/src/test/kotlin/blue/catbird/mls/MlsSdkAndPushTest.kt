@@ -1939,6 +1939,119 @@ class MlsSdkAndPushTest {
         }
 
     @Test
+    fun `MLSImageCache scopes entries by canonical account DID and crypto digest and zero-fills on eviction`() =
+        kotlinx.coroutines.test.runTest {
+            val plaintext = "secret-decrypted-chat-photo".toByteArray(Charsets.UTF_8)
+            val (ciphertext, key, iv) = MLSBlobCrypto.encrypt(plaintext)
+            val sha256Hex = MLSBlobCrypto.bytesToHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(ciphertext),
+            )
+            val aliceDid = "did:plc:alice123"
+            val bobDid = "did:plc:bob456"
+            val spaceUri = "at://did:plc:alice123/blue.catbird.labyrinth.conversation/convo-iso"
+            val cid = "bafkreiisolationtest123"
+            val locator = "$spaceUri|$aliceDid|$cid"
+
+            var httpCalls = 0
+            val okHttp = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    httpCalls += 1
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .headers(Headers.headersOf("Content-Type", "application/octet-stream"))
+                        .body(ciphertext.toResponseBody("application/octet-stream".toMediaType()))
+                        .build()
+                }
+                .build()
+
+            val manager = MlsSdkManager.forTesting(
+                filesDir = tempFolder.newFolder("cache-iso-files"),
+                databasesDir = tempFolder.newFolder("cache-iso-dbs"),
+                keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+                transport = AndroidPlatformTransport(okHttp, authHeaderProvider = { "Bearer token" }),
+                mlsOptInProvider = { true },
+            )
+            manager.onAccountSessionAvailable(
+                did = "$aliceDid#device-1",
+                evidence = sessionEvidence(pdsEndpoint = "https://swan.place"),
+            )
+
+            val cache = MLSImageCache(manager)
+
+            // 1. Alice populates cache; uppercase sha256Hex still hits because digest is normalized.
+            val first = cache.getImageBytes(locator, key, iv, sha256Hex)
+            assertArrayEquals(plaintext, first)
+            assertEquals(1, httpCalls)
+            val second = cache.getImageBytes(locator, key, iv, sha256Hex.uppercase())
+            assertArrayEquals(plaintext, second)
+            assertEquals("Normalized sha256Hex for same account must hit cache", 1, httpCalls)
+
+            val aliceKey = cache.buildCacheKey(aliceDid, locator, key, iv, sha256Hex)!!
+            val storedAliceBuf = cache.peekStoredBytesForTesting(aliceKey)
+            assertNotNull(storedAliceBuf)
+
+            // 2. Wrong key, wrong iv, or wrong sha256 must NOT hit Alice's cached plaintext!
+            val wrongKey = key.copyOf().apply { this[0] = (this[0].toInt() xor 0xFF).toByte() }
+            val wrongIv = iv.copyOf().apply { this[0] = (this[0].toInt() xor 0xFF).toByte() }
+            assertTrue(runCatching { cache.getImageBytes(locator, wrongKey, iv, sha256Hex) }.isFailure)
+            assertTrue(runCatching { cache.getImageBytes(locator, key, wrongIv, sha256Hex) }.isFailure)
+            assertTrue(runCatching { cache.getImageBytes(locator, key, iv, "0".repeat(64)) }.isFailure)
+            assertEquals("Each mismatched crypto read must miss cache and fail decrypt", 4, httpCalls)
+
+            // 3. Switch active account to Bob: Bob MUST NOT hit Alice's cached entry even with the same blobId!
+            manager.onAccountSessionAvailable(
+                did = bobDid,
+                evidence = sessionEvidence(pdsEndpoint = "https://swan.place"),
+            )
+            assertTrue(
+                "Bob with wrong key must NOT read Alice's cached plaintext",
+                runCatching { cache.getImageBytes(locator, wrongKey, iv, sha256Hex) }.isFailure,
+            )
+            assertEquals(5, httpCalls)
+
+            // Bob with valid key fetches and caches under Bob's own scope.
+            val bobPlaintext = cache.getImageBytes(locator, key, iv, sha256Hex)
+            assertArrayEquals(plaintext, bobPlaintext)
+            assertEquals(6, httpCalls)
+            assertEquals(2, cache.cachedEntryCount())
+
+            val bobKey = cache.buildCacheKey(bobDid, locator, key, iv, sha256Hex)!!
+            val storedBobBuf = cache.peekStoredBytesForTesting(bobKey)
+            assertNotNull(storedBobBuf)
+
+            // 4. evictAccount(aliceDid#fragment) removes & zero-fills Alice only; Bob remains cached.
+            cache.evictAccount("DID:PLC:alice123#other-device")
+            assertEquals(1, cache.cachedEntryCount())
+            assertTrue("Evicted Alice buffer must be zero-filled", storedAliceBuf!!.all { it == 0.toByte() })
+            assertArrayEquals(plaintext, cache.getImageBytes(locator, key, iv, sha256Hex))
+            assertEquals("Bob's cache entry must remain warm after Alice eviction", 6, httpCalls)
+
+            // 5. clear() removes & zero-fills Bob's entry too.
+            cache.clear()
+            assertEquals(0, cache.cachedEntryCount())
+            assertEquals(0, cache.currentCacheBytes())
+            assertTrue("Cleared Bob buffer must be zero-filled", storedBobBuf!!.all { it == 0.toByte() })
+
+            // 6. Unscoped state (no active DID): decrypt works without caching into memory.
+            val nullDidManager = io.mockk.mockk<MlsSdkManager>(relaxed = true)
+            io.mockk.every { nullDidManager.currentDidOrNull() } returns null
+            var unscopedFetches = 0
+            io.mockk.every { nullDidManager.fetchSpaceBlob(spaceUri, aliceDid, cid) } answers {
+                unscopedFetches += 1
+                ciphertext
+            }
+            val noDidCache = MLSImageCache(nullDidManager)
+            assertNull(noDidCache.buildCacheKey("   ", locator, key, iv, sha256Hex))
+            assertArrayEquals(plaintext, noDidCache.getImageBytes(locator, key, iv, sha256Hex))
+            assertArrayEquals(plaintext, noDidCache.getImageBytes(locator, key, iv, sha256Hex))
+            assertEquals("No active DID must bypass cache insertion", 0, noDidCache.cachedEntryCount())
+            assertEquals("Unscoped reads must fetch each time without caching", 2, unscopedFetches)
+        }
+
+    @Test
     fun `Stage 2 unified SDK methods fail closed when client is inactive and guard self-revocation`() {
         val aliceDid = "did:plc:alice123"
         val manager = MlsSdkManager.forTesting(
