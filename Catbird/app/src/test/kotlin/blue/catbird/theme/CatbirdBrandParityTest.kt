@@ -13,12 +13,14 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +46,7 @@ import blue.catbird.ui.components.CatbirdLockup
 import blue.catbird.ui.components.CatbirdWordmark
 import blue.catbird.ui.components.LockupOrientation
 import blue.catbird.ui.components.WordmarkVariant
+import blue.catbird.ui.components.resolveWordmarkColor
 import blue.catbird.ui.components.wordmarkClearSpace
 import blue.catbird.ui.components.wordmarkLockupIconSize
 import org.junit.Assert.assertEquals
@@ -567,5 +570,127 @@ class CatbirdBrandParityTest {
 
         composeRule.onNodeWithText("Encrypted chat", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Encrypted", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun wordmarkSurfaceTinted_clearsWcagAaOnCardSurfacesAcrossAll21PaletteModePairs() {
+        val surfaces =
+            listOf(
+                Triple("Light", false, LightSurfaceContainerLow),
+                Triple("Dim", true, DimSurfaceContainerLow),
+                Triple("TrueBlack", true, TrueBlackSurfaceContainerLow),
+            )
+        for ((modeLabel, isDark, cardBg) in surfaces) {
+            for (accent in AccentColor.entries) {
+                val ink =
+                    resolveWordmarkColor(
+                        variant = WordmarkVariant.SurfaceTinted,
+                        accent = accent,
+                        isDarkSurface = isDark,
+                    )
+                val ratio = CatbirdGradients.contrastRatio(ink, cardBg)
+                assertTrue(
+                    "SurfaceTinted wordmark on $modeLabel/${accent.name} card ($ratio) must clear >= 4.5:1",
+                    ratio >= 4.5f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun aboutScreen_wordmarkRendersWithSurfaceTintedColorClearingWcagOnSunriseLight() {
+        composeRule.setContent {
+            CatbirdTheme(
+                darkTheme = false,
+                accentColor = AccentColor.Sunrise,
+                dynamicColor = false,
+            ) {
+                AboutScreen(
+                    onBack = {},
+                    supporterUrl = SupportLinks.SUPPORTER_WEB_URL,
+                )
+            }
+        }
+
+        val sunriseLayouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText("catbird")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(sunriseLayouts)
+        val sunriseColor =
+            sunriseLayouts
+                .first()
+                .layoutInput
+                .style
+                .color
+        assertEquals(AccentColor.Sunrise.text, sunriseColor)
+        assertTrue(
+            "AboutScreen Sunrise/Light wordmark must clear >= 4.5:1 on card",
+            CatbirdGradients.contrastRatio(sunriseColor, LightSurfaceContainerLow) >= 4.5f,
+        )
+    }
+
+    @Test
+    fun aboutScreen_wordmarkRendersWithSurfaceTintedColorClearingWcagOnMidnightDim() {
+        composeRule.setContent {
+            CatbirdTheme(
+                darkTheme = true,
+                darkThemeMode = DarkThemeMode.Dim,
+                accentColor = AccentColor.Midnight,
+                dynamicColor = false,
+            ) {
+                AboutScreen(
+                    onBack = {},
+                    supporterUrl = SupportLinks.SUPPORTER_WEB_URL,
+                )
+            }
+        }
+
+        val midnightLayouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText("catbird")
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(midnightLayouts)
+        val midnightColor =
+            midnightLayouts
+                .first()
+                .layoutInput
+                .style
+                .color
+        assertEquals(AccentColor.Midnight.dark, midnightColor)
+        assertTrue(
+            "AboutScreen Midnight/Dim wordmark must clear >= 4.5:1 on card",
+            CatbirdGradients.contrastRatio(midnightColor, DimSurfaceContainerLow) >= 4.5f,
+        )
+    }
+
+    @Test
+    fun sentBubbleInkOnPastelPalettes_usesDarkInkInsteadOfWhiteAcrossAllPastelStops() {
+        val darkInkPairs =
+            listOf(
+                AccentColor.Sunrise to false,
+                AccentColor.Sunrise to true,
+                AccentColor.Aurora to false,
+                AccentColor.Aurora to true,
+                AccentColor.Twilight to true,
+                AccentColor.Lavender to true,
+                AccentColor.Dusk to true,
+            )
+        for ((accent, isDark) in darkInkPairs) {
+            val ink = CatbirdGradients.sentBubbleContentColor(accentColor = accent, darkTheme = isDark)
+            assertEquals("Pastel sent bubble (${accent.name} dark=$isDark) must use #0B0D12 ink", Color(0xFF0B0D12), ink)
+            val stops = CatbirdGradients.sentBubbleColors(accentColor = accent, darkTheme = isDark)
+            stops.forEachIndexed { idx, stop ->
+                val ratio = CatbirdGradients.contrastRatio(ink, stop)
+                assertTrue(
+                    "Pastel sent bubble/caption ${accent.name} dark=$isDark stop[$idx] ($ratio) must clear >= 4.5:1",
+                    ratio >= 4.5f,
+                )
+            }
+        }
     }
 }

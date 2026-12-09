@@ -953,12 +953,18 @@ private fun MessageBubble(
                 null
             },
     ) {
+        val bubbleTextColor =
+            when {
+                isFailed -> MaterialTheme.colorScheme.onErrorContainer
+                isOwn -> sentTextColor
+                else -> MaterialTheme.colorScheme.onSurface
+            }
         when (val parsed = message.parsedMessage) {
             is ParsedMlsMessage.ImageMessage -> {
                 DecryptedImageBubble(
                     embed = parsed.embed,
                     caption = parsed.caption,
-                    isOwn = isOwn,
+                    captionColor = bubbleTextColor,
                     onImageClick = onImageClick,
                     loadImageBytes = loadImageBytes,
                 )
@@ -975,12 +981,7 @@ private fun MessageBubble(
                 Text(
                     text = displayText,
                     style = MaterialTheme.typography.bodyLarge,
-                    color =
-                        when {
-                            isFailed -> MaterialTheme.colorScheme.onErrorContainer
-                            isOwn -> sentTextColor
-                            else -> MaterialTheme.colorScheme.onSurface
-                        },
+                    color = bubbleTextColor,
                 )
             }
         }
@@ -1446,7 +1447,7 @@ internal fun QuarantineResetConfirmDialog(
 private fun DecryptedImageBubble(
     embed: MLSImageEmbedData,
     caption: String,
-    isOwn: Boolean,
+    captionColor: androidx.compose.ui.graphics.Color,
     onImageClick: (ByteArray) -> Unit,
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
     modifier: Modifier = Modifier,
@@ -1547,7 +1548,7 @@ private fun DecryptedImageBubble(
             Text(
                 text = caption,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isOwn) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface,
+                color = captionColor,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
