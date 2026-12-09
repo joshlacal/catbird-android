@@ -37,4 +37,15 @@ object AppDatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_bluesky_conversations_lastActivityAt` ON `bluesky_conversations` (`lastActivityAt`)")
         }
     }
+
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP INDEX IF EXISTS `index_bluesky_conversations_ownerDid`")
+            db.execSQL("DROP INDEX IF EXISTS `index_bluesky_conversations_lastActivityAt`")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_bluesky_conversations_ownerDid_lastActivityAt` " +
+                    "ON `bluesky_conversations` (`ownerDid`, `lastActivityAt`)"
+            )
+        }
+    }
 }
