@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import blue.catbird.MainActivity
 import blue.catbird.R
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.navigation.Routes
@@ -97,8 +96,8 @@ object SocialNotificationRenderer {
         val channelId = channelIdFor(payload.reason)
         val route = routeFor(payload) ?: Routes.NOTIFICATIONS
 
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val intent = Intent(context, NotificationTrampolineActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("notification_route", route)
             payload.recipientDid?.let { putExtra("notification_recipient_did", it) }
         }

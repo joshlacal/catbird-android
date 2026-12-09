@@ -95,22 +95,23 @@ object Routes {
         return if (params.isEmpty()) "video_feed" else "video_feed?${params.joinToString("&")}"
     }
     fun listDetail(listUri: String) = "lists/${URLEncoder.encode(listUri, "UTF-8")}"
-    fun profile(did: String) = "profile/$did"
-    fun profileFollowers(did: String) = "profile/$did/followers"
-    fun profileFollowing(did: String) = "profile/$did/following"
-    fun profileKnownFollowers(did: String) = "profile/$did/known_followers"
-    fun conversationDetail(conversationId: String) = "conversation/$conversationId"
-    fun labelerLikedBy(did: String) = "profile/$did/labeler/liked-by"
+    fun profile(did: String) = "profile/${encodePathSegment(did)}"
+    fun profileFollowers(did: String) = "profile/${encodePathSegment(did)}/followers"
+    fun profileFollowing(did: String) = "profile/${encodePathSegment(did)}/following"
+    fun profileKnownFollowers(did: String) = "profile/${encodePathSegment(did)}/known_followers"
+    fun conversationDetail(conversationId: String) = "conversation/${encodePathSegment(conversationId)}"
+    fun labelerLikedBy(did: String) = "profile/${encodePathSegment(did)}/labeler/liked-by"
     fun bskyConversation(convoId: String, pendingEmbedUri: String? = null): String {
+        val encodedConvoId = encodePathSegment(convoId)
         return if (pendingEmbedUri != null) {
-            "bsky_conversation/$convoId?pendingEmbedUri=${URLEncoder.encode(pendingEmbedUri, "UTF-8")}"
+            "bsky_conversation/$encodedConvoId?pendingEmbedUri=${URLEncoder.encode(pendingEmbedUri, "UTF-8")}"
         } else {
-            "bsky_conversation/$convoId"
+            "bsky_conversation/$encodedConvoId"
         }
     }
-    fun groupDetail(conversationId: String) = "group_detail/$conversationId"
-    fun addMember(conversationId: String) = "add_member/$conversationId"
-    fun memberHistory(conversationId: String) = "member_history/$conversationId"
+    fun groupDetail(conversationId: String) = "group_detail/${encodePathSegment(conversationId)}"
+    fun addMember(conversationId: String) = "add_member/${encodePathSegment(conversationId)}"
+    fun memberHistory(conversationId: String) = "member_history/${encodePathSegment(conversationId)}"
     fun search(q: String? = null, tab: String? = null): String {
         val params = mutableListOf<String>()
         if (q != null) params.add("q=${URLEncoder.encode(q, "UTF-8")}")
@@ -152,7 +153,7 @@ object Routes {
         if (targetDid != null) params.add("targetDid=${URLEncoder.encode(targetDid, "UTF-8")}")
         return if (params.isEmpty()) "starterpack/wizard" else "starterpack/wizard?${params.joinToString("&")}"
     }
-    fun profileSearch(did: String): String = "profile/$did/search"
+    fun profileSearch(did: String): String = "profile/${encodePathSegment(did)}/search"
 
     fun composer(
         replyToUri: String? = null,
@@ -184,7 +185,18 @@ object Routes {
         }
     }
 
+    internal fun encodePathSegment(value: String): String {
+        val encoded = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        return when (encoded) {
+            "." -> "%2E"
+            ".." -> "%2E%2E"
+            else -> encoded
+        }
+    }
+
     // Extractors
+    fun decodeRouteParam(encoded: String): String =
+        runCatching { URLDecoder.decode(encoded, "UTF-8") }.getOrDefault(encoded)
     fun decodePostUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")
     fun decodeFeedUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")
     fun decodeListUri(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")

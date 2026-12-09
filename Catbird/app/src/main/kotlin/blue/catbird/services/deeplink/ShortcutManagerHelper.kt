@@ -23,11 +23,14 @@ object ShortcutManagerHelper {
 
     fun updateDirectShareShortcuts(context: Context, contacts: List<ShareContact>) {
         val shortcuts = contacts.take(4).map { contact ->
+            val shortcutUri = Uri.Builder()
+                .scheme("blue.catbird")
+                .authority(if (contact.isBsky) "bsky_conversation" else "conversation")
+                .appendPath(contact.id)
+                .build()
             val intent = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_SEND
-                data = Uri.parse("blue.catbird://conversation/${contact.id}")
-                putExtra("conversationId", contact.id)
-                putExtra("is_bsky", contact.isBsky)
+                data = shortcutUri
             }
 
             ShortcutInfoCompat.Builder(context, "share_${contact.id}")
