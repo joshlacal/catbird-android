@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -85,6 +86,9 @@ import blue.catbird.ui.LocalHomeViewModel
 import blue.catbird.ui.adaptive.adaptiveContainerWidth
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.delight.FeedRefreshOutcome
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
 import kotlinx.coroutines.launch
@@ -485,6 +489,33 @@ private fun FeedPageContainer(
         }
     }
 
+    val view = LocalView.current
+    val feedback = rememberCatbirdFeedback()
+    var pendingUserRefreshBeforeIds by remember(feedInfo.descriptor.key) { mutableStateOf<List<String>?>(null) }
+    var sawUserRefreshStarted by remember(feedInfo.descriptor.key) { mutableStateOf(false) }
+
+    LaunchedEffect(pageState.isRefreshing, pageState.error, pageState.rows) {
+        val beforeIds = pendingUserRefreshBeforeIds ?: return@LaunchedEffect
+        if (pageState.isRefreshing) {
+            sawUserRefreshStarted = true
+        } else if (sawUserRefreshStarted) {
+            pendingUserRefreshBeforeIds = null
+            sawUserRefreshStarted = false
+            if (pageState.error == null) {
+                val afterIds = pageState.rows.map { it.key }
+                if (FeedRefreshOutcome.broughtNewPosts(before = beforeIds, after = afterIds)) {
+                    feedback.play(FeedbackMoment.FEED_REFRESHED, view = view)
+                }
+            }
+        }
+    }
+
+    val startUserRefresh: () -> Unit = {
+        pendingUserRefreshBeforeIds = pageState.rows.map { it.key }
+        sawUserRefreshStarted = false
+        pageViewModel.refresh()
+    }
+
     val showPill by remember(pageState.isLoading, pageState.isRefreshing, hasNew) {
         derivedStateOf {
             !pageState.isLoading &&
@@ -498,7 +529,7 @@ private fun FeedPageContainer(
             state = pageState,
             descriptor = feedInfo.descriptor,
             listState = listState,
-            onRefresh = { pageViewModel.refresh() },
+            onRefresh = startUserRefresh,
             onLoadMore = { pageViewModel.loadMore() },
             onRetryLoadMore = { pageViewModel.retryLoadMore() },
             onPostClick = onPostClick,
@@ -528,6 +559,8 @@ private fun FeedPageContainer(
                     listState.animateScrollToItem(0)
                 }
                 if (hasNew) {
+                    pendingUserRefreshBeforeIds = pageState.rows.map { it.key }
+                    sawUserRefreshStarted = false
                     pageViewModel.onLoadLatest()
                 }
             },

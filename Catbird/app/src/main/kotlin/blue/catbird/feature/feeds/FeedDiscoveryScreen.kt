@@ -62,6 +62,9 @@ import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.CatbirdInlineErrorBanner
+import blue.catbird.ui.delight.BirdMood
+import blue.catbird.ui.delight.BirdRole
+import blue.catbird.ui.delight.CatbirdBirdCompanion
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -271,6 +274,13 @@ fun FeedDiscoveryScreen(
                                     message = "Pull to refresh or search above to find custom feeds.",
                                     actionLabel = "Refresh",
                                     onAction = { viewModel.loadPopularFeeds() },
+                                    companionSlot = {
+                                        CatbirdBirdCompanion(
+                                            size = 64.dp,
+                                            role = BirdRole.COMPANION,
+                                            mood = BirdMood.CURIOUS,
+                                        )
+                                    },
                                 )
                             }
                         } else {

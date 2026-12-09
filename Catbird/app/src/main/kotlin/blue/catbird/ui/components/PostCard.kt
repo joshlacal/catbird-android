@@ -62,6 +62,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.graphics.Color
 import blue.catbird.ui.icons.CatbirdIcons
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.adaptive.rememberResponsiveSingleImageMaxHeight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -72,6 +74,7 @@ import androidx.compose.material3.Text
 import blue.catbird.util.InAppBrowser
 import blue.catbird.util.LinkWarningHelper
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -304,6 +307,8 @@ fun PostCard(
         { postActionController.openShare(post.toPostMenuTarget()) }
     } else null
     val hapticController = rememberHapticFeedbackController()
+    val feedback = rememberCatbirdFeedback()
+    val view = LocalView.current
     val timeAgo = post.formattedTimeAgo
     val a11yDescription = remember(post, timeAgo, isBookmarked) {
         buildPostA11yDescription(post, timeAgo, isBookmarked)
@@ -337,7 +342,11 @@ fun PostCard(
                         CustomAccessibilityAction(
                             label = if (post.likeUri != null) "Unlike post" else "Like post",
                             action = {
-                                hapticController.performSuccess()
+                                feedback.play(
+                                    if (post.likeUri != null) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
+                                    view = view,
+                                    hapticHelper = hapticController,
+                                )
                                 onLikeClick()
                                 true
                             }
@@ -345,7 +354,11 @@ fun PostCard(
                         CustomAccessibilityAction(
                             label = if (post.repostUri != null) "Undo repost" else "Repost",
                             action = {
-                                hapticController.performSuccess()
+                                feedback.play(
+                                    if (post.repostUri != null) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                                    view = view,
+                                    hapticHelper = hapticController,
+                                )
                                 onRepostClick()
                                 true
                             }
@@ -704,7 +717,11 @@ fun PostCard(
                                     text = { Text(if (isReposted) "Undo repost" else "Repost") },
                                     onClick = {
                                         showRepostMenu = false
-                                        hapticController.performSuccess()
+                                        feedback.play(
+                                            if (isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                                            view = view,
+                                            hapticHelper = hapticController,
+                                        )
                                         onRepostClick()
                                     },
                                 )
@@ -741,7 +758,11 @@ fun PostCard(
                         activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
                         isActive = isLiked,
                         onClick = {
-                            hapticController.performSuccess()
+                            feedback.play(
+                                if (isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
+                                view = view,
+                                hapticHelper = hapticController,
+                            )
                             onLikeClick()
                         },
                     )

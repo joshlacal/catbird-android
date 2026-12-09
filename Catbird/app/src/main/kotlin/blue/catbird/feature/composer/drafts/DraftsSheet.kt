@@ -44,6 +44,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.repository.DraftSummary
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.delight.BirdMood
+import blue.catbird.ui.delight.BirdRole
+import blue.catbird.ui.delight.CatbirdBirdCompanion
 import kotlinx.coroutines.launch
 
 data class DraftsPanelState(
@@ -119,17 +123,17 @@ fun DraftsSheet(
                 }
 
                 state.drafts.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "No drafts saved yet",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    CatbirdEmptyState(
+                        title = "No drafts saved yet",
+                        message = "Unfinished posts you save will stay here until you are ready.",
+                        companionSlot = {
+                            CatbirdBirdCompanion(
+                                size = 56.dp,
+                                role = BirdRole.COMPANION,
+                                mood = BirdMood.NEUTRAL,
+                            )
+                        },
+                    )
                 }
 
                 else -> {

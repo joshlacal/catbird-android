@@ -69,6 +69,9 @@ import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.CatbirdLockup
 import blue.catbird.ui.components.LockupOrientation
 import blue.catbird.ui.components.WordmarkVariant
+import blue.catbird.ui.delight.BirdMood
+import blue.catbird.ui.delight.BirdRole
+import blue.catbird.ui.delight.CatbirdBirdCompanion
 import blue.catbird.util.LocalCrashLogStore
 import kotlinx.coroutines.launch
 
@@ -175,7 +178,7 @@ fun AboutScreen(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(24.dp),
+                                .padding(horizontal = 24.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         CatbirdLockup(
@@ -219,16 +222,19 @@ fun AboutScreen(
                                     .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            if (companionSlot != null) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    companionSlot()
+                            val effectiveCompanionSlot: @Composable () -> Unit =
+                                companionSlot ?: {
+                                    CatbirdBirdCompanion(
+                                        size = 56.dp,
+                                        role = BirdRole.COMPANION,
+                                        mood = BirdMood.NEUTRAL,
+                                    )
                                 }
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                effectiveCompanionSlot()
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

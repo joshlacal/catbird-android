@@ -899,7 +899,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/feature/feeds/FeedDiscoveryScreen.kt"
-            line="345"
+            line="355"
             column="5"/>
     </issue>
 
@@ -954,7 +954,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/ui/components/PostCard.kt"
-            line="280"
+            line="283"
             column="5"/>
     </issue>
 
@@ -965,7 +965,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/ui/components/PostCard.kt"
-            line="839"
+            line="860"
             column="5"/>
     </issue>
 
@@ -976,7 +976,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/ui/components/PostCard.kt"
-            line="908"
+            line="929"
             column="5"/>
     </issue>
 
@@ -987,7 +987,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/feature/composer/PostComposerScreen.kt"
-            line="886"
+            line="892"
             column="5"/>
     </issue>
 
@@ -1075,7 +1075,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/ui/components/ProfileRow.kt"
-            line="34"
+            line="37"
             column="5"/>
     </issue>
 
@@ -1141,7 +1141,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/feature/thread/ThreadScreen.kt"
-            line="1412"
+            line="1439"
             column="5"/>
     </issue>
 
@@ -1775,7 +1775,7 @@
         errorLine2="    ^">
         <location
             file="src/main/kotlin/blue/catbird/ui/components/PostCard.kt"
-            line="1578"
+            line="1599"
             column="5"/>
     </issue>
 
@@ -1824,38 +1824,25 @@
     </issue>
 
     <issue
-        id="IconLauncherShape"
-        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        id="AutoboxingStateCreation"
+        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
+        errorLine1="    var latestSeenSentAtMs by remember(convoId) { mutableStateOf(0L) }"
+        errorLine2="                                                  ~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/mipmap-hdpi/ic_launcher.png"/>
+            file="src/main/kotlin/blue/catbird/feature/chat/bluesky/BskyConversationScreen.kt"
+            line="191"
+            column="51"/>
     </issue>
 
     <issue
-        id="IconLauncherShape"
-        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        id="AutoboxingStateCreation"
+        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
+        errorLine1="    var latestSeenTimestamp by remember(conversationId) { mutableStateOf(0L) }"
+        errorLine2="                                                          ~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/mipmap-mdpi/ic_launcher.png"/>
-    </issue>
-
-    <issue
-        id="IconLauncherShape"
-        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
-        <location
-            file="src/main/res/mipmap-xhdpi/ic_launcher.png"/>
-    </issue>
-
-    <issue
-        id="IconLauncherShape"
-        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
-        <location
-            file="src/main/res/mipmap-xxhdpi/ic_launcher.png"/>
-    </issue>
-
-    <issue
-        id="IconLauncherShape"
-        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
-        <location
-            file="src/main/res/mipmap-xxxhdpi/ic_launcher.png"/>
+            file="src/main/kotlin/blue/catbird/feature/chat/ConversationDetailScreen.kt"
+            line="205"
+            column="59"/>
     </issue>
 
     <issue
@@ -2173,7 +2160,7 @@
         errorLine2="                                                                           ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/feature/composer/PostComposerScreen.kt"
-            line="583"
+            line="589"
             column="76"/>
     </issue>
 
@@ -2290,551 +2277,540 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putInt(KEY_THEME, value.ordinal).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putInt(KEY_THEME, value.ordinal).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="179"
-            column="18"/>
+            line="204"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putInt(KEY_TEXT_SIZE, value.ordinal).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putInt(KEY_TEXT_SIZE, value.ordinal).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="183"
-            column="18"/>
+            line="208"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putInt(KEY_DARK_THEME_STYLE, value.ordinal).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="190"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putInt(KEY_FONT_FAMILY, value.ordinal).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="196"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putString(KEY_ACCENT_COLOR, AccentChoice.toString(value)).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="202"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_REQUIRE_ALT_TEXT, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="210"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_HAPTICS_DISABLED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putInt(KEY_DARK_THEME_STYLE, value.ordinal).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
             line="216"
-            column="18"/>
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_ADULT_CONTENT, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putInt(KEY_FONT_FAMILY, value.ordinal).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="260"
-            column="18"/>
+            line="222"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putInt(KEY_THREAD_SORT, value.ordinal).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putString(KEY_ACCENT_COLOR, AccentChoice.toString(value)).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="266"
-            column="18"/>
+            line="228"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    prefs.edit().putInt(&quot;$KEY_CONTENT_LABEL_PREFIX$label&quot;, pref.ordinal).apply()"
-        errorLine2="    ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_REQUIRE_ALT_TEXT, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="274"
-            column="5"/>
+            line="236"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_NOTIFY_LIKES, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_HAPTICS_DISABLED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="283"
-            column="18"/>
+            line="242"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_NOTIFY_REPOSTS, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_ADULT_CONTENT, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="287"
-            column="18"/>
+            line="297"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_NOTIFY_FOLLOWS, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="291"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_NOTIFY_MENTIONS, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="295"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_NOTIFY_REPLIES, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="299"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_NOTIFY_QUOTES, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putInt(KEY_THREAD_SORT, value.ordinal).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
             line="303"
-            column="18"/>
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_NOTIFY_DMS, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="    ) = prefs.edit().putInt(&quot;$KEY_CONTENT_LABEL_PREFIX$label&quot;, pref.ordinal).apply()"
+        errorLine2="        ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="307"
-            column="18"/>
+            line="313"
+            column="9"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    prefs.edit()"
-        errorLine2="    ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_LIKES, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="337"
-            column="5"/>
+            line="322"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    prefs.edit()"
-        errorLine2="    ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_REPOSTS, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="350"
-            column="5"/>
+            line="326"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_REPLIES, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_FOLLOWS, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="366"
-            column="18"/>
+            line="330"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_REPOSTS, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_MENTIONS, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="370"
-            column="18"/>
+            line="334"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_QUOTE_POSTS, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_REPLIES, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="374"
-            column="18"/>
+            line="338"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_HIDE_READ_RECEIPTS, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_QUOTES, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="384"
-            column="18"/>
+            line="342"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_APP_LOCK_ENABLED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_DMS, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="388"
-            column="18"/>
+            line="346"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putInt(KEY_APP_LOCK_TIMEOUT, value.ordinal).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        prefs"
+        errorLine2="        ^">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="395"
-            column="18"/>
+            line="386"
+            column="9"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putInt(KEY_LOCK_SCOPE, value.ordinal).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        prefs"
+        errorLine2="        ^">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="402"
-            column="18"/>
+            line="399"
+            column="9"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_MLS_CHAT_LOCK_ENABLED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="409"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putStringSet(KEY_LOCKED_CONVERSATIONS, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_REPLIES, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
             line="416"
-            column="18"/>
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_AUTOPLAY_DISABLED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_REPOSTS, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="426"
-            column="18"/>
+            line="420"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_LARGE_ALT_BADGE, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_QUOTE_POSTS, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="433"
-            column="18"/>
+            line="424"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    prefs.edit().apply {"
-        errorLine2="    ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_HIDE_READ_RECEIPTS, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
+            line="436"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_APP_LOCK_ENABLED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
+            line="440"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(value) = prefs.edit().putInt(KEY_APP_LOCK_TIMEOUT, value.ordinal).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
             line="446"
-            column="5"/>
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    prefs.edit().apply {"
-        errorLine2="    ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putInt(KEY_LOCK_SCOPE, value.ordinal).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="459"
-            column="5"/>
+            line="452"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_USE_IN_APP_BROWSER, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_MLS_CHAT_LOCK_ENABLED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="497"
-            column="18"/>
+            line="458"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_IN_APP_BROWSER_CONSENT_ASKED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putStringSet(KEY_LOCKED_CONVERSATIONS, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="504"
-            column="18"/>
+            line="464"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_AUTOPLAY_DISABLED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
+            line="472"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_LARGE_ALT_BADGE, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
+            line="478"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        prefs"
+        errorLine2="        ^">
+        <location
+            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
+            line="493"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        prefs"
+        errorLine2="        ^">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
             line="511"
-            column="18"/>
-    </issue>
-
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        prefs.edit().remove(KEY_PENDING_STARTER_PACK).apply()"
-        errorLine2="        ~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="527"
             column="9"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="        prefs.edit().putString(KEY_PENDING_STARTER_PACK, Json.encodeToString(value)).apply()"
-        errorLine2="        ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_USE_IN_APP_BROWSER, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="529"
-            column="9"/>
+            line="556"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_PROGRESS_GUIDE_DISMISSED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_IN_APP_BROWSER_CONSENT_ASKED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="538"
-            column="18"/>
+            line="562"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putInt(KEY_PROGRESS_GUIDE_FOLLOW_COUNT, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="545"
-            column="18"/>
+            line="568"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putStringSet(KEY_COMPLETED_NUXS, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="                prefs.edit().remove(KEY_PENDING_STARTER_PACK).apply()"
+        errorLine2="                ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="552"
-            column="18"/>
+            line="583"
+            column="17"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putLong(KEY_NUX_SNOOZE_UNTIL, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="                prefs.edit().putString(KEY_PENDING_STARTER_PACK, Json.encodeToString(value)).apply()"
+        errorLine2="                ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="559"
-            column="18"/>
+            line="585"
+            column="17"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_TRENDING_VIDEOS_DISABLED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_PROGRESS_GUIDE_DISMISSED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="566"
-            column="18"/>
+            line="593"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="      prefs.edit().putString(KEY_APP_LANGUAGE, sanitized).apply()"
-        errorLine2="      ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putInt(KEY_PROGRESS_GUIDE_FOLLOW_COUNT, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="575"
-            column="7"/>
+            line="599"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putString(KEY_PRIMARY_LANGUAGE, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putStringSet(KEY_COMPLETED_NUXS, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="584"
-            column="18"/>
+            line="605"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putString(KEY_SELECTED_APP_ICON, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putLong(KEY_NUX_SNOOZE_UNTIL, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="591"
-            column="18"/>
+            line="611"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_BETA_FEATURES_ENABLED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_TRENDING_VIDEOS_DISABLED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="598"
-            column="18"/>
+            line="617"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putStringSet(KEY_CONTENT_LANGUAGES, value.toSet()).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="            prefs.edit().putString(KEY_APP_LANGUAGE, sanitized).apply()"
+        errorLine2="            ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="606"
-            column="18"/>
+            line="629"
+            column="13"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="    set(value) = prefs.edit().putBoolean(KEY_TRENDING_TOPICS_DISABLED, value).apply()"
-        errorLine2="                 ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putString(KEY_PRIMARY_LANGUAGE, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="613"
-            column="18"/>
+            line="647"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="      prefs.edit().putString(KEY_POST_LANGUAGE, capped.ifBlank { &quot;en&quot; }).apply()"
-        errorLine2="      ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putString(KEY_SELECTED_APP_ICON, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="624"
-            column="7"/>
+            line="653"
+            column="22"/>
     </issue>
 
     <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
-        errorLine1="      prefs.edit().putString(KEY_POST_LANGUAGE_HISTORY, jsonString).apply()"
-        errorLine2="      ~~~~~~~~~~~~">
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_BETA_FEATURES_ENABLED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
-            line="644"
-            column="7"/>
+            line="659"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(value) = prefs.edit().putStringSet(KEY_CONTENT_LANGUAGES, value.toSet()).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
+            line="666"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="        set(value) = prefs.edit().putBoolean(KEY_TRENDING_TOPICS_DISABLED, value).apply()"
+        errorLine2="                     ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
+            line="672"
+            column="22"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        errorLine1="            prefs.edit().putString(KEY_POST_LANGUAGE, capped.ifBlank { &quot;en&quot; }).apply()"
+        errorLine2="            ~~~~~~~~~~~~">
+        <location
+            file="src/main/kotlin/blue/catbird/data/settings/SettingsRepository.kt"
+            line="691"
+            column="13"/>
     </issue>
 
     <issue
@@ -2855,7 +2831,7 @@
         errorLine2="                                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/feature/video/VideoFeedScreen.kt"
-            line="235"
+            line="250"
             column="47"/>
     </issue>
 
@@ -2943,7 +2919,7 @@
         errorLine2="                                                        ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/kotlin/blue/catbird/feature/thread/ThreadScreen.kt"
-            line="131"
+            line="134"
             column="57"/>
     </issue>
 

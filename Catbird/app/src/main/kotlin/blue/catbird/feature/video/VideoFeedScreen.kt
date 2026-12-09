@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,11 @@ import blue.catbird.theme.LocalUiPreferences
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.delight.BirdMood
+import blue.catbird.ui.delight.BirdRole
+import blue.catbird.ui.delight.CatbirdBirdCompanion
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 
 @kotlin.OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -117,6 +123,13 @@ fun VideoFeedScreen(
                 actionLabel = "Go back",
                 onAction = onBack,
                 icon = Icons.Filled.VideocamOff,
+                companionSlot = {
+                    CatbirdBirdCompanion(
+                        size = 64.dp,
+                        role = BirdRole.COMPANION,
+                        mood = BirdMood.NEUTRAL,
+                    )
+                },
             )
         }
         return
@@ -229,6 +242,8 @@ private fun VideoFeedPageItem(
     onReplyClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val feedback = rememberCatbirdFeedback()
     val exoPlayer = remember {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = Player.REPEAT_MODE_ONE
@@ -325,7 +340,15 @@ private fun VideoFeedPageItem(
         ) {
             // Like
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onLikeClick) {
+                IconButton(
+                    onClick = {
+                        feedback.play(
+                            if (item.post.isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
+                            view = view,
+                        )
+                        onLikeClick()
+                    },
+                ) {
                     Icon(
                         imageVector = if (item.post.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = "Like",
@@ -342,7 +365,15 @@ private fun VideoFeedPageItem(
 
             // Repost
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onRepostClick) {
+                IconButton(
+                    onClick = {
+                        feedback.play(
+                            if (item.post.isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                            view = view,
+                        )
+                        onRepostClick()
+                    },
+                ) {
                     Icon(
                         imageVector = Icons.Default.Repeat,
                         contentDescription = "Repost",
