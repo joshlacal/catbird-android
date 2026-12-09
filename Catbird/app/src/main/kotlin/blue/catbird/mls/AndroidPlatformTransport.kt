@@ -505,30 +505,37 @@ class AndroidPlatformTransport(
         private fun isPublicIpv6Bytes(bytes: ByteArray): Boolean {
             val b0 = bytes[0].toInt() and 0xFF
             val b1 = bytes[1].toInt() and 0xFF
-            // IPv4-mapped ::ffff:0:0/96
+            val b2 = bytes[2].toInt() and 0xFF
+            val b3 = bytes[3].toInt() and 0xFF
+            val b4 = bytes[4].toInt() and 0xFF
+            val b5 = bytes[5].toInt() and 0xFF
+            // IPv4-mapped ::ffff:0:0/96 -> delegate to IPv4 public-address policy.
             val isIpv4Mapped = (0..9).all { bytes[it] == 0.toByte() } &&
                 bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
             if (isIpv4Mapped) {
                 return isPublicIpv4Bytes(bytes.copyOfRange(12, 16))
             }
-            // NAT64 well-known prefix 64:ff9b::/96
-            val isNat64 = b0 == 0x00 && b1 == 0x64 &&
-                (bytes[2].toInt() and 0xFF) == 0xFF && (bytes[3].toInt() and 0xFF) == 0x9B &&
+            // NAT64 well-known prefix 64:ff9b::/96 -> delegate to IPv4 public-address policy.
+            val isNat64WellKnown = b0 == 0x00 && b1 == 0x64 &&
+                b2 == 0xFF && b3 == 0x9B &&
                 (4..11).all { bytes[it] == 0.toByte() }
-            if (isNat64) {
+            if (isNat64WellKnown) {
                 return isPublicIpv4Bytes(bytes.copyOfRange(12, 16))
             }
-            // IPv6 ULA fc00::/7
-            if ((b0 and 0xFE) == 0xFC) return false
-            // Link-local fe80::/10 and site-local fec0::/10
-            if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return false
-            if (b0 == 0xFE && (b1 and 0xC0) == 0xC0) return false
-            // Multicast ff00::/8
-            if (b0 == 0xFF) return false
-            // Documentation 2001:db8::/32
-            if (b0 == 0x20 && b1 == 0x01 && (bytes[2].toInt() and 0xFF) == 0x0D && (bytes[3].toInt() and 0xFF) == 0xB8) {
+            // Fail closed: permit only IANA global unicast 2000::/3, excluding special-purpose prefixes.
+            if ((b0 and 0xE0) != 0x20) {
                 return false
             }
+            // 2001::/32 Teredo
+            if (b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00) return false
+            // 2001:2::/48 Benchmarking
+            if (b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && b3 == 0x02 && b4 == 0x00 && b5 == 0x00) return false
+            // 2001:10::/28 ORCHID and 2001:20::/28 ORCHIDv2
+            if (b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && ((b3 and 0xF0) == 0x10 || (b3 and 0xF0) == 0x20)) return false
+            // 2001:db8::/32 Documentation
+            if (b0 == 0x20 && b1 == 0x01 && b2 == 0x0D && b3 == 0xB8) return false
+            // 2002::/16 6to4 (deprecated; can embed arbitrary private IPv4 targets)
+            if (b0 == 0x20 && b1 == 0x02) return false
             return true
         }
 
