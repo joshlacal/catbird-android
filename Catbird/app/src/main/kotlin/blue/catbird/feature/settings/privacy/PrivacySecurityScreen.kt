@@ -53,7 +53,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -77,6 +79,13 @@ fun PrivacySecurityScreen(
     LaunchedEffect(Unit) {
         viewModel.toastEvents.collect { message ->
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(uiState.twoFaFlow, showDisable2FADialog) {
+        if (showDisable2FADialog && uiState.twoFaFlow is EmailFlowState.Done) {
+            showDisable2FADialog = false
+            viewModel.dismiss2FADialog()
         }
     }
 
@@ -113,42 +122,58 @@ fun PrivacySecurityScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text("Email 2FA") },
-                        supportingContent = {
-                            Text("Require an email confirmation code when signing in to your account.")
-                        },
-                        leadingContent = {
-                            PrivacyIconBadge(
-                                icon = Icons.Filled.Shield,
-                                containerColor = if (uiState.emailAuthFactor) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                                contentColor = if (uiState.emailAuthFactor) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = uiState.emailAuthFactor,
-                                onCheckedChange = { enable ->
-                                    if (!enable) {
-                                        viewModel.toggle2FA(false)
-                                        showDisable2FADialog = true
+                    Column {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Email 2FA") },
+                            supportingContent = {
+                                Text("Require an email confirmation code when signing in to your account.")
+                            },
+                            leadingContent = {
+                                PrivacyIconBadge(
+                                    icon = Icons.Filled.Shield,
+                                    containerColor = if (uiState.emailAuthFactor) {
+                                        MaterialTheme.colorScheme.primaryContainer
                                     } else {
-                                        viewModel.toggle2FA(true)
-                                    }
-                                },
-                                modifier = Modifier.semantics { role = Role.Switch },
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                    contentColor = if (uiState.emailAuthFactor) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = uiState.emailAuthFactor,
+                                    onCheckedChange = { enable ->
+                                        if (!enable) {
+                                            viewModel.toggle2FA(false)
+                                            if (!uiState.email.isNullOrBlank()) {
+                                                showDisable2FADialog = true
+                                            }
+                                        } else {
+                                            viewModel.toggle2FA(true)
+                                        }
+                                    },
+                                    enabled = uiState.twoFaFlow !is EmailFlowState.Sending,
+                                    modifier = Modifier.semantics { role = Role.Switch },
+                                )
+                            },
+                        )
+                        val inlineTwoFaError = (uiState.twoFaFlow as? EmailFlowState.Error)?.message
+                        if (!showDisable2FADialog && inlineTwoFaError != null) {
+                            Text(
+                                text = inlineTwoFaError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .padding(start = 72.dp, end = 16.dp, bottom = 12.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
                             )
-                        },
-                    )
+                        }
+                    }
                 }
             }
 
@@ -214,7 +239,7 @@ fun PrivacySecurityScreen(
                             },
                             trailingContent = {
                                 Switch(
-                                    checked = !uiState.pwiOptOut,
+                                    checked = uiState.pwiOptOut,
                                     onCheckedChange = { viewModel.togglePwiOptOut() },
                                     enabled = !uiState.pwiPending,
                                     modifier = Modifier.semantics { role = Role.Switch },
@@ -258,10 +283,13 @@ fun PrivacySecurityScreen(
 
     if (showDisable2FADialog) {
         var token by remember { mutableStateOf("") }
+        val isSending = uiState.twoFaFlow is EmailFlowState.Sending
         AlertDialog(
             onDismissRequest = {
-                showDisable2FADialog = false
-                viewModel.dismiss2FADialog()
+                if (!isSending) {
+                    showDisable2FADialog = false
+                    viewModel.dismiss2FADialog()
+                }
             },
             modifier = Modifier.adaptiveDialogWidth(),
             title = { Text("Disable Email 2FA") },
@@ -279,15 +307,17 @@ fun PrivacySecurityScreen(
                         onValueChange = { token = it },
                         label = { Text("Security Code") },
                         singleLine = true,
+                        enabled = !isSending,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (uiState.twoFaFlow is EmailFlowState.Error) {
                         Text(
                             text = (uiState.twoFaFlow as EmailFlowState.Error).message,
                             color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
-                    if (uiState.twoFaFlow is EmailFlowState.Sending) {
+                    if (isSending) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp))
                     }
                 }
@@ -296,18 +326,20 @@ fun PrivacySecurityScreen(
                 Button(
                     onClick = {
                         viewModel.submitDisable2FA(token)
-                        showDisable2FADialog = false
                     },
-                    enabled = token.isNotBlank() && uiState.twoFaFlow !is EmailFlowState.Sending,
+                    enabled = token.isNotBlank() && !isSending,
                 ) {
                     Text("Confirm")
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    showDisable2FADialog = false
-                    viewModel.dismiss2FADialog()
-                }) {
+                TextButton(
+                    onClick = {
+                        showDisable2FADialog = false
+                        viewModel.dismiss2FADialog()
+                    },
+                    enabled = !isSending,
+                ) {
                     Text("Cancel")
                 }
             },
