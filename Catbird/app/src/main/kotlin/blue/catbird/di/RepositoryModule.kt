@@ -179,6 +179,7 @@ object RepositoryModule {
         databaseProvider: DatabaseProvider,
         gatewaySessionStore: blue.catbird.data.auth.AndroidGatewaySessionStore,
         accountManager: blue.catbird.data.auth.AccountManager,
+        mlsImageCache: blue.catbird.mls.MLSImageCache,
     ): blue.catbird.data.auth.AuthRepository {
         return blue.catbird.data.auth.AuthRepository(
             context = context,
@@ -187,6 +188,7 @@ object RepositoryModule {
             databaseProvider = databaseProvider,
             gatewaySessionStore = gatewaySessionStore,
             accountManager = accountManager,
+            mlsImageCache = mlsImageCache,
         )
     }
 
