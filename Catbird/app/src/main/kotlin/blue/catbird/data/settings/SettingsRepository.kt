@@ -539,8 +539,11 @@ class SettingsRepository(context: Context) {
     observeKey(KEY_TRENDING_VIDEOS_DISABLED) { trendingVideosDisabled }
 
   var appLanguage: String
-    get() = prefs.getString(KEY_APP_LANGUAGE, "") ?: ""
-    set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+    get() = blue.catbird.util.AppLocales.sanitizeAppLanguageTag(prefs.getString(KEY_APP_LANGUAGE, ""))
+    set(value) {
+      val sanitized = blue.catbird.util.AppLocales.sanitizeAppLanguageTag(value)
+      prefs.edit().putString(KEY_APP_LANGUAGE, sanitized).apply()
+    }
 
   fun observeAppLanguage(): Flow<String> =
     observeKey(KEY_APP_LANGUAGE) { appLanguage }

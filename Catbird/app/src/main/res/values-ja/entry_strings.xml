@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entry_sign_in_title">Blueskyでサインイン</string>
+    <string name="entry_identity">ハンドルまたはDID</string>
+    <string name="entry_sign_in">サインイン</string>
+    <string name="entry_signing_in">サインイン中…</string>
+    <string name="entry_dismiss_notice">閉じる</string>
+    <string name="entry_step_progress">ステップ %1$d / %2$d</string>
+    <string name="onboarding_interests">興味のあるトピックは？</string>
+    <string name="onboarding_choose_interests">興味のあるトピックを選んで、フィードとおすすめをカスタマイズしましょう。</string>
+    <string name="onboarding_accounts">フォローする人を探す</string>
+    <string name="onboarding_packs">スターターパック</string>
+    <string name="onboarding_finished">Catbirdへようこそ！</string>
+    <string name="onboarding_finished_detail">フィードとフォローリストの準備ができました。いつでも新しいアカウントやカスタムフィード、スターターパックを探せます。</string>
+    <string name="onboarding_accounts_empty">現在おすすめを表示できません。このステップはスキップできます。</string>
+    <string name="onboarding_packs_empty">スターターパックが見つかりませんでした。次のステップへ進めます。</string>
+    <string name="onboarding_back">戻る</string>
+    <string name="onboarding_skip">スキップ</string>
+    <string name="onboarding_continue">続行</string>
+    <string name="onboarding_start">はじめる</string>
+    <string name="onboarding_follow">フォロー</string>
+    <string name="onboarding_following">フォロー中</string>
+    <string name="onboarding_pack_added">追加済み</string>
+    <string name="onboarding_follow_pack">すべてフォロー</string>
+    <plurals name="onboarding_joined">
+        <item quantity="other">%1$d人が参加</item>
+    </plurals>
+</resources>

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -46,9 +47,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.util.AppLocales
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,12 +69,12 @@ fun LanguageSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Languages") },
+                title = { Text(stringResource(R.string.languages_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.settings_back),
                         )
                     }
                 },
@@ -84,15 +87,24 @@ fun LanguageSettingsScreen(
                 .padding(paddingValues),
         ) {
             item {
-                SectionHeader("App Language")
+                SectionHeader(stringResource(R.string.languages_section_app))
             }
 
             // App language dropdown
             item {
-                val currentAppLangName = AppLocales.APP_LANGUAGES.find { it.first == uiState.appLanguage }?.second
-                    ?: "System Default"
+                val systemDefaultLabel = stringResource(R.string.languages_system_default)
+                val sanitizedAppLang = AppLocales.sanitizeAppLanguageTag(uiState.appLanguage)
+                val currentAppLangName = if (sanitizedAppLang.isEmpty()) {
+                    systemDefaultLabel
+                } else {
+                    AppLocales.APP_LANGUAGES.find { it.first == sanitizedAppLang }?.second
+                        ?: systemDefaultLabel
+                }
 
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     ExposedDropdownMenuBox(
                         expanded = appLangExpanded,
                         onExpandedChange = { appLangExpanded = it },
@@ -101,7 +113,7 @@ fun LanguageSettingsScreen(
                             value = currentAppLangName,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("App Interface Language") },
+                            label = { Text(stringResource(R.string.languages_app_interface_label)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = appLangExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -112,19 +124,44 @@ fun LanguageSettingsScreen(
                             onDismissRequest = { appLangExpanded = false },
                         ) {
                             AppLocales.APP_LANGUAGES.forEach { (tag, label) ->
+                                val displayLabel = if (tag.isEmpty()) systemDefaultLabel else label
                                 DropdownMenuItem(
-                                    text = { Text(label) },
+                                    text = { Text(displayLabel) },
                                     onClick = {
                                         viewModel.setAppLanguage(tag)
                                         appLangExpanded = false
                                     },
                                     leadingIcon = {
-                                        if (tag == uiState.appLanguage) {
+                                        if (tag == sanitizedAppLang) {
                                             Icon(Icons.Filled.Check, contentDescription = null)
                                         }
                                     },
                                 )
                             }
+                        }
+                    }
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = stringResource(R.string.languages_rollout_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
                         }
                     }
                 }
@@ -133,7 +170,7 @@ fun LanguageSettingsScreen(
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             item {
-                SectionHeader("Translation")
+                SectionHeader(stringResource(R.string.languages_section_translation))
             }
 
             // Primary translation target language
@@ -150,7 +187,7 @@ fun LanguageSettingsScreen(
                             value = currentPrimaryLangName,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Primary Language (Translation Target)") },
+                            label = { Text(stringResource(R.string.languages_primary_label)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = primaryLangExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -182,12 +219,12 @@ fun LanguageSettingsScreen(
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             item {
-                SectionHeader("Content Languages")
+                SectionHeader(stringResource(R.string.languages_section_content))
             }
 
             item {
                 Text(
-                    text = "Select the languages you want to see in your feeds.",
+                    text = stringResource(R.string.languages_content_description),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -205,7 +242,7 @@ fun LanguageSettingsScreen(
                         ),
                     ) {
                         Text(
-                            text = "All languages will be shown in your feeds.",
+                            text = stringResource(R.string.languages_content_all_shown),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(16.dp),
                         )
@@ -236,7 +273,7 @@ fun LanguageSettingsScreen(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Spacer(modifier = Modifier.padding(4.dp))
-                    Text("Add more languages…")
+                    Text(stringResource(R.string.languages_add_more))
                 }
             }
         }
@@ -256,7 +293,7 @@ fun LanguageSettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showAddLanguageDialog = false },
-            title = { Text("Select Content Languages") },
+            title = { Text(stringResource(R.string.languages_dialog_title)) },
             text = {
                 Column(
                     modifier = Modifier
@@ -266,7 +303,7 @@ fun LanguageSettingsScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        label = { Text("Search languages") },
+                        label = { Text(stringResource(R.string.languages_search_hint)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -295,7 +332,7 @@ fun LanguageSettingsScreen(
             },
             confirmButton = {
                 Button(onClick = { showAddLanguageDialog = false }) {
-                    Text("Done")
+                    Text(stringResource(R.string.languages_done))
                 }
             },
         )
