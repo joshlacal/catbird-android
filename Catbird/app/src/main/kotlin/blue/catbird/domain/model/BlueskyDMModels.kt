@@ -123,6 +123,12 @@ data class BlueskyEmbedInput(
   val postCid: String,
 )
 
+data class BlueskyEmbedMediaThumbnail(
+  val thumbUrl: String,
+  val alt: String? = null,
+  val isVideo: Boolean = false,
+)
+
 sealed interface BlueskyMessageEmbed {
   data class Post(
     val uri: String,
@@ -135,6 +141,60 @@ sealed interface BlueskyMessageEmbed {
     val mediaCount: Int,
     val indexedAt: Date,
     val labels: List<String>,
+    val mediaThumbnails: List<BlueskyEmbedMediaThumbnail> = emptyList(),
+  ) : BlueskyMessageEmbed
+
+  data class Feed(
+    val uri: String,
+    val cid: String,
+    val displayName: String,
+    val creatorDid: String,
+    val creatorHandle: String,
+    val description: String?,
+    val avatarUrl: String?,
+    val likeCount: Int?,
+  ) : BlueskyMessageEmbed
+
+  data class ListRecord(
+    val uri: String,
+    val cid: String,
+    val name: String,
+    val creatorDid: String,
+    val creatorHandle: String,
+    val purpose: String,
+    val description: String?,
+    val avatarUrl: String?,
+    val listItemCount: Int?,
+  ) : BlueskyMessageEmbed
+
+  data class Labeler(
+    val uri: String,
+    val cid: String,
+    val creatorDid: String,
+    val creatorHandle: String,
+    val creatorDisplayName: String?,
+    val avatarUrl: String?,
+    val description: String?,
+    val likeCount: Int?,
+  ) : BlueskyMessageEmbed
+
+  data class StarterPack(
+    val uri: String,
+    val cid: String,
+    val name: String,
+    val creatorDid: String,
+    val creatorHandle: String,
+    val description: String?,
+    val listItemCount: Int?,
+    val joinedAllTimeCount: Int?,
+  ) : BlueskyMessageEmbed
+
+  data class GroupInvite(
+    val code: String?,
+    val name: String?,
+    val memberCount: Int?,
+    val memberLimit: Int?,
+    val isAvailable: Boolean,
   ) : BlueskyMessageEmbed
 
   data object NotFound : BlueskyMessageEmbed

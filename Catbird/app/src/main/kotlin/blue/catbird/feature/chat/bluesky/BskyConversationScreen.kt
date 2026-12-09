@@ -103,6 +103,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -143,6 +145,9 @@ fun BskyConversationScreen(
     onBack: () -> Unit,
     onNavigateToProfile: ((String) -> Unit)? = null,
     onNavigateToThread: ((String) -> Unit)? = null,
+    onNavigateToFeed: ((String) -> Unit)? = null,
+    onNavigateToList: ((String) -> Unit)? = null,
+    onNavigateToStarterPack: ((String) -> Unit)? = null,
     viewModel: BskyConversationViewModel = run {
         val owner = checkNotNull(LocalViewModelStoreOwner.current)
         val context = LocalContext.current
@@ -425,6 +430,7 @@ fun BskyConversationScreen(
                     MessageInputBar(
                         text = inputText,
                         graphemeCount = uiState.graphemeCount,
+                        hasStagedEmbed = uiState.stagedEmbed != null,
                         onTextChange = {
                             inputText = it
                             viewModel.onComposerTextChanged(it)
@@ -500,6 +506,7 @@ fun BskyConversationScreen(
                                 ?: rt.senderDid.takeLast(12)
                         }
 
+                        val uriHandler = LocalUriHandler.current
                         MessageBubble(
                             message = message,
                             myDid = viewModel.session.myDid,
@@ -513,6 +520,11 @@ fun BskyConversationScreen(
                             onToggleReaction = { emoji -> viewModel.toggleReaction(message.id, emoji) },
                             onShowReactionsDetail = { selectedMessageForReactionsDetailId = message.id },
                             onPostEmbedClick = { uri -> onNavigateToThread?.invoke(uri) },
+                            onFeedEmbedClick = { uri -> onNavigateToFeed?.invoke(uri) },
+                            onListEmbedClick = { uri -> onNavigateToList?.invoke(uri) },
+                            onLabelerEmbedClick = { did -> onNavigateToProfile?.invoke(did) },
+                            onStarterPackEmbedClick = { uri -> onNavigateToStarterPack?.invoke(uri) },
+                            onGroupInviteEmbedClick = { url -> runCatching { uriHandler.openUri(url) } },
                             onQuotedParentClick = onParentClick@{
                                 val parentId = repliedTo?.id?.takeIf { it.isNotEmpty() }
                                     ?: return@onParentClick
@@ -924,6 +936,11 @@ private fun MessageBubble(
     onToggleReaction: (String) -> Unit,
     onShowReactionsDetail: () -> Unit,
     onPostEmbedClick: (String) -> Unit,
+    onFeedEmbedClick: (String) -> Unit = {},
+    onListEmbedClick: (String) -> Unit = {},
+    onLabelerEmbedClick: (String) -> Unit = {},
+    onStarterPackEmbedClick: (String) -> Unit = {},
+    onGroupInviteEmbedClick: (String) -> Unit = {},
     onQuotedParentClick: () -> Unit,
 ) {
     val isOwn = message.isFromMe
@@ -1023,6 +1040,11 @@ private fun MessageBubble(
                         MessageEmbedCard(
                             embed = embed,
                             onPostClick = onPostEmbedClick,
+                            onFeedClick = onFeedEmbedClick,
+                            onListClick = onListEmbedClick,
+                            onLabelerClick = onLabelerEmbedClick,
+                            onStarterPackClick = onStarterPackEmbedClick,
+                            onGroupInviteClick = onGroupInviteEmbedClick,
                         )
                     }
                 }
@@ -1156,9 +1178,10 @@ fun ThreeDotPulsingAnimation() {
 }
 
 @Composable
-private fun MessageInputBar(
+internal fun MessageInputBar(
     text: String,
     graphemeCount: Int,
+    hasStagedEmbed: Boolean = false,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
@@ -1212,8 +1235,10 @@ private fun MessageInputBar(
 
         FilledIconButton(
             onClick = onSend,
-            enabled = text.isNotBlank() && !isOverLimit,
-            modifier = Modifier.size(48.dp),
+            enabled = (text.isNotBlank() || hasStagedEmbed) && !isOverLimit,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("bsky_send_button"),
             shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,

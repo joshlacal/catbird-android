@@ -62,6 +62,10 @@ fun ConversationAdaptiveScaffold(
     onNewConversation: () -> Unit = {},
     onRequestsClick: () -> Unit = {},
     onNavigateToProfile: ((String) -> Unit)? = null,
+    onNavigateToThread: ((String) -> Unit)? = null,
+    onNavigateToFeed: ((String) -> Unit)? = null,
+    onNavigateToList: ((String) -> Unit)? = null,
+    onNavigateToStarterPack: ((String) -> Unit)? = null,
     onGroupDetailClick: ((String) -> Unit)? = null,
     onOpenLabyrinthSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -151,6 +155,10 @@ fun ConversationAdaptiveScaffold(
                                 }
                             },
                             onNavigateToProfile = onNavigateToProfile,
+                            onNavigateToThread = onNavigateToThread,
+                            onNavigateToFeed = onNavigateToFeed,
+                            onNavigateToList = onNavigateToList,
+                            onNavigateToStarterPack = onNavigateToStarterPack,
                         )
                     }
                     null -> {
