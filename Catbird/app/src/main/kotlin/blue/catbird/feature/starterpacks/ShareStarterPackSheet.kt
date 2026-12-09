@@ -1,5 +1,6 @@
 package blue.catbird.feature.starterpacks
 
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -48,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,9 +57,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -69,6 +71,7 @@ import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import blue.catbird.util.QrCodeGenerator
 import blue.catbird.util.starterPackShareUrl
 import coil3.compose.SubcomposeAsyncImage
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -80,7 +83,8 @@ fun ShareStarterPackSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState()
 
     val rkey = pack.uri.substringAfterLast("/")
@@ -177,8 +181,10 @@ fun ShareStarterPackSheet(
             // Copy link
             OutlinedButton(
                 onClick = {
-                    clipboardManager.setText(AnnotatedString(shareUrl))
-                    Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
+                    coroutineScope.launch {
+                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Starter Pack Link", shareUrl)))
+                        Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth()
