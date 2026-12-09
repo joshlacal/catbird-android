@@ -3,6 +3,7 @@ package blue.catbird.feature.home
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -73,7 +75,10 @@ import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.feature.profile.AccountSheet
 import blue.catbird.feature.profile.AccountSheetRow
 import blue.catbird.navigation.Routes
+import blue.catbird.theme.CatbirdCornerShapes
+import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.LocalFeedDrawerState
 import blue.catbird.ui.LocalHomeViewModel
@@ -110,10 +115,11 @@ fun FeedScreen(
     var localScrollToTopSignal by rememberSaveable { mutableIntStateOf(0) }
 
     val pinnedFeeds = uiState.pinnedFeeds
-    val pagerState = rememberPagerState(
-        initialPage = uiState.selectedIndex.coerceIn(0, (pinnedFeeds.size - 1).coerceAtLeast(0)),
-        pageCount = { pinnedFeeds.size },
-    )
+    val pagerState =
+        rememberPagerState(
+            initialPage = uiState.selectedIndex.coerceIn(0, (pinnedFeeds.size - 1).coerceAtLeast(0)),
+            pageCount = { pinnedFeeds.size },
+        )
 
     LaunchedEffect(pagerState.currentPage) {
         homeViewModel.onPageSelected(pagerState.currentPage)
@@ -169,9 +175,10 @@ fun FeedScreen(
             state = pagerState,
             beyondViewportPageCount = 0,
             key = { pageIndex -> pinnedFeeds.getOrNull(pageIndex)?.descriptor?.key ?: pageIndex },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) { pageIndex ->
             val feedInfo = pinnedFeeds.getOrNull(pageIndex) ?: return@HorizontalPager
             val isFollowing = feedInfo.descriptor is FeedDescriptor.Following
@@ -244,16 +251,28 @@ fun FeedScreen(
 }
 
 @Composable
-internal fun FeedComposeAction(expanded: Boolean, onClick: () -> Unit) {
+internal fun FeedComposeAction(
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = LocalAccentColor.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val containerColor = CatbirdGradients.composeFabContainerColor(accentColor = accent, darkTheme = isDark)
+    val contentColor = CatbirdGradients.composeFabContentColor(accentColor = accent, darkTheme = isDark)
     ExtendedFloatingActionButton(
         onClick = onClick,
         expanded = expanded,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 8.dp),
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        modifier = Modifier
-            .displayCutoutPadding()
-            .testTag("fab_compose"),
+        shape = CatbirdCornerShapes.pill,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        modifier =
+            Modifier
+                .displayCutoutPadding()
+                .border(
+                    width = 1.dp,
+                    brush = CatbirdGradients.brandGradient(accent),
+                    shape = CatbirdCornerShapes.pill,
+                ).testTag("fab_compose"),
         icon = {
             Icon(
                 imageVector = Icons.Default.Edit,
@@ -297,10 +316,11 @@ internal fun FeedHeader(
                     onClick = onOpenFeeds,
                     modifier = Modifier.padding(start = 8.dp),
                     shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 6.dp, bottomEnd = 16.dp),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                    ),
+                    colors =
+                        IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary,
+                        ),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Open feeds")
                 }
@@ -318,12 +338,13 @@ internal fun FeedHeader(
                 }
             },
             scrollBehavior = scrollBehavior,
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = colors.primaryContainer,
-                scrolledContainerColor = colors.primaryContainer,
-                titleContentColor = colors.onPrimaryContainer,
-                actionIconContentColor = colors.onPrimaryContainer,
-            ),
+            colors =
+                TopAppBarDefaults.topAppBarColors(
+                    containerColor = colors.primaryContainer,
+                    scrolledContainerColor = colors.primaryContainer,
+                    titleContentColor = colors.onPrimaryContainer,
+                    actionIconContentColor = colors.onPrimaryContainer,
+                ),
         )
         if (feeds.size > 1) {
             FeedSwitcher(feeds, selectedIndex, onSelectFeed)
@@ -332,7 +353,11 @@ internal fun FeedHeader(
 }
 
 @Composable
-private fun FeedSwitcher(feeds: List<FeedSourceInfo>, selectedIndex: Int, onSelectFeed: (Int) -> Unit) {
+private fun FeedSwitcher(
+    feeds: List<FeedSourceInfo>,
+    selectedIndex: Int,
+    onSelectFeed: (Int) -> Unit,
+) {
     val rowState = rememberLazyListState()
     LaunchedEffect(selectedIndex, feeds.size) {
         if (selectedIndex !in feeds.indices) return@LaunchedEffect
@@ -346,7 +371,12 @@ private fun FeedSwitcher(feeds: List<FeedSourceInfo>, selectedIndex: Int, onSele
         state = rowState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = Modifier.fillMaxWidth().adaptiveContainerWidth().selectableGroup().testTag("feed_switcher"),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .adaptiveContainerWidth()
+                .selectableGroup()
+                .testTag("feed_switcher"),
     ) {
         itemsIndexed(feeds, key = { index, feed -> "${feed.descriptor.key}_$index" }) { index, feed ->
             val selected = index == selectedIndex
@@ -365,13 +395,14 @@ private fun FeedSwitcher(feeds: List<FeedSourceInfo>, selectedIndex: Int, onSele
             val trailing = if (index == feeds.lastIndex || selected) 24.dp else 6.dp
             val shape = RoundedCornerShape(topStart = leading, bottomStart = leading, topEnd = trailing, bottomEnd = trailing)
             Row(
-                modifier = Modifier
-                    .clip(shape)
-                    .background(background)
-                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelectFeed(index) })
-                    .heightIn(min = 48.dp)
-                    .widthIn(max = 256.dp)
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier =
+                    Modifier
+                        .clip(shape)
+                        .background(background)
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onSelectFeed(index) })
+                        .heightIn(min = 48.dp)
+                        .widthIn(max = 256.dp)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -456,7 +487,8 @@ private fun FeedPageContainer(
 
     val showPill by remember(pageState.isLoading, pageState.isRefreshing, hasNew) {
         derivedStateOf {
-            !pageState.isLoading && !pageState.isRefreshing &&
+            !pageState.isLoading &&
+                !pageState.isRefreshing &&
                 (hasNew || listState.firstVisibleItemIndex > 6)
         }
     }
@@ -499,9 +531,10 @@ private fun FeedPageContainer(
                     pageViewModel.onLoadLatest()
                 }
             },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 12.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp),
         )
     }
 }
