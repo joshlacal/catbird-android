@@ -33,7 +33,9 @@ data class ParsedShareIntent(
 
 object ShareIntentParser {
 
-    private val ALLOWED_MEDIA_SCHEMES = setOf("content", "file", "android.resource")
+    // Only content:// URIs are accepted from cross-app share intents; file:// and android.resource://
+    // from untrusted callers could reference app-private files inside Catbird's sandbox.
+    private val ALLOWED_MEDIA_SCHEMES = setOf("content")
     private val json = Json { ignoreUnknownKeys = true }
 
     fun isShareAction(intent: Intent?): Boolean {

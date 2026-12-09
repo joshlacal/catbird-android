@@ -2,6 +2,7 @@ package blue.catbird.ui.outbox
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.local.entities.OutboxEntity
 import blue.catbird.data.local.entities.OutboxStatus
@@ -10,9 +11,13 @@ import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.outbox.PostOutboxPayload
 import blue.catbird.network.NetworkMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -37,17 +42,27 @@ data class OutboxStatusUiState(
         get() = !isOnline || pendingCount > 0 || failedCount > 0
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class OutboxStatusViewModel @Inject constructor(
     private val outboxManager: OutboxManager,
     private val networkMonitor: NetworkMonitor,
+    private val accountManager: AccountManager,
     private val json: Json,
 ) : ViewModel() {
 
+    private val activePendingCount: Flow<Int> = accountManager.currentDid.flatMapLatest { did ->
+        if (did.isNullOrBlank()) flowOf(0) else outboxManager.observePendingCount(did)
+    }
+
+    private val activeOutboxEntities: Flow<List<OutboxEntity>> = accountManager.currentDid.flatMapLatest { did ->
+        if (did.isNullOrBlank()) flowOf(emptyList()) else outboxManager.observeOutbox(did)
+    }
+
     val uiState: StateFlow<OutboxStatusUiState> = combine(
         networkMonitor.isOnline,
-        outboxManager.observePendingCount(),
-        outboxManager.observeOutbox(),
+        activePendingCount,
+        activeOutboxEntities,
     ) { isOnline, pendingCount, entities ->
         val activeEntities = entities.filter { it.status != OutboxStatus.COMPLETED }
         val failedCount = activeEntities.count { it.status == OutboxStatus.FAILED_TERMINAL }

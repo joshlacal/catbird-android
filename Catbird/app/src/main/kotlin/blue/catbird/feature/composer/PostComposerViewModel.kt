@@ -57,6 +57,7 @@ import blue.catbird.services.posting.ThreadPublishRequest
 import blue.catbird.services.posting.VideoUploadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -948,6 +949,8 @@ class PostComposerViewModel @Inject constructor(
                     )
                 }
                 dispatch(ComposerAction.UpdateQuotePreview(postId, preview))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.w(e, "Failed to resolve quote metadata for $quoteUrlOrUri")
             } finally {
@@ -1029,6 +1032,8 @@ class PostComposerViewModel @Inject constructor(
                         targetText = text,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Failed to fetch target post")
                 val ui = _uiState.value
@@ -1347,6 +1352,8 @@ class PostComposerViewModel @Inject constructor(
         viewModelScope.launch {
             val metadata = try {
                 videoMetadataExtractor.extract(uri, contentResolver)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: SecurityException) {
                 Timber.w(e, "Permission denied reading video URI: $uri")
                 _events.emit(ComposerEvent.ShowToast("Couldn't read shared video"))
@@ -1393,6 +1400,8 @@ class PostComposerViewModel @Inject constructor(
                         _uiState.update { it.copy(publishQueued = false) }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Video upload pipeline failed for $postId")
                 val errorState = ComposerVideoState.Error(
@@ -1453,6 +1462,13 @@ class PostComposerViewModel @Inject constructor(
         if (nonTrailing.size != 1) return false
         val post = nonTrailing.first()
         if (post.video != null || post.gif != null || post.linkUrl != null) return false
+        val postQuoteUri = post.quoteUri
+        if (postQuoteUri != null) {
+            val hasResolvedQuoteCid = (post.quotePreview?.let { it.uri.startsWith("at://") && it.cid.isNotBlank() } == true) ||
+                (_uiState.value.resolvedQuotes[postQuoteUri]?.let { it.uri.startsWith("at://") && it.cid.isNotBlank() } == true) ||
+                (quoteRef?.let { it.uri.startsWith("at://") && it.cid.isNotBlank() && (it.uri == postQuoteUri || postQuoteUri == quoteUri) } == true)
+            if (!hasResolvedQuoteCid) return false
+        }
         if (thread.quotesDisabled) return false
         if (thread.threadgate.any { it !is ThreadgateSetting.Everybody }) return false
         return true
@@ -1473,16 +1489,24 @@ class PostComposerViewModel @Inject constructor(
                 outboxManager.enqueuePost(draftPost)
 
                 _uiState.value.threadState.draftId?.let { id ->
-                    val localRefs = _uiState.value.threadState.posts
-                        .flatMap { it.images }
-                        .mapNotNull { it.localRefPath }
-                        .toSet()
+                    // Preserve local DraftMediaStore files when images are queued in OutboxManager;
+                    // PostOutboxPayload stores their URIs for upload once back online.
+                    val localRefs = if (draftPost.images.isNotEmpty()) {
+                        emptySet()
+                    } else {
+                        _uiState.value.threadState.posts
+                            .flatMap { it.images }
+                            .mapNotNull { it.localRefPath }
+                            .toSet()
+                    }
                     runCatching { draftRepository.delete(id, localRefs) }
                 }
                 savedStateHandle.remove<String>("composerState")
                 _uiState.update { it.copy(isPosting = false) }
                 _events.emit(ComposerEvent.ShowToast("Post queued — will send when back online"))
                 _events.emit(ComposerEvent.CloseComposer)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Failed to enqueue post in outbox")
                 _uiState.update {
@@ -1612,6 +1636,8 @@ class PostComposerViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Publish thread failed")
                 val online = networkMonitor.isCurrentlyOnline()
@@ -1647,6 +1673,16 @@ class PostComposerViewModel @Inject constructor(
         }
 
         val uri = post.quoteUri ?: return null
+        val cachedResolved = _uiState.value.resolvedQuotes[uri]
+        if (cachedResolved != null && cachedResolved.uri.startsWith("at://") && cachedResolved.cid.isNotBlank()) {
+            return QuoteRef(
+                uri = cachedResolved.uri,
+                cid = cachedResolved.cid,
+                authorHandle = cachedResolved.authorHandle,
+                authorDisplayName = cachedResolved.authorDisplayName,
+                text = cachedResolved.text,
+            )
+        }
         val cachedQuote = quoteRef
         if (cachedQuote != null && (cachedQuote.uri == uri || uri == quoteUri)) {
             return cachedQuote

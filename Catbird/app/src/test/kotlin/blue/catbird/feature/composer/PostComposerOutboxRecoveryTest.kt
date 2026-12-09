@@ -1,10 +1,15 @@
 package blue.catbird.feature.composer
 
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.repository.DraftRepository
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerImageRef
+import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerQuotePreview
+import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolDate
@@ -24,6 +29,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.unmockkStatic
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -34,8 +41,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
@@ -251,5 +261,112 @@ class PostComposerOutboxRecoveryTest {
 
         assertNotNull(vm.uiState.value.error)
         assertFalse(vm.uiState.value.canQueueOffline)
+    }
+
+    @Test
+    fun `cancelling in-flight fetchTargetPost via detachUnavailableTarget does not clobber detached state`() = runTest {
+        val pendingResponse = CompletableDeferred<ATProtoResponse<AppBskyFeedGetPostsOutput>>()
+        coEvery { atProtoClient.app.bsky.feed.getPosts(any()) } coAnswers { pendingResponse.await() }
+
+        val vm = createViewModel(
+            SavedStateHandle(mapOf("replyToUri" to "at://did:plc:parent/app.bsky.feed.post/slow"))
+        )
+        runCurrent()
+
+        assertTrue(vm.uiState.value.isLoadingTarget)
+        vm.dispatch(ComposerAction.UpdateText(vm.uiState.value.activePost.id, "Posting standalone instead"))
+
+        // Detach while target fetch is still in flight; cancellation must rethrow and not set targetFetchFailed
+        vm.detachUnavailableTarget()
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isReplying)
+        assertFalse(vm.uiState.value.isLoadingTarget)
+        assertFalse(vm.uiState.value.targetFetchFailed)
+        assertNull(vm.uiState.value.targetFetchError)
+        assertTrue(vm.uiState.value.canPost)
+    }
+
+    @Test
+    fun `queuePostOffline preserves DraftMediaStore local refs on disk when images are attached`() = runTest {
+        mockkStatic(Uri::class)
+        try {
+            val parsedUri = mockk<Uri>(relaxed = true)
+            every { parsedUri.toString() } returns "file:///data/drafts/img1.jpg"
+            every { Uri.parse(any()) } returns parsedUri
+
+            networkMonitor.setOnline(false)
+            coEvery { outboxManager.enqueuePost(any(), any()) } returns "outbox-img-1"
+            coEvery { draftRepository.delete(any(), any()) } returns Result.success(Unit)
+
+            val restoredThread = ComposerThreadState(
+                draftId = "draft-img-1",
+                posts = listOf(
+                    ComposerPostDraft(
+                        id = "p1",
+                        text = "Offline photo post",
+                        images = listOf(
+                            ComposerImageRef(
+                                id = "img-1",
+                                uri = "file:///data/drafts/img1.jpg",
+                                altText = "A cat on a windowsill",
+                                localRefPath = "drafts/img1.jpg",
+                            )
+                        ),
+                    )
+                ),
+            )
+            val vm = createViewModel(
+                SavedStateHandle(mapOf("composerState" to Json.encodeToString(restoredThread)))
+            )
+            advanceUntilIdle()
+
+            vm.publish()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.canQueueOffline)
+
+            vm.queuePostOffline()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { outboxManager.enqueuePost(any(), any()) }
+            coVerify(exactly = 1) { draftRepository.delete("draft-img-1", emptySet()) }
+        } finally {
+            unmockkStatic(Uri::class)
+        }
+    }
+
+    @Test
+    fun `offline post with unresolved quote disables outbox queueing while resolved quote allows it`() = runTest {
+        networkMonitor.setOnline(false)
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        val postId = vm.uiState.value.activePost.id
+        vm.dispatch(ComposerAction.UpdateText(postId, "Quoting offline"))
+        vm.dispatch(ComposerAction.SetQuote(postId, "https://bsky.app/profile/alice.bsky.social/post/3abc", preview = null))
+
+        vm.publish()
+        advanceUntilIdle()
+
+        assertNotNull(vm.uiState.value.error)
+        assertFalse(vm.uiState.value.canQueueOffline)
+
+        // Once quote metadata resolves with a real AT URI + CID, offline queueing becomes eligible
+        vm.dispatch(
+            ComposerAction.UpdateQuotePreview(
+                postId,
+                ComposerQuotePreview(
+                    uri = "at://did:plc:alice/app.bsky.feed.post/3abc",
+                    cid = "bafyreiquote123",
+                    authorHandle = "alice.bsky.social",
+                    text = "Original post",
+                ),
+            )
+        )
+        vm.publish()
+        advanceUntilIdle()
+
+        assertNotNull(vm.uiState.value.error)
+        assertTrue(vm.uiState.value.canQueueOffline)
     }
 }
