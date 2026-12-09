@@ -29,12 +29,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import blue.catbird.theme.LocalAccessibilityPreferences
 
 @Composable
 fun AltBadge(
     text: String,
     modifier: Modifier = Modifier,
-    large: Boolean = false,
+    large: Boolean = LocalAccessibilityPreferences.current.largeAltBadgeEnabled,
 ) {
     if (text.isBlank()) return
 
@@ -98,7 +99,7 @@ fun AltBadge(
 @Composable
 fun GifBadge(
     modifier: Modifier = Modifier,
-    large: Boolean = false,
+    large: Boolean = LocalAccessibilityPreferences.current.largeAltBadgeEnabled,
 ) {
     Box(
         modifier = modifier

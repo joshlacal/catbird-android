@@ -2,9 +2,11 @@ package blue.catbird.data.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -131,6 +133,17 @@ sealed class AccentChoice {
   }
 }
 
+@Immutable
+data class UiPreferences(
+  val themeMode: ThemeMode = ThemeMode.SYSTEM,
+  val darkThemeStyle: DarkThemeStyle = DarkThemeStyle.DIM,
+  val accentColor: AccentChoice = AccentChoice.Brand("catbird"),
+  val fontFamily: AppFontFamily = AppFontFamily.SYSTEM,
+  val textSize: TextSize = TextSize.DEFAULT,
+  val largeAltBadgeEnabled: Boolean = false,
+  val hapticsDisabled: Boolean = false,
+)
+
 data class MLSPushTokenTerminalFailureNotice(
   val responseCode: Int?,
   val reason: String,
@@ -193,6 +206,42 @@ class SettingsRepository(context: Context) {
     set(value) = prefs.edit().putBoolean(KEY_HAPTICS_DISABLED, value).apply()
 
   fun observeHapticsDisabled(): Flow<Boolean> = observeKey(KEY_HAPTICS_DISABLED) { hapticsDisabled }
+
+  val uiPreferences: UiPreferences
+    get() = UiPreferences(
+      themeMode = themeMode,
+      darkThemeStyle = darkThemeStyle,
+      accentColor = accentColor,
+      fontFamily = fontFamily,
+      textSize = textSize,
+      largeAltBadgeEnabled = largeAltBadgeEnabled,
+      hapticsDisabled = hapticsDisabled,
+    )
+
+  fun observeUiPreferences(): Flow<UiPreferences> = combine(
+    combine(
+      observeTheme(),
+      observeDarkThemeStyle(),
+      observeAccentColor(),
+      observeFontFamily(),
+      observeTextSize(),
+    ) { theme, darkStyle, accent, font, size ->
+      UiPreferences(
+        themeMode = theme,
+        darkThemeStyle = darkStyle,
+        accentColor = accent,
+        fontFamily = font,
+        textSize = size,
+      )
+    },
+    observeLargeAltBadgeEnabled(),
+    observeHapticsDisabled(),
+  ) { base, largeAlt, hapticsOff ->
+    base.copy(
+      largeAltBadgeEnabled = largeAlt,
+      hapticsDisabled = hapticsOff,
+    )
+  }.distinctUntilChanged()
 
   // -- Content preferences --------------------------------------------------
 
