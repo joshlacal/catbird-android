@@ -1,0 +1,136 @@
+package blue.catbird.feature.chat.components
+
+import android.os.Build
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import blue.catbird.domain.model.MessageDeliveryStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.Locale
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
+class SharedChatComponentsTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    @Test
+    fun `senderColorForDid is deterministic and handles negative hash codes safely`() {
+        val dids = listOf(
+            "did:plc:alice123",
+            "did:plc:bob456",
+            "did:plc:zzzzzzzzzzzzzzzzzz",
+            "",
+            "negative_hash_probe_9999999999",
+        )
+        dids.forEach { did ->
+            val first = senderColorForDid(did)
+            val second = senderColorForDid(did)
+            assertEquals(first, second)
+            assertTrue(first in ChatSenderColors)
+        }
+    }
+
+    @Test
+    fun `formatMessageTimestamp formats same-day, within-week, and older ranges`() {
+        val nowMs = 1_760_000_000_000L // deterministic fixed anchor
+        val oneHourAgo = nowMs - 3_600_000L
+        val threeDaysAgo = nowMs - 3 * 86_400_000L
+        val twentyDaysAgo = nowMs - 20 * 86_400_000L
+
+        val recent = formatMessageTimestamp(oneHourAgo, nowMs = nowMs, locale = Locale.US)
+        val midWeek = formatMessageTimestamp(threeDaysAgo, nowMs = nowMs, locale = Locale.US)
+        val older = formatMessageTimestamp(twentyDaysAgo, nowMs = nowMs, locale = Locale.US)
+
+        assertTrue("Same-day timestamp should be time-only: $recent", !recent.contains(","))
+        assertTrue("Within-week timestamp should include weekday prefix: $midWeek", midWeek.matches(Regex("^[A-Z][a-z]{2} .+")))
+        assertTrue("Older timestamp should include month/day with comma: $older", older.contains(","))
+    }
+
+    @Test
+    fun `QuotedParentChip exposes button semantics when available and disables clicks when unavailable`() {
+        var clicked = 0
+        composeTestRule.setContent {
+            MaterialTheme {
+                QuotedParentChip(
+                    senderName = "Alice",
+                    preview = "See you soon",
+                    isUnavailable = false,
+                    maxWidth = 240.dp,
+                    onClick = { clicked++ },
+                )
+            }
+        }
+
+        val node = composeTestRule.onNodeWithContentDescription("Replying to Alice: See you soon")
+        node.assertExists()
+        node.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        node.performClick()
+        assertEquals(1, clicked)
+    }
+
+    @Test
+    fun `QuotedParentChip renders unavailable state without button role`() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                QuotedParentChip(
+                    senderName = null,
+                    preview = null,
+                    isUnavailable = true,
+                    maxWidth = 240.dp,
+                    onClick = {},
+                )
+            }
+        }
+
+        val node = composeTestRule.onNodeWithText("Original message unavailable")
+        node.assertIsDisplayed()
+        node.assertIsNotEnabled()
+    }
+
+    @Test
+    fun `ChatMessageBubbleShell renders content, reactions slot, and triggers retry on failed outgoing message`() {
+        var retried = 0
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatMessageBubbleShell(
+                    isOwn = true,
+                    maxWidth = 280.dp,
+                    bubbleBackgroundColor = Color(0xFFFFE4E6),
+                    showSenderName = false,
+                    deliveryStatus = MessageDeliveryStatus.FAILED_RETRYABLE,
+                    timestampMs = 1_760_000_000_000L,
+                    onRetrySend = { retried++ },
+                    onLongClick = {},
+                    reactions = { Text("👍 2") },
+                ) {
+                    Text("Hello shared shell")
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("Hello shared shell").assertIsDisplayed()
+        composeTestRule.onNodeWithText("👍 2").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Failed — Tap to retry").performClick()
+        composeTestRule.onNodeWithContentDescription("Retry sending message").performClick()
+        assertEquals(2, retried)
+    }
+}
