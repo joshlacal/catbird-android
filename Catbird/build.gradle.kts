@@ -37,6 +37,38 @@ subprojects {
     }
 }
 
+tasks.register<Exec>("verifySiblingPins") {
+    group = "verification"
+    description = "Validates Catbird/sibling-repos.lock.json and checks sibling checkouts for revision drift."
+    workingDir = rootProject.projectDir
+    val lockfile = rootProject.file("sibling-repos.lock.json")
+    val strict = providers.gradleProperty("catbirdStrictSiblingPins")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(System.getenv("CI").equals("true", ignoreCase = true))
+    val only = providers.gradleProperty("catbirdSiblingOnly").orNull?.trim().orEmpty()
+    val workspaceRoot = providers.gradleProperty("catbirdSiblingWorkspaceRoot")
+        .map { file(it) }
+        .getOrElse(rootProject.projectDir.parentFile.parentFile)
+
+    inputs.file(lockfile)
+    val cmd = mutableListOf(
+        "python3",
+        rootProject.file("scripts/verify-ci-dependencies.py").absolutePath,
+        "--lockfile",
+        lockfile.absolutePath,
+        "checkouts",
+        "--workspace-root",
+        workspaceRoot.absolutePath,
+    )
+    if (only.isNotEmpty()) {
+        cmd += listOf("--only", only)
+    }
+    if (strict) {
+        cmd += "--strict"
+    }
+    commandLine(cmd)
+}
+
 tasks.register("clean", Delete::class) {
     delete(rootProject.layout.buildDirectory)
 }

@@ -38,9 +38,17 @@ All commands run from `android/Catbird/`:
 # Local-only shrinked release signed with ~/.android/debug.keystore (DO NOT SHIP)
 ./gradlew :app:assembleRelease -PcatbirdAllowDebugReleaseSigning=true
 
-# JVM unit tests / instrumentation
+# Pure-JVM unit tests (skips cargo/pkl; runs all pure-JVM test classes)
 ./gradlew :app:testDebugUnitTest
+
+# Host-JVM native JNA + MLS artifact coherence tests (builds/uses host libcatbird_mls)
+./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true
+
+# Instrumentation tests
 ./gradlew :app:connectedAndroidTest
+
+# Verify pinned sibling repositories against Catbird/sibling-repos.lock.json
+./gradlew :verifySiblingPins
 
 # Lint
 ./gradlew :app:lint
@@ -67,9 +75,15 @@ adb logcat -v threadtime -b main -b crash AndroidRuntime:E blue.catbird.debug:V 
 
 `local.properties` must point at the Android SDK (and NDK, required for `:mlsffi`). Do not commit `local.properties`, `keystore.properties`, `google-services.json`, keystores (`*.keystore`, `*.jks`, `*.p12`), or secrets — enforced by root `.gitignore`, `.githooks/pre-commit` (`./scripts/install-git-hooks.sh`), and `.github/workflows/secret-hygiene.yml` (`./scripts/check-secret-hygiene.sh --tracked`).
 
-### Brand-token codegen (preBuild)
+### Brand-token codegen (opt-in)
 
-`:app`'s `preBuild` runs Pkl codegen over `../../docs/brand/tokens/*.pkl` (via the `pkl` and `pkl-codegen-kotlin` CLIs) to emit `blue.catbird.brand.*` Kotlin + a `tokens.json` asset. If a build fails in `generateBrandKotlin` / `generateBrandJson` / `postProcessBrandTokens`, ensure `pkl`, `pkl-codegen-kotlin`, and `python3` are on PATH (the build also probes `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`).
+Generated `blue.catbird.brand.*` Kotlin sources (`app/src/generated/brand/kotlin/`) and `app/src/main/assets/brand/tokens.json` are committed so normal builds and CI do not require `pkl` or `pkl-codegen-kotlin`. After modifying `docs/brand/tokens/*.pkl`, regenerate with:
+
+```bash
+./gradlew :app:postProcessBrandTokens -PcatbirdRegenerateBrandTokens=true
+```
+
+Ensure `pkl`, `pkl-codegen-kotlin`, and `python3` are on PATH (the build also probes `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`). Override the tokens path with `-PcatbirdBrandTokensDir=<path>`.
 
 ## Module Structure
 
