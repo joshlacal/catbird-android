@@ -56,7 +56,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
-import blue.catbird.theme.TitleMediumEmphasized
+import blue.catbird.theme.titleMediumEmphasizedStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 
@@ -340,7 +340,7 @@ fun FeedGeneratorRow(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = generator.displayName,
-                            style = TitleMediumEmphasized,
+                            style = titleMediumEmphasizedStyle(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

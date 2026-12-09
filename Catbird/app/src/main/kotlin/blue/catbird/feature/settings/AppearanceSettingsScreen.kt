@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -57,6 +58,8 @@ import blue.catbird.data.settings.DarkThemeStyle
 import blue.catbird.data.settings.TextSize
 import blue.catbird.data.settings.ThemeMode
 import blue.catbird.theme.AccentColor
+import blue.catbird.theme.CatbirdEditorialTypography
+import blue.catbird.theme.SystemTypography
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.rememberHighlightedPostText
 
@@ -176,6 +179,7 @@ fun AppearanceSettingsScreen(
                                 subtitle = "Default Android system typeface",
                                 selected = uiState.fontFamily == AppFontFamily.SYSTEM,
                                 onClick = { viewModel.setFontFamily(AppFontFamily.SYSTEM) },
+                                specimenFontFamily = SystemTypography.bodyLarge.fontFamily,
                             )
                             GroupDivider()
                             ThemeOptionRow(
@@ -183,6 +187,7 @@ fun AppearanceSettingsScreen(
                                 subtitle = "Catbird styled typeface",
                                 selected = uiState.fontFamily == AppFontFamily.THEME,
                                 onClick = { viewModel.setFontFamily(AppFontFamily.THEME) },
+                                specimenFontFamily = CatbirdEditorialTypography.titleMedium.fontFamily,
                             )
                         }
                     }
@@ -384,6 +389,7 @@ private fun ThemeOptionRow(
     subtitle: String,
     selected: Boolean,
     onClick: () -> Unit,
+    specimenFontFamily: FontFamily? = null,
 ) {
     ListItem(
         colors = ListItemDefaults.colors(
@@ -396,10 +402,16 @@ private fun ThemeOptionRow(
         headlineContent = {
             Text(
                 text = title,
+                fontFamily = specimenFontFamily,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
         },
-        supportingContent = { Text(subtitle) },
+        supportingContent = {
+            Text(
+                text = subtitle,
+                fontFamily = specimenFontFamily,
+            )
+        },
         leadingContent = {
             RadioButton(
                 selected = selected,
