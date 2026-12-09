@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,15 +37,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AltBadge
 import blue.catbird.ui.components.rememberHapticFeedbackController
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,6 +60,8 @@ fun AccessibilitySettingsScreen(
     viewModel: AccessibilitySettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val feedback = rememberCatbirdFeedback()
+    val view = LocalView.current
 
     Scaffold(
         topBar = {
@@ -72,9 +79,10 @@ fun AccessibilitySettingsScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item {
@@ -85,9 +93,10 @@ fun AccessibilitySettingsScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Column {
                         ListItem(
@@ -135,9 +144,10 @@ fun AccessibilitySettingsScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     ListItem(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -157,6 +167,48 @@ fun AccessibilitySettingsScreen(
             }
 
             item {
+                SettingsSectionHeader(stringResource(R.string.accessibility_section_sounds))
+            }
+
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        headlineContent = {
+                            Text(stringResource(R.string.accessibility_interface_sounds_title))
+                        },
+                        supportingContent = {
+                            Text(stringResource(R.string.accessibility_interface_sounds_description))
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = uiState.interfaceSoundsEnabled,
+                                onCheckedChange = { enabled ->
+                                    viewModel.setInterfaceSoundsEnabled(enabled)
+                                    // Answer with a soft peep when turning sounds on so the user
+                                    // hears what they enabled, matching Catbird iOS.
+                                    if (enabled) {
+                                        feedback.play(FeedbackMoment.BIRD_POKE, view = view)
+                                    }
+                                },
+                                modifier =
+                                    Modifier
+                                        .semantics { role = Role.Switch }
+                                        .testTag("interface_sounds_switch"),
+                            )
+                        },
+                    )
+                }
+            }
+
+            item {
                 SettingsSectionHeader("Preview")
             }
 
@@ -164,6 +216,7 @@ fun AccessibilitySettingsScreen(
                 AccessibilityLivePreviewCard(
                     largeAltBadgeEnabled = uiState.largeAltBadgeEnabled,
                     hapticsDisabled = uiState.hapticsDisabled,
+                    interfaceSoundsEnabled = uiState.interfaceSoundsEnabled,
                 )
             }
         }
@@ -174,20 +227,23 @@ fun AccessibilitySettingsScreen(
 private fun AccessibilityLivePreviewCard(
     largeAltBadgeEnabled: Boolean,
     hapticsDisabled: Boolean,
+    interfaceSoundsEnabled: Boolean,
 ) {
     val hapticController = rememberHapticFeedbackController(hapticsDisabled = hapticsDisabled)
 
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -196,18 +252,20 @@ private fun AccessibilityLivePreviewCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(width = 104.dp, height = 72.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    modifier =
+                        Modifier
+                            .size(width = 104.dp, height = 72.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Photo,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .size(28.dp)
-                            .align(Alignment.Center),
+                        modifier =
+                            Modifier
+                                .size(28.dp)
+                                .align(Alignment.Center),
                     )
                     AltBadge(
                         text = "Sample photo description showing how your ALT badge appears on feed media.",
@@ -226,11 +284,24 @@ private fun AccessibilityLivePreviewCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = if (hapticsDisabled) {
-                            "Haptics muted for post actions"
-                        } else {
-                            "Haptics enabled for post actions"
-                        },
+                        text =
+                            if (hapticsDisabled) {
+                                "Haptics muted for post actions"
+                            } else {
+                                "Haptics enabled for post actions"
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text =
+                            stringResource(
+                                if (interfaceSoundsEnabled) {
+                                    R.string.accessibility_preview_sounds_on
+                                } else {
+                                    R.string.accessibility_preview_sounds_off
+                                },
+                            ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
