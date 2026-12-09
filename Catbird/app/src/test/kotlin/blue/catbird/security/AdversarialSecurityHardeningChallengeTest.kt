@@ -1,13 +1,13 @@
 package blue.catbird.security
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
-import blue.catbird.crypto.KeyStoreManager
 import blue.catbird.data.settings.AppLockTimeout
 import blue.catbird.data.settings.LockScope
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.mls.AndroidKeyStoreBridge
+import blue.catbird.mls.MlsSdkManager
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.KeyGenerator
 
 /**
  * Adversarial Challenge Test Suite for Milestone M5 Security Hardening:
@@ -34,9 +34,7 @@ class AdversarialSecurityHardeningChallengeTest {
     private lateinit var context: Context
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var authManager: BiometricAuthManager
-    private lateinit var keyStoreManager: KeyStoreManager
-    private val contentPrefsMap = ConcurrentHashMap<String, SharedPreferences>()
-    private lateinit var securePrefs: SharedPreferences
+    private lateinit var keyStoreBridge: AndroidKeyStoreBridge
 
     @Before
     fun setUp() {
@@ -51,21 +49,8 @@ class AdversarialSecurityHardeningChallengeTest {
 
         authManager = BiometricAuthManager(context, settingsRepository)
 
-        // Set up isolated in-memory SharedPreferences backing for KeyStoreManager unit testing on JVM
-        securePrefs = context.getSharedPreferences("test_catbird_secure_prefs", Context.MODE_PRIVATE)
-        securePrefs.edit().clear().commit()
-        contentPrefsMap.clear()
-
-        keyStoreManager = object : KeyStoreManager(context) {
-            override fun getSecurePreferences(): SharedPreferences = securePrefs
-            override fun openContentRootPrefs(userDid: String): SharedPreferences {
-                return contentPrefsMap.getOrPut(userDid) {
-                    val prefs = context.getSharedPreferences("test_content_prefs_$userDid", Context.MODE_PRIVATE)
-                    prefs.edit().clear().commit()
-                    prefs
-                }
-            }
-        }
+        val wrappingKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        keyStoreBridge = AndroidKeyStoreBridge.inMemoryForTesting(wrappingKey)
     }
 
     // =========================================================================
@@ -258,97 +243,71 @@ class AdversarialSecurityHardeningChallengeTest {
     }
 
     // =========================================================================
-    // 4. SQLCipher Keystore: Multi-Account Isolation & Lifecycle Wipe
+    // 4. Direct Android Keystore MLS Bridge: Multi-Account Isolation & Wipe
     // =========================================================================
 
     @Test
-    fun testKeyStoreManager_MultiAccountDatabaseKeyIsolation() {
-        val aliceDid = "did:plc:alice1234567890abcdef"
-        val bobDid = "did:plc:bob0987654321fedcba"
+    fun testKeyStoreBridge_MultiAccountDatabaseKeyIsolation() {
+        val aliceHash = MlsSdkManager.accountDidHashHex("did:plc:alice1234567890abcdef")
+        val bobHash = MlsSdkManager.accountDidHashHex("did:plc:bob0987654321fedcba")
 
         // Generate keys for Alice and Bob
-        val aliceKey1 = keyStoreManager.getOrCreateDatabaseKey(aliceDid)
-        val bobKey1 = keyStoreManager.getOrCreateDatabaseKey(bobDid)
+        val aliceKey1 = keyStoreBridge.loadOrCreateDbKey(aliceHash)
+        val bobKey1 = keyStoreBridge.loadOrCreateDbKey(bobHash)
 
         assertEquals("Alice key must be 32 bytes", 32, aliceKey1.size)
         assertEquals("Bob key must be 32 bytes", 32, bobKey1.size)
         assertFalse("Alice and Bob must receive distinct encryption keys", aliceKey1.contentEquals(bobKey1))
 
         // Deterministic on subsequent retrieval
-        val aliceKey2 = keyStoreManager.getOrCreateDatabaseKey(aliceDid)
+        val aliceKey2 = keyStoreBridge.loadOrCreateDbKey(aliceHash)
         assertArrayEquals("Subsequent retrieval for Alice must match original key", aliceKey1, aliceKey2)
 
-        val bobKey2 = keyStoreManager.getOrCreateDatabaseKey(bobDid)
+        val bobKey2 = keyStoreBridge.loadOrCreateDbKey(bobHash)
         assertArrayEquals("Subsequent retrieval for Bob must match original key", bobKey1, bobKey2)
 
-        // Delete Alice's key (simulating Alice logging out / wiping account)
-        keyStoreManager.deleteDatabaseKey(aliceDid)
+        // Delete Alice's keys (simulating Alice logging out / wiping account)
+        keyStoreBridge.deleteAccountKeys(aliceHash)
 
         // Bob's key must be completely intact
-        val bobKeyAfterAliceDeleted = keyStoreManager.getOrCreateDatabaseKey(bobDid)
+        val bobKeyAfterAliceDeleted = keyStoreBridge.loadOrCreateDbKey(bobHash)
         assertArrayEquals("Bob's key must be unaffected by Alice's key deletion", bobKey1, bobKeyAfterAliceDeleted)
 
         // Alice's key must be regenerated as a brand new key
-        val aliceKeyRegenerated = keyStoreManager.getOrCreateDatabaseKey(aliceDid)
+        val aliceKeyRegenerated = keyStoreBridge.loadOrCreateDbKey(aliceHash)
         assertFalse("Alice's regenerated key must not match previously deleted key", aliceKey1.contentEquals(aliceKeyRegenerated))
     }
 
     @Test
-    fun testKeyStoreManager_NullDidLegacySingleAccountIsolation() {
-        val aliceDid = "did:plc:alice1234567890abcdef"
+    fun testKeyStoreBridge_SignatureKeypairMultiAccountIsolation() {
+        val aliceHash = MlsSdkManager.accountDidHashHex("did:plc:alice1234567890abcdef")
+        val bobHash = MlsSdkManager.accountDidHashHex("did:plc:bob0987654321fedcba")
+        val aliceSig = ByteArray(32) { 0x11 }
+        val bobSig = ByteArray(32) { 0x22 }
 
-        val defaultKey1 = keyStoreManager.getOrCreateDatabaseKey(null)
-        val aliceKey1 = keyStoreManager.getOrCreateDatabaseKey(aliceDid)
+        keyStoreBridge.storeSignatureKeypair("$aliceHash:sig", aliceSig)
+        keyStoreBridge.storeSignatureKeypair("$bobHash:sig", bobSig)
 
-        assertEquals(32, defaultKey1.size)
-        assertFalse("Default key and Alice key must be distinct", defaultKey1.contentEquals(aliceKey1))
+        keyStoreBridge.deleteAccountKeys(aliceHash)
 
-        // Delete default key
-        keyStoreManager.deleteDatabaseKey(null)
-
-        // Alice key should be untouched
-        val aliceKeyAfterDefaultDeleted = keyStoreManager.getOrCreateDatabaseKey(aliceDid)
-        assertArrayEquals("Alice key must be untouched when null DID key is deleted", aliceKey1, aliceKeyAfterDefaultDeleted)
+        assertEquals(null, keyStoreBridge.loadSignatureKeypair("$aliceHash:sig"))
+        assertArrayEquals(bobSig, keyStoreBridge.loadSignatureKeypair("$bobHash:sig"))
     }
 
     @Test
-    fun testKeyStoreManager_ContentRootKeyMultiAccountIsolation() {
-        val aliceDid = "did:plc:alice1234567890abcdef"
-        val bobDid = "did:plc:bob0987654321fedcba"
+    fun testKeyStoreBridge_ClearAllAccountsState() {
+        val aliceHash = MlsSdkManager.accountDidHashHex("did:plc:alice1234567890abcdef")
+        val bobHash = MlsSdkManager.accountDidHashHex("did:plc:bob0987654321fedcba")
 
-        val aliceContentKey1 = keyStoreManager.getOrCreateContentRootKey(aliceDid)
-        val bobContentKey1 = keyStoreManager.getOrCreateContentRootKey(bobDid)
-
-        assertEquals(32, aliceContentKey1.size)
-        assertEquals(32, bobContentKey1.size)
-        assertFalse("Alice and Bob content root keys must be distinct", aliceContentKey1.contentEquals(bobContentKey1))
-
-        // Delete Alice's content root key
-        keyStoreManager.deleteContentRootKey(aliceDid)
-
-        // Bob's content root key must remain unchanged
-        val bobContentKey2 = keyStoreManager.getOrCreateContentRootKey(bobDid)
-        assertArrayEquals("Bob's content root key must be untouched", bobContentKey1, bobContentKey2)
-
-        // Alice generates a new content root key
-        val aliceContentKey2 = keyStoreManager.getOrCreateContentRootKey(aliceDid)
-        assertFalse("Alice's content root key must be freshly generated", aliceContentKey1.contentEquals(aliceContentKey2))
-    }
-
-    @Test
-    fun testKeyStoreManager_ClearAllAccountsState() {
-        val aliceDid = "did:plc:alice1234567890abcdef"
-        val bobDid = "did:plc:bob0987654321fedcba"
-
-        val aliceKey = keyStoreManager.getOrCreateDatabaseKey(aliceDid)
-        val bobKey = keyStoreManager.getOrCreateDatabaseKey(bobDid)
+        val aliceKey = keyStoreBridge.loadOrCreateDbKey(aliceHash)
+        val bobKey = keyStoreBridge.loadOrCreateDbKey(bobHash)
 
         // Clear all
-        keyStoreManager.deleteDatabaseKey(aliceDid)
-        keyStoreManager.deleteDatabaseKey(bobDid)
+        keyStoreBridge.deleteAccountKeys(aliceHash)
+        keyStoreBridge.deleteAccountKeys(bobHash)
 
-        val newAliceKey = keyStoreManager.getOrCreateDatabaseKey(aliceDid)
-        val newBobKey = keyStoreManager.getOrCreateDatabaseKey(bobDid)
+        val newAliceKey = keyStoreBridge.loadOrCreateDbKey(aliceHash)
+        val newBobKey = keyStoreBridge.loadOrCreateDbKey(bobHash)
 
         assertFalse(aliceKey.contentEquals(newAliceKey))
         assertFalse(bobKey.contentEquals(newBobKey))

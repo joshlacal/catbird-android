@@ -1260,7 +1260,7 @@ class AuthRepository(
 
             // Mirror to the legacy SessionManager so existing consumers that
             // read sessionManager.getSession()?.did keep working. The strategy's
-            // AndroidGatewaySessionStore (EncryptedSharedPreferences) is the
+            // AndroidGatewaySessionStore (direct Android Keystore AES-256-GCM) is the
             // canonical store for the session UUID; SessionManager.did is
             // kept in sync as a cache.
             // Read under the selection lock: a removal that ran while the callback was being

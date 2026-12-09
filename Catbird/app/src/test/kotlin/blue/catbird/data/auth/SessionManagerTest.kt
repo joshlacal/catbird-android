@@ -11,20 +11,27 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class SessionManagerTest {
 
     private lateinit var appContext: Context
+    private lateinit var backing: AndroidKeyStoreEncryptedStore.InMemoryBacking
     private lateinit var manager: SessionManager
 
     @Before
     fun setUp() {
         appContext = RuntimeEnvironment.getApplication()
-        val testPrefs = appContext.getSharedPreferences("test_session_manager_prefs", Context.MODE_PRIVATE)
-        testPrefs.edit().clear().commit()
-        manager = SessionManager { testPrefs }
+        backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+            storeName = SessionManager.PREFS_FILENAME_V2,
+            wrappingKey = key,
+            backing = backing,
+        )
+        manager = SessionManager { store }
     }
 
     @Test
@@ -32,6 +39,11 @@ class SessionManagerTest {
         manager.setAccountMetadata("did:plc:bob", "bob.test", "https://cdn/bob.jpg")
         manager.setAccountMetadata("did:plc:alice", "alice.test", null)
         manager.saveGatewaySession("did:plc:alice", "alice-session", "alice.test")
+
+        // Verify values are encrypted at rest in backing storage
+        val rawDump = backing.rawEntriesSnapshot().entries.joinToString("\n") { "${it.key}=${it.value}" }
+        assertFalse("Session ID must never appear in plaintext", rawDump.contains("alice-session"))
+        assertFalse("DID must never appear in plaintext", rawDump.contains("did:plc:alice"))
 
         manager.clearSession()
 
@@ -76,21 +88,21 @@ class SessionManagerTest {
 
     @Test
     fun `production SessionManager constructor fails closed without writing plaintext XML when AndroidKeyStore is unavailable`() {
-        appContext.deleteSharedPreferences(SessionManager.PREFS_FILENAME)
+        appContext.deleteSharedPreferences(SessionManager.PREFS_FILENAME_V2)
+        appContext.deleteSharedPreferences(SessionManager.LEGACY_PREFS_FILENAME)
         val productionManager = SessionManager(appContext)
 
         val err = runCatching {
             productionManager.saveGatewaySession("did:plc:alice", "secret-session-id", "alice.test")
         }.exceptionOrNull()
         assertTrue(
-            "Production SessionManager must throw instead of silently falling back to plaintext",
-            err != null,
+            "Production SessionManager must fail closed with EncryptedStoreException when AndroidKeyStore is unavailable",
+            err is EncryptedStoreException,
         )
 
-        val rawPlaintextPrefs = appContext.getSharedPreferences(SessionManager.PREFS_FILENAME, Context.MODE_PRIVATE)
-        assertTrue(
-            "No plaintext credentials may be written when AndroidKeyStore fails",
-            rawPlaintextPrefs.all.isEmpty(),
-        )
+        val rawV2 = appContext.getSharedPreferences(SessionManager.PREFS_FILENAME_V2, Context.MODE_PRIVATE)
+        val rawLegacy = appContext.getSharedPreferences(SessionManager.LEGACY_PREFS_FILENAME, Context.MODE_PRIVATE)
+        assertTrue("No plaintext credentials may be written to v2 prefs", rawV2.all.isEmpty())
+        assertTrue("No plaintext credentials may be written to legacy prefs", rawLegacy.all.isEmpty())
     }
 }

@@ -183,7 +183,7 @@ object NetworkModule {
     }
 
     /**
-     * Single EncryptedSharedPreferences-backed store that implements both
+     * Single Android Keystore AES-256-GCM-backed store that implements both
      * [blue.catbird.petrel.auth.gateway.GatewaySessionStorage] and
      * [blue.catbird.petrel.auth.gateway.CurrentAccount]. Used to persist the gateway
      * session UUID per DID plus the current-account selection.
