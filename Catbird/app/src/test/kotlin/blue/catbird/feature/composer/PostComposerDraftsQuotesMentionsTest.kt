@@ -1,0 +1,366 @@
+package blue.catbird.feature.composer
+
+import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.repository.DraftRepository
+import blue.catbird.data.repository.DraftSummary
+import blue.catbird.data.repository.GifRepository
+import blue.catbird.data.repository.LinkResolver
+import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerGif
+import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerQuotePreview
+import blue.catbird.feature.composer.state.ComposerThreadState
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.CID
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.core.types.Handle
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
+import blue.catbird.petrel.generated.AppBskyDraftDefsDraft
+import blue.catbird.petrel.generated.AppBskyDraftDefsDraftPost
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyFeedGetPostsOutput
+import blue.catbird.petrel.generated.getPosts
+import blue.catbird.petrel.network.ATProtoResponse
+import blue.catbird.services.posting.PostingService
+import blue.catbird.services.posting.ThreadPublishRequest
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.slot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PostComposerDraftsQuotesMentionsTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+    private val postingService = mockk<PostingService>()
+    private val searchRepository = mockk<SearchRepository>(relaxed = true)
+    private val linkResolver = mockk<LinkResolver>(relaxed = true)
+    private val gifRepository = mockk<GifRepository>(relaxed = true)
+    private val draftRepository = mockk<DraftRepository>(relaxed = true)
+    private val settingsRepository = mockk<blue.catbird.data.settings.SettingsRepository>(relaxed = true)
+    private val preferencesRepository = mockk<blue.catbird.data.prefs.PreferencesRepository>(relaxed = true)
+    private val atProtoClient = mockk<ATProtoClient>(relaxed = true)
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        mockkStatic("blue.catbird.petrel.generated.AppBskyFeedGetPostsKt")
+        every { settingsRepository.observePostLanguage() } returns emptyFlow()
+        every { settingsRepository.observeRequireAltText() } returns emptyFlow()
+        every { settingsRepository.postLanguage } returns "en"
+        every { settingsRepository.requireAltText } returns false
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun createViewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()): PostComposerViewModel {
+        return PostComposerViewModel(
+            savedStateHandle = savedStateHandle,
+            postingService = postingService,
+            searchRepository = searchRepository,
+            linkResolver = linkResolver,
+            gifRepository = gifRepository,
+            draftRepository = draftRepository,
+            settingsRepository = settingsRepository,
+            preferencesRepository = preferencesRepository,
+            languageSuggester = mockk(relaxed = true),
+            atProtoClient = atProtoClient,
+            sessionManager = mockk(relaxed = true),
+            context = mockk(relaxed = true),
+            ioDispatcher = testDispatcher,
+            videoUploadManager = mockk(relaxed = true),
+        )
+    }
+
+    @Test
+    fun `saveDraft persists via DraftRepository and closes composer on success`() = runTest {
+        coEvery { draftRepository.save(any(), any()) } returns Result.success("draft-99")
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        val events = mutableListOf<ComposerEvent>()
+        val collectJob = launch { vm.events.collect { events.add(it) } }
+
+        val postId = vm.uiState.value.activePost.id
+        vm.dispatch(ComposerAction.UpdateText(postId, "Hello draft"))
+        vm.saveDraft(closeOnSuccess = true)
+        advanceUntilIdle()
+
+        assertEquals("draft-99", vm.uiState.value.threadState.draftId)
+        assertFalse(vm.uiState.value.threadState.isDirty)
+        assertEquals(DraftSaveStatus.Saved, vm.uiState.value.draftSaveStatus)
+        assertTrue(events.contains(ComposerEvent.CloseComposer))
+        coVerify(exactly = 1) { draftRepository.save(any(), null) }
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `saveDraft failure keeps composer open and emits toast`() = runTest {
+        coEvery { draftRepository.save(any(), any()) } returns Result.failure(
+            DraftRepository.DraftLimitReachedException()
+        )
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        val events = mutableListOf<ComposerEvent>()
+        val collectJob = launch { vm.events.collect { events.add(it) } }
+
+        val postId = vm.uiState.value.activePost.id
+        vm.dispatch(ComposerAction.UpdateText(postId, "Unsaved text"))
+        vm.saveDraft(closeOnSuccess = true)
+        advanceUntilIdle()
+
+        assertFalse(events.contains(ComposerEvent.CloseComposer))
+        assertTrue(events.any { it is ComposerEvent.ShowToast })
+        assertTrue(vm.uiState.value.autosaveDisabledForLimit)
+        assertTrue(vm.uiState.value.draftSaveStatus is DraftSaveStatus.Error)
+        assertEquals("Unsaved text", vm.uiState.value.activePost.text)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `debounced autosave saves once after idle and reuses draftId on subsequent edit`() = runTest {
+        coEvery { draftRepository.save(any(), null) } returns Result.success("auto-1")
+        coEvery { draftRepository.save(any(), "auto-1") } returns Result.success("auto-1")
+
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        val postId = vm.uiState.value.activePost.id
+        vm.dispatch(ComposerAction.UpdateText(postId, "First"))
+        advanceTimeBy(1_000)
+        vm.dispatch(ComposerAction.UpdateText(postId, "First edit"))
+        advanceTimeBy(PostComposerViewModel.AUTOSAVE_DEBOUNCE_MS + 100)
+        advanceUntilIdle()
+
+        assertEquals("auto-1", vm.uiState.value.threadState.draftId)
+        assertEquals(DraftSaveStatus.Saved, vm.uiState.value.draftSaveStatus)
+        coVerify(exactly = 1) { draftRepository.save(any(), null) }
+
+        vm.dispatch(ComposerAction.UpdateText(postId, "Second edit"))
+        advanceTimeBy(PostComposerViewModel.AUTOSAVE_DEBOUNCE_MS + 100)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { draftRepository.save(any(), "auto-1") }
+    }
+
+    @Test
+    fun `openDrafts lists drafts and selectDraft restores state`() = runTest {
+        val summary = DraftSummary(
+            id = "srv-1",
+            createdAt = "2026-12-09T00:00:00Z",
+            updatedAt = "2026-12-09T00:00:00Z",
+            draft = AppBskyDraftDefsDraft(posts = listOf(AppBskyDraftDefsDraftPost(text = "Saved post"))),
+            postCount = 1,
+            mediaCount = 0,
+            hasMissingMedia = false,
+            isOriginatingDevice = true,
+            previewText = "Saved post",
+            localRefs = emptySet(),
+        )
+        coEvery { draftRepository.list(any()) } returns Result.success(DraftRepository.DraftPage(listOf(summary), null))
+        coEvery { draftRepository.loadDraftState(summary) } returns ComposerThreadState(
+            posts = listOf(ComposerPostDraft(id = "restored-1", text = "Saved post")),
+            draftId = "srv-1",
+            isDirty = false,
+        )
+
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.openDrafts()
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.showDraftsSheet)
+        assertEquals(1, vm.uiState.value.draftsPanelState.drafts.size)
+
+        vm.selectDraft(summary)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.showDraftsSheet)
+        assertEquals("Saved post", vm.uiState.value.activePost.text)
+        assertEquals("srv-1", vm.uiState.value.threadState.draftId)
+    }
+
+    @Test
+    fun `gif picker loads featured gifs, searches, and attaches selected gif`() = runTest {
+        val featuredGif = ComposerGif(
+            url = "https://media.tenor.com/cat.gif",
+            width = 200,
+            height = 150,
+            title = "Cat",
+            previewUrl = "https://media.tenor.com/cat_preview.gif",
+        )
+        val searchGif = ComposerGif(
+            url = "https://media.tenor.com/dog.gif",
+            width = 220,
+            height = 180,
+            title = "Dog",
+            previewUrl = "https://media.tenor.com/dog_preview.gif",
+        )
+        coEvery { gifRepository.featured(null) } returns Result.success(GifRepository.GifPage(listOf(featuredGif), null))
+        coEvery { gifRepository.search("dog", null) } returns Result.success(GifRepository.GifPage(listOf(searchGif), null))
+
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.openGifPicker()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.showGifPicker)
+        assertEquals(listOf(featuredGif), vm.uiState.value.gifPanelState.gifs)
+
+        vm.onGifQueryChanged("dog")
+        advanceTimeBy(PostComposerViewModel.GIF_SEARCH_DEBOUNCE_MS + 100)
+        advanceUntilIdle()
+        assertEquals(listOf(searchGif), vm.uiState.value.gifPanelState.gifs)
+
+        vm.selectGif(searchGif)
+        assertFalse(vm.uiState.value.showGifPicker)
+        assertEquals(searchGif, vm.uiState.value.activePost.gif)
+    }
+
+    @Test
+    fun `acceptMention replaces token and places cursor immediately after handle and space`() = runTest {
+        val alice = TypeaheadProfile(
+            did = "did:plc:alice",
+            handle = "alice.bsky.social",
+            displayName = "Alice",
+            avatarUrl = null,
+        )
+        coEvery { searchRepository.searchActorsTypeahead("ali", 6) } returns Result.success(listOf(alice))
+
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        val postId = vm.uiState.value.activePost.id
+        // Typing "@ali" in the middle of a sentence: "Hi @ali world" with cursor right after "@ali" (index 7)
+        vm.onTextChanged(postId, "Hi @ali world", 7)
+        advanceTimeBy(300)
+        advanceUntilIdle()
+
+        assertEquals(listOf(alice), vm.uiState.value.mentionSuggestions)
+
+        vm.acceptMention("alice.bsky.social")
+        val state = vm.uiState.value
+        assertEquals("Hi @alice.bsky.social  world", state.activePost.text)
+        assertTrue(state.mentionSuggestions.isEmpty())
+        assertNotNull(state.pendingCursorSelection)
+        // "Hi " (3) + "@alice.bsky.social " (19) = 22
+        assertEquals(22, state.pendingCursorSelection!!.cursorPosition)
+        assertEquals(postId, state.pendingCursorSelection!!.postId)
+    }
+
+    @Test
+    fun `quote mode attaches quotePreview not linkUrl and publishes DraftPost quoteTo`() = runTest {
+        val targetUri = "at://did:plc:quoted/app.bsky.feed.post/3quote1"
+        val targetCid = "bafyQuotedCid"
+        val targetPost = AppBskyFeedDefsPostView(
+            uri = ATProtocolURI(targetUri),
+            cid = CID(targetCid),
+            author = AppBskyActorDefsProfileViewBasic(
+                did = DID.parse("did:plc:quoted"),
+                handle = Handle("quoted.bsky.social"),
+                displayName = "Quoted Author",
+            ),
+            record = buildJsonObject { put("text", "Original quoted text") },
+            indexedAt = ATProtocolDate("2026-12-09T00:00:00Z"),
+        )
+        coEvery { atProtoClient.app.bsky.feed.getPosts(any()) } returns ATProtoResponse(
+            responseCode = 200,
+            data = AppBskyFeedGetPostsOutput(posts = listOf(targetPost)),
+        )
+
+        val requestSlot = slot<ThreadPublishRequest>()
+        coEvery { postingService.publishThread(capture(requestSlot)) } returns Result.success(
+            listOf("at://did:plc:me/app.bsky.feed.post/new1")
+        )
+
+        val vm = createViewModel(SavedStateHandle(mapOf("quoteUri" to targetUri)))
+        advanceUntilIdle()
+
+        val active = vm.uiState.value.activePost
+        assertEquals(targetUri, active.quoteUri)
+        assertNull(active.linkUrl)
+        assertEquals("quoted.bsky.social", active.quotePreview?.authorHandle)
+        assertEquals("Original quoted text", active.quotePreview?.text)
+
+        vm.onTextChanged(active.id, "Great point!", 12)
+        vm.publish()
+        advanceUntilIdle()
+
+        val published = requestSlot.captured.posts.first()
+        assertNotNull(published.quoteTo)
+        assertEquals(targetUri, published.quoteTo!!.uri)
+        assertEquals(targetCid, published.quoteTo!!.cid)
+    }
+
+    @Test
+    fun `quotePreview survives SavedStateHandle process death restoration`() = runTest {
+        val preview = ComposerQuotePreview(
+            uri = "at://did:plc:quoted/app.bsky.feed.post/3quote2",
+            cid = "bafyCid2",
+            authorHandle = "quoted.bsky.social",
+            authorDisplayName = "Quoted",
+            text = "Survives death",
+        )
+        val threadState = ComposerThreadState(
+            posts = listOf(
+                ComposerPostDraft(
+                    id = "p1",
+                    text = "My commentary",
+                    quoteUri = preview.uri,
+                    quotePreview = preview,
+                )
+            ),
+            draftId = "draft-7",
+        )
+        val savedHandle = SavedStateHandle(
+            mapOf(
+                "quoteUri" to preview.uri,
+                "composerState" to json.encodeToString(threadState),
+            )
+        )
+
+        val vm = createViewModel(savedHandle)
+        advanceUntilIdle()
+
+        val restored = vm.uiState.value.activePost
+        assertEquals(preview, restored.quotePreview)
+        assertEquals("draft-7", vm.uiState.value.threadState.draftId)
+    }
+}

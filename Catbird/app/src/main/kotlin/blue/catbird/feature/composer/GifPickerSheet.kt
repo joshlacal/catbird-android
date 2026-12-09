@@ -16,10 +16,12 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,100 +35,60 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import blue.catbird.data.repository.GifRepository
 import blue.catbird.feature.composer.state.ComposerGif
 import coil3.compose.AsyncImage
-import coil3.request.crossfade
 import coil3.request.ImageRequest
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
+import coil3.request.crossfade
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
+data class GifPanelState(
+    val query: String = "",
+    val gifs: List<ComposerGif> = emptyList(),
+    val nextCursor: String? = null,
+    val isLoading: Boolean = false,
+    val isPaging: Boolean = false,
+    val errorMessage: String? = null,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GifPickerSheet(
-    gifRepository: GifRepository,
+    state: GifPanelState,
+    onQueryChange: (String) -> Unit,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
     onGifSelected: (ComposerGif) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-
-    var searchQuery by remember { mutableStateOf("") }
-    var gifs by remember { mutableStateOf<List<ComposerGif>>(emptyList()) }
-    var nextCursor by remember { mutableStateOf<String?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
-    var isPaging by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
     val gridState = rememberLazyStaggeredGridState()
 
-    suspend fun loadGifs(query: String, isNewSearch: Boolean) {
-        if (isNewSearch) {
-            isLoading = true
-            errorMessage = null
-            nextCursor = null
-        } else {
-            isPaging = true
-        }
-
-        val result = if (query.isBlank()) {
-            gifRepository.featured(if (isNewSearch) null else nextCursor)
-        } else {
-            gifRepository.search(query, if (isNewSearch) null else nextCursor)
-        }
-
-        result.onSuccess { page ->
-            gifs = if (isNewSearch) page.gifs else gifs + page.gifs
-            nextCursor = page.next
-            isLoading = false
-            isPaging = false
-        }.onFailure { err ->
-            errorMessage = err.message ?: "Failed to load GIFs"
-            isLoading = false
-            isPaging = false
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        loadGifs("", isNewSearch = true)
-    }
-
-    LaunchedEffect(searchQuery) {
-        snapshotFlow { searchQuery }
-            .debounce(300)
-            .distinctUntilChanged()
-            .collect { query ->
-                loadGifs(query, isNewSearch = true)
-            }
-    }
-
-    // Infinite scroll
-    val shouldLoadMore by remember {
+    val shouldLoadMore by remember(state.isLoading, state.isPaging, state.nextCursor) {
         derivedStateOf {
             val totalItems = gridState.layoutInfo.totalItemsCount
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            totalItems > 0 && lastVisible >= totalItems - 6 && !isLoading && !isPaging && nextCursor != null
+            totalItems > 0 &&
+                lastVisible >= totalItems - 6 &&
+                !state.isLoading &&
+                !state.isPaging &&
+                state.nextCursor != null
         }
     }
 
     LaunchedEffect(shouldLoadMore) {
         if (shouldLoadMore) {
-            loadGifs(searchQuery, isNewSearch = false)
+            onLoadMore()
         }
     }
 
@@ -146,31 +108,31 @@ fun GifPickerSheet(
             Text(
                 text = "Choose a GIF",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 12.dp),
             )
 
             OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+                value = state.query,
+                onValueChange = onQueryChange,
                 placeholder = { Text("Search GIFs") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
+                    if (state.query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear search")
                         }
                     }
                 },
                 singleLine = true,
-                shape = androidx.compose.foundation.shape.CircleShape,
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
             when {
-                isLoading -> {
+                state.isLoading && state.gifs.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -181,21 +143,27 @@ fun GifPickerSheet(
                     }
                 }
 
-                errorMessage != null && gifs.isEmpty() -> {
-                    Box(
+                state.errorMessage != null && state.gifs.isEmpty() -> {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(280.dp),
-                        contentAlignment = Alignment.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = errorMessage ?: "Error loading GIFs",
+                            text = state.errorMessage,
                             color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(onClick = onRetry, shape = CircleShape) {
+                            Text("Try Again")
+                        }
                     }
                 }
 
-                gifs.isEmpty() -> {
+                state.gifs.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -217,7 +185,7 @@ fun GifPickerSheet(
                             .fillMaxWidth()
                             .height(400.dp),
                     ) {
-                        items(gifs, key = { it.url }) { gif ->
+                        items(state.gifs, key = { it.url }) { gif ->
                             val ratio = if (gif.width > 0 && gif.height > 0) {
                                 gif.width.toFloat() / gif.height.toFloat()
                             } else {
@@ -232,8 +200,10 @@ fun GifPickerSheet(
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .clickable {
                                         onGifSelected(gif)
-                                        scope.launch { sheetState.hide() }
-                                        onDismiss()
+                                        scope.launch {
+                                            sheetState.hide()
+                                            onDismiss()
+                                        }
                                     },
                             ) {
                                 AsyncImage(
@@ -248,7 +218,7 @@ fun GifPickerSheet(
                             }
                         }
 
-                        if (isPaging) {
+                        if (state.isPaging) {
                             item {
                                 Box(
                                     modifier = Modifier

@@ -2,6 +2,7 @@ package blue.catbird.feature.composer.drafts
 
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import org.junit.Assert.assertEquals
@@ -65,5 +66,34 @@ class DraftMapperTest {
         assertEquals(listOf(ThreadgateSetting.Nobody), restored.threadgate)
         assertEquals(listOf("en", "ja"), restored.languages)
         assertFalse(restored.isDirty)
+    }
+
+    @Test
+    fun `quoted post survives draft round trip via embedRecords`() {
+        val quoteUri = "at://did:plc:quoted123/app.bsky.feed.post/3qabc"
+        val quoteCid = "bafyreiquotecid123"
+        val state = ComposerThreadState(
+            posts = listOf(
+                ComposerPostDraft(
+                    id = "p1",
+                    text = "Commenting on this",
+                    quoteUri = quoteUri,
+                    quotePreview = ComposerQuotePreview(
+                        uri = quoteUri,
+                        cid = quoteCid,
+                        authorHandle = "quoted.bsky.social",
+                        text = "Original text",
+                    ),
+                )
+            ),
+        )
+
+        val (draft, _) = DraftMapper.toServerDraft(state, "dev-1", "Pixel 9")
+        assertEquals(1, draft.posts[0].embedRecords?.size)
+
+        val restored = DraftMapper.fromServerDraft(draft, emptyMap())
+        assertEquals(quoteUri, restored.posts[0].quoteUri)
+        assertEquals(quoteUri, restored.posts[0].quotePreview?.uri)
+        assertEquals(quoteCid, restored.posts[0].quotePreview?.cid)
     }
 }
