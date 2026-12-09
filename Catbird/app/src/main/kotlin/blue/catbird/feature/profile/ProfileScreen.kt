@@ -54,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,8 @@ import blue.catbird.feature.lists.AddToListsSheet
 import blue.catbird.feature.starterpacks.AddToStarterPacksSheet
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.moderation.ModerationDetailsSheet
 import blue.catbird.ui.moderation.ScreenHider
 
@@ -136,6 +139,8 @@ fun ProfileScreen(
     }
 
     val modUi = uiState.moderation.ui(ModerationContext.PROFILE_VIEW)
+    val feedback = rememberCatbirdFeedback()
+    val view = LocalView.current
 
     ScreenHider(
         modui = modUi,
@@ -204,7 +209,10 @@ fun ProfileScreen(
                             labelerLikedByViewer = uiState.labelerLikedByViewer,
                             labelerLikeCount = uiState.labelerLikeCount,
                             isLabelerSubscribed = uiState.isLabelerSubscribed,
-                            onFollow = { viewModel.toggleFollow() },
+                            onFollow = {
+                                feedback.play(FeedbackMoment.FOLLOW, view = view)
+                                viewModel.toggleFollow()
+                            },
                             onUnfollow = { viewModel.toggleFollow() },
                             onUnblock = { viewModel.toggleBlock() },
                             onEditProfile = onEditProfile,
@@ -220,7 +228,12 @@ fun ProfileScreen(
                             onShowModerationDetails = { showModerationDetailsSheet = true },
                             onDismissSuggestedFollows = { viewModel.dismissSuggestedFollows() },
                             onSuggestedProfileClick = { onAuthorClick(it) },
-                            onSuggestedProfileToggleFollow = { viewModel.toggleSuggestedFollow(it) },
+                            onSuggestedProfileToggleFollow = { suggested ->
+                                if (!suggested.isFollowing) {
+                                    feedback.play(FeedbackMoment.FOLLOW, view = view)
+                                }
+                                viewModel.toggleSuggestedFollow(suggested)
+                            },
                             onBack = onBack,
                             menu = {
                                 ProfileMenu(
@@ -230,7 +243,12 @@ fun ProfileScreen(
                                     onSearchPosts = { onSearchPosts(profile.did) },
                                     onAddToLists = { showAddToListsSheet = true },
                                     onAddToStarterPacks = { showAddToStarterPacksSheet = true },
-                                    onToggleFollow = { viewModel.toggleFollow() },
+                                    onToggleFollow = {
+                                        if (!profile.isFollowing) {
+                                            feedback.play(FeedbackMoment.FOLLOW, view = view)
+                                        }
+                                        viewModel.toggleFollow()
+                                    },
                                     onMuteReposts = { viewModel.muteReposts(it) },
                                     onToggleMute = { viewModel.toggleMute() },
                                     onBlock = { viewModel.toggleBlock() },

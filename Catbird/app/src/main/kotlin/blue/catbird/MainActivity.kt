@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,10 +39,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
+import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.settings.ThemeMode
 import blue.catbird.mls.MLSInitializer
 import blue.catbird.navigation.DeepLinkHandler
+import blue.catbird.navigation.Routes
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.theme.CatbirdTheme
@@ -80,7 +83,8 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var videoPipManager: VideoPipManager
 
     private var navController: NavHostController? = null
-    private var pendingDeepLink: DeepLinkHandler.DeepLinkResult? = null
+    private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
+    private var isActivityResumed by mutableStateOf(false)
 
     private val pipActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -199,7 +203,7 @@ class MainActivity : AppCompatActivity() {
 
         lifecycle.addObserver(mlsInitializer)
 
-        // Handle initial intent
+        // Handle initial intent (deferred until onResume evaluates app-lock and auth state)
         if (savedInstanceState == null) {
             handleIntent(intent)
         }
@@ -296,12 +300,9 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    // Process pending deep link once navController is ready
-                    pendingDeepLink?.let { result ->
-                        result.route?.let { route ->
-                            DeepLinkHandler.navigate(controller, route)
-                        }
-                        pendingDeepLink = null
+                    // Process pending deep link once navController is ready, auth resolves, resumed, and unlocked
+                    LaunchedEffect(controller, authState, isAppLocked, isActivityResumed, pendingDeepLink) {
+                        tryExecutePendingDeepLink()
                     }
                 }
             }
@@ -311,9 +312,17 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         biometricAuthManager.onAppForegrounded()
+        isActivityResumed = true
         if (biometricAuthManager.isAppLocked.value) {
             triggerBiometricPrompt()
+        } else {
+            tryExecutePendingDeepLink()
         }
+    }
+
+    override fun onPause() {
+        isActivityResumed = false
+        super.onPause()
     }
 
     override fun onStop() {
@@ -331,6 +340,7 @@ class MainActivity : AppCompatActivity() {
             )
             if (result is BiometricPromptHelper.AuthResult.Success) {
                 biometricAuthManager.unlockApp()
+                tryExecutePendingDeepLink()
             }
         }
     }
@@ -356,33 +366,87 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Navigation deep link — route via navController
+        // Navigation deep link — always stage in pendingDeepLink and only execute
+        // immediately if the activity is already resumed (on warm start, onNewIntent
+        // arrives before onResume evaluates the app-lock grace period).
         if (result.route != null) {
-            val controller = navController
-            val requiredDid = result.requiredDid
-            val currentDid = accountManager.currentDid.value
+            pendingDeepLink = result
+            if (isActivityResumed) {
+                tryExecutePendingDeepLink()
+            }
+        }
+    }
 
-            if (requiredDid != null && requiredDid != currentDid) {
-                lifecycleScope.launch {
-                    try {
-                        authRepository.switchAccount(requiredDid)
-                    } catch (e: Exception) {
-                        Timber.e(e, "Failed to switch account for notification deep link")
-                    }
-                    if (controller != null) {
-                        DeepLinkHandler.navigate(controller, result.route)
-                    } else {
-                        pendingDeepLink = result
-                    }
-                }
-            } else {
-                if (controller != null) {
-                    DeepLinkHandler.navigate(controller, result.route)
-                } else {
-                    // NavController not yet ready — defer
+    private fun tryExecutePendingDeepLink() {
+        val result = pendingDeepLink ?: return
+        val route = result.route ?: run {
+            pendingDeepLink = null
+            return
+        }
+        val controller = navController ?: return
+        val currentAuthState = authRepository.authState.value
+        if (!canExecuteDeepLinkNavigation(
+                authState = currentAuthState,
+                isAppLocked = biometricAuthManager.isAppLocked.value,
+                isResumed = isActivityResumed,
+                route = route,
+                requiredDid = result.requiredDid,
+            )
+        ) {
+            return
+        }
+        pendingDeepLink = null
+
+        if (currentAuthState !is AuthState.Authenticated) {
+            val resolved = resolveUnauthenticatedStarterPackRoute(route) ?: return
+            resolved.pendingContext?.let { context ->
+                settingsRepository.pendingStarterPack = context
+            }
+            DeepLinkHandler.navigate(controller, resolved.landingRoute)
+            return
+        }
+
+        val requiredDid = result.requiredDid
+        val currentDid = accountManager.currentDid.value
+        if (requiredDid != null && requiredDid != currentDid) {
+            lifecycleScope.launch {
+                if (!canExecuteDeepLinkNavigation(
+                        authState = authRepository.authState.value,
+                        isAppLocked = biometricAuthManager.isAppLocked.value,
+                        isResumed = isActivityResumed,
+                    )
+                ) {
                     pendingDeepLink = result
+                    return@launch
+                }
+                val switched = try {
+                    authRepository.switchAccount(requiredDid).isSuccess
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to switch account for notification deep link")
+                    false
+                }
+                if (!switched) {
+                    Timber.w("Skipping notification navigation because account switch to %s failed", requiredDid)
+                    return@launch
+                }
+                if (!canExecuteDeepLinkNavigation(
+                        authState = authRepository.authState.value,
+                        isAppLocked = biometricAuthManager.isAppLocked.value,
+                        isResumed = isActivityResumed,
+                    )
+                ) {
+                    pendingDeepLink = result.copy(requiredDid = null)
+                    return@launch
+                }
+                val activeController = navController
+                if (activeController != null) {
+                    DeepLinkHandler.navigate(activeController, route)
+                } else {
+                    pendingDeepLink = result.copy(requiredDid = null)
                 }
             }
+        } else {
+            DeepLinkHandler.navigate(controller, route)
         }
     }
 
@@ -425,5 +489,72 @@ class MainActivity : AppCompatActivity() {
     companion object {
         var askedThisSession = false
         private const val TAG = "MainActivity"
+
+        internal data class UnauthenticatedStarterPackTarget(
+            val landingRoute: String,
+            val pendingContext: PendingStarterPackContext? = null,
+        )
+
+        internal fun canExecuteDeepLinkNavigation(
+            authState: AuthState,
+            isAppLocked: Boolean,
+            isResumed: Boolean = true,
+            route: String? = null,
+            requiredDid: String? = null,
+        ): Boolean {
+            if (isAppLocked || !isResumed) return false
+            if (authState is AuthState.Authenticated) return true
+            if (authState is AuthState.Unauthenticated && requiredDid == null && route != null) {
+                return resolveUnauthenticatedStarterPackRoute(route) != null
+            }
+            return false
+        }
+
+        internal fun resolveUnauthenticatedStarterPackRoute(rawRoute: String): UnauthenticatedStarterPackTarget? {
+            val trimmed = rawRoute.trim()
+            if (trimmed.isEmpty() || trimmed.contains('#') || trimmed.contains('\\')) return null
+
+            val base = trimmed.substringBefore('?')
+            val query = trimmed.substringAfter('?', "")
+            val landingBase = Routes.STARTER_PACK_LANDING.substringBefore('?')
+
+            if (base == landingBase) {
+                return UnauthenticatedStarterPackTarget(landingRoute = trimmed)
+            }
+
+            val parts = base.split('/')
+            if (parts.size != 3 || parts[0] != "starterpack") return null
+
+            if (parts[1] == "short") {
+                if (query.isNotEmpty()) return null
+                val rawCode = parts[2]
+                if (rawCode.isBlank() || rawCode == "." || rawCode == "..") return null
+                val code = Routes.decodeRouteParam(rawCode).trim()
+                if (code.isEmpty() || code == "." || code == ".." || code.contains('/')) return null
+                return UnauthenticatedStarterPackTarget(
+                    landingRoute = Routes.starterPackLanding(shortCode = code),
+                    pendingContext = PendingStarterPackContext(shortCode = code),
+                )
+            }
+
+            if (parts[1] == "wizard") return null
+            if (query.isNotEmpty() && query != "new=true" && query != "new=false") return null
+
+            val rawDid = parts[1]
+            val rawRkey = parts[2]
+            if (rawDid.isBlank() || rawRkey.isBlank() || rawDid == "." || rawDid == ".." || rawRkey == "." || rawRkey == "..") {
+                return null
+            }
+            val did = Routes.decodeRouteParam(rawDid).trim()
+            val rkey = Routes.decodeRouteParam(rawRkey).trim()
+            if (did.isEmpty() || rkey.isEmpty() || did == "." || did == ".." || rkey == "." || rkey == ".." || did.contains('/') || rkey.contains('/')) {
+                return null
+            }
+            val atUri = "at://$did/app.bsky.graph.starterpack/$rkey"
+            return UnauthenticatedStarterPackTarget(
+                landingRoute = Routes.starterPackLanding(uri = atUri),
+                pendingContext = PendingStarterPackContext(uri = atUri),
+            )
+        }
     }
 }

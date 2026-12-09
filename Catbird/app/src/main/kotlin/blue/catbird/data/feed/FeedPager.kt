@@ -1,6 +1,9 @@
 package blue.catbird.data.feed
 
+import androidx.annotation.VisibleForTesting
 import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.FeedViewPrefs
+import blue.catbird.data.prefs.model.ModerationPrefs
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.feed.FeedError
@@ -11,7 +14,6 @@ import blue.catbird.domain.feed.FeedTuners
 import blue.catbird.domain.feed.InterstitialKind
 import blue.catbird.domain.feed.classifyFeedError
 import blue.catbird.domain.model.FeedPost
-import blue.catbird.domain.model.FeedReason
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.moderation.ModerationContext
@@ -23,20 +25,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import blue.catbird.util.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -98,9 +95,16 @@ class FeedPager(
     private val deps: FeedPagerDeps,
 ) {
     private val generationCounter = AtomicInteger(0)
+    private val rawPostsEpochCounter = AtomicLong(0L)
     private var currentTuner = FeedTuner()
     private var nextCursor: String? = null
-    private val rawPosts = MutableStateFlow<List<FeedPost>>(emptyList())
+
+    private data class RawPostsSnapshot(
+        val posts: List<FeedPost> = emptyList(),
+        val epoch: Long = 0L,
+    )
+
+    private val rawPostsState = MutableStateFlow(RawPostsSnapshot())
     private val showLessUris = MutableStateFlow<Set<String>>(emptySet())
     private var refreshJob: Job? = null
     private var loadMoreJob: Job? = null
@@ -115,68 +119,484 @@ class FeedPager(
         val hasMore: Boolean = true,
     )
 
-    private data class RowCalcInput(
-        val posts: List<FeedPost>,
-        val feedViewPrefs: blue.catbird.data.prefs.model.FeedViewPrefs,
+    private data class StageAKey(
+        val feedViewPrefs: FeedViewPrefs,
         val langs: Set<String>,
-        val hiddenDids: Set<String>,
-        val hiddenFromShowLess: Set<String>,
-        val loadMoreError: Boolean,
-        val postShadowRev: Long,
-        val profileShadowRev: Long,
+        val moderationPrefs: ModerationPrefs,
     )
 
     private val internalState = MutableStateFlow(InternalState())
+    @Volatile
     private var currentLangs: Set<String> = emptySet()
     private val rowCalcLock = Any()
-    private var lastRowCalcInput: RowCalcInput? = null
-    private var lastRowCalcResult: Pair<List<FeedSlice>, List<FeedRow>>? = null
+
+    // Stage A cached state (guarded by rowCalcLock): tuned + moderated base slices (before shadows)
+    private var stageAKey: StageAKey? = null
+    private var stageATunedEpoch: Long = -1L
+    private var stageATunedPostCount: Int = 0
+    private val stageABaseSlices = mutableListOf<FeedSlice>()
+    private val stageAAuthorDids = HashSet<String>()
+    private val stageASliceIndicesByUri = HashMap<String, MutableList<Int>>()
+
+    // Stage B cached state (guarded by rowCalcLock): shadow-merged slices + assembled FeedRows
+    private var stageBInitialized: Boolean = false
+    private var stageBHiddenDids: Set<String> = emptySet()
+    private var stageBShowLessUris: Set<String> = emptySet()
+    private var stageBLoadMoreError: Boolean = false
+    private var stageBPostShadowRev: Long = -1L
+    private var stageBSliceIndex: Int = 0
+    private val stageBSourceBaseSlices = mutableListOf<FeedSlice>()
+    private val stageBVisibleSlices = mutableListOf<FeedSlice>()
+    private val stageBRows = mutableListOf<FeedRow>()
+    private val stageBVisibleSliceIndicesByUri = HashMap<String, MutableList<Int>>()
+    private val stageBRowIndicesByVisibleSlice = mutableListOf<MutableList<Int>>()
+    private var stageBCachedResult: Pair<List<FeedSlice>, List<FeedRow>> = Pair(emptyList(), emptyList())
+
+    @VisibleForTesting
+    internal var stageBRebuildCount: Int = 0
+        private set
+
+    @VisibleForTesting
+    internal var targetedShadowUpdateCount: Int = 0
+        private set
 
     private val _state = MutableStateFlow(FeedPageState(isLoading = true))
     val state: StateFlow<FeedPageState> = _state.asStateFlow()
 
+    private fun replaceRawPosts(posts: List<FeedPost>) {
+        val nextEpoch = rawPostsEpochCounter.incrementAndGet()
+        rawPostsState.value = RawPostsSnapshot(posts = posts, epoch = nextEpoch)
+    }
+
+    private fun appendRawPosts(newPosts: List<FeedPost>) {
+        if (newPosts.isEmpty()) return
+        rawPostsState.update { current ->
+            current.copy(posts = current.posts + newPosts)
+        }
+    }
+
     private fun updateState() {
-        val calcInput = RowCalcInput(
-            posts = rawPosts.value,
-            feedViewPrefs = deps.preferencesRepository.preferences.value.feedViewPrefs,
-            langs = currentLangs,
-            hiddenDids = deps.profileShadowManager.filteredAuthorDids.value,
-            hiddenFromShowLess = showLessUris.value,
-            loadMoreError = internalState.value.loadMoreError,
-            postShadowRev = deps.postShadowManager.revision.value,
-            profileShadowRev = deps.profileShadowManager.revision.value,
-        )
-        val (slices, rows) = synchronized(rowCalcLock) {
-            val cachedResult = lastRowCalcResult
-            if (cachedResult != null && lastRowCalcInput == calcInput) {
-                cachedResult
+        synchronized(rowCalcLock) {
+            val snapshot = rawPostsState.value
+            val prefs = deps.preferencesRepository.preferences.value
+            val newStageAKey = StageAKey(
+                feedViewPrefs = prefs.feedViewPrefs,
+                langs = currentLangs,
+                moderationPrefs = prefs.moderationPrefs,
+            )
+            val hiddenDids = deps.profileShadowManager.filteredAuthorDids.value
+            val hiddenFromShowLess = showLessUris.value
+            val iState = internalState.value
+            val loadMoreError = iState.loadMoreError
+            // Read postShadowRev BEFORE reading shadows so concurrent writes are never missed.
+            val postShadowRev = deps.postShadowManager.revision.value
+
+            var stageBNeedsFullRebuild = !stageBInitialized
+            var appendedBaseSlices: List<FeedSlice>? = null
+
+            // --- Stage A: Tuning and Moderation ---
+            val needsFullStageA = stageAKey != newStageAKey ||
+                stageATunedEpoch != snapshot.epoch ||
+                snapshot.posts.size < stageATunedPostCount
+
+            if (needsFullStageA) {
+                rebuildStageALocked(snapshot, newStageAKey)
+                stageBNeedsFullRebuild = true
+            } else if (snapshot.posts.size > stageATunedPostCount) {
+                val newPage = snapshot.posts.subList(stageATunedPostCount, snapshot.posts.size)
+                val hadFallbackBefore = !currentTuner.hasMatchedPreferredLang && stageABaseSlices.isNotEmpty()
+                val newTuned = currentTuner.tune(newPage)
+                if (hadFallbackBefore && currentTuner.hasMatchedPreferredLang) {
+                    // Preferred-language fallback flipped from unfiltered to matched: rebuild full Stage A.
+                    rebuildStageALocked(snapshot, newStageAKey)
+                    stageBNeedsFullRebuild = true
+                } else {
+                    val newModerated = moderateSlices(newTuned)
+                    appendBaseSlicesLocked(newModerated)
+                    stageATunedPostCount = snapshot.posts.size
+                    appendedBaseSlices = newModerated
+                }
+            }
+
+            // --- Stage B: Profile/Post Shadow Overlay and Row Assembly ---
+            if (stageBNeedsFullRebuild) {
+                rebuildStageBLocked(hiddenDids, hiddenFromShowLess, loadMoreError, postShadowRev)
+            } else if (appendedBaseSlices != null) {
+                val otherStageBChanged = hiddenDids != stageBHiddenDids ||
+                    hiddenFromShowLess != stageBShowLessUris ||
+                    postShadowRev != stageBPostShadowRev
+                if (otherStageBChanged) {
+                    rebuildStageBLocked(hiddenDids, hiddenFromShowLess, loadMoreError, postShadowRev)
+                } else {
+                    appendStageBLocked(appendedBaseSlices, hiddenDids, hiddenFromShowLess, loadMoreError)
+                }
             } else {
-                recalculateRows(
-                    posts = calcInput.posts,
-                    feedViewPrefs = calcInput.feedViewPrefs,
-                    langs = calcInput.langs,
-                    hiddenDids = calcInput.hiddenDids,
-                    hiddenFromShowLess = calcInput.hiddenFromShowLess,
-                    loadMoreError = calcInput.loadMoreError,
-                ).also {
-                    lastRowCalcInput = calcInput
-                    lastRowCalcResult = it
+                var rebuilt = false
+
+                if (hiddenFromShowLess != stageBShowLessUris) {
+                    rebuildStageBLocked(hiddenDids, hiddenFromShowLess, loadMoreError, postShadowRev)
+                    rebuilt = true
+                }
+
+                if (!rebuilt && hiddenDids != stageBHiddenDids) {
+                    val isAuthorFeed = descriptor is FeedDescriptor.Author
+                    if (!isAuthorFeed && hasAnyAffectedAuthorLocked(stageBHiddenDids, hiddenDids)) {
+                        rebuildStageBLocked(hiddenDids, hiddenFromShowLess, loadMoreError, postShadowRev)
+                        rebuilt = true
+                    } else {
+                        stageBHiddenDids = hiddenDids
+                    }
+                }
+
+                if (!rebuilt && postShadowRev != stageBPostShadowRev) {
+                    val changedUris = deps.postShadowManager.changedUrisSince(stageBPostShadowRev, postShadowRev)
+                    if (changedUris == null) {
+                        rebuildStageBLocked(hiddenDids, hiddenFromShowLess, loadMoreError, postShadowRev)
+                        rebuilt = true
+                    } else {
+                        val affectedUris = changedUris.filter { it in stageASliceIndicesByUri }
+                        if (affectedUris.isEmpty()) {
+                            stageBPostShadowRev = postShadowRev
+                        } else if (!applyTargetedShadowUpdatesLocked(affectedUris, hiddenDids, postShadowRev)) {
+                            rebuildStageBLocked(hiddenDids, hiddenFromShowLess, loadMoreError, postShadowRev)
+                            rebuilt = true
+                        }
+                    }
+                }
+
+                if (!rebuilt && loadMoreError != stageBLoadMoreError) {
+                    updateLoadMoreErrorRowLocked(loadMoreError)
+                }
+            }
+
+            val (slices, rows) = stageBCachedResult
+            _state.value = FeedPageState(
+                rows = rows,
+                slices = slices,
+                isLoading = iState.isLoading,
+                isRefreshing = iState.isRefreshing,
+                isLoadingMore = iState.isLoadingMore,
+                error = iState.error,
+                loadMoreError = iState.loadMoreError,
+                hasMore = iState.hasMore,
+                isEmpty = rows.isEmpty() && !iState.isLoading && !iState.isRefreshing,
+                endOfFeed = !iState.hasMore && rows.isNotEmpty(),
+            )
+        }
+    }
+
+    private fun rebuildStageALocked(snapshot: RawPostsSnapshot, newStageAKey: StageAKey) {
+        val pipeline = FeedTuners.forDescriptor(
+            descriptor = descriptor,
+            feedViewPrefs = newStageAKey.feedViewPrefs,
+            userDid = deps.userDid,
+            contentLanguages = newStageAKey.langs,
+        )
+        val tuner = FeedTuner(pipeline)
+        val tunedSlices = tuner.tune(snapshot.posts)
+        currentTuner = tuner
+
+        val moderated = moderateSlices(tunedSlices)
+        stageABaseSlices.clear()
+        stageAAuthorDids.clear()
+        stageASliceIndicesByUri.clear()
+        appendBaseSlicesLocked(moderated)
+
+        stageAKey = newStageAKey
+        stageATunedEpoch = snapshot.epoch
+        stageATunedPostCount = snapshot.posts.size
+    }
+
+    private fun appendBaseSlicesLocked(slices: List<FeedSlice>) {
+        for (slice in slices) {
+            val baseIndex = stageABaseSlices.size
+            stageABaseSlices.add(slice)
+            if (!slice.isFallbackMarker) {
+                for (item in slice.items) {
+                    stageAAuthorDids.add(item.author.did)
+                    stageASliceIndicesByUri.getOrPut(item.uri) { mutableListOf() }.add(baseIndex)
                 }
             }
         }
-        val iState = internalState.value
-        _state.value = FeedPageState(
-            rows = rows,
-            slices = slices,
-            isLoading = iState.isLoading,
-            isRefreshing = iState.isRefreshing,
-            isLoadingMore = iState.isLoadingMore,
-            error = iState.error,
-            loadMoreError = iState.loadMoreError,
-            hasMore = iState.hasMore,
-            isEmpty = rows.isEmpty() && !iState.isLoading && !iState.isRefreshing,
-            endOfFeed = !iState.hasMore && rows.isNotEmpty(),
-        )
+    }
+
+    private fun moderateSlices(tunedSlices: List<FeedSlice>): List<FeedSlice> {
+        return tunedSlices.mapNotNull { slice ->
+            if (slice.isFallbackMarker) return@mapNotNull slice
+
+            val anyFiltered = slice.items.any { item ->
+                val subject = ModerationSubjectPost(
+                    uri = item.uri,
+                    authorDid = item.author.did,
+                    text = item.text,
+                    tags = emptyList(),
+                    altTexts = emptyList(),
+                    labels = emptyList(),
+                )
+                deps.moderationEngine.moderatePost(subject)
+                    .ui(ModerationContext.CONTENT_LIST)
+                    .filter
+            }
+            if (anyFiltered) null else slice
+        }
+    }
+
+    private fun hasAnyAffectedAuthorLocked(oldHidden: Set<String>, newHidden: Set<String>): Boolean {
+        for (did in newHidden) {
+            if (did !in oldHidden && did in stageAAuthorDids) return true
+        }
+        for (did in oldHidden) {
+            if (did !in newHidden && did in stageAAuthorDids) return true
+        }
+        return false
+    }
+
+    private fun isHomeOrDiscover(): Boolean =
+        descriptor is FeedDescriptor.Following ||
+            (descriptor is FeedDescriptor.Feedgen && descriptor.uri == FeedConstants.DISCOVER_FEED_URI)
+
+    private fun rebuildStageBLocked(
+        hiddenDids: Set<String>,
+        hiddenFromShowLess: Set<String>,
+        loadMoreError: Boolean,
+        postShadowRev: Long,
+    ) {
+        stageBSourceBaseSlices.clear()
+        stageBVisibleSlices.clear()
+        stageBRows.clear()
+        stageBVisibleSliceIndicesByUri.clear()
+        stageBRowIndicesByVisibleSlice.clear()
+        stageBSliceIndex = 0
+
+        if (descriptor is FeedDescriptor.Feedgen && descriptor.uri in FeedConstants.KNOWN_SHUTDOWN_FEEDS) {
+            stageBRows.add(FeedRow.ShutdownNotice(descriptor.uri, "shutdown-notice-${descriptor.uri}"))
+        }
+
+        if (isHomeOrDiscover()) {
+            if (descriptor is FeedDescriptor.Feedgen && descriptor.uri == FeedConstants.DISCOVER_FEED_URI) {
+                stageBRows.add(FeedRow.InterstitialSlot(0, InterstitialKind.PROGRESS_GUIDE, "interstitial-progress-guide"))
+            }
+            stageBRows.add(FeedRow.InterstitialSlot(0, InterstitialKind.COMPOSER_PROMPT, "interstitial-composer-prompt"))
+        }
+
+        appendSlicesToStageBLocked(stageABaseSlices, hiddenDids, hiddenFromShowLess)
+
+        if (loadMoreError) {
+            stageBRows.add(FeedRow.LoadMoreError())
+        }
+
+        stageBInitialized = true
+        stageBHiddenDids = hiddenDids
+        stageBShowLessUris = hiddenFromShowLess
+        stageBLoadMoreError = loadMoreError
+        stageBPostShadowRev = postShadowRev
+        stageBRebuildCount++
+        stageBCachedResult = Pair(stageBVisibleSlices.toList(), stageBRows.toList())
+    }
+
+    private fun appendStageBLocked(
+        newBaseSlices: List<FeedSlice>,
+        hiddenDids: Set<String>,
+        hiddenFromShowLess: Set<String>,
+        loadMoreError: Boolean,
+    ) {
+        if (stageBRows.lastOrNull() is FeedRow.LoadMoreError) {
+            stageBRows.removeAt(stageBRows.lastIndex)
+        }
+
+        appendSlicesToStageBLocked(newBaseSlices, hiddenDids, hiddenFromShowLess)
+
+        if (loadMoreError) {
+            stageBRows.add(FeedRow.LoadMoreError())
+        }
+
+        stageBLoadMoreError = loadMoreError
+        stageBCachedResult = Pair(stageBVisibleSlices.toList(), stageBRows.toList())
+    }
+
+    private fun appendSlicesToStageBLocked(
+        baseSlices: List<FeedSlice>,
+        hiddenDids: Set<String>,
+        hiddenFromShowLess: Set<String>,
+    ) {
+        val isAuthorFeed = descriptor is FeedDescriptor.Author
+        val homeOrDiscover = isHomeOrDiscover()
+
+        for (baseSlice in baseSlices) {
+            if (baseSlice.isFallbackMarker) {
+                stageBSourceBaseSlices.add(baseSlice)
+                stageBVisibleSlices.add(baseSlice)
+                stageBRowIndicesByVisibleSlice.add(mutableListOf())
+                stageBRows.add(FeedRow.FallbackMarker())
+                continue
+            }
+
+            if (!isAuthorFeed && baseSlice.authors().any { it in hiddenDids }) {
+                continue
+            }
+
+            val updatedItems = baseSlice.items.mapNotNull { item ->
+                deps.postShadowManager.mergeInto(item)
+            }
+            if (updatedItems.isEmpty()) continue
+
+            val mergedSlice = if (updatedItems == baseSlice.items) {
+                baseSlice
+            } else {
+                baseSlice.copy(items = updatedItems)
+            }
+
+            val visibleIdx = stageBVisibleSlices.size
+            stageBSourceBaseSlices.add(baseSlice)
+            stageBVisibleSlices.add(mergedSlice)
+            val rowIndices = mutableListOf<Int>()
+            stageBRowIndicesByVisibleSlice.add(rowIndices)
+
+            for (item in mergedSlice.items) {
+                stageBVisibleSliceIndicesByUri.getOrPut(item.uri) { mutableListOf() }.add(visibleIdx)
+            }
+
+            if (mergedSlice.post.uri in hiddenFromShowLess) {
+                stageBRows.add(FeedRow.ShowLessFollowup(mergedSlice.post.uri, "show-less-${mergedSlice.post.uri}"))
+                stageBSliceIndex++
+                continue
+            }
+
+            val itemsCount = mergedSlice.items.size
+            when {
+                itemsCount == 1 -> {
+                    rowIndices.add(stageBRows.size)
+                    stageBRows.add(
+                        FeedRow.Slice(
+                            slice = mergedSlice,
+                            indexInSlice = 0,
+                            showReplyTo = mergedSlice.isReply && mergedSlice.post.reply?.parentAuthor != null,
+                            key = "row-${mergedSlice.key}-0",
+                            cardData = mergedSlice.items[0].toPostCardData(),
+                        )
+                    )
+                }
+                itemsCount == 2 -> {
+                    rowIndices.add(stageBRows.size)
+                    stageBRows.add(FeedRow.Slice(mergedSlice, indexInSlice = 0, showReplyTo = false, key = "row-${mergedSlice.key}-0", cardData = mergedSlice.items[0].toPostCardData()))
+                    rowIndices.add(stageBRows.size)
+                    stageBRows.add(FeedRow.Slice(mergedSlice, indexInSlice = 1, showReplyTo = false, key = "row-${mergedSlice.key}-1", cardData = mergedSlice.items[1].toPostCardData()))
+                }
+                itemsCount >= 3 -> {
+                    rowIndices.add(stageBRows.size)
+                    stageBRows.add(FeedRow.Slice(mergedSlice, indexInSlice = 0, showReplyTo = false, key = "row-${mergedSlice.key}-0", cardData = mergedSlice.items[0].toPostCardData()))
+                    if (mergedSlice.isIncompleteThread) {
+                        stageBRows.add(FeedRow.ViewFullThread(mergedSlice.rootUri, "view-thread-${mergedSlice.key}"))
+                    }
+                    rowIndices.add(stageBRows.size)
+                    stageBRows.add(FeedRow.Slice(mergedSlice, indexInSlice = 1, showReplyTo = false, key = "row-${mergedSlice.key}-1", cardData = mergedSlice.items[1].toPostCardData()))
+                    rowIndices.add(stageBRows.size)
+                    stageBRows.add(FeedRow.Slice(mergedSlice, indexInSlice = 2, showReplyTo = false, key = "row-${mergedSlice.key}-2", cardData = mergedSlice.items[2].toPostCardData()))
+                }
+            }
+
+            stageBSliceIndex++
+
+            if (homeOrDiscover) {
+                when (stageBSliceIndex) {
+                    5 -> stageBRows.add(FeedRow.InterstitialSlot(5, InterstitialKind.TRENDING_TOPICS, "interstitial-trending-topics"))
+                    15 -> stageBRows.add(FeedRow.InterstitialSlot(15, InterstitialKind.SUGGESTED_FOLLOWS, "interstitial-suggested-follows"))
+                    30 -> stageBRows.add(FeedRow.InterstitialSlot(30, InterstitialKind.TRENDING_VIDEOS, "interstitial-trending-videos"))
+                }
+            }
+        }
+    }
+
+    /**
+     * Updates only affected slices and their corresponding [FeedRow.Slice] rows in place.
+     * Returns false when a deletion tombstone added/removed items and requires full Stage B re-assembly.
+     */
+    private fun applyTargetedShadowUpdatesLocked(
+        affectedUris: List<String>,
+        hiddenDids: Set<String>,
+        postShadowRev: Long,
+    ): Boolean {
+        val isAuthorFeed = descriptor is FeedDescriptor.Author
+        val visibleSliceIndicesToUpdate = LinkedHashSet<Int>()
+
+        for (uri in affectedUris) {
+            val baseIndices = stageASliceIndicesByUri[uri] ?: continue
+            val visibleIndices = stageBVisibleSliceIndicesByUri[uri]
+
+            if (visibleIndices.isNullOrEmpty()) {
+                // Check if any non-author-hidden base slice was previously tombstoned and is now visible again.
+                for (baseIdx in baseIndices) {
+                    val baseSlice = stageABaseSlices[baseIdx]
+                    if (!isAuthorFeed && baseSlice.authors().any { it in hiddenDids }) continue
+                    val merged = baseSlice.items.mapNotNull { deps.postShadowManager.mergeInto(it) }
+                    if (merged.isNotEmpty()) {
+                        return false
+                    }
+                }
+                continue
+            }
+
+            for (visibleIdx in visibleIndices) {
+                visibleSliceIndicesToUpdate.add(visibleIdx)
+            }
+        }
+
+        if (visibleSliceIndicesToUpdate.isEmpty()) {
+            stageBPostShadowRev = postShadowRev
+            return true
+        }
+
+        // First validate none of the affected visible slices changed item count (tombstone deletion/restoration).
+        val pendingUpdates = ArrayList<Pair<Int, FeedSlice>>(visibleSliceIndicesToUpdate.size)
+        for (visibleIdx in visibleSliceIndicesToUpdate) {
+            val baseSlice = stageBSourceBaseSlices[visibleIdx]
+            val oldVisibleSlice = stageBVisibleSlices[visibleIdx]
+            val updatedItems = baseSlice.items.mapNotNull { item ->
+                deps.postShadowManager.mergeInto(item)
+            }
+            if (updatedItems.size != oldVisibleSlice.items.size) {
+                return false
+            }
+            val updatedSlice = baseSlice.copy(items = updatedItems)
+            pendingUpdates.add(visibleIdx to updatedSlice)
+        }
+
+        for ((visibleIdx, updatedSlice) in pendingUpdates) {
+            val oldVisibleSlice = stageBVisibleSlices[visibleIdx]
+            stageBVisibleSlices[visibleIdx] = updatedSlice
+            val rowIndices = stageBRowIndicesByVisibleSlice[visibleIdx]
+            for (rowIdx in rowIndices) {
+                val existingRow = stageBRows[rowIdx] as? FeedRow.Slice ?: continue
+                val itemIdx = existingRow.indexInSlice
+                val oldItem = oldVisibleSlice.items[itemIdx]
+                val newItem = updatedSlice.items[itemIdx]
+                val newCardData = if (newItem != oldItem) {
+                    newItem.toPostCardData()
+                } else {
+                    existingRow.cardData
+                }
+                stageBRows[rowIdx] = existingRow.copy(
+                    slice = updatedSlice,
+                    cardData = newCardData,
+                )
+            }
+        }
+
+        stageBPostShadowRev = postShadowRev
+        targetedShadowUpdateCount++
+        stageBCachedResult = Pair(stageBVisibleSlices.toList(), stageBRows.toList())
+        return true
+    }
+
+    private fun updateLoadMoreErrorRowLocked(loadMoreError: Boolean) {
+        val hasTrailingError = stageBRows.lastOrNull() is FeedRow.LoadMoreError
+        if (loadMoreError && !hasTrailingError) {
+            stageBRows.add(FeedRow.LoadMoreError())
+        } else if (!loadMoreError && hasTrailingError) {
+            stageBRows.removeAt(stageBRows.lastIndex)
+        }
+        stageBLoadMoreError = loadMoreError
+        stageBCachedResult = Pair(stageBVisibleSlices.toList(), stageBRows.toList())
     }
 
     init {
@@ -199,7 +619,7 @@ class FeedPager(
             deps.postShadowManager.revision.drop(1).collect { updateState() }
         }
         scope.launch {
-            deps.profileShadowManager.revision.drop(1).collect { updateState() }
+            deps.profileShadowManager.filteredAuthorDids.drop(1).collect { updateState() }
         }
 
         // Initial fetch
@@ -227,9 +647,11 @@ class FeedPager(
             loadMoreError = false,
         )
         if (truncate) {
-            currentTuner = FeedTuner()
+            synchronized(rowCalcLock) {
+                currentTuner = FeedTuner()
+            }
             nextCursor = null
-            rawPosts.value = emptyList()
+            replaceRawPosts(emptyList())
         }
         updateState()
 
@@ -238,7 +660,7 @@ class FeedPager(
             if (gen != generationCounter.get()) return
 
             nextCursor = result.cursor
-            rawPosts.value = result.posts
+            replaceRawPosts(result.posts)
 
             val hasMore = result.cursor != null
             internalState.value = internalState.value.copy(
@@ -304,8 +726,7 @@ class FeedPager(
                 if (gen != generationCounter.get()) return@launch
 
                 nextCursor = result.cursor
-                val updatedPosts = rawPosts.value + result.posts
-                rawPosts.value = updatedPosts
+                appendRawPosts(result.posts)
 
                 val hasMore = result.cursor != null
                 internalState.value = internalState.value.copy(
@@ -348,7 +769,7 @@ class FeedPager(
 
     suspend fun hasNewPosts(): Boolean {
         return try {
-            val currentPosts = rawPosts.value
+            val currentPosts = rawPostsState.value.posts
             if (currentPosts.isEmpty()) return false
             val peeked = deps.feedSource.peekLatest() ?: return false
             if (currentPosts.any { it.uri == peeked.uri }) {
@@ -375,8 +796,7 @@ class FeedPager(
                 val result = deps.feedSource.fetch(cursor = nextCursor, limit = 30)
                 if (generation != generationCounter.get()) return
                 nextCursor = result.cursor
-                val updatedPosts = rawPosts.value + result.posts
-                rawPosts.value = updatedPosts
+                appendRawPosts(result.posts)
                 internalState.value = internalState.value.copy(hasMore = result.cursor != null)
                 updateState()
                 autoFillIfNeeded(generation, attempt + 1)
@@ -395,12 +815,12 @@ class FeedPager(
 
     internal fun recalculateRows(
         posts: List<FeedPost>,
-        feedViewPrefs: blue.catbird.data.prefs.model.FeedViewPrefs,
+        feedViewPrefs: FeedViewPrefs,
         langs: Set<String>,
         hiddenDids: Set<String>,
         hiddenFromShowLess: Set<String>,
         loadMoreError: Boolean = false,
-    ): Pair<List<FeedSlice>, List<FeedRow>> {
+    ): Pair<List<FeedSlice>, List<FeedRow>> = synchronized(rowCalcLock) {
         val pipeline = FeedTuners.forDescriptor(
             descriptor = descriptor,
             feedViewPrefs = feedViewPrefs,
@@ -413,113 +833,19 @@ class FeedPager(
         val tunedSlices = tuner.tune(posts)
         currentTuner = tuner
 
-        // 2. Moderation filter & Shadow filters
-        val isAuthorFeed = descriptor is FeedDescriptor.Author
-        val filteredSlices = tunedSlices.mapNotNull { slice ->
-            if (slice.isFallbackMarker) return@mapNotNull slice
+        // 2. Moderation filter
+        val moderated = moderateSlices(tunedSlices)
+        stageABaseSlices.clear()
+        stageAAuthorDids.clear()
+        stageASliceIndicesByUri.clear()
+        appendBaseSlicesLocked(moderated)
+        stageAKey = null
+        stageATunedEpoch = -1L
+        stageATunedPostCount = 0
 
-            // Drop slice if author is hidden via profile shadow (unless author feed of own profile)
-            if (!isAuthorFeed && slice.authors().any { it in hiddenDids }) {
-                return@mapNotNull null
-            }
-
-            // Moderation list filter
-            val anyFiltered = slice.items.any { item ->
-                val subject = ModerationSubjectPost(
-                    uri = item.uri,
-                    authorDid = item.author.did,
-                    text = item.text,
-                    tags = emptyList(),
-                    altTexts = emptyList(),
-                    labels = emptyList(),
-                )
-                deps.moderationEngine.moderatePost(subject)
-                    .ui(ModerationContext.CONTENT_LIST)
-                    .filter
-            }
-            if (anyFiltered) return@mapNotNull null
-
-            // Merge post shadows (likes, reposts, tombstones)
-            val updatedItems = slice.items.mapNotNull { item ->
-                deps.postShadowManager.mergeInto(item)
-            }
-            if (updatedItems.isEmpty()) return@mapNotNull null
-
-            slice.copy(items = updatedItems)
-        }
-
-        // 3. Assemble typed FeedRow items
-        val rows = mutableListOf<FeedRow>()
-
-        if (descriptor is FeedDescriptor.Feedgen && descriptor.uri in FeedConstants.KNOWN_SHUTDOWN_FEEDS) {
-            rows.add(FeedRow.ShutdownNotice(descriptor.uri, "shutdown-notice-${descriptor.uri}"))
-        }
-
-        val isHomeOrDiscover = descriptor is FeedDescriptor.Following ||
-            (descriptor is FeedDescriptor.Feedgen && descriptor.uri == FeedConstants.DISCOVER_FEED_URI)
-
-        if (isHomeOrDiscover) {
-            if (descriptor is FeedDescriptor.Feedgen && descriptor.uri == FeedConstants.DISCOVER_FEED_URI) {
-                rows.add(FeedRow.InterstitialSlot(0, InterstitialKind.PROGRESS_GUIDE, "interstitial-progress-guide"))
-            }
-            rows.add(FeedRow.InterstitialSlot(0, InterstitialKind.COMPOSER_PROMPT, "interstitial-composer-prompt"))
-        }
-
-        var sliceIndex = 0
-        for (slice in filteredSlices) {
-            if (slice.isFallbackMarker) {
-                rows.add(FeedRow.FallbackMarker())
-                continue
-            }
-
-            if (slice.post.uri in hiddenFromShowLess) {
-                rows.add(FeedRow.ShowLessFollowup(slice.post.uri, "show-less-${slice.post.uri}"))
-                sliceIndex++
-                continue
-            }
-
-            val itemsCount = slice.items.size
-            when {
-                itemsCount == 1 -> {
-                    rows.add(
-                        FeedRow.Slice(
-                            slice = slice,
-                            indexInSlice = 0,
-                            showReplyTo = slice.isReply && slice.post.reply?.parentAuthor != null,
-                            key = "row-${slice.key}-0",
-                            cardData = slice.items[0].toPostCardData(),
-                        )
-                    )
-                }
-                itemsCount == 2 -> {
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 0, showReplyTo = false, key = "row-${slice.key}-0", cardData = slice.items[0].toPostCardData()))
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 1, showReplyTo = false, key = "row-${slice.key}-1", cardData = slice.items[1].toPostCardData()))
-                }
-                itemsCount >= 3 -> {
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 0, showReplyTo = false, key = "row-${slice.key}-0", cardData = slice.items[0].toPostCardData()))
-                    if (slice.isIncompleteThread) {
-                        rows.add(FeedRow.ViewFullThread(slice.rootUri, "view-thread-${slice.key}"))
-                    }
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 1, showReplyTo = false, key = "row-${slice.key}-1", cardData = slice.items[1].toPostCardData()))
-                    rows.add(FeedRow.Slice(slice, indexInSlice = 2, showReplyTo = false, key = "row-${slice.key}-2", cardData = slice.items[2].toPostCardData()))
-                }
-            }
-
-            sliceIndex++
-
-            if (isHomeOrDiscover) {
-                when (sliceIndex) {
-                    5 -> rows.add(FeedRow.InterstitialSlot(5, InterstitialKind.TRENDING_TOPICS, "interstitial-trending-topics"))
-                    15 -> rows.add(FeedRow.InterstitialSlot(15, InterstitialKind.SUGGESTED_FOLLOWS, "interstitial-suggested-follows"))
-                    30 -> rows.add(FeedRow.InterstitialSlot(30, InterstitialKind.TRENDING_VIDEOS, "interstitial-trending-videos"))
-                }
-            }
-        }
-
-        if (loadMoreError) {
-            rows.add(FeedRow.LoadMoreError())
-        }
-
-        return Pair(filteredSlices, rows)
+        // 3. Shadow filter & row assembly
+        val postShadowRev = deps.postShadowManager.revision.value
+        rebuildStageBLocked(hiddenDids, hiddenFromShowLess, loadMoreError, postShadowRev)
+        stageBCachedResult
     }
 }

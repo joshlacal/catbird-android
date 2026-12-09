@@ -91,6 +91,16 @@ sealed interface ComposerVideoState {
 }
 
 @Serializable
+data class ComposerQuotePreview(
+    val uri: String,
+    val cid: String = "",
+    val authorHandle: String = "",
+    val authorDisplayName: String? = null,
+    val authorAvatarUrl: String? = null,
+    val text: String = "",
+)
+
+@Serializable
 data class ComposerPostDraft(
     val id: String = UUID.randomUUID().toString(),
     val text: String = "",
@@ -101,6 +111,7 @@ data class ComposerPostDraft(
     val linkUrl: String? = null,
     val dismissedLinkUrls: Set<String> = emptySet(),
     val quoteUri: String? = null,
+    val quotePreview: ComposerQuotePreview? = null,
 ) {
     val isEmpty: Boolean
         get() = text.isBlank() &&
@@ -108,7 +119,8 @@ data class ComposerPostDraft(
             video == null &&
             gif == null &&
             linkUrl == null &&
-            quoteUri == null
+            quoteUri == null &&
+            quotePreview == null
 
     val hasMedia: Boolean
         get() = images.isNotEmpty() || video != null || gif != null
@@ -163,6 +175,12 @@ sealed interface ComposerAction {
     data class RemoveGif(val postId: String) : ComposerAction
     data class AttachLink(val postId: String, val url: String) : ComposerAction
     data class DismissLink(val postId: String, val url: String) : ComposerAction
+    data class SetQuote(
+        val postId: String,
+        val uri: String,
+        val preview: ComposerQuotePreview? = null,
+    ) : ComposerAction
+    data class UpdateQuotePreview(val postId: String, val preview: ComposerQuotePreview) : ComposerAction
     data class RemoveQuote(val postId: String) : ComposerAction
     data class SetLabels(val postId: String, val labels: List<String>) : ComposerAction
     data class SetThreadgate(val threadgate: List<ThreadgateSetting>) : ComposerAction

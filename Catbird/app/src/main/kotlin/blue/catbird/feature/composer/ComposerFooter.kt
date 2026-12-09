@@ -45,7 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -55,6 +54,7 @@ import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.services.posting.FacetDetector
+import blue.catbird.theme.LocalCatbirdSemanticColors
 
 @Composable
 fun ComposerFooter(
@@ -431,15 +431,16 @@ private fun CharacterProgressBadge(
     remaining: Int,
     compact: Boolean = false,
 ) {
+    val semanticColors = LocalCatbirdSemanticColors.current
     val progress = (charCount.toFloat() / 300f).coerceIn(0f, 1f)
     val ringColor = when {
         remaining < 0 -> MaterialTheme.colorScheme.error
-        remaining <= 20 -> Color(0xFFFF9500)
+        remaining <= 20 -> semanticColors.warning
         else -> MaterialTheme.colorScheme.primary
     }
     val textColor = when {
         remaining < 0 -> MaterialTheme.colorScheme.error
-        remaining <= 20 -> Color(0xFFFF9500)
+        remaining <= 20 -> semanticColors.warning
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 

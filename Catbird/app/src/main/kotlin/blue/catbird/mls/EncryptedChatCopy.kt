@@ -1,0 +1,101 @@
+package blue.catbird.mls
+
+/**
+ * Translates internal MLS / Labyrinth / ATProto Spaces status and recovery metadata
+ * into calm, plain-English copy for everyday users while keeping technical details
+ * scoped strictly to explicit diagnostics views.
+ */
+object EncryptedChatCopy {
+
+    /**
+     * Stable fingerprint of an account's encrypted-chat eligibility status.
+     * Used to persist banner dismissal until the underlying eligibility reason changes.
+     */
+    fun eligibilityFingerprint(status: SpacesEligibilityStatus): String {
+        if (status.eligible) return "eligible"
+        return when (val reason = status.reason) {
+            is SpacesUnavailableReason.Available -> "eligible"
+            is SpacesUnavailableReason.MissingOAuthScopes ->
+                "missing_scopes:${reason.missingScopes.sorted().joinToString(",")}"
+            is SpacesUnavailableReason.PdsDoesNotSupportSpaces -> {
+                val msg = status.userMessage
+                when {
+                    msg.contains("could not be cleared", ignoreCase = true) -> "incomplete_wipe"
+                    msg.contains("check your connection", ignoreCase = true) ||
+                        msg.contains("retry", ignoreCase = true) -> "transient_check_failed"
+                    else -> "server_unsupported"
+                }
+            }
+        }
+    }
+
+    /** Plain-language summary suitable for default inbox banners and settings cards. */
+    fun eligibilityHeadline(status: SpacesEligibilityStatus): String {
+        if (status.eligible) return "Available"
+        return when (status.reason) {
+            is SpacesUnavailableReason.Available -> "Available"
+            is SpacesUnavailableReason.MissingOAuthScopes -> "Sign in again to finish setup"
+            is SpacesUnavailableReason.PdsDoesNotSupportSpaces -> {
+                val msg = status.userMessage
+                when {
+                    msg.contains("could not be cleared", ignoreCase = true) -> "Storage reset needed"
+                    msg.contains("check your connection", ignoreCase = true) ||
+                        msg.contains("retry", ignoreCase = true) -> "Couldn't check server support"
+                    else -> "Not yet available on your server"
+                }
+            }
+        }
+    }
+
+    /** Plain-language body copy with zero PDS URLs, lexicon names, or OAuth scope strings. */
+    fun eligibilityMessage(status: SpacesEligibilityStatus): String {
+        if (status.eligible) {
+            return "Encrypted chat is available for your account."
+        }
+        val raw = status.userMessage
+        if (raw.contains("could not be cleared", ignoreCase = true)) {
+            return "Encrypted chat data from an earlier sign-out could not be cleared from this device, " +
+                "so encrypted chat is unavailable for this account. Clearing the app's storage " +
+                "removes it. Standard Bluesky DMs remain active."
+        }
+        return when (status.reason) {
+            is SpacesUnavailableReason.Available ->
+                "Encrypted chat is available for your account."
+            is SpacesUnavailableReason.MissingOAuthScopes ->
+                "Sign out and sign back in to grant encrypted chat permissions, then check again. Standard Bluesky DMs remain active."
+            is SpacesUnavailableReason.PdsDoesNotSupportSpaces -> {
+                if (raw.contains("check your connection", ignoreCase = true) ||
+                    raw.contains("retry", ignoreCase = true)
+                ) {
+                    "Could not verify whether your account server supports encrypted chat. Check your connection and retry. Standard Bluesky DMs remain active."
+                } else {
+                    "Encrypted chat is not yet available on your account server. Standard Bluesky DMs still work."
+                }
+            }
+        }
+    }
+
+    /** Technical details reserved exclusively for the collapsed Advanced & Diagnostics section. */
+    fun diagnosticSummary(status: SpacesEligibilityStatus, backupStatus: LabyrinthBackupStatus): String {
+        val reasonDetail = when (val reason = status.reason) {
+            is SpacesUnavailableReason.Available -> "server_support=available"
+            is SpacesUnavailableReason.MissingOAuthScopes ->
+                "missing_permissions=${reason.missingScopes.size}"
+            is SpacesUnavailableReason.PdsDoesNotSupportSpaces -> "server_support=unavailable"
+        }
+        val backupState = if (backupStatus.backupEnabled) "enabled" else "disabled"
+        return "Backup: $backupState · Epoch ${backupStatus.epochSeq} · $reasonDetail"
+    }
+
+    /** Maps raw recovery mechanism tags into user-friendly labels. */
+    fun recoveryMethodLabel(mechanism: String): String {
+        val normalized = mechanism.trim().lowercase()
+        return when {
+            normalized == "code" || normalized.contains("recovery") -> "Recovery code"
+            normalized.contains("passkey") || normalized.contains("prf") || normalized.contains("webauthn") ->
+                "Passkey backup"
+            normalized.isBlank() -> "Backup method"
+            else -> normalized.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+    }
+}

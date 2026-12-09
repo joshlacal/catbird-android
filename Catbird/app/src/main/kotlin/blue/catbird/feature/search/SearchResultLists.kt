@@ -48,9 +48,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.PostCardData
 import blue.catbird.ui.components.StarterPackCard
@@ -454,7 +457,7 @@ fun FeedRowItem(
                         Icon(
                             imageVector = Icons.Filled.Favorite,
                             contentDescription = null,
-                            tint = Color(0xFFE5484D),
+                            tint = LocalCatbirdSemanticColors.current.like,
                             modifier = Modifier.size(12.dp),
                         )
                         Text(
@@ -560,43 +563,17 @@ fun SearchEmptyState(
     hasFilters: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = if (hasFilters) {
-                        "No results found for “$query” with advanced search filters applied."
-                    } else if (query.isNotBlank()) {
-                        "No results found for “$query”."
-                    } else {
-                        "No results found."
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Try a different search term or remove some filters.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
+    CatbirdEmptyState(
+        title = if (hasFilters) {
+            "No results found for “$query” with advanced search filters applied."
+        } else if (query.isNotBlank()) {
+            "No results found for “$query”."
+        } else {
+            "No results found."
+        },
+        message = "Try a different search term or remove some filters.",
+        modifier = modifier.fillMaxSize(),
+    )
 }
 
 @Composable
@@ -605,42 +582,11 @@ fun SearchErrorState(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "An error occurred while searching.",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = onRetry,
-                    shape = CircleShape,
-                ) {
-                    Text("Retry")
-                }
-            }
-        }
-    }
+    CatbirdErrorState(
+        title = "An error occurred while searching.",
+        message = error,
+        onRetry = onRetry,
+        retryLabel = "Retry",
+        modifier = modifier.fillMaxSize(),
+    )
 }

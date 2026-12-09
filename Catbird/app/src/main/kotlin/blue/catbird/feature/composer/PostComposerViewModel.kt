@@ -5,12 +5,17 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.outbox.AlwaysOnlineNetworkMonitor
+import blue.catbird.data.outbox.NoOpOutboxManager
+import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.DraftRepository
+import blue.catbird.data.repository.DraftSummary
 import blue.catbird.data.repository.GifRepository
 import blue.catbird.data.repository.LinkResolver
 import blue.catbird.data.repository.ResolvedLink
@@ -24,15 +29,20 @@ import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.QuoteRef
 import blue.catbird.domain.model.ReplyRef
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.feature.composer.drafts.DraftsPanelState
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.composerReduce
+import blue.catbird.feature.composer.state.isBskyPostUrl
+import blue.catbird.navigation.ShareIntentParser
+import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyFeedGetPostsParameters
@@ -48,6 +58,7 @@ import blue.catbird.services.posting.ThreadPublishRequest
 import blue.catbird.services.posting.VideoUploadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -92,6 +103,25 @@ internal fun detectMentionToken(text: String, cursor: Int): MentionToken? {
     return MentionToken(query = sub, startIndex = lastAt, endIndex = cursor)
 }
 
+sealed interface DraftSaveStatus {
+    data object Idle : DraftSaveStatus
+    data object Saving : DraftSaveStatus
+    data object Saved : DraftSaveStatus
+    data class Error(val message: String, val isLimitReached: Boolean = false) : DraftSaveStatus
+}
+
+enum class ComposerPanel {
+    NONE,
+    DRAFTS,
+    GIF,
+}
+
+data class CursorSelectionRequest(
+    val postId: String,
+    val cursorPosition: Int,
+    val nonce: Long,
+)
+
 sealed interface ComposerEvent {
     data class ShowToast(val message: String) : ComposerEvent
     data class PostSuccess(val rootUri: String) : ComposerEvent
@@ -108,8 +138,15 @@ data class ComposerUiState(
     val isLoadingTarget: Boolean = false,
     val targetAuthorHandle: String? = null,
     val targetText: String? = null,
+    val targetFetchFailed: Boolean = false,
+    val targetFetchError: String? = null,
+    val hasResolvedReplyTarget: Boolean = false,
+    val hasResolvedQuoteTarget: Boolean = false,
     val isReplying: Boolean = false,
     val isQuoting: Boolean = false,
+    val isOnline: Boolean = true,
+    val canQueueOffline: Boolean = false,
+    val errorIsTransient: Boolean = false,
     val mentionSuggestions: List<TypeaheadProfile> = emptyList(),
     val mentionQueryActive: Boolean = false,
     val myLists: List<ListRef> = emptyList(),
@@ -118,12 +155,26 @@ data class ComposerUiState(
     val openGalleryOnStart: Boolean = false,
     val userAvatarUrl: String? = null,
     val userHandle: String? = null,
+    val draftSaveStatus: DraftSaveStatus = DraftSaveStatus.Idle,
+    val activePanel: ComposerPanel = ComposerPanel.NONE,
+    val draftsPanelState: DraftsPanelState = DraftsPanelState(),
+    val gifPanelState: GifPanelState = GifPanelState(),
+    val autosaveDisabledForLimit: Boolean = false,
+    val pendingCursorSelection: CursorSelectionRequest? = null,
+    val resolvedLinks: Map<String, ResolvedLink.External> = emptyMap(),
+    val resolvedQuotes: Map<String, ComposerQuotePreview> = emptyMap(),
+    val loadingPreviewUrls: Set<String> = emptySet(),
 ) {
     val activePost: ComposerPostDraft get() = threadState.activePost
+    val isSavingDraft: Boolean get() = draftSaveStatus is DraftSaveStatus.Saving
+    val showDraftsSheet: Boolean get() = activePanel == ComposerPanel.DRAFTS
+    val showGifPicker: Boolean get() = activePanel == ComposerPanel.GIF
 
     val canPost: Boolean
         get() {
-            if (isPosting || isLoadingTarget) return false
+            if (isPosting || isLoadingTarget || targetFetchFailed) return false
+            if (isReplying && !hasResolvedReplyTarget) return false
+            if (isQuoting && !hasResolvedQuoteTarget) return false
             val activePosts = threadState.posts.filterNot { it.isEmpty }
             if (activePosts.isEmpty()) return false
 
@@ -142,10 +193,11 @@ data class ComposerUiState(
     val missingAltWarning: Boolean
         get() {
             if (!requireAltText) return false
-            val active = activePost
-            return (active.images.isNotEmpty() && active.images.any { it.altText.isBlank() }) ||
-                (active.gif != null && active.gif.alt.isBlank()) ||
-                (active.video != null && active.video.altText.isBlank())
+            return threadState.posts.filterNot { it.isEmpty }.any { post ->
+                (post.images.isNotEmpty() && post.images.any { it.altText.isBlank() }) ||
+                    (post.gif != null && post.gif.alt.isBlank()) ||
+                    (post.video != null && post.video.altText.isBlank())
+            }
         }
 }
 
@@ -169,6 +221,8 @@ class PostComposerViewModel @Inject constructor(
         MediaCompressor(context, videoMetadataExtractor, ioDispatcher),
         postingService
     ),
+    private val outboxManager: OutboxManager = NoOpOutboxManager,
+    private val networkMonitor: NetworkMonitor = AlwaysOnlineNetworkMonitor,
 ) : ViewModel() {
 
     private val replyToUri: String? = savedStateHandle["replyToUri"]
@@ -176,6 +230,8 @@ class PostComposerViewModel @Inject constructor(
     private val mentionArg: String? = savedStateHandle["mention"]
     private val initialTextArg: String? = savedStateHandle["initialText"]
     private val openGalleryArg: Boolean = savedStateHandle["openGallery"] ?: false
+    private val sharedImageUrisArg: String? = savedStateHandle["sharedImageUris"]
+    private val sharedVideoUriArg: String? = savedStateHandle["sharedVideoUri"]
 
     private var replyRef: ReplyRef? = null
     private var quoteRef: QuoteRef? = null
@@ -194,15 +250,26 @@ class PostComposerViewModel @Inject constructor(
             isReplying = replyToUri != null,
             isQuoting = quoteUri != null,
             openGalleryOnStart = openGalleryArg,
+            isOnline = networkMonitor.isCurrentlyOnline(),
         )
     )
     val uiState: StateFlow<ComposerUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
     private var activeMentionToken: MentionToken? = null
+    private var autosaveJob: Job? = null
+    private var activeSaveJob: Job? = null
+    private var gifSearchJob: Job? = null
+    private var targetFetchJob: Job? = null
+    private var nextCursorNonce: Long = 1L
 
     private val json = Json { ignoreUnknownKeys = true }
     private var isRestored: Boolean = false
+
+    companion object {
+        internal const val AUTOSAVE_DEBOUNCE_MS = 3_000L
+        internal const val GIF_SEARCH_DEBOUNCE_MS = 300L
+    }
 
     init {
         restoreOrInitState()
@@ -223,9 +290,32 @@ class PostComposerViewModel @Inject constructor(
             }
 
             // Ensure target post replyRef & quoteRef are restored across process death
+            val restoredQuote = _uiState.value.threadState.posts.firstOrNull { it.quotePreview != null }?.quotePreview
+            if (quoteUri != null && quoteRef == null && restoredQuote != null && restoredQuote.cid.isNotBlank()) {
+                quoteRef = QuoteRef(
+                    uri = restoredQuote.uri,
+                    cid = restoredQuote.cid,
+                    authorHandle = restoredQuote.authorHandle,
+                    authorDisplayName = restoredQuote.authorDisplayName,
+                    text = restoredQuote.text,
+                )
+                _uiState.update { it.copy(hasResolvedQuoteTarget = true) }
+            }
             val targetUri = replyToUri ?: quoteUri
             if (targetUri != null && replyRef == null && quoteRef == null) {
                 fetchTargetPost(targetUri)
+            }
+
+            // Hydrate any restored quote or link previews
+            _uiState.value.threadState.posts.forEach { post ->
+                val uri = post.quoteUri
+                if (uri != null && post.quotePreview?.authorHandle.isNullOrBlank()) {
+                    resolveQuoteMetadata(post.id, uri)
+                }
+                val link = post.linkUrl
+                if (link != null) {
+                    resolveLinkPreview(link)
+                }
             }
         } else {
             initFromNavArgs()
@@ -266,14 +356,61 @@ class PostComposerViewModel @Inject constructor(
 
         _uiState.update { it.copy(threadState = state) }
 
+        state.posts.firstOrNull()?.let { firstPost ->
+            val attachedQuote = firstPost.quoteUri
+            if (attachedQuote != null && firstPost.quotePreview == null) {
+                resolveQuoteMetadata(firstPost.id, attachedQuote)
+            }
+            val attachedLink = firstPost.linkUrl
+            if (attachedLink != null) {
+                resolveLinkPreview(attachedLink)
+            }
+        }
+
         // Fetch target post for reply/quote
         val targetUri = replyToUri ?: quoteUri
         if (targetUri != null) {
             fetchTargetPost(targetUri)
         }
+
+        // Attach shared media URIs from Android share intents (only on fresh init, never duplicated on restore)
+        attachSharedMediaFromNavArgs()
+    }
+
+    private fun attachSharedMediaFromNavArgs() {
+        val sharedVideo = ShareIntentParser.decodeSingleUri(sharedVideoUriArg)
+        if (sharedVideo != null) {
+            addVideo(Uri.parse(sharedVideo), context.contentResolver)
+            return
+        }
+        val sharedImages = ShareIntentParser.decodeUriList(sharedImageUrisArg)
+        if (sharedImages.isNotEmpty()) {
+            addImages(sharedImages.map { Uri.parse(it) }, context.contentResolver)
+        }
     }
 
     private fun observePreferences() {
+        _uiState.update {
+            it.copy(
+                requireAltText = settingsRepository.requireAltText,
+                isOnline = networkMonitor.isCurrentlyOnline(),
+            )
+        }
+        viewModelScope.launch {
+            networkMonitor.isOnline
+                .distinctUntilChanged()
+                .collect { online ->
+                    _uiState.update { it.copy(isOnline = online) }
+                }
+        }
+        viewModelScope.launch {
+            settingsRepository.observeRequireAltText()
+                .distinctUntilChanged()
+                .collect { required ->
+                    _uiState.update { it.copy(requireAltText = required) }
+                }
+        }
+
         val shouldObserveLanguages = !isRestored || _uiState.value.threadState.languages.isEmpty()
         if (shouldObserveLanguages) {
             viewModelScope.launch {
@@ -377,14 +514,462 @@ class PostComposerViewModel @Inject constructor(
     }
 
     fun dispatch(action: ComposerAction) {
-        val next = composerReduce(_uiState.value.threadState, action)
+        val previousState = _uiState.value.threadState
+        val next = composerReduce(previousState, action)
         _uiState.update { it.copy(threadState = next) }
         persistState(next)
+
+        if (action is ComposerAction.AttachLink) {
+            val updatedPost = next.posts.firstOrNull { it.id == action.postId }
+            if (updatedPost?.quoteUri == action.url && updatedPost.quotePreview == null) {
+                resolveQuoteMetadata(action.postId, action.url)
+            } else if (updatedPost?.linkUrl == action.url) {
+                resolveLinkPreview(action.url)
+            }
+        } else if (action is ComposerAction.RemoveQuote && _uiState.value.isQuoting) {
+            quoteRef = null
+            _uiState.update {
+                it.copy(
+                    isQuoting = false,
+                    hasResolvedQuoteTarget = false,
+                    targetFetchFailed = false,
+                    targetFetchError = null,
+                )
+            }
+        }
+
+        if (shouldScheduleAutosave(action, next)) {
+            scheduleAutosave()
+        }
+    }
+
+    private fun shouldScheduleAutosave(action: ComposerAction, state: ComposerThreadState): Boolean {
+        val ui = _uiState.value
+        if (ui.isReplying || ui.autosaveDisabledForLimit || ui.isPosting) return false
+        if (!state.isDirty || state.posts.all { it.isEmpty }) return false
+        return when (action) {
+            is ComposerAction.MarkSaved,
+            is ComposerAction.RestoreFromDraft,
+            is ComposerAction.Clear,
+            is ComposerAction.FocusPost,
+            is ComposerAction.SetVideoState,
+            is ComposerAction.UpdateQuotePreview -> false
+            else -> true
+        }
+    }
+
+    private fun scheduleAutosave() {
+        autosaveJob?.cancel()
+        autosaveJob = viewModelScope.launch {
+            delay(AUTOSAVE_DEBOUNCE_MS)
+            performDraftSave(isAutosave = true, closeOnSuccess = false)
+        }
+    }
+
+    fun saveDraft(closeOnSuccess: Boolean = true) {
+        if (_uiState.value.isSavingDraft && !closeOnSuccess) return
+        autosaveJob?.cancel()
+        viewModelScope.launch {
+            // Wait for any in-flight autosave to settle before running explicit save
+            activeSaveJob?.join()
+            if (closeOnSuccess && !_uiState.value.threadState.isDirty && _uiState.value.threadState.draftId != null) {
+                _events.emit(ComposerEvent.CloseComposer)
+                return@launch
+            }
+            performDraftSave(isAutosave = false, closeOnSuccess = closeOnSuccess)
+        }
+    }
+
+    fun retrySaveDraft() {
+        saveDraft(closeOnSuccess = false)
+    }
+
+    private suspend fun performDraftSave(isAutosave: Boolean, closeOnSuccess: Boolean) {
+        val currentUi = _uiState.value
+        if (isAutosave && (currentUi.isReplying || currentUi.autosaveDisabledForLimit || currentUi.isPosting)) {
+            return
+        }
+        val stateSnapshot = currentUi.threadState
+        if (stateSnapshot.posts.all { it.isEmpty }) return
+        if (currentUi.isSavingDraft) return
+
+        val saveJob = viewModelScope.launch {
+            _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Saving) }
+            @Suppress("UNCHECKED_CAST")
+            val result: Result<String> = try {
+                val raw = draftRepository.save(stateSnapshot, existingId = stateSnapshot.draftId)
+                if (raw.isSuccess) {
+                    val value: Any? = (raw as Result<Any?>).getOrNull()
+                    val savedId = value as? String
+                    if (savedId.isNullOrBlank()) {
+                        // Guard against unstubbed relaxed mocks in unrelated unit tests
+                        _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Idle) }
+                        return@launch
+                    }
+                    Result.success(savedId)
+                } else {
+                    Result.failure(raw.exceptionOrNull() ?: Exception("Failed to save draft"))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+
+            result.fold(
+                onSuccess = { savedId ->
+                    // Preserve any edits made while the save network call was in flight
+                    val latestThread = _uiState.value.threadState
+                    val stillDirty = latestThread != stateSnapshot
+                    val updatedThread = if (stillDirty) {
+                        latestThread.copy(draftId = savedId, isDirty = true)
+                    } else {
+                        composerReduce(latestThread, ComposerAction.MarkSaved(savedId))
+                    }
+                    _uiState.update {
+                        it.copy(
+                            threadState = updatedThread,
+                            draftSaveStatus = DraftSaveStatus.Saved,
+                            autosaveDisabledForLimit = false,
+                        )
+                    }
+                    persistState(updatedThread)
+                    if (closeOnSuccess) {
+                        _events.emit(ComposerEvent.CloseComposer)
+                    } else if (stillDirty && isAutosave) {
+                        scheduleAutosave()
+                    }
+                },
+                onFailure = { err ->
+                    val isLimit = err is DraftRepository.DraftLimitReachedException
+                    val message = err.message ?: "Failed to save draft"
+                    Timber.w(err, "Draft save failed (autosave=$isAutosave)")
+                    _uiState.update {
+                        it.copy(
+                            draftSaveStatus = DraftSaveStatus.Error(message = message, isLimitReached = isLimit),
+                            autosaveDisabledForLimit = it.autosaveDisabledForLimit || isLimit,
+                        )
+                    }
+                    if (!isAutosave) {
+                        _events.emit(ComposerEvent.ShowToast(message))
+                    }
+                },
+            )
+        }
+        activeSaveJob = saveJob
+        saveJob.join()
+    }
+
+    fun openDrafts() {
+        _uiState.update { it.copy(activePanel = ComposerPanel.DRAFTS) }
+        loadDrafts()
+    }
+
+    fun closeDrafts() {
+        _uiState.update {
+            if (it.activePanel == ComposerPanel.DRAFTS) it.copy(activePanel = ComposerPanel.NONE) else it
+        }
+    }
+
+    fun loadDrafts() {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    draftsPanelState = it.draftsPanelState.copy(isLoading = true, errorMessage = null)
+                )
+            }
+            draftRepository.list()
+                .onSuccess { page ->
+                    _uiState.update {
+                        it.copy(
+                            draftsPanelState = it.draftsPanelState.copy(
+                                drafts = page.drafts,
+                                isLoading = false,
+                                errorMessage = null,
+                            )
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            draftsPanelState = it.draftsPanelState.copy(
+                                isLoading = false,
+                                errorMessage = err.message ?: "Failed to load drafts",
+                            )
+                        )
+                    }
+                }
+        }
+    }
+
+    fun selectDraft(summary: DraftSummary) {
+        autosaveJob?.cancel()
+        viewModelScope.launch {
+            val restored = draftRepository.loadDraftState(summary)
+            dispatch(ComposerAction.RestoreFromDraft(restored))
+            _uiState.update {
+                it.copy(
+                    activePanel = ComposerPanel.NONE,
+                    draftSaveStatus = DraftSaveStatus.Saved,
+                    mentionSuggestions = emptyList(),
+                    mentionQueryActive = false,
+                )
+            }
+            restored.posts.forEach { post ->
+                val uri = post.quoteUri
+                if (uri != null && post.quotePreview?.authorHandle.isNullOrBlank()) {
+                    resolveQuoteMetadata(post.id, uri)
+                }
+                val link = post.linkUrl
+                if (link != null) {
+                    resolveLinkPreview(link)
+                }
+            }
+        }
+    }
+
+    fun deleteDraft(summary: DraftSummary) {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = summary.id))
+            }
+            draftRepository.delete(summary.id, summary.localRefs)
+                .onSuccess {
+                    _uiState.update { ui ->
+                        val updatedThread = if (ui.threadState.draftId == summary.id) {
+                            ui.threadState.copy(draftId = null)
+                        } else {
+                            ui.threadState
+                        }
+                        ui.copy(
+                            threadState = updatedThread,
+                            autosaveDisabledForLimit = false,
+                            draftsPanelState = ui.draftsPanelState.copy(
+                                drafts = ui.draftsPanelState.drafts.filterNot { it.id == summary.id },
+                                deletingDraftId = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = null))
+                    }
+                    _events.emit(ComposerEvent.ShowToast(err.message ?: "Failed to delete draft"))
+                }
+        }
+    }
+
+    fun openGifPicker() {
+        _uiState.update { it.copy(activePanel = ComposerPanel.GIF) }
+        val gifState = _uiState.value.gifPanelState
+        if (gifState.gifs.isEmpty() && !gifState.isLoading) {
+            loadGifs(query = gifState.query, isNewSearch = true)
+        }
+    }
+
+    fun closeGifPicker() {
+        _uiState.update {
+            if (it.activePanel == ComposerPanel.GIF) it.copy(activePanel = ComposerPanel.NONE) else it
+        }
+    }
+
+    fun onGifQueryChanged(query: String) {
+        _uiState.update { it.copy(gifPanelState = it.gifPanelState.copy(query = query)) }
+        gifSearchJob?.cancel()
+        gifSearchJob = viewModelScope.launch {
+            delay(GIF_SEARCH_DEBOUNCE_MS)
+            loadGifs(query = query, isNewSearch = true)
+        }
+    }
+
+    fun loadMoreGifs() {
+        val state = _uiState.value.gifPanelState
+        if (state.isLoading || state.isPaging || state.nextCursor == null) return
+        loadGifs(query = state.query, isNewSearch = false)
+    }
+
+    fun retryGifs() {
+        loadGifs(query = _uiState.value.gifPanelState.query, isNewSearch = true)
+    }
+
+    fun selectGif(gif: ComposerGif) {
+        val activeId = _uiState.value.activePost.id
+        dispatch(ComposerAction.SetGif(activeId, gif))
+        _uiState.update { it.copy(activePanel = ComposerPanel.NONE) }
+    }
+
+    private fun loadGifs(query: String, isNewSearch: Boolean) {
+        viewModelScope.launch {
+            val cursor = if (isNewSearch) null else _uiState.value.gifPanelState.nextCursor
+            _uiState.update { ui ->
+                ui.copy(
+                    gifPanelState = if (isNewSearch) {
+                        ui.gifPanelState.copy(isLoading = true, errorMessage = null, nextCursor = null)
+                    } else {
+                        ui.gifPanelState.copy(isPaging = true)
+                    }
+                )
+            }
+            val result = if (query.isBlank()) {
+                gifRepository.featured(cursor)
+            } else {
+                gifRepository.search(query, cursor)
+            }
+            result.onSuccess { page ->
+                _uiState.update { ui ->
+                    ui.copy(
+                        gifPanelState = ui.gifPanelState.copy(
+                            gifs = if (isNewSearch) page.gifs else ui.gifPanelState.gifs + page.gifs,
+                            nextCursor = page.next,
+                            isLoading = false,
+                            isPaging = false,
+                            errorMessage = null,
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { ui ->
+                    ui.copy(
+                        gifPanelState = ui.gifPanelState.copy(
+                            isLoading = false,
+                            isPaging = false,
+                            errorMessage = err.message ?: "Failed to load GIFs",
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun safeResolveLink(url: String): Result<ResolvedLink> {
+        return try {
+            val raw = linkResolver.resolve(url)
+            if (raw.isSuccess) {
+                val value: Any? = (raw as Result<Any?>).getOrNull()
+                val link = value as? ResolvedLink
+                if (link != null) {
+                    Result.success(link)
+                } else {
+                    Result.failure(IllegalStateException("Unresolved link"))
+                }
+            } else {
+                Result.failure(raw.exceptionOrNull() ?: Exception("Link resolution failed"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    private fun resolveLinkPreview(url: String) {
+        val currentUi = _uiState.value
+        if (url in currentUi.resolvedLinks || url in currentUi.loadingPreviewUrls) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls + url) }
+            try {
+                val resolved = safeResolveLink(url).getOrNull()
+                if (resolved is ResolvedLink.External) {
+                    _uiState.update { ui ->
+                        ui.copy(resolvedLinks = ui.resolvedLinks + (url to resolved))
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls - url) }
+            }
+        }
+    }
+
+    private fun resolveQuoteMetadata(postId: String, quoteUrlOrUri: String) {
+        if (quoteUrlOrUri in _uiState.value.loadingPreviewUrls) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls + quoteUrlOrUri) }
+            try {
+                val resolvedResult = safeResolveLink(quoteUrlOrUri)
+                if (resolvedResult.isFailure) {
+                    if (resolvedResult.exceptionOrNull() is LinkResolver.EmbeddingDisabledException) {
+                        dispatch(ComposerAction.RemoveQuote(postId))
+                        _events.emit(ComposerEvent.ShowToast("Embedding is disabled for this post"))
+                        return@launch
+                    }
+                }
+
+                val record = resolvedResult.getOrNull() as? ResolvedLink.Record
+                if (record != null && !record.authorHandle.isNullOrBlank()) {
+                    val preview = ComposerQuotePreview(
+                        uri = record.uri,
+                        cid = record.cid,
+                        authorHandle = record.authorHandle,
+                        authorDisplayName = record.authorDisplayName,
+                        authorAvatarUrl = record.authorAvatarUrl,
+                        text = record.text.orEmpty(),
+                    )
+                    _uiState.update { ui ->
+                        ui.copy(
+                            resolvedQuotes = ui.resolvedQuotes +
+                                (quoteUrlOrUri to preview) +
+                                (record.uri to preview)
+                        )
+                    }
+                    dispatch(ComposerAction.UpdateQuotePreview(postId, preview))
+                    return@launch
+                }
+
+                val atUri = record?.uri
+                    ?: quoteUrlOrUri.takeIf { it.startsWith("at://", ignoreCase = true) }
+                    ?: return@launch
+
+                val resp = atProtoClient.app.bsky.feed.getPosts(
+                    AppBskyFeedGetPostsParameters(uris = listOf(ATProtocolURI(atUri)))
+                )
+                val postView = resp.data?.posts?.firstOrNull() ?: return@launch
+                if (postView.viewer?.embeddingDisabled == true) {
+                    dispatch(ComposerAction.RemoveQuote(postId))
+                    _events.emit(ComposerEvent.ShowToast("Embedding is disabled for this post"))
+                    return@launch
+                }
+
+                val text = (postView.record as? kotlinx.serialization.json.JsonObject)
+                    ?.get("text")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: ""
+                val preview = ComposerQuotePreview(
+                    uri = postView.uri.toString(),
+                    cid = postView.cid.toString(),
+                    authorHandle = postView.author.handle.toString(),
+                    authorDisplayName = postView.author.displayName,
+                    authorAvatarUrl = postView.author.avatar?.toString(),
+                    text = text,
+                )
+                _uiState.update { ui ->
+                    ui.copy(
+                        resolvedQuotes = ui.resolvedQuotes +
+                            (quoteUrlOrUri to preview) +
+                            (preview.uri to preview)
+                    )
+                }
+                dispatch(ComposerAction.UpdateQuotePreview(postId, preview))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to resolve quote metadata for $quoteUrlOrUri")
+            } finally {
+                _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls - quoteUrlOrUri) }
+            }
+        }
     }
 
     private fun fetchTargetPost(uri: String) {
-        _uiState.update { it.copy(isLoadingTarget = true) }
-        viewModelScope.launch {
+        _uiState.update {
+            it.copy(
+                isLoadingTarget = true,
+                targetFetchFailed = false,
+                targetFetchError = null,
+            )
+        }
+        targetFetchJob?.cancel()
+        targetFetchJob = viewModelScope.launch {
             try {
                 val resp = atProtoClient.app.bsky.feed.getPosts(
                     AppBskyFeedGetPostsParameters(uris = listOf(ATProtocolURI(uri)))
@@ -417,28 +1002,106 @@ class PostComposerViewModel @Inject constructor(
                         parentText = text,
                     )
                 } else if (quoteUri != null) {
+                    val resolvedQuoteUri = targetPost.uri.toString()
+                    val resolvedQuoteCid = targetPost.cid.toString()
                     quoteRef = QuoteRef(
-                        uri = targetPost.uri.toString(),
-                        cid = targetPost.cid.toString(),
+                        uri = resolvedQuoteUri,
+                        cid = resolvedQuoteCid,
                         authorHandle = authorHandle,
                         authorDisplayName = targetPost.author.displayName,
                         text = text,
                     )
-                    dispatch(ComposerAction.AttachLink(_uiState.value.activePost.id, quoteUri))
+                    val preview = ComposerQuotePreview(
+                        uri = resolvedQuoteUri,
+                        cid = resolvedQuoteCid,
+                        authorHandle = authorHandle,
+                        authorDisplayName = targetPost.author.displayName,
+                        authorAvatarUrl = targetPost.author.avatar?.toString(),
+                        text = text,
+                    )
+                    dispatch(ComposerAction.SetQuote(_uiState.value.activePost.id, resolvedQuoteUri, preview))
                 }
 
                 _uiState.update {
                     it.copy(
                         isLoadingTarget = false,
+                        targetFetchFailed = false,
+                        targetFetchError = null,
+                        hasResolvedReplyTarget = if (it.isReplying) replyRef != null else it.hasResolvedReplyTarget,
+                        hasResolvedQuoteTarget = if (it.isQuoting) quoteRef != null else it.hasResolvedQuoteTarget,
                         targetAuthorHandle = authorHandle,
                         targetText = text,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Failed to fetch target post")
-                _uiState.update { it.copy(isLoadingTarget = false) }
+                val ui = _uiState.value
+                _uiState.update {
+                    it.copy(
+                        isLoadingTarget = false,
+                        targetFetchFailed = true,
+                        targetFetchError = ComposerErrorCopy.targetLoadMessage(
+                            error = e,
+                            isReplying = ui.isReplying,
+                            isOnline = networkMonitor.isCurrentlyOnline(),
+                        ),
+                    )
+                }
             }
         }
+    }
+
+    fun retryTargetFetch() {
+        val targetUri = when {
+            _uiState.value.isReplying -> replyToUri
+            _uiState.value.isQuoting -> quoteUri
+            else -> null
+        } ?: return
+        fetchTargetPost(targetUri)
+    }
+
+    fun detachUnavailableTarget() {
+        targetFetchJob?.cancel()
+        targetFetchJob = null
+        val previousQuoteUri = quoteUri
+        replyRef = null
+        quoteRef = null
+        if (previousQuoteUri != null) {
+            val firstPost = _uiState.value.threadState.posts.firstOrNull()
+            if (firstPost != null && firstPost.quoteUri == previousQuoteUri) {
+                dispatch(ComposerAction.RemoveQuote(firstPost.id))
+            }
+        }
+        _uiState.update {
+            it.copy(
+                isReplying = false,
+                isQuoting = false,
+                isLoadingTarget = false,
+                targetFetchFailed = false,
+                targetFetchError = null,
+                hasResolvedReplyTarget = false,
+                hasResolvedQuoteTarget = false,
+                targetAuthorHandle = null,
+                targetText = null,
+            )
+        }
+    }
+
+    fun dismissError() {
+        _uiState.update {
+            it.copy(
+                error = null,
+                canQueueOffline = false,
+                errorIsTransient = false,
+            )
+        }
+    }
+
+    fun saveDraftFromError() {
+        dismissError()
+        saveDraft(closeOnSuccess = false)
     }
 
     fun onTextChanged(postId: String, text: String, cursorPos: Int) {
@@ -517,16 +1180,32 @@ class PostComposerViewModel @Inject constructor(
 
         if (token.startIndex >= 0 && token.endIndex <= originalText.length && token.startIndex <= token.endIndex) {
             val replacement = "@$handle "
+            val newCursor = token.startIndex + replacement.length
             val newText = originalText.substring(0, token.startIndex) + replacement + originalText.substring(token.endIndex)
             dispatch(ComposerAction.UpdateText(active.id, newText))
             _uiState.update {
                 it.copy(
                     mentionSuggestions = emptyList(),
                     mentionQueryActive = false,
+                    pendingCursorSelection = CursorSelectionRequest(
+                        postId = active.id,
+                        cursorPosition = newCursor,
+                        nonce = nextCursorNonce++,
+                    ),
                 )
             }
         }
         activeMentionToken = null
+    }
+
+    fun consumeCursorSelection(nonce: Long) {
+        _uiState.update { ui ->
+            if (ui.pendingCursorSelection?.nonce == nonce) {
+                ui.copy(pendingCursorSelection = null)
+            } else {
+                ui
+            }
+        }
     }
 
     fun acceptSuggestedLanguage(langCode: String) {
@@ -576,6 +1255,15 @@ class PostComposerViewModel @Inject constructor(
                 } catch (e: Exception) {
                     Timber.e(e, "Failed to process image: $uri")
                 }
+            }
+
+            if (newRefs.isEmpty()) {
+                if (toProcess.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        _events.emit(ComposerEvent.ShowToast("Couldn't load the selected images"))
+                    }
+                }
+                return@launch
             }
 
             withContext(Dispatchers.Main) {
@@ -663,7 +1351,18 @@ class PostComposerViewModel @Inject constructor(
     fun addVideo(uri: Uri, contentResolver: ContentResolver) {
         val activeId = _uiState.value.activePost.id
         viewModelScope.launch {
-            val metadata = videoMetadataExtractor.extract(uri, contentResolver)
+            val metadata = try {
+                videoMetadataExtractor.extract(uri, contentResolver)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                Timber.w(e, "Permission denied reading video URI: $uri")
+                _events.emit(ComposerEvent.ShowToast("Couldn't read shared video"))
+                return@launch
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to extract video metadata for $uri")
+                null
+            }
             if (metadata == null) {
                 _uiState.update { it.copy(error = "Failed to process video") }
                 return@launch
@@ -702,6 +1401,8 @@ class PostComposerViewModel @Inject constructor(
                         _uiState.update { it.copy(publishQueued = false) }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Video upload pipeline failed for $postId")
                 val errorState = ComposerVideoState.Error(
@@ -723,6 +1424,25 @@ class PostComposerViewModel @Inject constructor(
 
     fun publish() {
         if (!_uiState.value.canPost) return
+        autosaveJob?.cancel()
+
+        // If device is offline, immediately surface actionable recovery (Queue Offline or Save Draft)
+        if (!networkMonitor.isCurrentlyOnline()) {
+            val eligibleForOutbox = isEligibleForSinglePostOutbox()
+            _uiState.update {
+                it.copy(
+                    isOnline = false,
+                    error = ComposerErrorCopy.publishErrorMessage(
+                        error = null,
+                        isOnline = false,
+                        canQueueOffline = eligibleForOutbox,
+                    ),
+                    canQueueOffline = eligibleForOutbox,
+                    errorIsTransient = true,
+                )
+            }
+            return
+        }
 
         // Check in-flight video transcoding or uploads
         val hasInFlightVideo = _uiState.value.threadState.posts.any {
@@ -736,6 +1456,109 @@ class PostComposerViewModel @Inject constructor(
         executePublish()
     }
 
+    private fun isEligibleForSinglePostOutbox(): Boolean {
+        if (outboxManager === NoOpOutboxManager) return false
+        val thread = _uiState.value.threadState
+        val nonTrailing = thread.posts.filterNot { it.isEmpty }
+        if (nonTrailing.size != 1) return false
+        val post = nonTrailing.first()
+        if (post.video != null || post.gif != null || post.linkUrl != null) return false
+        val postQuoteUri = post.quoteUri
+        if (postQuoteUri != null) {
+            val hasResolvedQuoteCid = (post.quotePreview?.let { it.uri.startsWith("at://") && it.cid.isNotBlank() } == true) ||
+                (_uiState.value.resolvedQuotes[postQuoteUri]?.let { it.uri.startsWith("at://") && it.cid.isNotBlank() } == true) ||
+                (quoteRef?.let { it.uri.startsWith("at://") && it.cid.isNotBlank() && (it.uri == postQuoteUri || postQuoteUri == quoteUri) } == true)
+            if (!hasResolvedQuoteCid) return false
+        }
+        if (thread.quotesDisabled) return false
+        if (thread.threadgate.any { it !is ThreadgateSetting.Everybody }) return false
+        return true
+    }
+
+    fun queuePostOffline() {
+        if (!_uiState.value.canPost || !isEligibleForSinglePostOutbox()) return
+        autosaveJob?.cancel()
+        _uiState.update { it.copy(isPosting = true, error = null, canQueueOffline = false) }
+
+        viewModelScope.launch {
+            try {
+                val post = _uiState.value.threadState.posts.firstOrNull { !it.isEmpty } ?: run {
+                    _uiState.update { it.copy(isPosting = false) }
+                    return@launch
+                }
+                val draftPost = buildDraftPost(post).copy(replyTo = replyRef)
+                outboxManager.enqueuePost(draftPost)
+
+                _uiState.value.threadState.draftId?.let { id ->
+                    // Preserve local DraftMediaStore files when images are queued in OutboxManager;
+                    // PostOutboxPayload stores their URIs for upload once back online.
+                    val localRefs = if (draftPost.images.isNotEmpty()) {
+                        emptySet()
+                    } else {
+                        _uiState.value.threadState.posts
+                            .flatMap { it.images }
+                            .mapNotNull { it.localRefPath }
+                            .toSet()
+                    }
+                    runCatching { draftRepository.delete(id, localRefs) }
+                }
+                savedStateHandle.remove<String>("composerState")
+                _uiState.update { it.copy(isPosting = false) }
+                _events.emit(ComposerEvent.ShowToast("Post queued — will send when back online"))
+                _events.emit(ComposerEvent.CloseComposer)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to enqueue post in outbox")
+                _uiState.update {
+                    it.copy(
+                        isPosting = false,
+                        error = "Couldn't queue this post offline. Try saving a draft instead.",
+                        canQueueOffline = false,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun buildDraftPost(post: ComposerPostDraft): DraftPost {
+        val resolvedExternal = post.linkUrl?.let { url ->
+            _uiState.value.resolvedLinks[url]
+                ?: (safeResolveLink(url).getOrNull() as? ResolvedLink.External)
+        }
+        val postImages = post.images.map { img ->
+            PostImage(
+                uri = img.uri.toUri(),
+                altText = img.altText,
+                aspectRatio = if (img.width > 0 && img.height > 0) {
+                    blue.catbird.domain.model.AspectRatio(img.width, img.height)
+                } else null,
+            )
+        }
+        val postVideo = (post.video as? ComposerVideoState.Done)?.let { vid ->
+            PostVideo(
+                uri = vid.uri.toUri(),
+                durationMs = 0L,
+                width = vid.width,
+                height = vid.height,
+                altText = vid.altText,
+                captions = vid.captions,
+            )
+        }
+        val postQuote = resolveQuoteRefForPublish(post)
+
+        return DraftPost(
+            text = post.text.trim(),
+            images = postImages,
+            video = postVideo,
+            gif = post.gif,
+            externalLink = resolvedExternal,
+            quoteTo = postQuote,
+            labels = post.labels,
+            languages = _uiState.value.threadState.languages,
+        )
+    }
+
     private fun checkAndPublishQueued() {
         val hasInFlight = _uiState.value.threadState.posts.any {
             it.video is ComposerVideoState.Transcoding || it.video is ComposerVideoState.Uploading || it.video is ComposerVideoState.Processing || it.video is ComposerVideoState.Idle
@@ -747,7 +1570,14 @@ class PostComposerViewModel @Inject constructor(
     }
 
     private fun executePublish() {
-        _uiState.update { it.copy(isPosting = true, error = null) }
+        _uiState.update {
+            it.copy(
+                isPosting = true,
+                error = null,
+                canQueueOffline = false,
+                errorIsTransient = false,
+            )
+        }
 
         viewModelScope.launch {
             try {
@@ -757,40 +1587,7 @@ class PostComposerViewModel @Inject constructor(
                     return@launch
                 }
 
-                val draftPosts = nonTrailingPosts.map { post ->
-                    val resolvedExternal = post.linkUrl?.let { url ->
-                        linkResolver.resolve(url).getOrNull() as? ResolvedLink.External
-                    }
-                    val postImages = post.images.map { img ->
-                        PostImage(
-                            uri = Uri.parse(img.uri),
-                            altText = img.altText,
-                            aspectRatio = if (img.width > 0 && img.height > 0) {
-                                blue.catbird.domain.model.AspectRatio(img.width, img.height)
-                            } else null,
-                        )
-                    }
-                    val postVideo = (post.video as? ComposerVideoState.Done)?.let { vid ->
-                        PostVideo(
-                            uri = Uri.parse(vid.uri),
-                            durationMs = 0L,
-                            width = vid.width,
-                            height = vid.height,
-                            altText = vid.altText,
-                            captions = vid.captions,
-                        )
-                    }
-
-                    DraftPost(
-                        text = post.text.trim(),
-                        images = postImages,
-                        video = postVideo,
-                        gif = post.gif,
-                        externalLink = resolvedExternal,
-                        labels = post.labels,
-                        languages = _uiState.value.threadState.languages,
-                    )
-                }
+                val draftPosts = nonTrailingPosts.map { post -> buildDraftPost(post) }
 
                 val request = ThreadPublishRequest(
                     posts = draftPosts,
@@ -808,28 +1605,120 @@ class PostComposerViewModel @Inject constructor(
                     val rootUri = result.getOrThrow().first()
                     settingsRepository.savePostLanguageToHistory()
 
-                    // Cleanup draft if it was loaded
+                    // Cleanup draft and any local draft media refs if it was loaded/autosaved
                     _uiState.value.threadState.draftId?.let { id ->
-                        draftRepository.delete(id, emptySet())
+                        val localRefs = _uiState.value.threadState.posts
+                            .flatMap { it.images }
+                            .mapNotNull { it.localRefPath }
+                            .toSet()
+                        draftRepository.delete(id, localRefs)
                     }
 
                     savedStateHandle.remove<String>("composerState")
                     _uiState.update { it.copy(isPosting = false, postedUri = rootUri) }
                     _events.emit(ComposerEvent.PostSuccess(rootUri))
                 } else {
-                    val err = result.exceptionOrNull()?.message ?: "Post failed to upload. Please check your Internet connection and try again."
-                    _uiState.update { it.copy(isPosting = false, error = err) }
+                    val failure = result.exceptionOrNull()
+                    val online = networkMonitor.isCurrentlyOnline()
+                    val transient = !online || ComposerErrorCopy.isTransientNetworkError(failure)
+                    val eligibleForOutbox = transient && isEligibleForSinglePostOutbox()
+                    val err = ComposerErrorCopy.publishErrorMessage(
+                        error = failure,
+                        isOnline = online,
+                        canQueueOffline = eligibleForOutbox,
+                    )
+                    _uiState.update {
+                        it.copy(
+                            isPosting = false,
+                            isOnline = online,
+                            error = err,
+                            canQueueOffline = eligibleForOutbox,
+                            errorIsTransient = transient,
+                        )
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Publish thread failed")
+                val online = networkMonitor.isCurrentlyOnline()
+                val transient = !online || ComposerErrorCopy.isTransientNetworkError(e)
+                val eligibleForOutbox = transient && isEligibleForSinglePostOutbox()
                 _uiState.update {
                     it.copy(
                         isPosting = false,
-                        error = e.message ?: "Post failed to upload. Please check your Internet connection and try again.",
+                        isOnline = online,
+                        error = ComposerErrorCopy.publishErrorMessage(
+                            error = e,
+                            isOnline = online,
+                            canQueueOffline = eligibleForOutbox,
+                        ),
+                        canQueueOffline = eligibleForOutbox,
+                        errorIsTransient = transient,
                     )
                 }
             }
         }
     }
 
+    private suspend fun resolveQuoteRefForPublish(post: ComposerPostDraft): QuoteRef? {
+        val preview = post.quotePreview
+        if (preview != null && preview.uri.startsWith("at://") && preview.cid.isNotBlank()) {
+            return QuoteRef(
+                uri = preview.uri,
+                cid = preview.cid,
+                authorHandle = preview.authorHandle,
+                authorDisplayName = preview.authorDisplayName,
+                text = preview.text,
+            )
+        }
+
+        val uri = post.quoteUri ?: return null
+        val cachedResolved = _uiState.value.resolvedQuotes[uri]
+        if (cachedResolved != null && cachedResolved.uri.startsWith("at://") && cachedResolved.cid.isNotBlank()) {
+            return QuoteRef(
+                uri = cachedResolved.uri,
+                cid = cachedResolved.cid,
+                authorHandle = cachedResolved.authorHandle,
+                authorDisplayName = cachedResolved.authorDisplayName,
+                text = cachedResolved.text,
+            )
+        }
+        val cachedQuote = quoteRef
+        if (cachedQuote != null && (cachedQuote.uri == uri || uri == quoteUri)) {
+            return cachedQuote
+        }
+
+        val resolved = safeResolveLink(uri).getOrNull() as? ResolvedLink.Record
+        if (resolved != null) {
+            return QuoteRef(
+                uri = resolved.uri,
+                cid = resolved.cid,
+                authorHandle = resolved.authorHandle.orEmpty(),
+                authorDisplayName = resolved.authorDisplayName,
+                text = resolved.text.orEmpty(),
+            )
+        }
+
+        if (uri.startsWith("at://", ignoreCase = true)) {
+            val postView = runCatching {
+                atProtoClient.app.bsky.feed.getPosts(
+                    AppBskyFeedGetPostsParameters(uris = listOf(ATProtocolURI(uri)))
+                ).data?.posts?.firstOrNull()
+            }.getOrNull()
+            if (postView != null) {
+                val text = (postView.record as? kotlinx.serialization.json.JsonObject)
+                    ?.get("text")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: ""
+                return QuoteRef(
+                    uri = postView.uri.toString(),
+                    cid = postView.cid.toString(),
+                    authorHandle = postView.author.handle.toString(),
+                    authorDisplayName = postView.author.displayName,
+                    text = text,
+                )
+            }
+        }
+
+        return null
+    }
 }

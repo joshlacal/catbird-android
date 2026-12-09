@@ -31,8 +31,10 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Catbird.Splash">
+        android:theme="@style/Theme.Catbird.Splash"
+        tools:targetApi="33">
         <meta-data android:name="asset_statements" android:resource="@string/passkey_asset_statements" />
         <provider
             android:name="androidx.startup.InitializationProvider"
@@ -108,6 +110,18 @@
                     android:scheme="https"
                     android:host="bsky.app"
                     android:path="/messages" />
+                <data
+                    android:scheme="https"
+                    android:host="bsky.app"
+                    android:pathPrefix="/starter-pack" />
+                <data
+                    android:scheme="https"
+                    android:host="bsky.app"
+                    android:pathPrefix="/start" />
+                <data
+                    android:scheme="https"
+                    android:host="bsky.app"
+                    android:pathPrefix="/starter-pack-short" />
             </intent-filter>
 
             <!-- Deep links: at:// URIs -->
@@ -148,6 +162,13 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
 
+            <!-- Share intents: receive single video -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+
             <!-- Share intents: receive multiple images -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
@@ -160,6 +181,22 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <activity
+            android:name=".services.notifications.NotificationTrampolineActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
 
         <service
             android:name=".services.notifications.MLSNotificationHandler"

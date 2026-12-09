@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 
-import java.util.Properties
+import java.io.ByteArrayOutputStream
 import java.net.URI
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -26,14 +30,15 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.baselineprofile)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.detekt)
 }
 
-fun buildConfigString(value: String): String =
-    "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 fun localBuildSetting(
     name: String,
-    providers: org.gradle.api.provider.ProviderFactory
+    providers: org.gradle.api.provider.ProviderFactory,
 ): String =
     providers.gradleProperty(name).orNull
         ?: providers.environmentVariable(name).orNull
@@ -48,24 +53,201 @@ val fixtureRes = providers.gradleProperty("catbirdFixtureResources").orNull
 if (listOf(fixtureGateway, fixtureDelivery, fixtureDeliveryDid, fixtureRes).any { it != null }) {
     for (origin in listOf(fixtureGateway, fixtureDelivery)) {
         val uri = URI(requireNotNull(origin))
-        require(uri.scheme == "https" && uri.host?.endsWith(".request-fixture.catbird.blue") == true &&
-            uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
-            uri.path.orEmpty().trim('/').isEmpty()) { "Invalid fixture origin" }
+        require(
+            uri.scheme == "https" &&
+                uri.host?.endsWith(".request-fixture.catbird.blue") == true &&
+                uri.rawUserInfo == null &&
+                uri.rawQuery == null &&
+                uri.rawFragment == null &&
+                uri.path
+                    .orEmpty()
+                    .trim('/')
+                    .isEmpty(),
+        ) { "Invalid fixture origin" }
     }
     require(fixtureDeliveryDid?.startsWith("did:web:") == true && !fixtureRes.isNullOrBlank())
 }
 
+data class ReleaseSigningResolution(
+    val storeFile: File? = null,
+    val storePassword: String? = null,
+    val keyAlias: String? = null,
+    val keyPassword: String? = null,
+    val usingLocalDebugFallback: Boolean = false,
+    val validationError: String? = null,
+)
+
+fun resolveReleaseSigning(): ReleaseSigningResolution {
+    val props = Properties()
+    val propsFile = rootProject.file("keystore.properties")
+    if (propsFile.isFile) {
+        propsFile.inputStream().use { props.load(it) }
+    }
+
+    fun readSigningField(
+        propKey: String,
+        envKey: String,
+    ): String? =
+        props.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+
+    val storePath = readSigningField("storeFile", "CATBIRD_RELEASE_STORE_FILE")
+    val storePass = readSigningField("storePassword", "CATBIRD_RELEASE_STORE_PASSWORD")
+    val alias = readSigningField("keyAlias", "CATBIRD_RELEASE_KEY_ALIAS")
+    val keyPass = readSigningField("keyPassword", "CATBIRD_RELEASE_KEY_PASSWORD")
+
+    val allowDebugFallback =
+        providers
+            .gradleProperty("catbirdAllowDebugReleaseSigning")
+            .map { it.equals("true", ignoreCase = true) }
+            .getOrElse(false)
+    val requireReleaseSigning =
+        providers
+            .gradleProperty("catbirdRequireReleaseSigning")
+            .map { it.equals("true", ignoreCase = true) }
+            .getOrElse(false) ||
+            System.getenv("CATBIRD_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+
+    val setupHint =
+        buildString {
+            appendLine("Configure production release signing via gitignored Catbird/keystore.properties")
+            appendLine("  (storeFile, storePassword, keyAlias, keyPassword) or environment variables:")
+            appendLine("  CATBIRD_RELEASE_STORE_FILE, CATBIRD_RELEASE_STORE_PASSWORD,")
+            appendLine("  CATBIRD_RELEASE_KEY_ALIAS, CATBIRD_RELEASE_KEY_PASSWORD.")
+            append("For local-only release testing with ~/.android/debug.keystore, pass -PcatbirdAllowDebugReleaseSigning=true.")
+        }
+
+    val hasAnyCredential = listOf(storePath, storePass, alias, keyPass).any { it != null }
+    if (hasAnyCredential) {
+        val problems = mutableListOf<String>()
+        val resolvedStoreFile =
+            if (storePath == null) {
+                problems += "missing storeFile (keystore.properties:storeFile or CATBIRD_RELEASE_STORE_FILE)"
+                null
+            } else {
+                val candidate = File(storePath).let { if (it.isAbsolute) it else rootProject.file(storePath) }
+                if (!candidate.isFile) {
+                    problems += "storeFile does not exist or is not a file: ${candidate.path}"
+                    null
+                } else {
+                    candidate
+                }
+            }
+        if (storePass == null) {
+            problems += "missing storePassword (keystore.properties:storePassword or CATBIRD_RELEASE_STORE_PASSWORD)"
+        }
+        if (alias == null) {
+            problems += "missing keyAlias (keystore.properties:keyAlias or CATBIRD_RELEASE_KEY_ALIAS)"
+        }
+        if (keyPass == null) {
+            problems += "missing keyPassword (keystore.properties:keyPassword or CATBIRD_RELEASE_KEY_PASSWORD)"
+        }
+        if (problems.isNotEmpty()) {
+            return ReleaseSigningResolution(
+                validationError =
+                    "Incomplete or invalid release signing configuration:\n" +
+                        problems.joinToString("\n") { "  - $it" } + "\n$setupHint",
+            )
+        }
+        return ReleaseSigningResolution(
+            storeFile = resolvedStoreFile,
+            storePassword = storePass,
+            keyAlias = alias,
+            keyPassword = keyPass,
+        )
+    }
+
+    if (requireReleaseSigning) {
+        return ReleaseSigningResolution(
+            validationError =
+                "Release signing is required (catbirdRequireReleaseSigning / CATBIRD_REQUIRE_RELEASE_SIGNING) " +
+                    "but no release signing credentials were provided.\n$setupHint",
+        )
+    }
+
+    if (allowDebugFallback) {
+        val debugKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
+        if (!debugKeystore.isFile) {
+            return ReleaseSigningResolution(
+                validationError =
+                    "-PcatbirdAllowDebugReleaseSigning=true was set, but debug keystore was not found at " +
+                        "${debugKeystore.absolutePath}.\n$setupHint",
+            )
+        }
+        return ReleaseSigningResolution(
+            storeFile = debugKeystore,
+            storePassword = "android",
+            keyAlias = "androiddebugkey",
+            keyPassword = "android",
+            usingLocalDebugFallback = true,
+        )
+    }
+
+    return ReleaseSigningResolution(
+        validationError = "Release signing credentials are missing. Release builds fail closed by default.\n$setupHint",
+    )
+}
+
+val releaseSigningResolution = resolveReleaseSigning()
+val requireReleaseSigningFlag =
+    providers
+        .gradleProperty("catbirdRequireReleaseSigning")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false) ||
+        System.getenv("CATBIRD_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+
+if (requireReleaseSigningFlag && releaseSigningResolution.validationError != null) {
+    throw GradleException(releaseSigningResolution.validationError)
+}
+
+val resolvedVersionCode: Int =
+    run {
+        val raw =
+            providers.gradleProperty("catbirdVersionCode").orNull?.trim()
+                ?: providers.environmentVariable("CATBIRD_VERSION_CODE").orNull?.trim()
+        if (raw.isNullOrEmpty()) {
+            1
+        } else {
+            raw.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw GradleException("Invalid catbirdVersionCode / CATBIRD_VERSION_CODE '$raw': expected a positive integer")
+        }
+    }
+
+val resolvedVersionName: String =
+    run {
+        val raw =
+            providers.gradleProperty("catbirdVersionName").orNull?.trim()
+                ?: providers.environmentVariable("CATBIRD_VERSION_NAME").orNull?.trim()
+        if (raw.isNullOrEmpty()) {
+            "1.0.0"
+        } else {
+            raw
+        }
+    }
+
 android {
     namespace = "blue.catbird"
-    compileSdk = libs.versions.compileSdk.get().toInt()
-    compileSdkMinor = libs.versions.compileSdkMinor.get().toInt()
+    compileSdk =
+        libs.versions.compileSdk
+            .get()
+            .toInt()
+    compileSdkMinor =
+        libs.versions.compileSdkMinor
+            .get()
+            .toInt()
     ndkVersion = libs.versions.ndk.get()
     defaultConfig {
         applicationId = "blue.catbird"
-        minSdk = libs.versions.minSdk.get().toInt()
-        targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0.0"
+        minSdk =
+            libs.versions.minSdk
+                .get()
+                .toInt()
+        targetSdk =
+            libs.versions.targetSdk
+                .get()
+                .toInt()
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
         buildConfigField("String", "CATBIRD_GATEWAY_URL", "\"https://api.catbird.blue\"")
         buildConfigField("String", "CATBIRD_HOME_DS_URL", "\"https://chat.catbird.blue\"")
         buildConfigField("String", "CATBIRD_HOME_DS_DID", "\"did:web:chat.catbird.blue\"")
@@ -77,27 +259,27 @@ android {
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_APPLICATION_ID",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_APPLICATION_ID", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_APPLICATION_ID", providers)),
         )
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_API_KEY",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_API_KEY", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_API_KEY", providers)),
         )
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_PROJECT_ID",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_PROJECT_ID", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_PROJECT_ID", providers)),
         )
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_GCM_SENDER_ID",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_GCM_SENDER_ID", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_GCM_SENDER_ID", providers)),
         )
         buildConfigField(
             "String",
             "CATBIRD_FIREBASE_STORAGE_BUCKET",
-            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_STORAGE_BUCKET", providers))
+            buildConfigString(localBuildSetting("CATBIRD_FIREBASE_STORAGE_BUCKET", providers)),
         )
 
         testInstrumentationRunner = "blue.catbird.ProtocolFixtureTestRunner"
@@ -105,37 +287,20 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-
     }
 
     signingConfigs {
         create("release") {
-            // Real release signing comes from keystore.properties (gitignored)
-            // or CATBIRD_RELEASE_* env vars. Falls back to the debug keystore
-            // ONLY so local release builds compile — never ship that artifact.
-            val props = Properties()
-            val propsFile = rootProject.file("keystore.properties")
-            if (propsFile.exists()) {
-                propsFile.inputStream().use { props.load(it) }
-            }
-            val storePath = props.getProperty("storeFile")
-                ?: System.getenv("CATBIRD_RELEASE_STORE_FILE")
-            if (storePath != null) {
-                storeFile = File(storePath)
-                storePassword = props.getProperty("storePassword")
-                    ?: System.getenv("CATBIRD_RELEASE_STORE_PASSWORD")
-                keyAlias = props.getProperty("keyAlias")
-                    ?: System.getenv("CATBIRD_RELEASE_KEY_ALIAS")
-                keyPassword = props.getProperty("keyPassword")
-                    ?: System.getenv("CATBIRD_RELEASE_KEY_PASSWORD")
-            } else {
-                logger.warn("Release signing: no keystore.properties or CATBIRD_RELEASE_* env — falling back to debug keystore (DO NOT SHIP)")
-                val userKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
-                if (userKeystore.exists()) {
-                    storeFile = userKeystore
-                    storePassword = "android"
-                    keyAlias = "androiddebugkey"
-                    keyPassword = "android"
+            if (releaseSigningResolution.validationError == null) {
+                storeFile = releaseSigningResolution.storeFile
+                storePassword = releaseSigningResolution.storePassword
+                keyAlias = releaseSigningResolution.keyAlias
+                keyPassword = releaseSigningResolution.keyPassword
+                if (releaseSigningResolution.usingLocalDebugFallback) {
+                    logger.warn(
+                        "Release signing: -PcatbirdAllowDebugReleaseSigning=true is active — " +
+                            "signing release build with ~/.android/debug.keystore (LOCAL TESTING ONLY — DO NOT SHIP)",
+                    )
                 }
             }
         }
@@ -162,7 +327,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
         }
     }
@@ -185,6 +350,14 @@ android {
         metricsDestination = layout.buildDirectory.dir("compose_compiler")
     }
 
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkReleaseBuilds = true
+        lintConfig = file("lint.xml")
+        baseline = file("lint-baseline.xml")
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -204,8 +377,9 @@ android {
                     "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
                     "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
                 )
-                val isMacArm64 = System.getProperty("os.name").startsWith("Mac") &&
-                    System.getProperty("os.arch") in setOf("aarch64", "arm64")
+                val isMacArm64 =
+                    System.getProperty("os.name").startsWith("Mac") &&
+                        System.getProperty("os.arch") in setOf("aarch64", "arm64")
                 // Isolate instrumented Robolectric/MockK classes and avoid the
                 // observed optimizing-JIT stalls on macOS ARM64. Test-only.
                 if (isMacArm64) {
@@ -216,12 +390,7 @@ android {
                 it.systemProperty("robolectric.logging.enabled", "false")
                 it.jvmArgumentProviders.add(
                     CommandLineArgumentProvider {
-                        val explicitDylib = System.getenv("CATBIRD_MLS_HOST_DYLIB")
-                            ?.takeIf { path -> path.isNotBlank() }
-                            ?.let(::File)
-                        val hostName = System.mapLibraryName("catbird_android_fixture")
-                        val candidate = explicitDylib
-                            ?: rootProject.file("mlsffi/build/host-jna/$hostName")
+                        val candidate = hostCatbirdMlsDylibFile()
                         if (candidate.isFile) {
                             listOf(
                                 "-Djna.library.path=${candidate.parentFile.absolutePath}",
@@ -231,7 +400,7 @@ android {
                         } else {
                             emptyList()
                         }
-                    }
+                    },
                 )
                 it.testLogging {
                     events("started", "passed", "skipped", "failed")
@@ -251,29 +420,40 @@ android {
         jniLibs {
             // regenerate.sh already strips these binaries and records their final byte digests.
             keepDebugSymbols += "**/libcatbird_mls.so"
-            excludes += listOf(
-                "lib/armeabi/*",
-                "lib/mips/*",
-                "lib/mips64/*"
-            )
+            excludes +=
+                listOf(
+                    "lib/armeabi/*",
+                    "lib/mips/*",
+                    "lib/mips64/*",
+                )
         }
     }
 
-    // Pkl-generated Catbird brand token sources. pkl-codegen-kotlin emits
-    // `<out>/kotlin/<package>/*.kt` + `<out>/resources/META-INF/...` (Maven
-    // convention), so the output root is .../brand/main and srcDirs points
-    // at .../brand/main/kotlin.
+    // Pkl-generated Catbird brand token sources are committed under
+    // src/generated/brand/kotlin so standalone builds and CI do not require
+    // `pkl` or `pkl-codegen-kotlin`. Pass -PcatbirdRegenerateBrandTokens=true
+    // (or run :app:postProcessBrandTokens) after updating docs/brand/tokens/*.pkl.
     sourceSets["test"].kotlin.srcDir("src/sharedTest/kotlin")
     sourceSets["androidTest"].kotlin.srcDir("src/sharedTest/kotlin")
-    sourceSets["androidTest"].assets.srcDir(layout.buildDirectory.dir("generated/testPushAssets").get().asFile)
-    sourceSets["androidTest"].jniLibs.srcDir(layout.buildDirectory.dir("generated/testProtocolJni").get().asFile)
+    sourceSets["androidTest"].assets.srcDir(
+        layout.buildDirectory
+            .dir("generated/testPushAssets")
+            .get()
+            .asFile,
+    )
+    sourceSets["androidTest"].jniLibs.srcDir(
+        layout.buildDirectory
+            .dir("generated/testProtocolJni")
+            .get()
+            .asFile,
+    )
     fixtureRes?.let { sourceSets["debug"].res.srcDir(it) }
     providers.gradleProperty("catbirdGolden50Dir").orNull?.let { corpus ->
         require(file(corpus).resolve("MANIFEST.sha256").isFile) { "Golden-50 manifest missing from $corpus" }
         sourceSets["androidTest"].assets.srcDir(corpus)
     }
     sourceSets["main"].kotlin.srcDirs(
-        "build/generated/source/brand/main/kotlin"
+        "src/generated/brand/kotlin",
     )
 }
 
@@ -281,6 +461,37 @@ baselineProfile {
     automaticGenerationDuringBuild = false
     saveInSrc = true
     baselineProfileOutputDir = "src/main/baselineProfiles"
+}
+
+ktlint {
+    android.set(true)
+    ignoreFailures.set(false)
+    baseline.set(file("config/ktlint/baseline.xml"))
+    filter {
+        exclude { element ->
+            val path = element.file.path.replace('\\', '/')
+            path.contains("/build/") ||
+                path.contains("/src/generated/") ||
+                path.contains("/src/sharedTest/kotlin/uniffi/")
+        }
+    }
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    allRules = false
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    baseline = file("config/detekt/detekt-baseline.xml")
+    source.setFrom(
+        files(
+            "src/main/kotlin",
+            "src/test/kotlin",
+            "src/androidTest/java",
+            fileTree("src/sharedTest/kotlin") {
+                exclude("uniffi/**")
+            },
+        ),
+    )
 }
 
 // Catbird design-system tokens.
@@ -308,11 +519,12 @@ baselineProfile {
 fun resolveCli(name: String): String {
     val envPath = System.getenv("PATH").orEmpty().split(File.pathSeparator)
     val home = System.getProperty("user.home")
-    val extra = listOf(
-        "$home/.local/bin",
-        "/opt/homebrew/bin",
-        "/usr/local/bin",
-    )
+    val extra =
+        listOf(
+            "$home/.local/bin",
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+        )
     return (envPath + extra)
         .map { File(it, name) }
         .firstOrNull { it.canExecute() }
@@ -323,76 +535,162 @@ fun resolveCli(name: String): String {
 val pklCodegenKotlinBin = resolveCli("pkl-codegen-kotlin")
 val pklBin = resolveCli("pkl")
 
-val defaultTokensDir = file("${rootProject.projectDir}/../../docs/brand/tokens").let { canonical ->
-    if (canonical.exists()) canonical else file("${rootProject.projectDir}/../../../../Catbird+Petrel/docs/brand/tokens")
-}
-val tokensDir = providers.gradleProperty("catbirdBrandTokensDir")
-    .map { file(it) }
-    .getOrElse(defaultTokensDir)
+val defaultTokensDir =
+    file("${rootProject.projectDir}/../../docs/brand/tokens").let { canonical ->
+        if (canonical.exists()) canonical else file("${rootProject.projectDir}/../../../../Catbird+Petrel/docs/brand/tokens")
+    }
+val tokensDir =
+    providers
+        .gradleProperty("catbirdBrandTokensDir")
+        .map { file(it) }
+        .getOrElse(defaultTokensDir)
 val brandOutputRoot = layout.buildDirectory.dir("generated/source/brand/main")
 val brandAssetDir = layout.projectDirectory.dir("src/main/assets/brand")
 val brandPkgDir = layout.buildDirectory.dir("generated/source/brand/main/kotlin/blue/catbird/brand")
+val committedBrandPkgDir = layout.projectDirectory.dir("src/generated/brand/kotlin/blue/catbird/brand")
+val regenerateBrandTokens =
+    providers
+        .gradleProperty("catbirdRegenerateBrandTokens")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false)
 
-val generateBrandKotlin = tasks.register<Exec>("generateBrandKotlin") {
-    description = "pkl-codegen-kotlin → typed data classes under blue.catbird.brand"
-    workingDir = rootProject.projectDir
-    // pkl-codegen-kotlin emits <out>/kotlin/<pkg>/*.kt so we pass the
-    // parent directory and let it create the kotlin/ subfolder.
-    val outputRoot = brandOutputRoot.get().asFile
-    doFirst {
-        outputRoot.deleteRecursively()
-        outputRoot.mkdirs()
+val generateBrandKotlin =
+    tasks.register<Exec>("generateBrandKotlin") {
+        description = "pkl-codegen-kotlin → typed data classes under blue.catbird.brand"
+        workingDir = rootProject.projectDir
+        // pkl-codegen-kotlin emits <out>/kotlin/<pkg>/*.kt so we pass the
+        // parent directory and let it create the kotlin/ subfolder.
+        val outputRoot = brandOutputRoot.get().asFile
+        doFirst {
+            outputRoot.deleteRecursively()
+            outputRoot.mkdirs()
+        }
+        commandLine(
+            pklCodegenKotlinBin,
+            "--working-dir",
+            rootProject.projectDir.absolutePath,
+            "--rename",
+            "catbird=blue.catbird.brand",
+            "-o",
+            outputRoot.absolutePath,
+            "$tokensDir/Color.pkl",
+            "$tokensDir/Space.pkl",
+            "$tokensDir/Radius.pkl",
+            "$tokensDir/Type.pkl",
+            "$tokensDir/Motion.pkl",
+            "$tokensDir/Material.pkl",
+        )
+        inputs.dir(tokensDir)
+        outputs.dir(outputRoot)
     }
-    commandLine(
-        pklCodegenKotlinBin,
-        "--working-dir", rootProject.projectDir.absolutePath,
-        "--rename", "catbird=blue.catbird.brand",
-        "-o", outputRoot.absolutePath,
-        "${tokensDir}/Color.pkl",
-        "${tokensDir}/Space.pkl",
-        "${tokensDir}/Radius.pkl",
-        "${tokensDir}/Type.pkl",
-        "${tokensDir}/Motion.pkl",
-        "${tokensDir}/Material.pkl",
+
+val generateBrandJson =
+    tasks.register<Exec>("generateBrandJson") {
+        description = "pkl eval Catbird.pkl → src/main/assets/brand/tokens.json"
+        workingDir = rootProject.projectDir
+        val outputFile = brandAssetDir.file("tokens.json").asFile
+        val stdoutBuffer = ByteArrayOutputStream()
+        doFirst {
+            outputFile.parentFile.mkdirs()
+            stdoutBuffer.reset()
+            standardOutput = stdoutBuffer
+        }
+        commandLine(
+            pklBin,
+            "eval",
+            "--format",
+            "json",
+            File(tokensDir, "Catbird.pkl").absolutePath,
+        )
+        doLast {
+            val tempFile = File.createTempFile("tokens-", ".json.tmp", outputFile.parentFile)
+            try {
+                tempFile.writeBytes(stdoutBuffer.toByteArray())
+                try {
+                    Files.move(
+                        tempFile.toPath(),
+                        outputFile.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(
+                        tempFile.toPath(),
+                        outputFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }
+            } catch (e: Throwable) {
+                tempFile.delete()
+                throw e
+            }
+        }
+        inputs.dir(tokensDir)
+        outputs.file(outputFile)
+    }
+
+val postProcessBrandTokens =
+    tasks.register<Exec>("postProcessBrandTokens") {
+        description = "Inject @Serializable + emit BrandConstants.kt and sync into src/generated/brand/kotlin"
+        dependsOn(generateBrandKotlin, generateBrandJson)
+        workingDir = rootProject.projectDir
+        val stagingDir = brandPkgDir.get().asFile
+        val committedDir = committedBrandPkgDir.asFile
+        commandLine(
+            "python3",
+            "${rootProject.projectDir}/scripts/post-process-brand.py",
+            stagingDir.absolutePath,
+            brandAssetDir.file("tokens.json").asFile.absolutePath,
+        )
+        doLast {
+            committedDir.mkdirs()
+            val emitted = stagingDir.listFiles { file -> file.isFile && file.extension == "kt" }.orEmpty()
+            check(emitted.isNotEmpty()) { "postProcessBrandTokens produced no .kt files in ${stagingDir.absolutePath}" }
+            val emittedNames = emitted.map { it.name }.toSet()
+            committedDir
+                .listFiles { file -> file.isFile && file.extension == "kt" && file.name !in emittedNames }
+                ?.forEach { stale -> stale.delete() }
+            emitted.forEach { srcFile ->
+                srcFile.copyTo(File(committedDir, srcFile.name), overwrite = true)
+            }
+        }
+        inputs.dir(brandOutputRoot)
+        inputs.file(brandAssetDir.file("tokens.json"))
+        outputs.dir(brandOutputRoot)
+        outputs.dir(committedBrandPkgDir)
+    }
+
+val verifyReleaseSigningConfig by tasks.registering {
+    group = "verification"
+    description = "Fails closed before release packaging if production release signing credentials are missing or invalid."
+    doLast {
+        releaseSigningResolution.validationError?.let { errorMessage ->
+            throw GradleException(errorMessage)
+        }
+    }
+}
+
+val releaseSigningGuardedTasks =
+    setOf(
+        "validateSigningRelease",
+        "packageRelease",
+        "packageReleaseBundle",
+        "signReleaseBundle",
+        "assembleRelease",
+        "bundleRelease",
     )
-    inputs.dir(tokensDir)
-    outputs.dir(outputRoot)
+tasks.matching { it.name in releaseSigningGuardedTasks }.configureEach {
+    dependsOn(verifyReleaseSigningConfig)
 }
 
-val generateBrandJson = tasks.register<Exec>("generateBrandJson") {
-    description = "pkl eval Catbird.pkl → src/main/assets/brand/tokens.json"
-    workingDir = rootProject.projectDir
-    val outputFile = brandAssetDir.file("tokens.json").asFile
-    doFirst { outputFile.parentFile.mkdirs() }
-    commandLine(
-        "sh", "-c",
-        "'$pklBin' eval --format json '${tokensDir}/Catbird.pkl' > '${outputFile.absolutePath}'"
-    )
-    inputs.dir(tokensDir)
-    outputs.file(outputFile)
-}
+if (regenerateBrandTokens) {
+    tasks.named("preBuild") {
+        dependsOn(postProcessBrandTokens)
+    }
 
-val postProcessBrandTokens = tasks.register<Exec>("postProcessBrandTokens") {
-    description = "Inject @Serializable + emit BrandConstants.kt"
-    dependsOn(generateBrandKotlin, generateBrandJson)
-    workingDir = rootProject.projectDir
-    commandLine(
-        "python3",
-        "${rootProject.projectDir}/scripts/post-process-brand.py",
-        brandPkgDir.get().asFile.absolutePath,
-        brandAssetDir.file("tokens.json").asFile.absolutePath,
-    )
-    inputs.dir(brandOutputRoot)
-    inputs.file(brandAssetDir.file("tokens.json"))
-    outputs.dir(brandOutputRoot)
-}
-
-tasks.named("preBuild") {
-    dependsOn(postProcessBrandTokens)
-}
-
-tasks.matching { it.name.startsWith("ksp") }.configureEach {
-    dependsOn(postProcessBrandTokens)
+    tasks.matching { it.name.startsWith("ksp") }.configureEach {
+        dependsOn(postProcessBrandTokens)
+    }
 }
 
 dependencies {
@@ -562,7 +860,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestCompileOnly("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
-    androidTestImplementation("com.google.crypto.tink:tink-android:1.8.0")
+    androidTestImplementation(libs.tink.android)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.uiautomator)
@@ -588,45 +886,143 @@ kotlin {
     }
 }
 
-fun registerProtocolFixtureTask(name: String, platform: String, destination: File, libraryName: String) =
-    tasks.register<Exec>(name) {
-        val sdk = file(System.getenv("CATBIRD_MLS_DIR") ?: rootProject.file("../../catbird-mls").absolutePath)
-        val fixture = rootProject.file("mlsffi/test-fixture")
-        inputs.files(fixture.resolve("Cargo.toml.in"), fixture.resolve("build.sh"), fixture.resolve("src/lib.rs"),
-            sdk.resolve("Cargo.lock"), sdk.resolve("Cargo.toml"),
-            rootProject.file("mlsffi/native-packaged-manifest.json"))
-        inputs.dir(sdk.resolve("src"))
-        outputs.file(destination.resolve(libraryName))
-        environment("CATBIRD_MLS_DIR", sdk.absolutePath)
-        commandLine("bash", fixture.resolve("build.sh").absolutePath, platform, destination.absolutePath)
-        onlyIf {
-            platform != "host" || System.getenv("CATBIRD_MLS_HOST_DYLIB")?.let { file(it).isFile } != true
+val enableNativeTests =
+    providers
+        .gradleProperty("catbirdEnableNativeTests")
+        .map { it.equals("true", ignoreCase = true) }
+        .getOrElse(false)
+
+fun hostCatbirdMlsDylibFile(): File {
+    val explicit =
+        System
+            .getenv("CATBIRD_MLS_HOST_DYLIB")
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)
+    if (explicit != null) {
+        return explicit
+    }
+    val hostName = System.mapLibraryName("catbird_android_fixture")
+    return rootProject.file("mlsffi/build/host-jna/$hostName")
+}
+
+fun resolveCatbirdMlsSdkDir(): File {
+    val explicit = System.getenv("CATBIRD_MLS_DIR")?.takeIf { it.isNotBlank() }?.let(::File)
+    if (explicit != null) {
+        return explicit
+    }
+    val siblingRoot = providers.gradleProperty("catbirdSiblingWorkspaceRoot").orNull?.takeIf { it.isNotBlank() }
+    if (siblingRoot != null) {
+        return File(siblingRoot, "catbird-mls")
+    }
+    return rootProject.file("../../catbird-mls")
+}
+
+fun registerProtocolFixtureTask(
+    name: String,
+    platform: String,
+    destination: File,
+    libraryName: String,
+) = tasks.register<Exec>(name) {
+    val sdk = resolveCatbirdMlsSdkDir()
+    val fixture = rootProject.file("mlsffi/test-fixture")
+    inputs.files(
+        fixture.resolve("Cargo.toml.in"),
+        fixture.resolve("build.sh"),
+        fixture.resolve("src/lib.rs"),
+        sdk.resolve("Cargo.lock"),
+        sdk.resolve("Cargo.toml"),
+        rootProject.file("mlsffi/native-packaged-manifest.json"),
+    )
+    inputs.dir(sdk.resolve("src"))
+    outputs.file(destination.resolve(libraryName))
+    environment("CATBIRD_MLS_DIR", sdk.absolutePath)
+    commandLine("bash", fixture.resolve("build.sh").absolutePath, platform, destination.absolutePath)
+    onlyIf {
+        platform != "host" || System.getenv("CATBIRD_MLS_HOST_DYLIB")?.let { file(it).isFile } != true
+    }
+}
+
+val hostProtocolFixture =
+    registerProtocolFixtureTask(
+        "prepareHostCatbirdMlsDylib",
+        "host",
+        rootProject.file("mlsffi/build/host-jna"),
+        System.mapLibraryName("catbird_android_fixture"),
+    )
+val androidProtocolFixture =
+    registerProtocolFixtureTask(
+        "prepareAndroidProtocolFixture",
+        "android",
+        layout.buildDirectory
+            .dir("generated/testProtocolJni/arm64-v8a")
+            .get()
+            .asFile,
+        "libcatbird_android_fixture.so",
+    )
+
+val golden50DirOverride =
+    providers
+        .gradleProperty("catbirdGolden50Dir")
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+val hasGolden50Corpus =
+    golden50DirOverride != null || !System.getenv("CATBIRD_GOLDEN_50_DIR").isNullOrBlank()
+
+val testDebugNativeUnitTest =
+    tasks.register<org.gradle.api.tasks.testing.Test>("testDebugNativeUnitTest") {
+        group = "verification"
+        description = "Runs host-JVM native JNA and MLS artifact coherence unit tests (requires host libcatbird_mls)."
+        dependsOn(hostProtocolFixture)
+        golden50DirOverride?.let { corpusPath ->
+            environment("CATBIRD_GOLDEN_50_DIR", file(corpusPath).absolutePath)
+        }
+        filter {
+            includeTestsMatching("blue.catbird.mls.CatbirdMlsNativeJnaBridgeTest")
+            includeTestsMatching("blue.catbird.mls.MlsffiArtifactCoherenceTest")
+            if (hasGolden50Corpus) {
+                includeTestsMatching("blue.catbird.mls.Golden50ConformanceTest")
+            }
+            isFailOnNoMatchingTests = true
+        }
+        doFirst {
+            val dylib = hostCatbirdMlsDylibFile()
+            if (!dylib.isFile) {
+                throw GradleException(
+                    "Host native MLS library missing at ${dylib.absolutePath}. " +
+                        "Provide CATBIRD_MLS_HOST_DYLIB or ensure catbird-mls is checked out.",
+                )
+            }
         }
     }
 
-val hostProtocolFixture = registerProtocolFixtureTask(
-    "prepareHostCatbirdMlsDylib", "host", rootProject.file("mlsffi/build/host-jna"),
-    System.mapLibraryName("catbird_android_fixture"),
-)
-val androidProtocolFixture = registerProtocolFixtureTask(
-    "prepareAndroidProtocolFixture", "android",
-    layout.buildDirectory.dir("generated/testProtocolJni/arm64-v8a").get().asFile, "libcatbird_android_fixture.so",
-)
-
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-    dependsOn(hostProtocolFixture)
+    if (name == "testDebugNativeUnitTest") {
+        return@configureEach
+    }
+    if (enableNativeTests) {
+        dependsOn(hostProtocolFixture)
+    } else {
+        exclude("**/CatbirdMlsNativeJnaBridgeTest*")
+        exclude("**/Golden50ConformanceTest*")
+    }
 }
+
 tasks.matching { it.name == "mergeDebugAndroidTestJniLibFolders" }.configureEach {
     dependsOn(androidProtocolFixture)
 }
 
-
 // The signed receipt uses trust material with a seven-day freshness limit.
 // Export fresh synthetic enrollment state for each instrumentation build.
 val exportSignedPushFixture by tasks.registering(Exec::class) {
-    val sdk = file(System.getenv("CATBIRD_PUSH_FIXTURE_SDK")
-        ?: System.getenv("CATBIRD_MLS_DIR") ?: rootProject.file("../../catbird-mls").absolutePath)
-    val fixture = layout.buildDirectory.dir("generated/testPushAssets/signed-push").get().asFile
+    val sdk =
+        System.getenv("CATBIRD_PUSH_FIXTURE_SDK")?.takeIf { it.isNotBlank() }?.let(::file)
+            ?: resolveCatbirdMlsSdkDir()
+    val fixture =
+        layout.buildDirectory
+            .dir("generated/testPushAssets/signed-push")
+            .get()
+            .asFile
     workingDir(sdk)
     inputs.file(sdk.resolve("tests/client_live_chat_data_plane.rs"))
     outputs.dir(fixture)
@@ -639,12 +1035,50 @@ val exportSignedPushFixture by tasks.registering(Exec::class) {
             "Set CATBIRD_PUSH_FIXTURE_SDK to a catbird-mls checkout containing the signed wake fixture producer (#58)."
         }
     }
-    commandLine("cargo", "test", "--locked", "--test", "client_live_chat_data_plane",
-        "export_apple_push_receipt_fixture", "--", "--exact", "--ignored")
+    commandLine(
+        "cargo",
+        "test",
+        "--locked",
+        "--test",
+        "client_live_chat_data_plane",
+        "export_apple_push_receipt_fixture",
+        "--",
+        "--exact",
+        "--ignored",
+    )
     doLast {
         check(fixture.resolve("receiver.db").length() > 0 && fixture.resolve("wake.json").length() > 0)
     }
 }
+
 tasks.matching { it.name == "mergeDebugAndroidTestAssets" }.configureEach {
     dependsOn(exportSignedPushFixture)
+}
+
+afterEvaluate {
+    val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? org.gradle.api.tasks.testing.Test
+    if (debugUnitTestTask != null) {
+        testDebugNativeUnitTest.configure {
+            dependsOn(
+                "compileDebugUnitTestKotlin",
+                "compileDebugUnitTestJavaWithJavac",
+                "processDebugUnitTestJavaRes",
+            )
+            tasks.findByName("generateDebugUnitTestConfig")?.let { dependsOn(it) }
+            testClassesDirs = debugUnitTestTask.testClassesDirs
+            classpath = debugUnitTestTask.classpath
+            jvmArgs = debugUnitTestTask.jvmArgs
+            systemProperties(debugUnitTestTask.systemProperties)
+            debugUnitTestTask.jvmArgumentProviders.forEach { provider ->
+                jvmArgumentProviders.add(provider)
+            }
+            maxParallelForks = 1
+            forkEvery = 1
+            testLogging {
+                events("started", "passed", "skipped", "failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showStandardStreams = false
+            }
+        }
+    }
 }

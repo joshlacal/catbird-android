@@ -2,49 +2,50 @@ package blue.catbird.feature.chat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -60,21 +61,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -82,6 +84,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.UnifiedConversation
+import blue.catbird.theme.CatbirdCornerShapes
+import blue.catbird.theme.CatbirdGradients
+import blue.catbird.theme.LocalAccentColor
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.TitleMediumEmphasized
 import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
@@ -101,13 +107,14 @@ fun ConversationListScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.onResume()
-            } else if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.onPause()
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    viewModel.onResume()
+                } else if (event == Lifecycle.Event.ON_PAUSE) {
+                    viewModel.onPause()
+                }
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -139,6 +146,7 @@ fun ConversationListScreen(
             }
         },
         onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+        onDismissSpacesBanner = viewModel::dismissSpacesBanner,
     )
 
     // MLS action sheet
@@ -176,7 +184,10 @@ fun ConversationListScreen(
             },
             onGoToProfile = {
                 bskyActionTarget = null
-                val otherDid = target.convo.members.firstOrNull()?.did
+                val otherDid =
+                    target.convo.members
+                        .firstOrNull()
+                        ?.did
                 if (otherDid != null && onNavigateToProfile != null) {
                     onNavigateToProfile(otherDid)
                 }
@@ -273,6 +284,7 @@ internal fun ConversationInboxContent(
     onOpen: (UnifiedConversation) -> Unit,
     onLongPress: (UnifiedConversation) -> Unit,
     onOpenLabyrinthSettings: () -> Unit = {},
+    onDismissSpacesBanner: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val listState = rememberLazyListState()
@@ -296,22 +308,32 @@ internal fun ConversationInboxContent(
                         maxLines = 1,
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
                 scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
             if (!showEmpty) {
+                val accent = LocalAccentColor.current
+                val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                 ExtendedFloatingActionButton(
                     onClick = onNewConversation,
                     expanded = isNewChatFabExpanded,
-                    modifier = Modifier.displayCutoutPadding().semantics { contentDescription = "New chat" },
-                    shape = MaterialTheme.shapes.large,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier =
+                        Modifier
+                            .displayCutoutPadding()
+                            .border(
+                                width = 1.dp,
+                                brush = CatbirdGradients.brandGradient(accent),
+                                shape = CatbirdCornerShapes.pill,
+                            ).semantics { contentDescription = "New chat" },
+                    shape = CatbirdCornerShapes.pill,
+                    containerColor = CatbirdGradients.composeFabContainerColor(accentColor = accent, darkTheme = isDark),
+                    contentColor = CatbirdGradients.composeFabContentColor(accentColor = accent, darkTheme = isDark),
                     icon = {
                         Icon(Icons.Default.Edit, contentDescription = null)
                     },
@@ -323,37 +345,45 @@ internal fun ConversationInboxContent(
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = onRefresh,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             val currentError = uiState.error
             if (currentError != null && !hasInboxItems) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     ConversationListErrorView(
                         error = currentError,
                         onRetry = onRefresh,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("conversation_error"),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("conversation_error"),
                     )
                 }
             } else if (showEmpty) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    blue.catbird.mls.SpacesRequiredBanner(
-                        status = uiState.spacesStatus,
-                        mlsEnabled = uiState.mlsEnabled,
-                        onOpenLabyrinthSettings = onOpenLabyrinthSettings,
-                    )
+                    if (uiState.mlsEnabled && !uiState.spacesStatus.eligible && !uiState.isSpacesBannerDismissed) {
+                        blue.catbird.mls.SpacesRequiredBanner(
+                            status = uiState.spacesStatus,
+                            mlsEnabled = uiState.mlsEnabled,
+                            isDismissed = uiState.isSpacesBannerDismissed,
+                            onDismiss = onDismissSpacesBanner,
+                            onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                        )
+                    }
                     Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
                     ) {
                         EmptyInbox(onNewConversation)
                     }
@@ -363,16 +393,21 @@ internal fun ConversationInboxContent(
                     state = listState,
                     contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("conversation_list"),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .testTag("conversation_list"),
                 ) {
-                    item(key = "spaces_required_banner") {
-                        blue.catbird.mls.SpacesRequiredBanner(
-                            status = uiState.spacesStatus,
-                            mlsEnabled = uiState.mlsEnabled,
-                            onOpenLabyrinthSettings = onOpenLabyrinthSettings,
-                        )
+                    if (uiState.mlsEnabled && !uiState.spacesStatus.eligible && !uiState.isSpacesBannerDismissed) {
+                        item(key = "spaces_required_banner") {
+                            blue.catbird.mls.SpacesRequiredBanner(
+                                status = uiState.spacesStatus,
+                                mlsEnabled = uiState.mlsEnabled,
+                                isDismissed = uiState.isSpacesBannerDismissed,
+                                onDismiss = onDismissSpacesBanner,
+                                onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                            )
+                        }
                     }
                     val inlineError = uiState.error
                     if (inlineError != null) {
@@ -380,10 +415,11 @@ internal fun ConversationInboxContent(
                             ConversationListErrorView(
                                 error = inlineError,
                                 onRetry = onRefresh,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                                    .testTag("conversation_error"),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                        .testTag("conversation_error"),
                             )
                         }
                     }
@@ -418,10 +454,11 @@ internal fun ConversationInboxContent(
 @Composable
 private fun EmptyInbox(onNewConversation: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -437,14 +474,15 @@ private fun EmptyInbox(onNewConversation: () -> Unit) {
                     ),
             )
             Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .size(80.dp, 62.dp)
-                    .rotate(-7f)
-                    .background(
-                        MaterialTheme.colorScheme.primary,
-                        RoundedCornerShape(24.dp, 24.dp, 24.dp, 4.dp),
-                    ),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .size(80.dp, 62.dp)
+                        .rotate(-7f)
+                        .background(
+                            MaterialTheme.colorScheme.primary,
+                            RoundedCornerShape(24.dp, 24.dp, 24.dp, 4.dp),
+                        ),
                 horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -480,10 +518,11 @@ private fun RequestsBanner(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -499,17 +538,19 @@ private fun RequestsBanner(
                                 avatarUrl = avatarUrl,
                                 displayName = "Request",
                                 size = 32.dp,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surface),
+                                modifier =
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surface),
                             )
                         }
                     } else {
                         Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            modifier =
+                                Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -557,25 +598,24 @@ private fun ConversationRow(
     val rowDescription = "${conversation.title}, $encryptedText$mutedText$unreadText$lastMsg$timeText"
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                if (hasUnread && !isMuted) {
-                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
-                RoundedCornerShape(20.dp),
-            )
-            .testTag("conversation_item")
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                contentDescription = rowDescription
-            }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(
+                    if (hasUnread && !isMuted) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    RoundedCornerShape(20.dp),
+                ).testTag("conversation_item")
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = rowDescription
+                }.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -598,16 +638,20 @@ private fun ConversationRow(
                 ) {
                     if (conversation is UnifiedConversation.Mls) {
                         Icon(
-                            Icons.Default.Lock,
+                            imageVector = Icons.Filled.VerifiedUser,
                             contentDescription = "Encrypted",
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                            tint = LocalCatbirdSemanticColors.current.encryptionShield,
                         )
                     }
                     Text(
                         text = conversation.title,
-                        style = if (hasUnread && !isMuted) TitleMediumEmphasized
-                        else MaterialTheme.typography.titleMedium,
+                        style =
+                            if (hasUnread && !isMuted) {
+                                TitleMediumEmphasized
+                            } else {
+                                MaterialTheme.typography.titleMedium
+                            },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -625,19 +669,21 @@ private fun ConversationRow(
                     Text(
                         text = time,
                         style = MaterialTheme.typography.labelMedium,
-                        color = when {
-                            isMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                            hasUnread -> accentTextColor()
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color =
+                            when {
+                                isMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                hasUnread -> accentTextColor()
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                     )
                 }
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -655,8 +701,12 @@ private fun ConversationRow(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
                         Text(
-                            text = if (conversation.unreadCount > 99) "99+"
-                            else conversation.unreadCount.toString(),
+                            text =
+                                if (conversation.unreadCount > 99) {
+                                    "99+"
+                                } else {
+                                    conversation.unreadCount.toString()
+                                },
                         )
                     }
                 }
@@ -698,9 +748,10 @@ private fun MlsConversationActionSheet(
         sheetState = sheetState,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp),
         ) {
             Text(
                 text = conversation.title,
@@ -751,9 +802,10 @@ private fun BlueskyConversationActionSheet(
         sheetState = sheetState,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp),
         ) {
             Text(
                 text = conversation.title,
@@ -798,14 +850,19 @@ private fun ActionSheetRow(
     onClick: () -> Unit,
     destructive: Boolean = false,
 ) {
-    val tint = if (destructive) MaterialTheme.colorScheme.error
-    else MaterialTheme.colorScheme.onSurface
+    val tint =
+        if (destructive) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -830,19 +887,21 @@ fun ConversationListErrorView(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier
-            .semantics(mergeDescendants = true) {
-                liveRegion = LiveRegionMode.Polite
-            },
+        modifier =
+            modifier
+                .semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                },
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         tonalElevation = 2.dp,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -860,10 +919,11 @@ fun ConversationListErrorView(
             )
             Button(
                 onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text(

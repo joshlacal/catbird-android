@@ -1,0 +1,312 @@
+name: Release Android
+
+# Tag-triggered signed Android release build, SHA-256 checksums, SLSA build
+# provenance attestation, and GitHub Release publication.
+#
+# Google Play Store upload is intentionally omitted until the Android release
+# signing/distribution owner decision (ctl #56) is finalized.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Release versionName (e.g. 1.2.0) for dry-run packaging"
+        required: true
+        type: string
+      version_code:
+        description: "Positive integer versionCode (e.g. 10200)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    name: Build Signed Android AAB & APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+    steps:
+      - name: Checkout catbird-android
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          path: android
+          persist-credentials: false
+
+      - name: Derive and validate release version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PY' >> "$GITHUB_OUTPUT"
+          import os, re, sys
+
+          event = os.environ["EVENT_NAME"]
+          semver_re = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$")
+
+          if event == "workflow_dispatch":
+              version_name = os.environ.get("INPUT_VERSION_NAME", "").strip().lstrip("v")
+              version_code_raw = os.environ.get("INPUT_VERSION_CODE", "").strip()
+              m = semver_re.fullmatch(version_name)
+              if not m:
+                  sys.exit(f"Invalid version_name '{version_name}': expected SemVer X.Y.Z[-prerelease]")
+              if not version_code_raw.isdigit() or int(version_code_raw) <= 0:
+                  sys.exit(f"Invalid version_code '{version_code_raw}': expected positive integer")
+              version_code = int(version_code_raw)
+              is_prerelease = bool(m.group(4))
+          else:
+              ref_name = os.environ.get("REF_NAME", "").strip()
+              if not ref_name.startswith("v"):
+                  sys.exit(f"Tag '{ref_name}' must start with 'v'")
+              version_name = ref_name[1:]
+              m = semver_re.fullmatch(version_name)
+              if not m:
+                  sys.exit(f"Tag '{ref_name}' does not match SemVer vX.Y.Z[-prerelease]")
+              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+              if minor >= 100 or patch >= 100:
+                  sys.exit(f"Tag '{ref_name}' minor/patch must be < 100 for deterministic versionCode encoding")
+              version_code = major * 10000 + minor * 100 + patch
+              if version_code <= 0:
+                  sys.exit(f"Derived versionCode must be > 0, got {version_code}")
+              is_prerelease = bool(m.group(4))
+
+          print(f"version_name={version_name}")
+          print(f"version_code={version_code}")
+          print(f"is_prerelease={'true' if is_prerelease else 'false'}")
+          PY
+
+      - name: Read pinned sibling revisions
+        id: deps
+        run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
+
+      - name: Checkout pinned Petrel
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/Petrel
+          ref: ${{ steps.deps.outputs.petrel_revision }}
+          path: Petrel
+          persist-credentials: false
+
+      - name: Checkout pinned PetrelCatbird
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/PetrelCatbird
+          ref: ${{ steps.deps.outputs.petrelcatbird_revision }}
+          path: PetrelCatbird
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Decode release signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CATBIRD_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.CATBIRD_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CATBIRD_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.CATBIRD_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "ERROR: Missing one or more CATBIRD_RELEASE_* GitHub Actions secrets." >&2
+            exit 1
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/catbird-release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+      - name: Verify pins, JNI bundle, and build signed Release AAB & APK
+        working-directory: android/Catbird
+        env:
+          CATBIRD_REQUIRE_RELEASE_SIGNING: "true"
+          CATBIRD_RELEASE_STORE_FILE: ${{ runner.temp }}/catbird-release.keystore
+          CATBIRD_RELEASE_STORE_PASSWORD: ${{ secrets.CATBIRD_RELEASE_STORE_PASSWORD }}
+          CATBIRD_RELEASE_KEY_ALIAS: ${{ secrets.CATBIRD_RELEASE_KEY_ALIAS }}
+          CATBIRD_RELEASE_KEY_PASSWORD: ${{ secrets.CATBIRD_RELEASE_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon \
+            -PcatbirdStrictSiblingPins=true \
+            -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
+            -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
+            -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
+            -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
+            -PcatbirdRequireReleaseSigning=true \
+            -PcatbirdVersionCode="$VERSION_CODE" \
+            -PcatbirdVersionName="$VERSION_NAME" \
+            :verifySiblingPins \
+            :mlsffi:verifyMlsJniBundle \
+            :app:bundleRelease \
+            :app:assembleRelease
+
+      - name: Stage release artifacts and generate SHA256SUMS.txt
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR="$RUNNER_TEMP/release-stage"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR/aab" "$STAGE_DIR/apk" "$STAGE_DIR/mapping" "$STAGE_DIR/checksums"
+
+          AAB_SRC="android/Catbird/app/build/outputs/bundle/release/app-release.aab"
+          APK_SRC="android/Catbird/app/build/outputs/apk/release/app-release.apk"
+          MAP_SRC="android/Catbird/app/build/outputs/mapping/release/mapping.txt"
+
+          test -f "$AAB_SRC"
+          test -f "$APK_SRC"
+          test -f "$MAP_SRC"
+
+          AAB_NAME="catbird-android-${VERSION_NAME}.aab"
+          APK_NAME="catbird-android-${VERSION_NAME}.apk"
+          MAP_NAME="catbird-android-mapping-${VERSION_NAME}.txt"
+
+          cp "$AAB_SRC" "$STAGE_DIR/aab/$AAB_NAME"
+          cp "$APK_SRC" "$STAGE_DIR/apk/$APK_NAME"
+          cp "$MAP_SRC" "$STAGE_DIR/mapping/$MAP_NAME"
+
+          (
+            mkdir -p "$STAGE_DIR/all"
+            cp "$STAGE_DIR/aab/$AAB_NAME" "$STAGE_DIR/apk/$APK_NAME" "$STAGE_DIR/mapping/$MAP_NAME" "$STAGE_DIR/all/"
+            cd "$STAGE_DIR/all"
+            sha256sum "$AAB_NAME" "$APK_NAME" "$MAP_NAME" > "$STAGE_DIR/checksums/SHA256SUMS.txt"
+          )
+          cat "$STAGE_DIR/checksums/SHA256SUMS.txt"
+
+      - name: Upload signed AAB artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: catbird-android-aab-${{ steps.version.outputs.version_name }}
+          path: ${{ runner.temp }}/release-stage/aab/*.aab
+          if-no-files-found: error
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: catbird-android-apk-${{ steps.version.outputs.version_name }}
+          path: ${{ runner.temp }}/release-stage/apk/*.apk
+          if-no-files-found: error
+
+      - name: Upload R8 mapping artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: catbird-android-mapping-${{ steps.version.outputs.version_name }}
+          path: ${{ runner.temp }}/release-stage/mapping/*.txt
+          if-no-files-found: error
+
+      - name: Upload SHA256SUMS artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: catbird-android-checksums-${{ steps.version.outputs.version_name }}
+          path: ${{ runner.temp }}/release-stage/checksums/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Clean up temporary release keystore
+        if: always()
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/catbird-release.keystore"
+          if [[ -f "$KEYSTORE_PATH" ]]; then
+            shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
+          fi
+
+  publish-release:
+    name: Attest SLSA Provenance & Publish GitHub Release
+    needs: build-release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download signed AAB artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-aab-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
+      - name: Download signed APK artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-apk-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
+      - name: Download R8 mapping artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-mapping-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
+      - name: Download SHA256SUMS artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-checksums-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
+      - name: Verify SHA-256 checksums before attestation and publication
+        working-directory: release-assets
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Attest SLSA build provenance for signed AAB & APK
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release-assets/*.aab
+            release-assets/*.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+          VERSION_NAME: ${{ needs.build-release.outputs.version_name }}
+          IS_PRERELEASE: ${{ needs.build-release.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            EXTRA_ARGS+=(--prerelease)
+          fi
+          gh release create "$TAG_NAME" \
+            --repo "$GH_REPO" \
+            "release-assets/catbird-android-${VERSION_NAME}.aab" \
+            "release-assets/catbird-android-${VERSION_NAME}.apk" \
+            "release-assets/catbird-android-mapping-${VERSION_NAME}.txt" \
+            "release-assets/SHA256SUMS.txt" \
+            --verify-tag \
+            --title "Catbird Android ${TAG_NAME}" \
+            --generate-notes \
+            "${EXTRA_ARGS[@]}"

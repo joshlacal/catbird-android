@@ -130,73 +130,112 @@ internal class MlsProtocolTestTransport(
             val uri = URI.create(request.url)
             val host = uri.host.orEmpty().lowercase()
             val rawPath = uri.path.orEmpty()
-            if (host == "plc.directory" && rawPath.startsWith("/did:plc:")) {
-                exercised += "plc.directory"
-                return@synchronized resolveDid(mapOf("did" to rawPath.removePrefix("/")), request.url)
+            val didResponse = when {
+                host == "plc.directory" && rawPath.startsWith("/did:plc:") -> {
+                    exercised += "plc.directory"
+                    resolveDid(mapOf("did" to rawPath.removePrefix("/")), request.url)
+                }
+                rawPath == "/.well-known/did.json" -> {
+                    exercised += ".well-known/did.json"
+                    val didForHost = pdsHostToDid[host] ?: "did:web:$host"
+                    resolveDid(mapOf("did" to didForHost), request.url)
+                }
+                else -> null
             }
-            if (rawPath == "/.well-known/did.json") {
-                exercised += ".well-known/did.json"
-                val didForHost = pdsHostToDid[host] ?: "did:web:$host"
-                return@synchronized resolveDid(mapOf("did" to didForHost), request.url)
-            }
+            if (didResponse != null) return@synchronized didResponse
+
             val callerAccount = pdsHostToDid[host] ?: authenticatedDid
             val query = parseQuery(uri.rawQuery)
             val nsid = rawPath.substringAfterLast("/")
             exercised += nsid
-            when (nsid) {
-                "com.atproto.repo.createRecord" -> createRepoRecord(callerAccount, request)
-                "com.atproto.repo.putRecord" -> putRepoRecord(callerAccount, request)
-                "com.atproto.repo.getRecord" -> getRepoRecord(query)
-                "com.atproto.repo.listRecords" -> listRepoRecords(query)
-                "com.atproto.repo.deleteRecord" -> deleteRepoRecord(callerAccount, request)
-                "com.atproto.sync.getRecord" -> syncGetRecordCar(query)
+            dispatchRepoEndpoint(nsid, callerAccount, query, request)
+                ?: dispatchChatEndpoint(nsid, callerAccount, query, request)
+                ?: dispatchSpaceEndpoint(nsid, callerAccount, query, request)
+                ?: dispatchLabyrinthEndpoint(nsid, callerAccount, query, request)
+                ?: failure(501u, "XRPCNotSupported", "Native MLS harness has no route for $nsid")
+        }
 
-                "blue.catbird.chat.enrollDevice" -> enrollDevice(request)
-                "blue.catbird.chat.getOwnDevices" -> {
-                    val required = listOf("catbird-chat-read", "catbird-chat-read-signature")
-                    if (required.all { name -> request.headers.any { it.name.equals(name, true) && it.value.isNotBlank() } }) {
-                        getOwnDevices(query)
-                    } else {
-                        failure(401u, "AuthRequired", "Missing device-signed read")
-                    }
-                }
-                "blue.catbird.chat.publishDirectRequestKeys" ->
-                    ok(buildJsonObject { put("published", true); put("revision", 1) })
-                "blue.catbird.chat.replenishKeyPackages" ->
-                    ok(buildJsonObject { put("availableCount", 4) })
-                "blue.catbird.chat.deleteAccountData" ->
-                    ok(buildJsonObject { put("deleted", true) })
+    private fun dispatchRepoEndpoint(
+        nsid: String,
+        callerAccount: String,
+        query: Map<String, String>,
+        request: PlatformHttpRequest,
+    ): PlatformHttpResponse? = when (nsid) {
+        "com.atproto.repo.createRecord" -> createRepoRecord(callerAccount, request)
+        "com.atproto.repo.putRecord" -> putRepoRecord(callerAccount, request)
+        "com.atproto.repo.getRecord" -> getRepoRecord(query)
+        "com.atproto.repo.listRecords" -> listRepoRecords(query)
+        "com.atproto.repo.deleteRecord" -> deleteRepoRecord(callerAccount, request)
+        "com.atproto.sync.getRecord" -> syncGetRecordCar(query)
+        "com.atproto.identity.resolveDid" -> resolveDid(query, request.url)
+        else -> null
+    }
 
-                "com.atproto.identity.resolveDid" -> resolveDid(query, request.url)
-                "com.atproto.space.getDelegationToken" -> getDelegationToken(callerAccount, query)
-                "com.atproto.space.authorizeSpaceSync",
-                "com.atproto.space.getSpaceCredential",
-                "blue.catbird.chat.relaySpaceCredential" -> spaceCredential(callerAccount, nsid, request)
-                "com.atproto.space.applyWrites" -> applySpaceWrites(callerAccount, request)
-                "com.atproto.space.deleteRecord" -> deleteSpaceRecord(callerAccount, request)
-                "com.atproto.space.createSpace" -> createSpace(callerAccount, request)
-                "com.atproto.space.deleteSpace" -> deleteSpace(request)
-                "com.atproto.space.listSpaces" -> listSpaces(callerAccount)
-                "com.atproto.space.getSpace" -> getSpace(callerAccount, query)
-                "com.atproto.space.listRecords" -> listSpaceRecords(query)
-                "com.atproto.space.getRecord" -> getSpaceRecord(query, request)
-                "com.atproto.space.getLatestCommit",
-                "com.atproto.space.getRepo",
-                "com.atproto.space.listRepoOps" -> spaceCommitOrRepoRead(nsid, query, request)
-                "com.atproto.space.listWriters",
-                "com.atproto.space.listRepos" -> listSpaceWriters(query, request)
-
-                "blue.catbird.labyrinth.getMailboxKeysRecord" -> getMailboxKeysRecord(query)
-                "blue.catbird.labyrinth.publishEpochHead" -> publishEpochHead(callerAccount, request)
-                "blue.catbird.labyrinth.getEpochHead" -> getEpochHead(query)
-                "blue.catbird.labyrinth.getChatDeviceKeys",
-                "blue.catbird.labyrinth.getMemberDevices" -> getChatDeviceKeys(query)
-                "blue.catbird.labyrinth.deleteEpochChain",
-                "blue.catbird.labyrinth.deleteAccountData" -> ok(buildJsonObject {})
-
-                else -> failure(501u, "XRPCNotSupported", "Native MLS harness has no route for $nsid")
+    private fun dispatchChatEndpoint(
+        nsid: String,
+        callerAccount: String,
+        query: Map<String, String>,
+        request: PlatformHttpRequest,
+    ): PlatformHttpResponse? = when (nsid) {
+        "blue.catbird.chat.enrollDevice" -> enrollDevice(request)
+        "blue.catbird.chat.getOwnDevices" -> {
+            val required = listOf("catbird-chat-read", "catbird-chat-read-signature")
+            if (required.all { name -> request.headers.any { it.name.equals(name, true) && it.value.isNotBlank() } }) {
+                getOwnDevices(query)
+            } else {
+                failure(401u, "AuthRequired", "Missing device-signed read")
             }
         }
+        "blue.catbird.chat.publishDirectRequestKeys" ->
+            ok(buildJsonObject { put("published", true); put("revision", 1) })
+        "blue.catbird.chat.replenishKeyPackages" ->
+            ok(buildJsonObject { put("availableCount", 4) })
+        "blue.catbird.chat.deleteAccountData" ->
+            ok(buildJsonObject { put("deleted", true) })
+        "blue.catbird.chat.relaySpaceCredential" -> spaceCredential(callerAccount, nsid, request)
+        else -> null
+    }
+
+    private fun dispatchSpaceEndpoint(
+        nsid: String,
+        callerAccount: String,
+        query: Map<String, String>,
+        request: PlatformHttpRequest,
+    ): PlatformHttpResponse? = when (nsid) {
+        "com.atproto.space.getDelegationToken" -> getDelegationToken(callerAccount, query)
+        "com.atproto.space.authorizeSpaceSync",
+        "com.atproto.space.getSpaceCredential" -> spaceCredential(callerAccount, nsid, request)
+        "com.atproto.space.applyWrites" -> applySpaceWrites(callerAccount, request)
+        "com.atproto.space.deleteRecord" -> deleteSpaceRecord(callerAccount, request)
+        "com.atproto.space.createSpace" -> createSpace(callerAccount, request)
+        "com.atproto.space.deleteSpace" -> deleteSpace(request)
+        "com.atproto.space.listSpaces" -> listSpaces(callerAccount)
+        "com.atproto.space.getSpace" -> getSpace(callerAccount, query)
+        "com.atproto.space.listRecords" -> listSpaceRecords(query)
+        "com.atproto.space.getRecord" -> getSpaceRecord(query, request)
+        "com.atproto.space.getLatestCommit",
+        "com.atproto.space.getRepo",
+        "com.atproto.space.listRepoOps" -> spaceCommitOrRepoRead(nsid, query, request)
+        "com.atproto.space.listWriters",
+        "com.atproto.space.listRepos" -> listSpaceWriters(query, request)
+        else -> null
+    }
+
+    private fun dispatchLabyrinthEndpoint(
+        nsid: String,
+        callerAccount: String,
+        query: Map<String, String>,
+        request: PlatformHttpRequest,
+    ): PlatformHttpResponse? = when (nsid) {
+        "blue.catbird.labyrinth.getMailboxKeysRecord" -> getMailboxKeysRecord(query)
+        "blue.catbird.labyrinth.publishEpochHead" -> publishEpochHead(callerAccount, request)
+        "blue.catbird.labyrinth.getEpochHead" -> getEpochHead(query)
+        "blue.catbird.labyrinth.getChatDeviceKeys",
+        "blue.catbird.labyrinth.getMemberDevices" -> getChatDeviceKeys(query)
+        "blue.catbird.labyrinth.deleteEpochChain",
+        "blue.catbird.labyrinth.deleteAccountData" -> ok(buildJsonObject {})
+        else -> null
+    }
 
     private fun nextSeq(): Long {
         sequence += 1
@@ -396,65 +435,66 @@ internal class MlsProtocolTestTransport(
             MessageDigest.getInstance("SHA-256").digest(mstBytes)
 
         val head = base64Url(mstCidBytes)
-        repoProofs[did]?.takeIf { it.first == head }?.let { return it.second }
-        val rev = tid(nextSeq())
-        val unsignedCommit = ByteArrayOutputStream().apply {
-            // Canonical key order by length then UTF-8: "did"(3), "rev"(3), "data"(4), "prev"(4), "version"(7)
-            writeCborHead(this, 5, 5)
-            writeCborBytes(this, 3, "did".toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 3, did.toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 3, "rev".toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 3, rev.toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 3, "data".toByteArray(Charsets.UTF_8))
-            writeCborCidLink(this, mstCidBytes)
-            writeCborBytes(this, 3, "prev".toByteArray(Charsets.UTF_8))
-            write(0xf6)
-            writeCborBytes(this, 3, "version".toByteArray(Charsets.UTF_8))
-            writeCborInteger(this, 3)
-        }.toByteArray()
+        return repoProofs[did]?.takeIf { it.first == head }?.second ?: run {
+            val rev = tid(nextSeq())
+            val unsignedCommit = ByteArrayOutputStream().apply {
+                // Canonical key order by length then UTF-8: "did"(3), "rev"(3), "data"(4), "prev"(4), "version"(7)
+                writeCborHead(this, 5, 5)
+                writeCborBytes(this, 3, "did".toByteArray(Charsets.UTF_8))
+                writeCborBytes(this, 3, did.toByteArray(Charsets.UTF_8))
+                writeCborBytes(this, 3, "rev".toByteArray(Charsets.UTF_8))
+                writeCborBytes(this, 3, rev.toByteArray(Charsets.UTF_8))
+                writeCborBytes(this, 3, "data".toByteArray(Charsets.UTF_8))
+                writeCborCidLink(this, mstCidBytes)
+                writeCborBytes(this, 3, "prev".toByteArray(Charsets.UTF_8))
+                write(0xf6)
+                writeCborBytes(this, 3, "version".toByteArray(Charsets.UTF_8))
+                writeCborInteger(this, 3)
+            }.toByteArray()
 
-        val sigBytes = signP256LowS(signingKeyFor(did), unsignedCommit)
-        val signedCommit = ByteArrayOutputStream().apply {
-            // Keys: "did"(3), "rev"(3), "sig"(3), "data"(4), "prev"(4), "version"(7)
-            writeCborHead(this, 5, 6)
-            writeCborBytes(this, 3, "did".toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 3, did.toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 3, "rev".toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 3, rev.toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 3, "sig".toByteArray(Charsets.UTF_8))
-            writeCborBytes(this, 2, sigBytes)
-            writeCborBytes(this, 3, "data".toByteArray(Charsets.UTF_8))
-            writeCborCidLink(this, mstCidBytes)
-            writeCborBytes(this, 3, "prev".toByteArray(Charsets.UTF_8))
-            write(0xf6)
-            writeCborBytes(this, 3, "version".toByteArray(Charsets.UTF_8))
-            writeCborInteger(this, 3)
-        }.toByteArray()
-        val commitCidBytes = byteArrayOf(0x01, 0x71, 0x12, 0x20) +
-            MessageDigest.getInstance("SHA-256").digest(signedCommit)
+            val sigBytes = signP256LowS(signingKeyFor(did), unsignedCommit)
+            val signedCommit = ByteArrayOutputStream().apply {
+                // Keys: "did"(3), "rev"(3), "sig"(3), "data"(4), "prev"(4), "version"(7)
+                writeCborHead(this, 5, 6)
+                writeCborBytes(this, 3, "did".toByteArray(Charsets.UTF_8))
+                writeCborBytes(this, 3, did.toByteArray(Charsets.UTF_8))
+                writeCborBytes(this, 3, "rev".toByteArray(Charsets.UTF_8))
+                writeCborBytes(this, 3, rev.toByteArray(Charsets.UTF_8))
+                writeCborBytes(this, 3, "sig".toByteArray(Charsets.UTF_8))
+                writeCborBytes(this, 2, sigBytes)
+                writeCborBytes(this, 3, "data".toByteArray(Charsets.UTF_8))
+                writeCborCidLink(this, mstCidBytes)
+                writeCborBytes(this, 3, "prev".toByteArray(Charsets.UTF_8))
+                write(0xf6)
+                writeCborBytes(this, 3, "version".toByteArray(Charsets.UTF_8))
+                writeCborInteger(this, 3)
+            }.toByteArray()
+            val commitCidBytes = byteArrayOf(0x01, 0x71, 0x12, 0x20) +
+                MessageDigest.getInstance("SHA-256").digest(signedCommit)
 
-        val carHeader = ByteArrayOutputStream().apply {
-            // Keys: "roots"(5), "version"(7)
-            writeCborHead(this, 5, 2)
-            writeCborBytes(this, 3, "roots".toByteArray(Charsets.UTF_8))
-            writeCborHead(this, 4, 1)
-            writeCborCidLink(this, commitCidBytes)
-            writeCborBytes(this, 3, "version".toByteArray(Charsets.UTF_8))
-            writeCborInteger(this, 1)
-        }.toByteArray()
+            val carHeader = ByteArrayOutputStream().apply {
+                // Keys: "roots"(5), "version"(7)
+                writeCborHead(this, 5, 2)
+                writeCborBytes(this, 3, "roots".toByteArray(Charsets.UTF_8))
+                writeCborHead(this, 4, 1)
+                writeCborCidLink(this, commitCidBytes)
+                writeCborBytes(this, 3, "version".toByteArray(Charsets.UTF_8))
+                writeCborInteger(this, 1)
+            }.toByteArray()
 
-        val carBytes = ByteArrayOutputStream().apply {
-            writeVarintFrame(this, carHeader)
-            writeVarintFrame(this, commitCidBytes + signedCommit)
-            writeVarintFrame(this, mstCidBytes + mstBytes)
-            records.values.distinctBy { it.cidString }.forEach { writeVarintFrame(this, it.cidBytes + it.dagCborBytes) }
-        }.toByteArray()
+            val carBytes = ByteArrayOutputStream().apply {
+                writeVarintFrame(this, carHeader)
+                writeVarintFrame(this, commitCidBytes + signedCommit)
+                writeVarintFrame(this, mstCidBytes + mstBytes)
+                records.values.distinctBy { it.cidString }.forEach { writeVarintFrame(this, it.cidBytes + it.dagCborBytes) }
+            }.toByteArray()
 
-        return PlatformHttpResponse(
-            status = 200u,
-            headers = listOf(PlatformHttpHeader("content-type", "application/vnd.ipld.car")),
-            body = carBytes,
-        ).also { repoProofs[did] = head to it }
+            PlatformHttpResponse(
+                status = 200u,
+                headers = listOf(PlatformHttpHeader("content-type", "application/vnd.ipld.car")),
+                body = carBytes,
+            ).also { repoProofs[did] = head to it }
+        }
     }
 
     private fun enrollDevice(request: PlatformHttpRequest): PlatformHttpResponse {
@@ -510,14 +550,18 @@ internal class MlsProtocolTestTransport(
         val did = deviceToDid[actorDeviceId]
         val items = buildJsonArray {
             if (did != null) {
-                ownDeviceViews[did].orEmpty().forEach { add(buildJsonObject { put("device", it) }) }
+                ownDeviceViews[did].orEmpty().forEach { view ->
+                    add(buildJsonObject { put("device", view) })
+                }
             }
         }
-        return ok(buildJsonObject {
-            put("items", items)
-            put("hasMore", false)
-            put("snapshotExpiresAt", Instant.ofEpochMilli(System.currentTimeMillis() + 60_000).toString())
-        })
+        return ok(
+            buildJsonObject {
+                put("items", items)
+                put("hasMore", false)
+                put("snapshotExpiresAt", Instant.ofEpochMilli(System.currentTimeMillis() + 60_000).toString())
+            }
+        )
     }
 
     private fun resolveDid(query: Map<String, String>, requestUrl: String): PlatformHttpResponse {

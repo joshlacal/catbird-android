@@ -1,7 +1,8 @@
 package blue.catbird.data.repository
 
-import blue.catbird.domain.model.toDisplayCount
+import blue.catbird.domain.model.AuthorModerationState
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.model.toDomainModel
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import kotlinx.serialization.json.contentOrNull
@@ -9,7 +10,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 
-fun AppBskyFeedDefsPostView.toFeedPost(): FeedPost? {
+fun AppBskyFeedDefsPostView.toFeedPost(
+    includeAuthorModeration: Boolean = false,
+    logErrors: Boolean = true,
+    errorMessage: String = "Failed to map PostView to FeedPost",
+): FeedPost? {
     return try {
         val text = record.jsonObject["text"]?.jsonPrimitive?.contentOrNull ?: ""
         FeedPost(
@@ -29,11 +34,18 @@ fun AppBskyFeedDefsPostView.toFeedPost(): FeedPost? {
             repostUri = viewer?.repost?.value,
             embed = embed?.toDomainModel(),
             labels = labels?.map { it.toDomainModel() } ?: emptyList(),
+            authorModeration = if (includeAuthorModeration) {
+                author.toAuthorModerationState()
+            } else {
+                AuthorModerationState()
+            },
             reason = null,
             reply = null,
         )
     } catch (e: Exception) {
-        Timber.e(e, "Failed to map PostView to FeedPost")
+        if (logErrors) {
+            Timber.e(e, errorMessage)
+        }
         null
     }
 }

@@ -109,9 +109,11 @@ class PrivacySecurityViewModel @Inject constructor(
 
         if (enable) {
             if (!_uiState.value.emailConfirmed) {
+                val msg = "Please verify your email before enabling Two-Factor Authentication."
                 _uiState.value = _uiState.value.copy(
-                    twoFaFlow = EmailFlowState.Error("Please verify your email before enabling Two-Factor Authentication.")
+                    twoFaFlow = EmailFlowState.Error(msg)
                 )
+                viewModelScope.launch { _toastEvents.emit(msg) }
                 return
             }
 
@@ -129,9 +131,11 @@ class PrivacySecurityViewModel @Inject constructor(
                         _toastEvents.emit("Two-Factor Authentication enabled")
                     }
                     is AccountResult.Failure -> {
+                        val msg = result.message ?: "Failed to enable 2FA"
                         _uiState.value = _uiState.value.copy(
-                            twoFaFlow = EmailFlowState.Error(result.message ?: "Failed to enable 2FA")
+                            twoFaFlow = EmailFlowState.Error(msg)
                         )
+                        _toastEvents.emit(msg)
                     }
                 }
             }
@@ -147,9 +151,11 @@ class PrivacySecurityViewModel @Inject constructor(
                         )
                     }
                     is AccountResult.Failure -> {
+                        val msg = result.message ?: "Failed to request 2FA disable code"
                         _uiState.value = _uiState.value.copy(
-                            twoFaFlow = EmailFlowState.Error(result.message ?: "Failed to request 2FA disable code")
+                            twoFaFlow = EmailFlowState.Error(msg)
                         )
+                        _toastEvents.emit(msg)
                     }
                 }
             }

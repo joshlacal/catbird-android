@@ -16,8 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -161,7 +161,7 @@ fun AddToListsSheet(
                                         color = if (row.list.purpose == ListPurpose.MOD_LIST) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                                     ) {
                                         Icon(
-                                            imageVector = if (row.list.purpose == ListPurpose.MOD_LIST) Icons.Default.Shield else Icons.Default.List,
+                                            imageVector = if (row.list.purpose == ListPurpose.MOD_LIST) Icons.Default.Shield else Icons.AutoMirrored.Filled.List,
                                             contentDescription = null,
                                             modifier = Modifier.padding(10.dp),
                                             tint = if (row.list.purpose == ListPurpose.MOD_LIST) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer

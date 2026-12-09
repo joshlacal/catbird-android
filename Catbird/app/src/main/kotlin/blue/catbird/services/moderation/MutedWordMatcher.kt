@@ -1,11 +1,49 @@
 package blue.catbird.services.moderation
 
+import androidx.annotation.VisibleForTesting
 import blue.catbird.data.prefs.model.MutedWord
 import blue.catbird.data.prefs.model.MutedWordTarget
 import java.time.Instant
 import java.util.regex.Pattern
 
 object MutedWordMatcher {
+
+    internal const val MAX_PATTERN_CACHE_SIZE = 512
+
+    private val patternCacheLock = Any()
+    private val patternCache = object : LinkedHashMap<String, Pattern>(
+        /* initialCapacity = */ 64,
+        /* loadFactor = */ 0.75f,
+        /* accessOrder = */ true,
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pattern>): Boolean {
+            return size > MAX_PATTERN_CACHE_SIZE
+        }
+    }
+
+    @VisibleForTesting
+    internal fun compiledPatternFor(wordValue: String): Pattern {
+        synchronized(patternCacheLock) {
+            patternCache[wordValue]?.let { return it }
+        }
+        val compiled = Pattern.compile(
+            "\\b" + Pattern.quote(wordValue) + "\\b",
+            Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE,
+        )
+        synchronized(patternCacheLock) {
+            return patternCache.getOrPut(wordValue) { compiled }
+        }
+    }
+
+    @VisibleForTesting
+    internal fun clearPatternCache() {
+        synchronized(patternCacheLock) {
+            patternCache.clear()
+        }
+    }
+
+    @VisibleForTesting
+    internal fun patternCacheSize(): Int = synchronized(patternCacheLock) { patternCache.size }
 
     fun match(
         postText: String,
@@ -42,7 +80,7 @@ object MutedWordMatcher {
 
             // Content text match (post text + alt texts)
             if (mw.targets.contains(MutedWordTarget.CONTENT)) {
-                val pattern = Pattern.compile("\\b" + Pattern.quote(wordValue) + "\\b", Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
+                val pattern = compiledPatternFor(wordValue)
                 if (pattern.matcher(postText).find()) {
                     return mw
                 }

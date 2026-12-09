@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -349,9 +350,10 @@ private fun TrendingRow(
                             )
                         }
                         if (isHot) {
+                            val hotBadgeColor = LocalCatbirdSemanticColors.current.hotBadge
                             Surface(
                                 shape = CircleShape,
-                                color = Color(0xFFFF9500).copy(alpha = 0.16f),
+                                color = hotBadgeColor.copy(alpha = 0.14f),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -361,14 +363,14 @@ private fun TrendingRow(
                                     Icon(
                                         imageVector = Icons.Default.LocalFireDepartment,
                                         contentDescription = null,
-                                        tint = Color(0xFFE67E00),
+                                        tint = hotBadgeColor,
                                         modifier = Modifier.size(11.dp),
                                     )
                                     Text(
                                         text = "HOT",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFE67E00),
+                                        color = hotBadgeColor,
                                     )
                                 }
                             }

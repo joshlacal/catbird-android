@@ -165,8 +165,8 @@ fun BetaFeaturesScreen(
             item {
                 Button(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/joshlacalamito/Catbird"))
-                        context.startActivity(intent)
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SupportLinks.REPORT_BUG))
+                        runCatching { context.startActivity(intent) }
                     },
                     enabled = uiState.enabled && uiState.features.isNotEmpty(),
                     modifier = Modifier

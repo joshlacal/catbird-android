@@ -26,8 +26,9 @@ fun AltTextDialog(
     initialText: String,
     onSave: (String) -> Unit,
     onDismissRequest: () -> Unit,
+    label: String = "Describe this image",
 ) {
-    var text by rememberSaveable { mutableStateOf(initialText) }
+    var text by rememberSaveable(initialText, label) { mutableStateOf(initialText) }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -56,7 +57,7 @@ fun AltTextDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    label = { Text("Describe this image") },
+                    label = { Text(label) },
                     supportingText = {
                         Text(
                             text = "${text.length} / 2000",

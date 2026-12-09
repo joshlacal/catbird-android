@@ -8,6 +8,7 @@ import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.data.repository.FeedRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
 import blue.catbird.petrel.generated.AppBskyUnspeccedGetPopularFeedGeneratorsParameters
@@ -18,6 +19,7 @@ import blue.catbird.services.moderation.ModerationSubjectFeedGenerator
 import blue.catbird.services.moderation.ModerationSubjectProfile
 import blue.catbird.util.Tid
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +40,7 @@ data class FeedDiscoveryUiState(
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val error: String? = null,
+    val searchError: String? = null,
     val cursor: String? = null,
 )
 
@@ -76,16 +79,33 @@ class FeedDiscoveryViewModel @Inject constructor(
     }
 
     fun onSearchQueryChanged(query: String) {
-        _uiState.value = _uiState.value.copy(searchQuery = query)
+        _uiState.value = _uiState.value.copy(searchQuery = query, searchError = null)
         searchJob?.cancel()
         if (query.trim().length <= 1) {
-            _uiState.value = _uiState.value.copy(isSearching = false, searchResults = emptyList())
+            _uiState.value = _uiState.value.copy(
+                isSearching = false,
+                searchResults = emptyList(),
+                searchError = null,
+            )
             return
         }
 
+        launchFeedSearch(query = query, debounceMs = 500L)
+    }
+
+    fun retrySearch() {
+        val query = _uiState.value.searchQuery
+        if (query.trim().length <= 1) return
+        searchJob?.cancel()
+        launchFeedSearch(query = query, debounceMs = 0L)
+    }
+
+    private fun launchFeedSearch(query: String, debounceMs: Long) {
         searchJob = viewModelScope.launch {
-            delay(500)
-            _uiState.value = _uiState.value.copy(isSearching = true)
+            if (debounceMs > 0L) {
+                delay(debounceMs)
+            }
+            _uiState.value = _uiState.value.copy(isSearching = true, searchError = null)
             try {
                 val response = client.app.bsky.unspecced.getPopularFeedGenerators(
                     AppBskyUnspeccedGetPopularFeedGeneratorsParameters(
@@ -100,12 +120,20 @@ class FeedDiscoveryViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(
                     searchResults = filtered,
                     isSearching = false,
+                    searchError = null,
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.w(e, "Search feeds failed for query $query")
                 _uiState.value = _uiState.value.copy(
                     searchResults = emptyList(),
                     isSearching = false,
+                    searchError = UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't search feeds",
+                        fallbackMessage = "We couldn't search feeds right now. Please try again.",
+                    ).message,
                 )
             }
         }
@@ -127,12 +155,19 @@ class FeedDiscoveryViewModel @Inject constructor(
                     popularFeeds = filtered,
                     cursor = response.data?.cursor,
                     isLoading = false,
+                    error = null,
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.w(e, "loadPopularFeeds failed")
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = e.message ?: "Failed to load feeds",
+                    error = UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't load feeds",
+                        fallbackMessage = "We couldn't load popular feeds right now. Please try again.",
+                    ).message,
                 )
             }
         }
@@ -162,7 +197,10 @@ class FeedDiscoveryViewModel @Inject constructor(
                     cursor = response.data?.cursor,
                     isLoadingMore = false,
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                Timber.w(e, "loadMorePopular failed")
                 _uiState.value = _uiState.value.copy(isLoadingMore = false)
             }
         }

@@ -8,17 +8,35 @@ import androidx.core.content.FileProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
-import java.net.URL
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class MediaShareService @Inject constructor(
-  @ApplicationContext private val context: Context,
+class MediaShareService internal constructor(
+  private val context: Context,
+  okHttpClient: OkHttpClient,
+  private val maxShareBytes: Long,
 ) {
+  @Inject
+  constructor(
+    @ApplicationContext context: Context,
+    okHttpClient: OkHttpClient,
+  ) : this(context, okHttpClient, MediaTransferSecurity.DEFAULT_MAX_MEDIA_BYTES)
+
+  constructor(context: Context) : this(
+    context = context,
+    okHttpClient = MediaTransferSecurity.defaultMediaOkHttpClient(),
+    maxShareBytes = MediaTransferSecurity.DEFAULT_MAX_MEDIA_BYTES,
+  )
+
+  private val httpsClient: OkHttpClient = MediaTransferSecurity.httpsOnlyClient(okHttpClient)
+
   companion object {
     private const val TAG = "MediaShareService"
     private const val SHARE_CACHE_DIR = "shared_media"
@@ -30,14 +48,19 @@ class MediaShareService @Inject constructor(
     title: String = "Share via",
   ): Result<Unit> = withContext(Dispatchers.IO) {
     try {
-      val extension = when {
-        mimeType.contains("png") -> "png"
-        else -> "jpg"
+      val safeMime = when {
+        mimeType.contains("png", ignoreCase = true) -> "image/png"
+        else -> "image/jpeg"
       }
-      val file = File(getShareCacheDir(), "share_${System.currentTimeMillis()}.$extension")
+      val file = MediaTransferSecurity.resolveConfinedFile(
+        targetDir = getShareCacheDir(),
+        rawBaseName = "share_${System.currentTimeMillis()}",
+        mimeType = safeMime,
+        fallbackPrefix = "share",
+      )
 
       FileOutputStream(file).use { stream ->
-        val format = if (mimeType.contains("png")) {
+        val format = if (safeMime == "image/png") {
           Bitmap.CompressFormat.PNG
         } else {
           Bitmap.CompressFormat.JPEG
@@ -51,7 +74,7 @@ class MediaShareService @Inject constructor(
         file,
       )
 
-      launchShareIntent(uri, mimeType, title)
+      launchShareIntent(uri, safeMime, title)
       Result.success(Unit)
     } catch (e: Exception) {
       Timber.e(e, "$TAG: Failed to share bitmap")
@@ -66,8 +89,12 @@ class MediaShareService @Inject constructor(
     title: String = "Share via",
   ): Result<Unit> = withContext(Dispatchers.IO) {
     try {
-      val extension = mimeType.substringAfterLast("/")
-      val file = File(getShareCacheDir(), "$fileName.$extension")
+      val file = MediaTransferSecurity.resolveConfinedFile(
+        targetDir = getShareCacheDir(),
+        rawBaseName = fileName,
+        mimeType = mimeType,
+        fallbackPrefix = "share",
+      )
       file.writeBytes(bytes)
 
       val uri = FileProvider.getUriForFile(
@@ -89,21 +116,43 @@ class MediaShareService @Inject constructor(
     mimeType: String,
     title: String = "Share via",
   ): Result<Unit> = withContext(Dispatchers.IO) {
+    var partialFile: File? = null
     try {
-      val extension = when {
-        mimeType.contains("png") -> "png"
-        mimeType.contains("gif") -> "gif"
-        mimeType.contains("jpeg") || mimeType.contains("jpg") -> "jpg"
-        mimeType.contains("webp") -> "webp"
-        mimeType.contains("mp4") -> "mp4"
-        else -> mimeType.substringAfterLast("/", "bin")
-      }
-      val file = File(getShareCacheDir(), "share_${System.currentTimeMillis()}.$extension")
-      URL(url).openStream().use { input ->
-        FileOutputStream(file).use { output ->
-          input.copyTo(output)
+      val safeUrl = MediaTransferSecurity.validateHttpsMediaUrl(url)
+      val request = Request.Builder()
+        .url(safeUrl)
+        .get()
+        .build()
+
+      val file = httpsClient.newCall(request).execute().use { response ->
+        if (!response.request.url.isHttps) {
+          throw IOException("Refused redirect to non-HTTPS URL")
         }
+        if (!response.isSuccessful) {
+          throw IOException("Media share download failed with HTTP ${response.code}")
+        }
+        val body = response.body
+        val declaredLength = body.contentLength()
+        if (declaredLength > maxShareBytes) {
+          throw MediaSizeLimitExceededException(
+            "Media Content-Length $declaredLength exceeds maximum allowed size of $maxShareBytes bytes",
+          )
+        }
+        val target = MediaTransferSecurity.resolveConfinedFile(
+          targetDir = getShareCacheDir(),
+          rawBaseName = "share_${System.currentTimeMillis()}",
+          mimeType = mimeType,
+          fallbackPrefix = "share",
+        )
+        partialFile = target
+        FileOutputStream(target).use { output ->
+          body.byteStream().use { input ->
+            MediaTransferSecurity.copyBounded(input, output, maxShareBytes)
+          }
+        }
+        target
       }
+
       val uri = FileProvider.getUriForFile(
         context,
         "${context.packageName}.fileprovider",
@@ -112,6 +161,7 @@ class MediaShareService @Inject constructor(
       launchShareIntent(uri, mimeType, title)
       Result.success(Unit)
     } catch (e: Exception) {
+      partialFile?.let { runCatching { it.delete() } }
       Timber.e(e, "$TAG: Failed to share media from URL")
       Result.failure(e)
     }
@@ -141,7 +191,7 @@ class MediaShareService @Inject constructor(
     }
   }
 
-  private fun getShareCacheDir(): File {
+  internal fun getShareCacheDir(): File {
     val dir = File(context.cacheDir, SHARE_CACHE_DIR)
     if (!dir.exists()) dir.mkdirs()
     return dir

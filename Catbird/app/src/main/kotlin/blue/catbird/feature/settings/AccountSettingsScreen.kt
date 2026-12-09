@@ -1,8 +1,10 @@
 package blue.catbird.feature.settings
 
+import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,13 +35,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,8 +60,8 @@ import blue.catbird.feature.settings.account.DeleteAccountDialog
 import blue.catbird.feature.settings.account.ExportDataDialog
 import blue.catbird.feature.settings.account.UpdateEmailDialog
 import blue.catbird.feature.settings.account.VerifyEmailDialog
-import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -78,7 +81,8 @@ fun AccountSettingsScreen(
     val dangerZoneState by dangerZoneViewModel.uiState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
 
     var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
     var showVerifyEmailDialog by rememberSaveable { mutableStateOf(false) }
@@ -117,7 +121,10 @@ fun AccountSettingsScreen(
                 .padding(paddingValues),
         ) {
             item {
-                SectionHeader("Account Details")
+                SettingsSectionHeader(
+                    title = "Account Details",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             // Handle
@@ -251,9 +258,11 @@ fun AccountSettingsScreen(
                     },
                     trailingContent = {
                         IconButton(onClick = {
-                            uiState.did?.let {
-                                clipboardManager.setText(AnnotatedString(it))
-                                Toast.makeText(context, "DID copied to clipboard", Toast.LENGTH_SHORT).show()
+                            uiState.did?.let { didValue ->
+                                coroutineScope.launch {
+                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("DID", didValue)))
+                                    Toast.makeText(context, "DID copied to clipboard", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }) {
                             Icon(
@@ -283,7 +292,10 @@ fun AccountSettingsScreen(
 
             // Data Export
             item {
-                SectionHeader("Data & Export")
+                SettingsSectionHeader(
+                    title = "Data & Export",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             item {
@@ -298,7 +310,10 @@ fun AccountSettingsScreen(
 
             // Danger Zone
             item {
-                SectionHeader("Danger Zone")
+                SettingsSectionHeader(
+                    title = "Danger Zone",
+                    padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
             item {
@@ -498,14 +513,4 @@ fun AccountSettingsScreen(
             },
         )
     }
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = expressiveSectionHeaderStyle(),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-    )
 }

@@ -112,19 +112,20 @@ class NavigationTest {
   }
 
   @Test
-  fun `profile route carries the DID verbatim`() {
-    // The rebuilt Routes.profile does not URL-encode; DIDs (colons included)
-    // are passed through as a single path segment.
+  fun `profile route URL-encodes the DID path segment`() {
     val did = "did:plc:abc123"
-    assertEquals("profile/did:plc:abc123", Routes.profile(did))
+    val route = Routes.profile(did)
+    assertEquals("profile/did%3Aplc%3Aabc123", route)
+    assertEquals(did, Routes.decodeRouteParam(route.substringAfter("profile/")))
   }
 
   @Test
-  fun `profile sub-routes append the expected suffixes`() {
+  fun `profile sub-routes append the expected suffixes with encoded DID`() {
     val did = "did:plc:abc123"
-    assertEquals("profile/$did/followers", Routes.profileFollowers(did))
-    assertEquals("profile/$did/following", Routes.profileFollowing(did))
-    assertEquals("profile/$did/known_followers", Routes.profileKnownFollowers(did))
+    val encodedDid = "did%3Aplc%3Aabc123"
+    assertEquals("profile/$encodedDid/followers", Routes.profileFollowers(did))
+    assertEquals("profile/$encodedDid/following", Routes.profileFollowing(did))
+    assertEquals("profile/$encodedDid/known_followers", Routes.profileKnownFollowers(did))
   }
 
   @Test
@@ -175,7 +176,11 @@ class NavigationTest {
 
   @Test
   fun `POST_COMPOSER carries optional reply and quote args`() {
-    assertEquals("post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}&initialText={initialText}&openGallery={openGallery}", Routes.POST_COMPOSER)
+    val expected =
+      "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}" +
+        "&initialText={initialText}&openGallery={openGallery}" +
+        "&sharedImageUris={sharedImageUris}&sharedVideoUri={sharedVideoUri}"
+    assertEquals(expected, Routes.POST_COMPOSER)
   }
 
   @Test

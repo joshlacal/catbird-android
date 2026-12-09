@@ -27,8 +27,14 @@ import blue.catbird.petrel.generated.*
 import blue.catbird.util.Cid
 import blue.catbird.util.DagCbor
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -68,13 +74,25 @@ class PostingService @Inject constructor(
     private val httpClient: OkHttpClient,
     @ApplicationContext private val context: Context,
 ) {
+    private val networkSemaphore = Semaphore(MAX_CONCURRENT_NETWORK_REQUESTS)
+    private val compressionSemaphore = Semaphore(MAX_CONCURRENT_IMAGE_COMPRESSIONS)
+
     companion object {
         private const val COLLECTION_FEED_POST = "app.bsky.feed.post"
         private const val COLLECTION_THREADGATE = "app.bsky.feed.threadgate"
         private const val COLLECTION_POSTGATE = "app.bsky.feed.postgate"
         private const val MAX_IMAGE_SIZE = 1_000_000 // 1MB limit for Bluesky images
         private const val MAX_IMAGE_DIMENSION = 2048
+        internal const val MAX_CONCURRENT_NETWORK_REQUESTS = 4
+        internal const val MAX_CONCURRENT_IMAGE_COMPRESSIONS = 2
     }
+
+    private data class PreparedPostMedia(
+        val imageBlobs: List<Blob>,
+        val videoBlob: Blob?,
+        val captionsBlobs: List<Pair<String, Blob>>,
+        val thumbBlob: Blob?,
+    )
 
     /**
      * Create a post on Bluesky. Returns the AT URI of the created post.
@@ -94,40 +112,23 @@ class PostingService @Inject constructor(
             ?: throw IllegalStateException("Not authenticated")
         val did = session.did
 
-        val resolvedFacets = facets.ifEmpty {
-            facetDetector.detectFacets(draft.text)
-        }
-
-        val videoBlob = draft.video?.let { uploadVideo(it, onProgress) }
-        val captionsBlobs = if (draft.video != null && draft.video.captions.isNotEmpty()) {
-            uploadCaptions(draft.video.captions)
-        } else {
-            emptyList()
-        }
-
-        val imageBlobs = if (draft.video == null && draft.gif == null) {
-            draft.images.map { image -> uploadImage(image) }
-        } else {
-            emptyList()
-        }
-
-        val thumbBlob = when {
-            draft.video == null && draft.images.isEmpty() && draft.gif != null && draft.gif.previewUrl.isNotBlank() -> {
-                uploadRemoteImage(draft.gif.previewUrl)
+        val (resolvedFacets, media) = coroutineScope {
+            val facetsDeferred = async {
+                facets.ifEmpty { facetDetector.detectFacets(draft.text) }
             }
-            draft.video == null && draft.images.isEmpty() && draft.gif == null && draft.externalLink?.thumbUrl != null -> {
-                uploadRemoteImage(draft.externalLink.thumbUrl)
+            val mediaDeferred = async {
+                preparePostMedia(draft, onProgress)
             }
-            else -> null
+            facetsDeferred.await() to mediaDeferred.await()
         }
 
         val post = buildPostRecord(
             draft = draft,
             facets = resolvedFacets,
-            imageBlobs = imageBlobs,
-            videoBlob = videoBlob,
-            captionsBlobs = captionsBlobs,
-            thumbBlob = thumbBlob,
+            imageBlobs = media.imageBlobs,
+            videoBlob = media.videoBlob,
+            captionsBlobs = media.captionsBlobs,
+            thumbBlob = media.thumbBlob,
         )
 
         val recordJson = json.encodeToJsonElement(post)
@@ -179,6 +180,43 @@ class PostingService @Inject constructor(
         }
 
         output
+    }.onFailure { if (it is CancellationException) throw it }
+
+    private suspend fun preparePostMedia(
+        draft: DraftPost,
+        onProgress: ((Float) -> Unit)? = null,
+    ): PreparedPostMedia = coroutineScope {
+        val videoDeferred = draft.video?.let { vid ->
+            async { uploadVideo(vid, onProgress) }
+        }
+        val captionsDeferred = if (draft.video != null && draft.video.captions.isNotEmpty()) {
+            async { uploadCaptions(draft.video.captions) }
+        } else {
+            null
+        }
+        val imagesDeferred = if (draft.video == null && draft.gif == null && draft.images.isNotEmpty()) {
+            draft.images.map { image ->
+                async { uploadImage(image) }
+            }
+        } else {
+            emptyList()
+        }
+        val thumbDeferred = when {
+            draft.video == null && draft.images.isEmpty() && draft.gif != null && draft.gif.previewUrl.isNotBlank() -> {
+                async { uploadRemoteImage(draft.gif.previewUrl) }
+            }
+            draft.video == null && draft.images.isEmpty() && draft.gif == null && draft.externalLink?.thumbUrl != null -> {
+                async { uploadRemoteImage(draft.externalLink.thumbUrl) }
+            }
+            else -> null
+        }
+
+        PreparedPostMedia(
+            imageBlobs = imagesDeferred.awaitAll(),
+            videoBlob = videoDeferred?.await(),
+            captionsBlobs = captionsDeferred?.await() ?: emptyList(),
+            thumbBlob = thumbDeferred?.await(),
+        )
     }
 
     /**
@@ -229,19 +267,65 @@ class PostingService @Inject constructor(
     /**
      * Publish a thread atomically via a single `com.atproto.repo.applyWrites`.
      *
-     * Reply refs for post N+1 use the locally computed DAG-CBOR CID of post N,
-     * so the whole thread is created in one transaction.
+     * Phase 1 prepares facets (batch-deduplicated across posts) and uploads all media
+     * concurrently under bounded semaphores. Phase 2 assembles records sequentially in
+     * memory to compute DAG-CBOR CIDs and chain reply refs before one atomic commit.
      */
     suspend fun createThreadAtomic(
         posts: List<Pair<DraftPost, List<RichTextFacet>>>,
         threadgateSettings: List<ThreadgateSetting>? = null,
         quotesDisabled: Boolean = false,
+    ): Result<String> = createThreadAtomicInternal(
+        posts = posts,
+        threadgateSettings = threadgateSettings,
+        quotesDisabled = quotesDisabled,
+        onStage = null,
+    )
+
+    private suspend fun createThreadAtomicInternal(
+        posts: List<Pair<DraftPost, List<RichTextFacet>>>,
+        threadgateSettings: List<ThreadgateSetting>? = null,
+        quotesDisabled: Boolean = false,
+        onStage: ((PublishStage) -> Unit)? = null,
     ): Result<String> = runCatching {
         require(posts.isNotEmpty()) { "Thread must have at least one post" }
         val session = sessionManager.getSession()
             ?: throw IllegalStateException("Not authenticated")
         val did = session.did
 
+        val hasAnyImages = posts.any { (draft, _) -> draft.video == null && draft.gif == null && draft.images.isNotEmpty() }
+        if (hasAnyImages) {
+            onStage?.invoke(PublishStage.UPLOADING_IMAGES)
+        }
+
+        // Phase 1: Concurrent facet detection (deduplicated across the whole thread) & media uploads
+        val (resolvedFacetsPerPost, preparedMediaPerPost) = coroutineScope {
+            val indicesNeedingFacets = posts.indices.filter { posts[it].second.isEmpty() }
+            val facetsDeferred = async {
+                if (indicesNeedingFacets.isEmpty()) {
+                    emptyMap<Int, List<RichTextFacet>>()
+                } else {
+                    val texts = indicesNeedingFacets.map { posts[it].first.text }
+                    val batch = facetDetector.detectFacetsBatch(texts)
+                    if (batch.size == indicesNeedingFacets.size) {
+                        indicesNeedingFacets.indices.associate { pos -> indicesNeedingFacets[pos] to batch[pos] }
+                    } else {
+                        // Compatibility fallback when a test mocks only detectFacets() on a relaxed mock
+                        indicesNeedingFacets.map { idx ->
+                            async { idx to facetDetector.detectFacets(posts[idx].first.text) }
+                        }.awaitAll().toMap()
+                    }
+                }
+            }
+
+            val mediaDeferred = posts.map { (draft, _) ->
+                async { preparePostMedia(draft) }
+            }
+
+            facetsDeferred.await() to mediaDeferred.awaitAll()
+        }
+
+        // Phase 2: Sequential in-memory record assembly, CID chaining, and TID minting
         val writes = mutableListOf<ComAtprotoRepoApplyWritesInputWritesUnion>()
         var rootUri: String? = null
         var rootCid: String? = null
@@ -249,7 +333,7 @@ class PostingService @Inject constructor(
         var parentCid: String? = null
 
         for ((index, pair) in posts.withIndex()) {
-            val (draft, facets) = pair
+            val (draft, providedFacets) = pair
 
             val threadDraft = if (index > 0 && parentUri != null && parentCid != null) {
                 draft.copy(
@@ -264,37 +348,16 @@ class PostingService @Inject constructor(
                 draft
             }
 
-            val resolvedFacets = facets.ifEmpty { facetDetector.detectFacets(threadDraft.text) }
-            val videoBlob = threadDraft.video?.let { uploadVideo(it) }
-            val captionsBlobs = if (threadDraft.video != null && threadDraft.video.captions.isNotEmpty()) {
-                uploadCaptions(threadDraft.video.captions)
-            } else {
-                emptyList()
-            }
-
-            val imageBlobs = if (threadDraft.video == null && threadDraft.gif == null) {
-                threadDraft.images.map { uploadImage(it) }
-            } else {
-                emptyList()
-            }
-
-            val thumbBlob = when {
-                threadDraft.video == null && threadDraft.images.isEmpty() && threadDraft.gif != null && threadDraft.gif.previewUrl.isNotBlank() -> {
-                    uploadRemoteImage(threadDraft.gif.previewUrl)
-                }
-                threadDraft.video == null && threadDraft.images.isEmpty() && threadDraft.gif == null && threadDraft.externalLink?.thumbUrl != null -> {
-                    uploadRemoteImage(threadDraft.externalLink.thumbUrl)
-                }
-                else -> null
-            }
+            val resolvedFacets = providedFacets.ifEmpty { resolvedFacetsPerPost[index].orEmpty() }
+            val media = preparedMediaPerPost[index]
 
             val post = buildPostRecord(
                 draft = threadDraft,
                 facets = resolvedFacets,
-                imageBlobs = imageBlobs,
-                videoBlob = videoBlob,
-                captionsBlobs = captionsBlobs,
-                thumbBlob = thumbBlob,
+                imageBlobs = media.imageBlobs,
+                videoBlob = media.videoBlob,
+                captionsBlobs = media.captionsBlobs,
+                thumbBlob = media.thumbBlob,
             )
 
             val recordJson = json.encodeToJsonElement(post)
@@ -375,6 +438,8 @@ class PostingService @Inject constructor(
             }
         }
 
+        onStage?.invoke(PublishStage.POSTING)
+
         val response = atProtoClient.com.atproto.repo.applyWrites(
             ComAtprotoRepoApplyWritesInput(
                 repo = ATIdentifier.parse(did),
@@ -386,10 +451,11 @@ class PostingService @Inject constructor(
         }
 
         rootUri ?: throw Exception("Failed to create thread")
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     /**
      * Publishes a thread request using the full publishing pipeline.
+     * Overlaps thread-wide mention resolution with concurrent media uploads in Phase 1.
      */
     suspend fun publishThread(request: ThreadPublishRequest): Result<List<String>> = runCatching {
         require(request.posts.isNotEmpty()) { "Thread must have at least one post" }
@@ -407,20 +473,18 @@ class PostingService @Inject constructor(
                     languages = request.languages.ifEmpty { post.languages },
                 )
             }
-            val facets = facetDetector.detectFacets(draft.text)
-            Pair(draft, facets)
+            Pair(draft, emptyList<RichTextFacet>())
         }
 
-        request.onStage?.invoke(PublishStage.POSTING)
-
-        val rootUri = createThreadAtomic(
+        val rootUri = createThreadAtomicInternal(
             posts = pairs,
             threadgateSettings = request.threadgate,
             quotesDisabled = request.quotesDisabled,
+            onStage = request.onStage,
         ).getOrThrow()
 
         listOf(rootUri)
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     /**
      * Delete a post by its AT URI.
@@ -796,39 +860,57 @@ class PostingService @Inject constructor(
     }
 
     private suspend fun uploadCaptions(captions: List<VideoCaption>): List<Pair<String, Blob>> = withContext(Dispatchers.IO) {
-        captions.mapNotNull { caption ->
-            try {
-                val uri = Uri.parse(caption.vttUri)
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                if (bytes != null) {
-                    val resp = atProtoClient.com.atproto.repo.uploadBlob(
-                        ComAtprotoRepoUploadBlobInput(data = bytes)
-                    )
-                    val blob = resp.data?.blob
-                    if (blob != null) {
-                        Pair(caption.lang, blob)
-                    } else null
-                } else null
-            } catch (e: Exception) {
-                Timber.e(e, "Failed to upload caption for ${caption.lang}")
-                null
-            }
+        coroutineScope {
+            captions.map { caption ->
+                async {
+                    try {
+                        val uri = Uri.parse(caption.vttUri)
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        if (bytes != null) {
+                            val resp = networkSemaphore.withPermit {
+                                atProtoClient.com.atproto.repo.uploadBlob(
+                                    ComAtprotoRepoUploadBlobInput(data = bytes)
+                                )
+                            }
+                            val blob = resp.data?.blob
+                            if (blob != null) Pair(caption.lang, blob) else null
+                        } else {
+                            null
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.e(e, "Failed to upload caption for ${caption.lang}")
+                        null
+                    }
+                }
+            }.awaitAll().filterNotNull()
         }
     }
 
     private suspend fun uploadRemoteImage(imageUrl: String): Blob? = withContext(Dispatchers.IO) {
         try {
-            val req = Request.Builder().url(imageUrl).get().build()
-            val resp = httpClient.newCall(req).execute()
-            if (!resp.isSuccessful) return@withContext null
-            val rawBytes = resp.body?.bytes() ?: return@withContext null
+            val rawBytes = networkSemaphore.withPermit {
+                val req = Request.Builder().url(imageUrl).get().build()
+                val resp = httpClient.newCall(req).execute()
+                resp.use { r ->
+                    if (!r.isSuccessful) null else r.body.bytes()
+                }
+            } ?: return@withContext null
 
-            // Resize if needed
-            val compressedBytes = compressImageBytes(rawBytes)
-            val uploadResp = atProtoClient.com.atproto.repo.uploadBlob(
-                ComAtprotoRepoUploadBlobInput(data = compressedBytes)
-            )
+            val compressedBytes = withContext(Dispatchers.Default) {
+                compressionSemaphore.withPermit {
+                    compressImageBytes(rawBytes)
+                }
+            }
+            val uploadResp = networkSemaphore.withPermit {
+                atProtoClient.com.atproto.repo.uploadBlob(
+                    ComAtprotoRepoUploadBlobInput(data = compressedBytes)
+                )
+            }
             uploadResp.data?.blob
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.w(e, "Failed to upload remote image $imageUrl")
             null
@@ -880,10 +962,16 @@ class PostingService @Inject constructor(
         val imageBytes = readImageBytes(image.uri)
             ?: throw Exception("Failed to read image: ${image.uri}")
 
-        val compressed = compressImageBytes(imageBytes)
-        val response = atProtoClient.com.atproto.repo.uploadBlob(
-            ComAtprotoRepoUploadBlobInput(data = compressed)
-        )
+        val compressed = withContext(Dispatchers.Default) {
+            compressionSemaphore.withPermit {
+                compressImageBytes(imageBytes)
+            }
+        }
+        val response = networkSemaphore.withPermit {
+            atProtoClient.com.atproto.repo.uploadBlob(
+                ComAtprotoRepoUploadBlobInput(data = compressed)
+            )
+        }
 
         response.data?.blob
             ?: throw Exception("Failed to upload image: no blob in response")

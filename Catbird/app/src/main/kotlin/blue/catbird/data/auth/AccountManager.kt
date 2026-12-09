@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import timber.log.Timber
+import java.security.GeneralSecurityException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,19 +44,29 @@ class AccountManager @Inject constructor(
     }
 
     private fun load() {
-        val dids = kotlinx.coroutines.runBlocking { gatewaySessionStore.getAllDids() }
-        val current = kotlinx.coroutines.runBlocking { gatewaySessionStore.getCurrentDid() }
-        val metadata = sessionManager.getAccountsMetadata()
+        try {
+            val dids = kotlinx.coroutines.runBlocking { gatewaySessionStore.getAllDids() }
+            val current = kotlinx.coroutines.runBlocking { gatewaySessionStore.getCurrentDid() }
+            val metadata = sessionManager.getAccountsMetadata()
 
-        _accounts.value = dids.map { did ->
-            Account(
-                did = did,
-                handle = metadata[did]?.first,
-                avatarUrl = metadata[did]?.second,
-                hasSession = true
-            )
+            _accounts.value = dids.map { did ->
+                Account(
+                    did = did,
+                    handle = metadata[did]?.first,
+                    avatarUrl = metadata[did]?.second,
+                    hasSession = true
+                )
+            }
+            _currentDid.value = current
+        } catch (e: GeneralSecurityException) {
+            Timber.e(e, "Encrypted session store unavailable in AccountManager.load(); failing closed")
+            _accounts.value = emptyList()
+            _currentDid.value = null
+        } catch (e: SecurityException) {
+            Timber.e(e, "Security error in AccountManager.load(); failing closed")
+            _accounts.value = emptyList()
+            _currentDid.value = null
         }
-        _currentDid.value = current
     }
 
     suspend fun refresh() = load()

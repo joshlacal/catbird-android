@@ -32,15 +32,35 @@ All commands run from `android/Catbird/`:
 # Build + install on the connected device/emulator
 ./gradlew :app:installDebug
 
-# Shrinked release (uses debug keystore until release signing is configured)
+# Shrinked release (fails closed unless release signing credentials are configured)
 ./gradlew :app:assembleRelease
 
-# JVM unit tests / instrumentation
+# Versioned release build (defaults to versionCode=1, versionName="1.0.0")
+./gradlew :app:bundleRelease :app:assembleRelease \
+  -PcatbirdVersionCode=10200 -PcatbirdVersionName=1.2.0 -PcatbirdRequireReleaseSigning=true
+
+# Local-only shrinked release signed with ~/.android/debug.keystore (DO NOT SHIP)
+./gradlew :app:assembleRelease -PcatbirdAllowDebugReleaseSigning=true
+
+# Pure-JVM unit tests (skips cargo/pkl; runs all pure-JVM test classes)
 ./gradlew :app:testDebugUnitTest
+
+# Host-JVM native JNA + MLS artifact coherence tests (builds/uses host libcatbird_mls)
+./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true
+
+# Instrumentation tests
 ./gradlew :app:connectedAndroidTest
 
-# Lint
-./gradlew :app:lint
+# Verify pinned sibling repositories against Catbird/sibling-repos.lock.json
+./gradlew :verifySiblingPins
+
+# Kotlin formatting, Detekt static analysis, and strict Android Lint
+./gradlew :app:ktlintFormat :baselineprofile:ktlintFormat
+./gradlew :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt
+./gradlew :app:lintDebug :mlsffi:lintDebug
+
+# Install repository pre-commit hooks (Git-only checkouts)
+./scripts/install-git-hooks.sh
 
 # Clean
 ./gradlew clean
@@ -62,11 +82,17 @@ adb logcat -v threadtime -b main -b crash AndroidRuntime:E blue.catbird.debug:V 
 ./scripts/catbird-logs.sh --filter MLSRust
 ```
 
-`local.properties` must point at the Android SDK (and NDK, required for `:mlsffi`). Do not commit it, keystores, or secrets.
+`local.properties` must point at the Android SDK (and NDK, required for `:mlsffi`). Do not commit `local.properties`, `keystore.properties`, `google-services.json`, keystores (`*.keystore`, `*.jks`, `*.p12`), or secrets — enforced by root `.gitignore`, `.githooks/pre-commit` (`./scripts/install-git-hooks.sh`), and `.github/workflows/secret-hygiene.yml` (`./scripts/check-secret-hygiene.sh --tracked`).
 
-### Brand-token codegen (preBuild)
+### Brand-token codegen (opt-in)
 
-`:app`'s `preBuild` runs Pkl codegen over `../../docs/brand/tokens/*.pkl` (via the `pkl` and `pkl-codegen-kotlin` CLIs) to emit `blue.catbird.brand.*` Kotlin + a `tokens.json` asset. If a build fails in `generateBrandKotlin` / `generateBrandJson` / `postProcessBrandTokens`, ensure `pkl`, `pkl-codegen-kotlin`, and `python3` are on PATH (the build also probes `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`).
+Generated `blue.catbird.brand.*` Kotlin sources (`app/src/generated/brand/kotlin/`) and `app/src/main/assets/brand/tokens.json` are committed so normal builds and CI do not require `pkl` or `pkl-codegen-kotlin`. After modifying `docs/brand/tokens/*.pkl`, regenerate with:
+
+```bash
+./gradlew :app:postProcessBrandTokens -PcatbirdRegenerateBrandTokens=true
+```
+
+Ensure `pkl`, `pkl-codegen-kotlin`, and `python3` are on PATH (the build also probes `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`). Override the tokens path with `-PcatbirdBrandTokensDir=<path>`.
 
 ## Module Structure
 
@@ -122,13 +148,13 @@ Use the [native bundle build inputs](mlsffi/README.md#reproduce-the-petrel-backe
 - A fresh source checkout requires `mlsffi/regenerate.sh` before packaging. Gradle verifies each ABI against the packaged receipt.
 - **Resolved 2026-08-14: the `blue.catbird.chat.*` Kotlin codegen outage.** For part of that day `:app` did not build at all, because the Kotlin generator emitted no declaration for `union`, `bytes`, or plain-`string` defs. Fixed in the Petrel generator; verified green (`:app:assembleDebug`, 540 unit tests). Kept as a pointer because the controls and measurement traps generalize to any future generated corpus: `docs/chat-v2/kotlin-codegen-compile-gate.md`.
 - **MLS init IS wired into auth:** `AuthRepository.initializeMLSCore()` resolves the authenticated session's authoritative `granted_scopes`, DID-document PDS endpoint, and a read-only `com.atproto.space.listSpaces` capability probe before passing `MlsSessionEvidence` to `MlsSdkManager`. Missing or unreachable evidence fails closed and the Labyrinth screen offers a retry; no endpoint, capability, or scope is inferred. Under `ctl #2`, the resolver performs no MLS network calls and creates no SQLite files until the user opts in.
-- Release signing is stubbed (`:app` reuses `~/.android/debug.keystore`). Configure a real keystore before shipping.
+- Release signing fails closed by default: configure all four fields (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) in gitignored `Catbird/keystore.properties` or via `CATBIRD_RELEASE_STORE_FILE`, `CATBIRD_RELEASE_STORE_PASSWORD`, `CATBIRD_RELEASE_KEY_ALIAS`, and `CATBIRD_RELEASE_KEY_PASSWORD` environment variables. For local-only testing, pass `-PcatbirdAllowDebugReleaseSigning=true` (uses `~/.android/debug.keystore`; never ship). CI can pass `-PcatbirdRequireReleaseSigning=true` (or `CATBIRD_REQUIRE_RELEASE_SIGNING=true`) to fail at configuration time if production credentials are missing.
 - Firebase/FCM is optional and injected via `~/.gradle/gradle.properties` or env (`CATBIRD_FIREBASE_*` BuildConfig fields); absent config is tolerated.
 - `:petrel-kotlin` is a cross-repo include — regenerate it in the Petrel repo (`cd Petrel && python run.py ... --language both`); never hand-edit generated ATProto types.
 
 ## Coding Style
 
-- Kotlin 2.x, **4-space indent**, `kotlin.code.style=official` (see `.editorconfig`). Prefer `val` and immutable data classes; explicit return types on public APIs.
+- Kotlin 2.x, **4-space indent**, `kotlin.code.style=official` (`ktlint_code_style = ktlint_official` in `.editorconfig`). Prefer `val` and immutable data classes; explicit return types on public APIs. Enforced via `ktlintCheck` / `ktlintFormat`, `detekt` (`config/detekt/detekt.yml`, forbidding `android.util.Log`), strict Android Lint (`lint.xml` + `lint-baseline.xml`), and `.githooks/pre-commit`.
 - Organize UI by feature; keep entry composables stateless, drive state through Hilt-injected ViewModels.
 - Resource names lowercase-with-underscores (`ic_`, `img_`, `bg_`); layout IDs camelCase. Dependency versions live in `gradle/libs.versions.toml`.
 - Use Timber for logging; reserve `android.util.Log` for early bring-up only.

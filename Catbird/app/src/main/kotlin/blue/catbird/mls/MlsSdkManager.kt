@@ -28,6 +28,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
@@ -99,7 +100,6 @@ class MlsSdkManager private constructor(
     private val sessionDidProvider: () -> String?,
     private val incompleteWipeMarkers: IncompleteWipeMarkers,
 ) {
-
     @Inject
     constructor(
         @ApplicationContext context: Context,
@@ -110,8 +110,9 @@ class MlsSdkManager private constructor(
         gatewaySessionStore: AndroidGatewaySessionStore,
     ) : this(
         filesDir = context.applicationContext.filesDir,
-        databasesDir = context.applicationContext.getDatabasePath("catbird_app.db").parentFile
-            ?: File(context.applicationContext.applicationInfo.dataDir, "databases"),
+        databasesDir =
+            context.applicationContext.getDatabasePath("catbird_app.db").parentFile
+                ?: File(context.applicationContext.applicationInfo.dataDir, "databases"),
         keyStore = keyStore,
         transportFactory = { owner, homeDs, mgr ->
             val pds = mgr.currentPdsEndpoint()
@@ -120,8 +121,9 @@ class MlsSdkManager private constructor(
                 okHttpClient = okHttpClient,
                 authHeaderProvider = {
                     val session = sessionManager.getSession()?.takeIf { canonicalDidEquals(it.did, owner) }
-                    val token = owner?.let(gatewaySessionStore::peekSession)
-                        ?: session?.gatewaySessionId ?: session?.accessToken
+                    val token =
+                        owner?.let(gatewaySessionStore::peekSession)
+                            ?: session?.gatewaySessionId ?: session?.accessToken
                     token?.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
                 },
                 defaultHomeDsEndpoint = homeDs,
@@ -176,18 +178,22 @@ class MlsSdkManager private constructor(
     // see [beginAccountTeardown]. A concurrent set of its own rather than state under
     // [clientLock], so that the teardown can mark its account while it holds its own state
     // lock, without waiting behind a client open or wipe.
-    private val accountsInTeardown: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val accountsInTeardown: MutableSet<String> =
+        java.util.concurrent.ConcurrentHashMap
+            .newKeySet()
 
     /** A close was asked for while the client's account was in teardown. Guarded by [clientLock]. */
     private var closeDeferredForTeardown: Boolean = false
 
     private val outboxDrainCoalescer = OutboxDrainCoalescer()
-    private val outboxDrainExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "catbird-mls-outbox-drain").apply { isDaemon = true }
-    }
-    private val lifecycleActionExecutor = Executors.newCachedThreadPool { runnable ->
-        Thread(runnable, "catbird-mls-lifecycle").apply { isDaemon = true }
-    }
+    private val outboxDrainExecutor =
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "catbird-mls-outbox-drain").apply { isDaemon = true }
+        }
+    private val lifecycleActionExecutor =
+        Executors.newCachedThreadPool { runnable ->
+            Thread(runnable, "catbird-mls-lifecycle").apply { isDaemon = true }
+        }
 
     internal var retireDeviceHook: ((CatbirdMlsClient?, String) -> Unit)? = null
     internal var deleteAccountDataHook: ((CatbirdMlsClient?, String) -> Unit)? = null
@@ -202,14 +208,15 @@ class MlsSdkManager private constructor(
     private val _mlsEnabledFlow = MutableStateFlow(mlsOptInReader())
     val mlsEnabledFlow: StateFlow<Boolean> = _mlsEnabledFlow.asStateFlow()
 
-    private val _spacesStatusFlow = MutableStateFlow(
-        SpacesEligibilityStatus(
-            eligible = false,
-            blueskyDmsAvailable = true,
-            reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
-            userMessage = "ATProto Spaces is required for encrypted MLS chat. Bluesky DMs remain active.",
+    private val _spacesStatusFlow =
+        MutableStateFlow(
+            SpacesEligibilityStatus(
+                eligible = false,
+                blueskyDmsAvailable = true,
+                reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+                userMessage = "ATProto Spaces is required for encrypted MLS chat. Bluesky DMs remain active.",
+            ),
         )
-    )
     val spacesStatusFlow: StateFlow<SpacesEligibilityStatus> = _spacesStatusFlow.asStateFlow()
 
     private val _conversationsFlow = MutableStateFlow<List<ConversationEntity>>(emptyList())
@@ -219,6 +226,7 @@ class MlsSdkManager private constructor(
     val requestsFlow: StateFlow<List<RequestRow>> = _requestsFlow.asStateFlow()
 
     private val _messagesByConvoFlow = MutableStateFlow<Map<String, List<MessageEntity>>>(emptyMap())
+
     // A terminal control can change message rows without emitting MessagesUpdated. Only live
     // collectors reload their own room when native announces a change to conversations.
     private val conversationChanges = MutableStateFlow(0L)
@@ -228,21 +236,23 @@ class MlsSdkManager private constructor(
     private val _membershipEventsByConvoFlow =
         MutableStateFlow<Map<String, List<MembershipEventEntity>>>(emptyMap())
 
-    private fun signedOutBackupStatus() = LabyrinthBackupStatus(
-        backupEnabled = false,
-        mailboxSpaceUri = "",
-        hasRecoveryCode = false,
-        hasPasskeyPrf = false,
-        recoveryNeedsAttention = false,
-        epochSeq = 0uL,
-        activeDeviceIds = emptyList(),
-        recoveryMethodStale = false,
-        rotationExclusions = emptyList(),
-        pendingDirectoryEpoch = null,
-        directoryPublicationStalled = false,
-        directoryPublicationRetryCount = 0uL,
-        directoryPublicationError = null,
-    )
+    private fun signedOutBackupStatus() =
+        LabyrinthBackupStatus(
+            backupEnabled = false,
+            mailboxSpaceUri = "",
+            hasRecoveryCode = false,
+            hasPasskeyPrf = false,
+            recoveryNeedsAttention = false,
+            epochSeq = 0uL,
+            activeDeviceIds = emptyList(),
+            recoveryMethodStale = false,
+            rotationExclusions = emptyList(),
+            pendingDirectoryEpoch = null,
+            directoryPublicationStalled = false,
+            directoryPublicationRetryCount = 0uL,
+            directoryPublicationError = null,
+        )
+
     private val _labyrinthStatusFlow = MutableStateFlow(signedOutBackupStatus())
     val labyrinthStatusFlow: StateFlow<LabyrinthBackupStatus> = _labyrinthStatusFlow.asStateFlow()
 
@@ -250,38 +260,49 @@ class MlsSdkManager private constructor(
     val pendingRecoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?> =
         _pendingRecoveryNoticeFlow.asStateFlow()
 
-    internal val changeObserver = object : PlatformChangeObserver {
-        override fun onChange(event: PlatformChangeEvent) {
-            when (event) {
-                is PlatformChangeEvent.ConversationsUpdated,
-                is PlatformChangeEvent.Resumed -> {
-                    conversationChanges.update { it + 1 }
-                    refreshStateFromSdk(conversationId = null)
+    internal val changeObserver =
+        object : PlatformChangeObserver {
+            override fun onChange(event: PlatformChangeEvent) {
+                when (event) {
+                    is PlatformChangeEvent.ConversationsUpdated,
+                    is PlatformChangeEvent.Resumed,
+                    -> {
+                        conversationChanges.update { it + 1 }
+                        refreshConversations()
+                        refreshRequests()
+                    }
+
+                    is PlatformChangeEvent.RequestsUpdated -> refreshRequests()
+
+                    is PlatformChangeEvent.MessagesUpdated -> {
+                        refreshConversations()
+                        getMessagesSnapshot(event.conversationId)
+                    }
+
+                    is PlatformChangeEvent.GroupMetadataUpdated -> {
+                        refreshConversations()
+                        refreshGroupMetadata(event.conversationId)
+                    }
+
+                    is PlatformChangeEvent.InviteLinksUpdated -> {
+                        refreshConversations()
+                        getMembersSnapshot(event.conversationId)
+                    }
+
+                    is PlatformChangeEvent.JoinRequestsUpdated -> {
+                        refreshConversations()
+                        getMembersSnapshot(event.conversationId)
+                    }
+
+                    is PlatformChangeEvent.LabyrinthStatusChanged ->
+                        refreshLabyrinthStatus()
+
+                    is PlatformChangeEvent.SpacesEligibilityChanged,
+                    is PlatformChangeEvent.Backgrounded,
+                    -> Unit
                 }
-
-                is PlatformChangeEvent.RequestsUpdated -> refreshStateFromSdk(conversationId = null)
-
-                is PlatformChangeEvent.MessagesUpdated ->
-                    refreshStateFromSdk(conversationId = event.conversationId)
-
-                is PlatformChangeEvent.GroupMetadataUpdated ->
-                    refreshStateFromSdk(conversationId = event.conversationId)
-
-                is PlatformChangeEvent.InviteLinksUpdated ->
-                    refreshStateFromSdk(conversationId = event.conversationId)
-
-                is PlatformChangeEvent.JoinRequestsUpdated ->
-                    refreshStateFromSdk(conversationId = event.conversationId)
-
-                is PlatformChangeEvent.LabyrinthStatusChanged ->
-                    refreshLabyrinthStatus()
-
-                is PlatformChangeEvent.SpacesEligibilityChanged,
-                is PlatformChangeEvent.Backgrounded,
-                -> Unit
             }
         }
-    }
 
     fun isMlsChatEnabled(): Boolean = mlsOptInReader()
 
@@ -304,11 +325,9 @@ class MlsSdkManager private constructor(
 
     private fun currentAccountPdsEndpoint(): String? = synchronized(clientLock) { activeAccountPdsEndpoint }
 
-    internal fun currentPdsEndpoint(): String =
-        synchronized(clientLock) { activePdsEndpoint }
+    internal fun currentPdsEndpoint(): String = synchronized(clientLock) { activePdsEndpoint }
 
-    internal fun currentHomeDsDid(): String =
-        stripDidFragment(synchronized(clientLock) { activeHomeDsDid })
+    internal fun currentHomeDsDid(): String = stripDidFragment(synchronized(clientLock) { activeHomeDsDid })
 
     internal fun currentActorDeviceIdOrNull(): String? {
         val did = currentDidOrNull() ?: return null
@@ -320,19 +339,21 @@ class MlsSdkManager private constructor(
         val hash = accountDidHashHex(canonicalDid)
         val rawBytes = keyStore.loadSignatureKeypair("$hash:device_id") ?: return null
         val stored = rawBytes.toString(Charsets.UTF_8).trim()
-        val candidate = if (stored.startsWith("android-", ignoreCase = true)) {
-            stored.substring("android-".length)
-        } else {
-            stored
-        }
+        val candidate =
+            if (stored.startsWith("android-", ignoreCase = true)) {
+                stored.substring("android-".length)
+            } else {
+                stored
+            }
         return runCatching { UUID.fromString(candidate).toString().lowercase() }.getOrNull()
     }
 
     fun storageRootPath(): String = File(filesDir, "catbird-mls").absolutePath
 
-    fun pushFetchTransportOrNull(): PushFetchTransport? = synchronized(clientLock) {
-        activeTransport ?: if (isMlsChatEnabled()) transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this) else null
-    }
+    fun pushFetchTransportOrNull(): PushFetchTransport? =
+        synchronized(clientLock) {
+            activeTransport ?: if (isMlsChatEnabled()) transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this) else null
+        }
 
     fun ensurePreCutoverWipeOnce() {
         synchronized(clientLock) {
@@ -348,9 +369,10 @@ class MlsSdkManager private constructor(
      * first and passes it to [onAccountSessionAvailable], which refuses the hand-off when the
      * account was fenced or wiped in between.
      */
-    fun accountRevision(did: String): Long = synchronized(clientLock) {
-        accountRevisions[normalizeAccountDid(did)] ?: 0L
-    }
+    fun accountRevision(did: String): Long =
+        synchronized(clientLock) {
+            accountRevisions[normalizeAccountDid(did)] ?: 0L
+        }
 
     /**
      * Fences [did] ahead of a sign-out, removal or purge: every revision read before this call
@@ -359,13 +381,15 @@ class MlsSdkManager private constructor(
      * over the network before [purgeAccountState]. Only a later [onAccountSessionAvailable]
      * carrying the new revision lifts the tombstone.
      */
-    fun invalidateAccount(did: String): Long = synchronized(clientLock) {
-        invalidateAccountLocked(normalizeAccountDid(did))
-    }
+    fun invalidateAccount(did: String): Long =
+        synchronized(clientLock) {
+            invalidateAccountLocked(normalizeAccountDid(did))
+        }
 
-    internal fun isAccountTombstoned(did: String): Boolean = synchronized(clientLock) {
-        normalizeAccountDid(did) in tombstonedAccounts
-    }
+    internal fun isAccountTombstoned(did: String): Boolean =
+        synchronized(clientLock) {
+            normalizeAccountDid(did) in tombstonedAccounts
+        }
 
     private fun invalidateAccountLocked(accountKey: String): Long {
         if (accountKey.isEmpty()) return 0L
@@ -410,11 +434,12 @@ class MlsSdkManager private constructor(
                 // them, so finish the wipe before Rust is given the account again.
                 if (deleteAccountStorageLocked(accountHash).isNotEmpty()) {
                     Timber.e("Refused an MLS session hand-off: files from an earlier wipe are still on disk")
-                    _spacesStatusFlow.value = unknownEligibility(
-                        "Encrypted chat data from an earlier sign-out could not be cleared from this device, " +
-                            "so encrypted chat is unavailable for this account. Clearing the app's storage " +
-                            "removes it. Standard Bluesky DMs remain active.",
-                    )
+                    _spacesStatusFlow.value =
+                        unknownEligibility(
+                            "Encrypted chat data from an earlier sign-out could not be cleared from this device, " +
+                                "so encrypted chat is unavailable for this account. Clearing the app's storage " +
+                                "removes it. Standard Bluesky DMs remain active.",
+                        )
                     return false
                 }
                 incompletePurges -= accountHash
@@ -437,34 +462,43 @@ class MlsSdkManager private constructor(
             activeHomeDsEndpoint = DEFAULT_HOME_DS_ENDPOINT
         }
         val scopes = evidence.grantedOauthScopes
-        val missingScopes = scopes?.let { granted ->
-            REQUIRED_SPACES_OAUTH_SCOPES.filterNot { required ->
-                scopeGranted(granted, required, normalizedDid)
+        val missingScopes =
+            scopes?.let { granted ->
+                REQUIRED_SPACES_OAUTH_SCOPES.filterNot { required ->
+                    scopeGranted(granted, required, normalizedDid)
+                }
             }
-        }
-        val eligibility = when {
-            scopes == null -> unknownEligibility(
-                "Could not verify this session's granted permissions. Check your connection and retry. Standard Bluesky DMs remain active.",
-            )
-            !missingScopes.isNullOrEmpty() -> SpacesEligibilityStatus(
-                eligible = false,
-                blueskyDmsAvailable = true,
-                reason = SpacesUnavailableReason.MissingOAuthScopes(missingScopes),
-                userMessage = "Reauthorize this account for the required ATProto Spaces permissions (${missingScopes.joinToString(", ")}), then retry. Standard Bluesky DMs remain active.",
-            )
-            evidence.accountPdsEndpoint.isNullOrBlank() -> unknownEligibility(
-                "Could not verify your account's PDS endpoint. Check your connection and retry. Standard Bluesky DMs remain active.",
-            )
-            evidence.pdsSupportsSpaces == null -> unknownEligibility(
-                "Could not verify ATProto Spaces support at ${evidence.accountPdsEndpoint}. Check your connection and retry. Standard Bluesky DMs remain active.",
-            )
-            else -> evaluateAccountSpacesEligibility(
-                accountDid = normalizedDid,
-                pdsEndpoint = evidence.accountPdsEndpoint,
-                pdsSupportsSpaces = evidence.pdsSupportsSpaces,
-                grantedOauthScopes = scopes,
-            )
-        }
+        val eligibility =
+            when {
+                scopes == null ->
+                    unknownEligibility(
+                        "Could not verify this session's permissions. Check your connection and retry. Standard Bluesky DMs remain active.",
+                    )
+                !missingScopes.isNullOrEmpty() ->
+                    SpacesEligibilityStatus(
+                        eligible = false,
+                        blueskyDmsAvailable = true,
+                        reason = SpacesUnavailableReason.MissingOAuthScopes(missingScopes),
+                        userMessage =
+                            "Sign out and sign back in to grant encrypted chat permissions, then retry. " +
+                                "Standard Bluesky DMs remain active.",
+                    )
+                evidence.accountPdsEndpoint.isNullOrBlank() ->
+                    unknownEligibility(
+                        "Could not reach your account server. Check your connection and retry. Standard Bluesky DMs remain active.",
+                    )
+                evidence.pdsSupportsSpaces == null ->
+                    unknownEligibility(
+                        "Could not check encrypted chat support on your account server. Check your connection and retry. Standard Bluesky DMs remain active.",
+                    )
+                else ->
+                    evaluateAccountSpacesEligibility(
+                        accountDid = normalizedDid,
+                        pdsEndpoint = evidence.accountPdsEndpoint,
+                        pdsSupportsSpaces = evidence.pdsSupportsSpaces,
+                        grantedOauthScopes = scopes,
+                    )
+            }
         _spacesStatusFlow.value = eligibility
 
         if (!isMlsChatEnabled() || !eligibility.eligible) {
@@ -483,52 +517,62 @@ class MlsSdkManager private constructor(
             userMessage = message,
         )
 
-    private fun openClientIfEligible(did: String): CatbirdMlsClient? {
+    private fun openClientIfEligible(
+        did: String,
+        refreshState: Boolean = true,
+    ): CatbirdMlsClient? {
         if (!isMlsChatEnabled()) return null
         if (!_spacesStatusFlow.value.eligible) return null
 
-        synchronized(clientLock) {
-            activeClient?.let { return it }
-            val canonicalDid = stripDidFragment(did)
-            if (normalizeAccountDid(canonicalDid) in tombstonedAccounts ||
-                accountDidHashHex(canonicalDid) in incompletePurges
-            ) {
-                Timber.w("Not opening an MLS client for a wiped account")
-                return null
-            }
-            keyStore.storeAccountDid(canonicalDid)
-            val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
-            val deviceId = getOrCreateDeviceId(canonicalDid)
-            val transport = transportFactory(canonicalDid, activeHomeDsEndpoint, this)
-            val config = CatbirdMlsClientConfig(
-                storageRoot = storageDir.absolutePath,
-                accountDid = canonicalDid,
-                deviceId = deviceId,
-                homeDsDid = stripDidFragment(activeHomeDsDid),
-                homeDsEndpoint = activeHomeDsEndpoint,
-                pdsEndpoint = activePdsEndpoint,
-            )
-            return runCatching {
-                val client = openClientOverride?.invoke(config, keyStore, transport, changeObserver)
-                    ?: CatbirdMlsClient.open(
-                        config = config,
-                        keystore = keyStore,
-                        transport = transport,
-                        observer = changeObserver,
+        val opened =
+            synchronized(clientLock) {
+                activeClient?.let { return it }
+                val canonicalDid = stripDidFragment(did)
+                if (normalizeAccountDid(canonicalDid) in tombstonedAccounts ||
+                    accountDidHashHex(canonicalDid) in incompletePurges
+                ) {
+                    Timber.w("Not opening an MLS client for a wiped account")
+                    return null
+                }
+                keyStore.storeAccountDid(canonicalDid)
+                val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
+                val deviceId = getOrCreateDeviceId(canonicalDid)
+                val transport = transportFactory(canonicalDid, activeHomeDsEndpoint, this)
+                val config =
+                    CatbirdMlsClientConfig(
+                        storageRoot = storageDir.absolutePath,
+                        accountDid = canonicalDid,
+                        deviceId = deviceId,
+                        homeDsDid = stripDidFragment(activeHomeDsDid),
+                        homeDsEndpoint = activeHomeDsEndpoint,
+                        pdsEndpoint = activePdsEndpoint,
                     )
-                activeTransport = transport
-                activeClient = client
-                activeClientDid = canonicalDid
-                setOutboxDrainSuspended(false)
-                client
-            }.onSuccess {
+                runCatching {
+                    val client =
+                        openClientOverride?.invoke(config, keyStore, transport, changeObserver)
+                            ?: CatbirdMlsClient.open(
+                                config = config,
+                                keystore = keyStore,
+                                transport = transport,
+                                observer = changeObserver,
+                            )
+                    activeTransport = transport
+                    activeClient = client
+                    activeClientDid = canonicalDid
+                    setOutboxDrainSuspended(false)
+                    client
+                }.onFailure { err ->
+                    Timber.w(err, "CatbirdMlsClient.open unavailable or failed for %s", did)
+                }.getOrNull()
+            }
+        if (opened != null) {
+            if (refreshState) {
                 refreshStateFromSdk(conversationId = null)
-                refreshLabyrinthStatus()
-                scheduleBackgroundOutboxDrain()
-            }.onFailure { err ->
-                Timber.w(err, "CatbirdMlsClient.open unavailable or failed for %s", did)
-            }.getOrNull()
+            }
+            refreshLabyrinthStatus()
+            scheduleBackgroundOutboxDrain()
         }
+        return opened
     }
 
     fun clientOrNull(): CatbirdMlsClient? = synchronized(clientLock) { activeClient }
@@ -540,21 +584,22 @@ class MlsSdkManager private constructor(
             .onFailure { Timber.w(it, "prepareForBackground failed") }
     }
 
-    fun resumeFromBackground() {
+    fun resumeFromBackground(refreshState: Boolean = true) {
         if (!isMlsChatEnabled()) return
         val client = synchronized(clientLock) { activeClient }
         if (client != null) {
             runCatching { client.resumeFromBackground() }
                 .onSuccess {
                     setOutboxDrainSuspended(false)
-                    refreshStateFromSdk(conversationId = null)
+                    if (refreshState) {
+                        refreshStateFromSdk(conversationId = null)
+                    }
                     scheduleBackgroundOutboxDrain()
-                }
-                .onFailure { Timber.w(it, "resumeFromBackground failed") }
+                }.onFailure { Timber.w(it, "resumeFromBackground failed") }
         } else {
             val did = activeDid ?: sessionDidProvider()
             if (!did.isNullOrBlank()) {
-                if (openClientIfEligible(did) != null) {
+                if (openClientIfEligible(did, refreshState = refreshState) != null) {
                     scheduleBackgroundOutboxDrain()
                 }
             }
@@ -646,33 +691,34 @@ class MlsSdkManager private constructor(
     fun purgeAccountState(did: String) {
         val canonicalDid = stripDidFragment(did)
         if (canonicalDid.isBlank()) return
-        val leftovers = synchronized(clientLock) {
-            val accountKey = normalizeAccountDid(canonicalDid)
-            invalidateAccountLocked(accountKey)
-            if (canonicalDidEquals(activeClientDid, canonicalDid) ||
-                (activeClientDid == null && canonicalDidEquals(activeDid, canonicalDid))
-            ) {
-                closeActiveClientLocked()
+        val leftovers =
+            synchronized(clientLock) {
+                val accountKey = normalizeAccountDid(canonicalDid)
+                invalidateAccountLocked(accountKey)
+                if (canonicalDidEquals(activeClientDid, canonicalDid) ||
+                    (activeClientDid == null && canonicalDidEquals(activeDid, canonicalDid))
+                ) {
+                    closeActiveClientLocked()
+                }
+                if (canonicalDidEquals(activeDid, canonicalDid)) {
+                    activeDid = null
+                    _pendingRecoveryNoticeFlow.value = null
+                }
+                val hash = accountDidHashHex(canonicalDid)
+                val failed = mutableListOf<String>()
+                // Keys first: once they are gone, a database file that survives is unreadable.
+                runCatching { keyStore.deleteAccountKeys(hash) }
+                    .onFailure { failed += "wrapped keys for account hash $hash (${it.message})" }
+                failed += deleteAccountStorageLocked(hash)
+                if (failed.isEmpty()) {
+                    incompletePurges -= hash
+                    incompleteWipeMarkers.remove(hash)
+                } else {
+                    incompletePurges += hash
+                    incompleteWipeMarkers.add(hash)
+                }
+                failed
             }
-            if (canonicalDidEquals(activeDid, canonicalDid)) {
-                activeDid = null
-                _pendingRecoveryNoticeFlow.value = null
-            }
-            val hash = accountDidHashHex(canonicalDid)
-            val failed = mutableListOf<String>()
-            // Keys first: once they are gone, a database file that survives is unreadable.
-            runCatching { keyStore.deleteAccountKeys(hash) }
-                .onFailure { failed += "wrapped keys for account hash $hash (${it.message})" }
-            failed += deleteAccountStorageLocked(hash)
-            if (failed.isEmpty()) {
-                incompletePurges -= hash
-                incompleteWipeMarkers.remove(hash)
-            } else {
-                incompletePurges += hash
-                incompleteWipeMarkers.add(hash)
-            }
-            failed
-        }
         if (leftovers.isNotEmpty()) {
             Timber.e("Local MLS wipe incomplete: %s", leftovers.joinToString(", "))
             throw AccountPurgeIncompleteException(leftovers)
@@ -700,31 +746,33 @@ class MlsSdkManager private constructor(
         val targetDid = stripDidFragment(did ?: currentDidOrNull().orEmpty())
         if (targetDid.isBlank()) return false
         val hook = retireDeviceHook
-        val client = synchronized(clientLock) {
-            val open = activeClient
-            if (open != null && !canonicalDidEquals(activeClientDid, targetDid)) {
-                // The open client belongs to another account (or to none we know of). Retiring
-                // through it would retire that account's device in this account's name.
-                Timber.w("Not retiring an MLS device: the open client was not opened for this account")
-                return false
+        val client =
+            synchronized(clientLock) {
+                val open = activeClient
+                if (open != null && !canonicalDidEquals(activeClientDid, targetDid)) {
+                    // The open client belongs to another account (or to none we know of). Retiring
+                    // through it would retire that account's device in this account's name.
+                    Timber.w("Not retiring an MLS device: the open client was not opened for this account")
+                    return false
+                }
+                open
             }
-            open
-        }
         if (hook == null && client == null) return false
 
-        val future = lifecycleActionExecutor.submit(
-            Callable {
-                if (hook != null) {
-                    hook.invoke(client, targetDid)
-                    true
-                } else if (client != null) {
-                    client.retireCurrentDevice()
-                    true
-                } else {
-                    false
-                }
-            }
-        )
+        val future =
+            lifecycleActionExecutor.submit(
+                Callable {
+                    if (hook != null) {
+                        hook.invoke(client, targetDid)
+                        true
+                    } else if (client != null) {
+                        client.retireCurrentDevice()
+                        true
+                    } else {
+                        false
+                    }
+                },
+            )
         return try {
             future.get(timeoutMs.coerceAtLeast(100L), TimeUnit.MILLISECONDS)
         } catch (err: Throwable) {
@@ -770,9 +818,10 @@ class MlsSdkManager private constructor(
 
         val hash = accountDidHashHex(targetDid)
         val dbFile = File(File(filesDir, "catbird-mls"), "$hash.db")
-        val existingClient = synchronized(clientLock) {
-            if (canonicalDidEquals(activeClientDid, targetDid)) activeClient else null
-        }
+        val existingClient =
+            synchronized(clientLock) {
+                if (canonicalDidEquals(activeClientDid, targetDid)) activeClient else null
+            }
         val requiresRemoteWipe = isMlsChatEnabled() || dbFile.exists() || existingClient != null
 
         if (!requiresRemoteWipe) {
@@ -792,22 +841,26 @@ class MlsSdkManager private constructor(
     }
 
     /** Preserve the SDK journal and device authority until the provider confirms account deletion. */
-    internal fun confirmHostedAccountErasure(did: String, evidence: MlsSessionEvidence) {
+    internal fun confirmHostedAccountErasure(
+        did: String,
+        evidence: MlsSessionEvidence,
+    ) {
         val owner = normalizeAccountDid(did)
         val pds = evidence.accountPdsEndpoint?.trim()?.trimEnd('/')
         val gateway = evidence.authenticatedApiEndpoint.trim().trimEnd('/')
         check(!pds.isNullOrBlank() && gateway.isNotBlank()) {
             "Could not verify this account’s data server. Retry before deleting the account."
         }
-        val client = synchronized(clientLock) {
-            check(canonicalDidEquals(activeDid, owner)) { "The signed-in chat account changed." }
-            if (activePdsEndpoint != gateway || activeAccountPdsEndpoint != pds) {
-                closeActiveClientLocked()
+        val client =
+            synchronized(clientLock) {
+                check(canonicalDidEquals(activeDid, owner)) { "The signed-in chat account changed." }
+                if (activePdsEndpoint != gateway || activeAccountPdsEndpoint != pds) {
+                    closeActiveClientLocked()
+                }
+                activePdsEndpoint = gateway
+                activeAccountPdsEndpoint = pds
+                openClientForAccountDeletionOrThrow(owner)
             }
-            activePdsEndpoint = gateway
-            activeAccountPdsEndpoint = pds
-            openClientForAccountDeletionOrThrow(owner)
-        }
         client.deleteAccountDataForHostedAccount()
     }
 
@@ -828,22 +881,24 @@ class MlsSdkManager private constructor(
             val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
             val deviceId = getOrCreateDeviceId(canonicalDid)
             val transport = transportFactory(canonicalDid, activeHomeDsEndpoint, this)
-            val config = CatbirdMlsClientConfig(
-                storageRoot = storageDir.absolutePath,
-                accountDid = canonicalDid,
-                deviceId = deviceId,
-                homeDsDid = normalizeAccountDid(activeHomeDsDid),
-                homeDsEndpoint = activeHomeDsEndpoint,
-                pdsEndpoint = activePdsEndpoint,
-            )
-            val opener = openClientForDeleteOverride ?: { cfg, ks, tr, obs ->
-                CatbirdMlsClient.open(
-                    config = cfg,
-                    keystore = ks,
-                    transport = tr,
-                    observer = obs,
+            val config =
+                CatbirdMlsClientConfig(
+                    storageRoot = storageDir.absolutePath,
+                    accountDid = canonicalDid,
+                    deviceId = deviceId,
+                    homeDsDid = normalizeAccountDid(activeHomeDsDid),
+                    homeDsEndpoint = activeHomeDsEndpoint,
+                    pdsEndpoint = activePdsEndpoint,
                 )
-            }
+            val opener =
+                openClientForDeleteOverride ?: { cfg, ks, tr, obs ->
+                    CatbirdMlsClient.open(
+                        config = cfg,
+                        keystore = ks,
+                        transport = tr,
+                        observer = obs,
+                    )
+                }
             val client = opener(config, keyStore, transport, changeObserver)
             activeDid = canonicalDid
             activeTransport = transport
@@ -862,35 +917,42 @@ class MlsSdkManager private constructor(
         conversationsFlow.map { rows -> rows.firstOrNull { it.conversationID == conversationId } }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun cachePushReadToken(did: String, token: String, expiresAtMs: Long) = synchronized(clientLock) {
-        if (isMlsChatEnabled() && canonicalDidEquals(activeClientDid, did) &&
-            normalizeAccountDid(did) !in tombstonedAccounts) {
+    private fun cachePushReadToken(
+        did: String,
+        token: String,
+        expiresAtMs: Long,
+    ) = synchronized(clientLock) {
+        if (isMlsChatEnabled() &&
+            canonicalDidEquals(activeClientDid, did) &&
+            normalizeAccountDid(did) !in tombstonedAccounts
+        ) {
             keyStore.storeCachedChatDpopToken(accountDidHashHex(did), token, expiresAtMs)
         }
     }
 
-    internal fun onVerifiedPushCommitted(recipientHash: String) = synchronized(clientLock) {
-        if (activeClientDid?.let(::accountDidHashHex) == recipientHash) {
-            conversationChanges.update { it + 1 }
+    internal fun onVerifiedPushCommitted(recipientHash: String) =
+        synchronized(clientLock) {
+            if (activeClientDid?.let(::accountDidHashHex) == recipientHash) {
+                conversationChanges.update { it + 1 }
+            }
         }
-    }
 
     fun observeMessages(conversationId: String): Flow<List<MessageEntity>> {
         val owner = currentDidOrNull()
-        return conversationChanges.flatMapLatest {
-            if (owner == null || !canonicalDidEquals(owner, currentDidOrNull())) {
-                flowOf(emptyList())
-            } else {
-                getMessagesSnapshot(conversationId)
-                _messagesByConvoFlow.map { rooms ->
-                    rooms[conversationId].orEmpty().filter { canonicalDidEquals(it.currentUserDID, owner) }
+        return conversationChanges
+            .flatMapLatest {
+                if (owner == null || !canonicalDidEquals(owner, currentDidOrNull())) {
+                    flowOf(emptyList())
+                } else {
+                    getMessagesSnapshot(conversationId)
+                    _messagesByConvoFlow.map { rooms ->
+                        rooms[conversationId].orEmpty().filter { canonicalDidEquals(it.currentUserDID, owner) }
+                    }
                 }
-            }
-        }.flowOn(Dispatchers.IO)
+            }.flowOn(Dispatchers.IO)
     }
 
-    fun observeMembers(conversationId: String): Flow<List<MemberEntity>> =
-        _membersByConvoFlow.map { map -> map[conversationId].orEmpty() }
+    fun observeMembers(conversationId: String): Flow<List<MemberEntity>> = _membersByConvoFlow.map { map -> map[conversationId].orEmpty() }
 
     fun observeReactions(conversationId: String): Flow<List<ReactionEntity>> =
         _reactionsByConvoFlow.map { map -> map[conversationId].orEmpty() }
@@ -901,17 +963,22 @@ class MlsSdkManager private constructor(
     fun getConversationSnapshot(conversationId: String): ConversationEntity? =
         _conversationsFlow.value.firstOrNull { it.conversationID == conversationId }
 
-    fun getMessagesSnapshot(conversationId: String, limit: Int = 100): List<MessageEntity> {
+    fun getMessagesSnapshot(
+        conversationId: String,
+        limit: Int = 100,
+    ): List<MessageEntity> {
         val read = Any()
-        val (client, did) = synchronized(clientLock) {
-            val current = activeClient ?: return emptyList()
-            val owner = activeDid ?: return emptyList()
-            messageReads[conversationId] = read
-            current to stripDidFragment(owner)
-        }
-        val rows = runCatching {
-            client.listMessages(conversationId, beforeSeq = null, limit = limit.coerceIn(1, 500).toUInt())
-        }.getOrNull()
+        val (client, did) =
+            synchronized(clientLock) {
+                val current = activeClient ?: return emptyList()
+                val owner = activeDid ?: return emptyList()
+                messageReads[conversationId] = read
+                current to stripDidFragment(owner)
+            }
+        val rows =
+            runCatching {
+                client.listMessages(conversationId, beforeSeq = null, limit = limit.coerceIn(1, 500).toUInt())
+            }.getOrNull()
         val reactionRows = mutableListOf<MessageRow>()
         val displayEntities = mutableListOf<MessageEntity>()
         rows?.forEach { row ->
@@ -933,14 +1000,21 @@ class MlsSdkManager private constructor(
         }
     }
 
-    private fun hydrateReactionsFromRows(conversationId: String, rows: List<MessageRow>) {
+    private fun hydrateReactionsFromRows(
+        conversationId: String,
+        rows: List<MessageRow>,
+    ) {
         val current = _reactionsByConvoFlow.value[conversationId].orEmpty().toMutableList()
         val ordered = rows.sortedWith(compareBy<MessageRow> { it.seq }.thenBy { it.createdAtMs })
         for (row in ordered) {
-            val obj = runCatching { payloadJsonSerializer.parseToJsonElement(row.plaintextJson).jsonObject }.getOrNull()
-                ?: continue
-            val targetMessageId = (obj["messageId"] ?: obj["targetMessageId"])
-                ?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
+            val obj =
+                runCatching { payloadJsonSerializer.parseToJsonElement(row.plaintextJson).jsonObject }.getOrNull()
+                    ?: continue
+            val targetMessageId =
+                (obj["messageId"] ?: obj["targetMessageId"])
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+                    ?.takeIf { it.isNotBlank() } ?: continue
             val emoji = obj["emoji"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
             val action = obj["action"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "add"
             val canonicalSender = stripDidFragment(row.senderDid)
@@ -951,15 +1025,16 @@ class MlsSdkManager private constructor(
                     canonicalDidEquals(it.senderDid, canonicalSender)
             }
             if (action != "remove") {
-                current += ReactionEntity(
-                    id = row.seq.takeIf { it > 0L } ?: row.createdAtMs,
-                    messageId = targetMessageId,
-                    conversationId = conversationId,
-                    senderDid = canonicalSender,
-                    emoji = emoji,
-                    action = "add",
-                    createdAt = Date(row.createdAtMs),
-                )
+                current +=
+                    ReactionEntity(
+                        id = row.seq.takeIf { it > 0L } ?: row.createdAtMs,
+                        messageId = targetMessageId,
+                        conversationId = conversationId,
+                        senderDid = canonicalSender,
+                        emoji = emoji,
+                        action = "add",
+                        createdAt = Date(row.createdAtMs),
+                    )
             }
         }
         _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to current)
@@ -971,32 +1046,36 @@ class MlsSdkManager private constructor(
         if (client != null) {
             val treeDids = runCatching { client.listMembers(conversationId) }.getOrNull()
             if (!treeDids.isNullOrEmpty()) {
-                val existingByDid = _membersByConvoFlow.value[conversationId]
-                    .orEmpty()
-                    .associateBy { stripDidFragment(it.did).lowercase() }
-                val canonicalMembers = treeDids
-                    .map(::stripDidFragment)
-                    .filter { it.isNotBlank() }
-                    .distinctBy { it.lowercase() }
+                val existingByDid =
+                    _membersByConvoFlow.value[conversationId]
+                        .orEmpty()
+                        .associateBy { stripDidFragment(it.did).lowercase() }
+                val canonicalMembers =
+                    treeDids
+                        .map(::stripDidFragment)
+                        .filter { it.isNotBlank() }
+                        .distinctBy { it.lowercase() }
                 val now = Date()
-                val merged = canonicalMembers.mapIndexed { idx, memberDid ->
-                    val prev = existingByDid[memberDid.lowercase()]
-                    prev?.copy(did = memberDid, leafIndex = idx, isActive = true, removedAt = null)
-                        ?: MemberEntity(
-                            memberID = "$conversationId:$memberDid",
-                            conversationID = conversationId,
-                            currentUserDID = did,
-                            did = memberDid,
-                            leafIndex = idx,
-                            addedAt = now,
-                            updatedAt = now,
-                            role = if (canonicalDidEquals(memberDid, did)) {
-                                MemberEntity.ROLE_ADMIN
-                            } else {
-                                MemberEntity.ROLE_MEMBER
-                            },
-                        )
-                }
+                val merged =
+                    canonicalMembers.mapIndexed { idx, memberDid ->
+                        val prev = existingByDid[memberDid.lowercase()]
+                        prev?.copy(did = memberDid, leafIndex = idx, isActive = true, removedAt = null)
+                            ?: MemberEntity(
+                                memberID = "$conversationId:$memberDid",
+                                conversationID = conversationId,
+                                currentUserDID = did,
+                                did = memberDid,
+                                leafIndex = idx,
+                                addedAt = now,
+                                updatedAt = now,
+                                role =
+                                    if (canonicalDidEquals(memberDid, did)) {
+                                        MemberEntity.ROLE_ADMIN
+                                    } else {
+                                        MemberEntity.ROLE_MEMBER
+                                    },
+                            )
+                    }
                 _membersByConvoFlow.value = _membersByConvoFlow.value + (conversationId to merged)
                 return merged
             }
@@ -1004,48 +1083,108 @@ class MlsSdkManager private constructor(
         return _membersByConvoFlow.value[conversationId].orEmpty()
     }
 
-    fun sync(): UInt {
+    fun sync(refreshState: Boolean = true): UInt {
         val client = clientOrNull() ?: return 0u
         val synced = client.sync()
         refreshPushReadToken()
         val fulfilledLeaves = runCatching { client.fulfillPendingGroupLeaves() }.getOrDefault(0u)
-        refreshStateFromSdk(conversationId = null)
+        if (refreshState) {
+            refreshStateFromSdk(conversationId = null)
+        }
         if (synced > 0u || fulfilledLeaves > 0u) {
             scheduleBackgroundOutboxDrain()
         }
         return synced
     }
 
-    fun refreshStateFromSdk(conversationId: String? = null) {
+    internal fun refreshConversations() {
         val client = clientOrNull() ?: return
         val did = activeDid ?: sessionDidProvider() ?: return
         runCatching {
-            val convos = client.listConversations(beforeUpdatedMs = null, limit = 200u).map { row ->
-                val meta = runCatching { client.getGroupMetadata(row.conversationId) }.getOrNull()
-                ConversationEntity.fromSdkRow(row, currentUserDid = did, metadata = meta)
-            }
+            val existingById = _conversationsFlow.value.associateBy { it.conversationID }
+            val convos =
+                client.listConversations(beforeUpdatedMs = null, limit = 200u).map { row ->
+                    val base = ConversationEntity.fromSdkRow(row, currentUserDid = did, metadata = null)
+                    val prior = existingById[row.conversationId]
+                    if (prior != null) {
+                        base.copy(
+                            description = prior.description,
+                            avatarURL = prior.avatarURL,
+                            mutedUntil = prior.mutedUntil,
+                            isQuarantined = prior.isQuarantined,
+                            quarantineReasonTag = prior.quarantineReasonTag,
+                            quarantineSinceMs = prior.quarantineSinceMs,
+                            quarantineSuspectedDids = prior.quarantineSuspectedDids,
+                        )
+                    } else {
+                        base
+                    }
+                }
             _conversationsFlow.value = convos
-            _requestsFlow.value = client.listRequests(consentFilter = "incomingPending")
-            if (conversationId != null) {
-                getMessagesSnapshot(conversationId)
-                getMembersSnapshot(conversationId)
-            }
         }.onFailure { err ->
-            Timber.w(err, "refreshStateFromSdk failed")
+            Timber.w(err, "refreshConversations failed")
         }
     }
 
-    private data class RecoverySession(val client: CatbirdMlsClient, val did: String)
-    private val recoveryMutationLock = Any()
-
-    private fun recoverySession(): RecoverySession? = synchronized(clientLock) {
-        val client = activeClient ?: return@synchronized null
-        val did = activeDid ?: return@synchronized null
-        RecoverySession(client, stripDidFragment(did))
+    internal fun refreshRequests() {
+        val client = clientOrNull() ?: return
+        runCatching {
+            _requestsFlow.value = client.listRequests(consentFilter = "incomingPending")
+        }.onFailure { err ->
+            Timber.w(err, "refreshRequests failed")
+        }
     }
 
-    private fun isCurrent(session: RecoverySession): Boolean =
-        activeClient === session.client && canonicalDidEquals(activeDid, session.did)
+    /**
+     * Loads group metadata (`title`, `description`) on demand for a single conversation
+     * via one native FFI call and merges it into `_conversationsFlow`.
+     */
+    fun refreshGroupMetadata(conversationId: String) {
+        if (conversationId.isBlank()) return
+        val client = clientOrNull() ?: return
+        runCatching {
+            val meta = client.getGroupMetadata(conversationId) ?: return
+            _conversationsFlow.update { current ->
+                current.map { convo ->
+                    if (convo.conversationID == conversationId) {
+                        convo.copy(
+                            title = meta.title ?: convo.title,
+                            description = meta.description,
+                        )
+                    } else {
+                        convo
+                    }
+                }
+            }
+        }.onFailure { err ->
+            Timber.w(err, "refreshGroupMetadata failed for %s", conversationId)
+        }
+    }
+
+    fun refreshStateFromSdk(conversationId: String? = null) {
+        refreshConversations()
+        refreshRequests()
+        if (conversationId != null) {
+            getMessagesSnapshot(conversationId)
+            getMembersSnapshot(conversationId)
+        }
+    }
+
+    private data class RecoverySession(
+        val client: CatbirdMlsClient,
+        val did: String,
+    )
+
+    private val recoveryMutationLock = Any()
+
+    private fun recoverySession(): RecoverySession? =
+        synchronized(clientLock) {
+            val client = activeClient ?: return@synchronized null
+            val did = activeDid ?: return@synchronized null
+            RecoverySession(client, stripDidFragment(did))
+        }
+
+    private fun isCurrent(session: RecoverySession): Boolean = activeClient === session.client && canonicalDidEquals(activeDid, session.did)
 
     fun refreshLabyrinthStatus() {
         val session = recoverySession() ?: return
@@ -1056,20 +1195,27 @@ class MlsSdkManager private constructor(
                 _labyrinthStatusFlow.value = status
                 // A v1 receipt or a receipt left over from an interrupted rotation cannot
                 // identify the native generation. Reveal only material belonging to this rotation.
-                val material = if (status.recoveryNeedsAttention) {
-                    keyStore.loadPendingRecoveryMaterial(session.did)
-                        ?.takeIf { it.generation == status.recoveryGeneration }
-                } else null
-                _pendingRecoveryNoticeFlow.value = if (status.recoveryNeedsAttention) {
-                    PendingLabyrinthRecoveryNotice(
-                        accountDid = session.did,
-                        replacementRecoveryCode = material?.replacementRecoveryCode,
-                        rekeyedPasskeyCount = material?.rekeyedPasskeyCount ?: 0,
-                        recoveryNeedsAttention = true,
-                        replacementRecoveryCodeDurablyStored = material?.replacementRecoveryCode != null,
-                        generation = status.recoveryGeneration,
-                    )
-                } else null
+                val material =
+                    if (status.recoveryNeedsAttention) {
+                        keyStore
+                            .loadPendingRecoveryMaterial(session.did)
+                            ?.takeIf { it.generation == status.recoveryGeneration }
+                    } else {
+                        null
+                    }
+                _pendingRecoveryNoticeFlow.value =
+                    if (status.recoveryNeedsAttention) {
+                        PendingLabyrinthRecoveryNotice(
+                            accountDid = session.did,
+                            replacementRecoveryCode = material?.replacementRecoveryCode,
+                            rekeyedPasskeyCount = material?.rekeyedPasskeyCount ?: 0,
+                            recoveryNeedsAttention = true,
+                            replacementRecoveryCodeDurablyStored = material?.replacementRecoveryCode != null,
+                            generation = status.recoveryGeneration,
+                        )
+                    } else {
+                        null
+                    }
             }
         }.onFailure { err -> Timber.w(err, "labyrinthStatus failed") }
     }
@@ -1079,110 +1225,137 @@ class MlsSdkManager private constructor(
         text: String,
         replyToMessageId: String? = null,
     ): MessageEntity {
-        val payload = MLSMessagePayload(
-            version = 1,
-            messageType = "text",
-            text = text,
-            replyTo = replyToMessageId?.let { MLSReplyRef(messageId = it) },
-        )
+        val payload =
+            MLSMessagePayload(
+                version = 1,
+                messageType = "text",
+                text = text,
+                replyTo = replyToMessageId?.let { MLSReplyRef(messageId = it) },
+            )
         return sendPayloadJson(conversationId, payloadJsonSerializer.encodeToString(payload))
     }
 
-    fun sendPayloadJson(conversationId: String, plaintextJson: String): MessageEntity {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
+    fun sendPayloadJson(
+        conversationId: String,
+        plaintextJson: String,
+    ): MessageEntity {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val did = activeDid ?: sessionDidProvider() ?: ""
         val msgId = UUID.randomUUID().toString().lowercase()
         val row = client.sendMessage(conversationId, msgId, plaintextJson)
         val entity = MessageEntity.fromSdkRow(row, did)
-        refreshStateFromSdk(conversationId = conversationId)
+        getMessagesSnapshot(conversationId)
+        refreshConversations()
         scheduleBackgroundOutboxDrain()
         return entity
     }
 
-    fun sendReaction(conversationId: String, messageId: String, emoji: String, remove: Boolean = false) {
+    fun sendReaction(
+        conversationId: String,
+        messageId: String,
+        emoji: String,
+        remove: Boolean = false,
+    ) {
         val did = stripDidFragment(activeDid ?: sessionDidProvider() ?: "")
         val action = if (remove) "remove" else "add"
-        val reactionJson = buildJsonObject {
-            put("version", 1)
-            put("messageType", "reaction")
-            put("messageId", messageId)
-            put("emoji", emoji)
-            put("action", action)
-            put("text", emoji)
-        }.toString()
+        val reactionJson =
+            buildJsonObject {
+                put("version", 1)
+                put("messageType", "reaction")
+                put("messageId", messageId)
+                put("emoji", emoji)
+                put("action", action)
+                put("text", emoji)
+            }.toString()
         runCatching { clientOrNull()?.sendMessage(conversationId, UUID.randomUUID().toString().lowercase(), reactionJson) }
             .onSuccess { if (it != null) scheduleBackgroundOutboxDrain() }
         val existing = _reactionsByConvoFlow.value[conversationId].orEmpty()
-        val withoutOwnMatch = existing.filterNot {
-            it.messageId == messageId && canonicalDidEquals(it.senderDid, did) && it.emoji == emoji
-        }
-        val next = if (remove) {
-            withoutOwnMatch
-        } else {
-            withoutOwnMatch +
-                ReactionEntity(
-                    id = System.nanoTime(),
-                    messageId = messageId,
-                    conversationId = conversationId,
-                    senderDid = did,
-                    emoji = emoji,
-                    action = "add",
-                    createdAt = Date(),
-                )
-        }
+        val withoutOwnMatch =
+            existing.filterNot {
+                it.messageId == messageId && canonicalDidEquals(it.senderDid, did) && it.emoji == emoji
+            }
+        val next =
+            if (remove) {
+                withoutOwnMatch
+            } else {
+                withoutOwnMatch +
+                    ReactionEntity(
+                        id = System.nanoTime(),
+                        messageId = messageId,
+                        conversationId = conversationId,
+                        senderDid = did,
+                        emoji = emoji,
+                        action = "add",
+                        createdAt = Date(),
+                    )
+            }
         _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to next)
     }
 
-    fun createConversation(memberDids: List<String>, title: String? = null): ConversationEntity {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
+    fun createConversation(
+        memberDids: List<String>,
+        title: String? = null,
+    ): ConversationEntity {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val did = stripDidFragment(activeDid ?: sessionDidProvider() ?: "")
-        val peers = memberDids
-            .map(::stripDidFragment)
-            .filter { it.isNotBlank() && !canonicalDidEquals(it, did) }
-            .distinctBy { it.lowercase() }
+        val peers =
+            memberDids
+                .map(::stripDidFragment)
+                .filter { it.isNotBlank() && !canonicalDidEquals(it, did) }
+                .distinctBy { it.lowercase() }
         val convoId = UUID.randomUUID().toString().lowercase()
         val resolvedTitle = title ?: if (peers.size == 1) null else "Group Chat"
-        val row = client.createGroup(
-            conversationId = convoId,
-            sequencerDid = stripDidFragment(activeHomeDsDid),
-            memberDids = peers,
-            title = resolvedTitle,
-            description = null,
-        )
-        val treeDids = runCatching { client.listMembers(row.conversationId) }.getOrNull().orEmpty()
-        val effectiveMemberDids = (if (treeDids.isNotEmpty()) treeDids else (listOf(did) + peers))
-            .map(::stripDidFragment)
-            .filter { it.isNotBlank() }
-            .distinctBy { it.lowercase() }
-        val now = Date()
-        val seededMembers = effectiveMemberDids.mapIndexed { idx, memberDid ->
-            MemberEntity(
-                memberID = "${row.conversationId}:$memberDid",
-                conversationID = row.conversationId,
-                currentUserDID = did,
-                did = memberDid,
-                leafIndex = idx,
-                addedAt = now,
-                updatedAt = now,
-                role = if (canonicalDidEquals(memberDid, did)) MemberEntity.ROLE_ADMIN else MemberEntity.ROLE_MEMBER,
+        val row =
+            client.createGroup(
+                conversationId = convoId,
+                sequencerDid = stripDidFragment(activeHomeDsDid),
+                memberDids = peers,
+                title = resolvedTitle,
+                description = null,
             )
-        }
+        val treeDids = runCatching { client.listMembers(row.conversationId) }.getOrNull().orEmpty()
+        val effectiveMemberDids =
+            (if (treeDids.isNotEmpty()) treeDids else (listOf(did) + peers))
+                .map(::stripDidFragment)
+                .filter { it.isNotBlank() }
+                .distinctBy { it.lowercase() }
+        val now = Date()
+        val seededMembers =
+            effectiveMemberDids.mapIndexed { idx, memberDid ->
+                MemberEntity(
+                    memberID = "${row.conversationId}:$memberDid",
+                    conversationID = row.conversationId,
+                    currentUserDID = did,
+                    did = memberDid,
+                    leafIndex = idx,
+                    addedAt = now,
+                    updatedAt = now,
+                    role = if (canonicalDidEquals(memberDid, did)) MemberEntity.ROLE_ADMIN else MemberEntity.ROLE_MEMBER,
+                )
+            }
         _membersByConvoFlow.value = _membersByConvoFlow.value + (row.conversationId to seededMembers)
-        refreshStateFromSdk(conversationId = row.conversationId)
+        refreshConversations()
         scheduleBackgroundOutboxDrain()
         return ConversationEntity.fromSdkRow(row, did)
     }
 
-    fun addMembers(conversationId: String, dids: List<String>) {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
+    fun addMembers(
+        conversationId: String,
+        dids: List<String>,
+    ) {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val ownerDid = stripDidFragment(activeDid ?: sessionDidProvider() ?: "")
-        val normalizedPeers = dids
-            .map(::stripDidFragment)
-            .filter { it.isNotBlank() && !canonicalDidEquals(it, ownerDid) }
-            .distinctBy { it.lowercase() }
+        val normalizedPeers =
+            dids
+                .map(::stripDidFragment)
+                .filter { it.isNotBlank() && !canonicalDidEquals(it, ownerDid) }
+                .distinctBy { it.lowercase() }
         if (normalizedPeers.isEmpty()) return
         val updatedRow = client.addGroupMembers(conversationId, normalizedPeers)
         val now = Date()
@@ -1197,70 +1370,87 @@ class MlsSdkManager private constructor(
                     timestamp = now,
                     actorDID = ownerDid,
                     epoch = updatedRow.epoch,
-                )
+                ),
             )
         }
         _membershipEventsByConvoFlow.value = _membershipEventsByConvoFlow.value + (conversationId to events)
         getMembersSnapshot(conversationId)
-        refreshStateFromSdk(conversationId = conversationId)
+        refreshConversations()
     }
 
-    fun removeMembers(conversationId: String, dids: List<String>) {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
+    fun removeMembers(
+        conversationId: String,
+        dids: List<String>,
+    ) {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val canonicalTargets = dids.map(::stripDidFragment).filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         for (targetDid in canonicalTargets) {
             client.removeGroupMember(MemberRole.ADMIN, conversationId, targetDid)
         }
         val ownerDid = stripDidFragment(activeDid ?: sessionDidProvider() ?: "")
         val now = Date()
-        val updated = _membersByConvoFlow.value[conversationId].orEmpty().map { m ->
-            if (canonicalTargets.any { canonicalDidEquals(m.did, it) }) {
-                m.copy(isActive = false, removedAt = now, updatedAt = now)
-            } else {
-                m
+        val updated =
+            _membersByConvoFlow.value[conversationId].orEmpty().map { m ->
+                if (canonicalTargets.any { canonicalDidEquals(m.did, it) }) {
+                    m.copy(isActive = false, removedAt = now, updatedAt = now)
+                } else {
+                    m
+                }
             }
-        }
         _membersByConvoFlow.value = _membersByConvoFlow.value + (conversationId to updated)
-        val events = _membershipEventsByConvoFlow.value[conversationId].orEmpty() + canonicalTargets.map { removedDid ->
-            MembershipEventEntity(
-                conversationID = conversationId,
-                currentUserDID = ownerDid,
-                memberDID = removedDid,
-                eventType = MembershipEventEntity.EVENT_REMOVED,
-                timestamp = now,
-                actorDID = ownerDid,
-                epoch = getConversationSnapshot(conversationId)?.epoch ?: 0L,
-            )
-        }
+        val events =
+            _membershipEventsByConvoFlow.value[conversationId].orEmpty() +
+                canonicalTargets.map { removedDid ->
+                    MembershipEventEntity(
+                        conversationID = conversationId,
+                        currentUserDID = ownerDid,
+                        memberDID = removedDid,
+                        eventType = MembershipEventEntity.EVENT_REMOVED,
+                        timestamp = now,
+                        actorDID = ownerDid,
+                        epoch = getConversationSnapshot(conversationId)?.epoch ?: 0L,
+                    )
+                }
         _membershipEventsByConvoFlow.value = _membershipEventsByConvoFlow.value + (conversationId to events)
-        refreshStateFromSdk(conversationId = conversationId)
+        getMembersSnapshot(conversationId)
+        refreshConversations()
     }
 
     fun leaveConversation(conversationId: String): LeaveConversationOutcome? {
-        val selfDid = (activeDid ?: sessionDidProvider())?.trim()?.takeIf { it.isNotEmpty() }
-            ?: throw IllegalStateException("Active account DID required before leaving conversation $conversationId")
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before leaving conversation $conversationId")
+        val selfDid =
+            (activeDid ?: sessionDidProvider())?.trim()?.takeIf { it.isNotEmpty() }
+                ?: throw IllegalStateException("Active account DID required before leaving conversation $conversationId")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before leaving conversation $conversationId")
 
-        val pendingReq = runCatching {
-            client.listRequests(consentFilter = null).firstOrNull { req ->
-                (req.conversationId == conversationId || req.requestId == conversationId) &&
-                    (req.consent == "incomingPending" || req.consent == "outgoingPending" ||
-                        req.consent == "incoming_pending" || req.consent == "outgoing_pending")
+        val pendingReq =
+            runCatching {
+                client.listRequests(consentFilter = null).firstOrNull { req ->
+                    (req.conversationId == conversationId || req.requestId == conversationId) &&
+                        (
+                            req.consent == "incomingPending" ||
+                                req.consent == "outgoingPending" ||
+                                req.consent == "incoming_pending" ||
+                                req.consent == "outgoing_pending"
+                        )
+                }
+            }.getOrNull() ?: _requestsFlow.value.firstOrNull {
+                it.conversationId == conversationId || it.requestId == conversationId
             }
-        }.getOrNull() ?: _requestsFlow.value.firstOrNull {
-            it.conversationId == conversationId || it.requestId == conversationId
-        }
 
-        val outcome: LeaveConversationOutcome? = if (pendingReq != null) {
-            client.declineDirectRequest(pendingReq.requestId)
-            null
-        } else {
-            client.leaveConversation(conversationId)
-        }
+        val outcome: LeaveConversationOutcome? =
+            if (pendingReq != null) {
+                client.declineDirectRequest(pendingReq.requestId)
+                null
+            } else {
+                client.leaveConversation(conversationId)
+            }
 
-        refreshStateFromSdk(conversationId = null)
+        refreshConversations()
+        refreshRequests()
         markConversationLeftLocal(conversationId, selfDid)
         scheduleBackgroundOutboxDrain()
         return outcome
@@ -1278,12 +1468,13 @@ class MlsSdkManager private constructor(
             activeDid = did
         }
         if (eligible) {
-            _spacesStatusFlow.value = SpacesEligibilityStatus(
-                eligible = true,
-                blueskyDmsAvailable = true,
-                reason = SpacesUnavailableReason.Available,
-                userMessage = "Eligible",
-            )
+            _spacesStatusFlow.value =
+                SpacesEligibilityStatus(
+                    eligible = true,
+                    blueskyDmsAvailable = true,
+                    reason = SpacesUnavailableReason.Available,
+                    userMessage = "Eligible",
+                )
         }
     }
 
@@ -1303,7 +1494,7 @@ class MlsSdkManager private constructor(
         val client = clientOrNull() ?: return 0u
         val fulfilled = client.fulfillPendingGroupLeaves()
         if (fulfilled > 0u) {
-            refreshStateFromSdk(conversationId = null)
+            refreshConversations()
             scheduleBackgroundOutboxDrain()
         }
         return fulfilled
@@ -1321,12 +1512,17 @@ class MlsSdkManager private constructor(
 
     fun declineRequest(requestId: String) {
         clientOrNull()?.declineDirectRequest(requestId)
-        refreshStateFromSdk(conversationId = null)
+        refreshRequests()
     }
 
-    fun updateGroupMetadata(conversationId: String, title: String?, description: String?) {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
+    fun updateGroupMetadata(
+        conversationId: String,
+        title: String?,
+        description: String?,
+    ) {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val current = getConversationSnapshot(conversationId)
         client.updateGroupMetadata(
             conversationId = conversationId,
@@ -1334,19 +1530,21 @@ class MlsSdkManager private constructor(
             description = description ?: current?.description ?: "",
             spaceAvatar = null,
         )
-        refreshStateFromSdk(conversationId = conversationId)
+        refreshConversations()
+        refreshGroupMetadata(conversationId)
     }
 
     fun markConversationRead(conversationId: String) {
         val msgs = _messagesByConvoFlow.value[conversationId].orEmpty()
-        val maxSeq = msgs.maxOfOrNull { it.sequenceNumber }
-            ?: getConversationSnapshot(conversationId)?.lastSyncedSeq
-            ?: return
+        val maxSeq =
+            msgs.maxOfOrNull { it.sequenceNumber }
+                ?: getConversationSnapshot(conversationId)?.lastSyncedSeq
+                ?: return
         runCatching { clientOrNull()?.acknowledgeEntriesUpTo(conversationId, maxSeq) }
         if (maxSeq >= 0L) {
             runCatching { clientOrNull()?.advanceReadState(conversationId, maxSeq.toULong()) }
         }
-        refreshStateFromSdk(conversationId = conversationId)
+        refreshConversations()
     }
 
     fun getReadState(conversationId: String): MailboxReadStateRecord? {
@@ -1354,9 +1552,13 @@ class MlsSdkManager private constructor(
         return client.getReadState(conversationId)
     }
 
-    fun advanceReadState(conversationId: String, candidateSeq: ULong): MailboxReadStateRecord {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before advancing read state")
+    fun advanceReadState(
+        conversationId: String,
+        candidateSeq: ULong,
+    ): MailboxReadStateRecord {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before advancing read state")
         return client.advanceReadState(conversationId, candidateSeq)
     }
 
@@ -1365,8 +1567,7 @@ class MlsSdkManager private constructor(
         return client.listReadStates()
     }
 
-    fun peekMessagesSnapshot(conversationId: String): List<MessageEntity> =
-        _messagesByConvoFlow.value[conversationId].orEmpty()
+    fun peekMessagesSnapshot(conversationId: String): List<MessageEntity> = _messagesByConvoFlow.value[conversationId].orEmpty()
 
     fun observeActiveMembers(conversationId: String): Flow<List<MemberEntity>> =
         observeMembers(conversationId).map { list -> list.filter { it.isActive } }
@@ -1376,11 +1577,12 @@ class MlsSdkManager private constructor(
             list.filter { it.isActive && it.role == MemberEntity.ROLE_ADMIN }
         }
 
-    fun getActiveMembersSnapshot(conversationId: String): List<MemberEntity> =
-        getMembersSnapshot(conversationId).filter { it.isActive }
+    fun getActiveMembersSnapshot(conversationId: String): List<MemberEntity> = getMembersSnapshot(conversationId).filter { it.isActive }
 
-    fun getMemberSnapshot(conversationId: String, did: String): MemberEntity? =
-        getMembersSnapshot(conversationId).firstOrNull { canonicalDidEquals(it.did, did) }
+    fun getMemberSnapshot(
+        conversationId: String,
+        did: String,
+    ): MemberEntity? = getMembersSnapshot(conversationId).firstOrNull { canonicalDidEquals(it.did, did) }
 
     fun updateMemberRoleLocal(
         conversationId: String,
@@ -1393,19 +1595,21 @@ class MlsSdkManager private constructor(
         val canonicalActor = stripDidFragment(actorDid)
         val now = Date()
         val epoch = getConversationSnapshot(conversationId)?.epoch ?: 0L
-        val updated = _membersByConvoFlow.value[conversationId].orEmpty().map { m ->
-            if (canonicalDidEquals(m.did, canonicalMember)) m.copy(role = role, updatedAt = now) else m
-        }
+        val updated =
+            _membersByConvoFlow.value[conversationId].orEmpty().map { m ->
+                if (canonicalDidEquals(m.did, canonicalMember)) m.copy(role = role, updatedAt = now) else m
+            }
         _membersByConvoFlow.value = _membersByConvoFlow.value + (conversationId to updated)
-        val event = MembershipEventEntity(
-            conversationID = conversationId,
-            currentUserDID = canonicalActor,
-            memberDID = canonicalMember,
-            actorDID = canonicalActor,
-            eventType = eventType,
-            timestamp = now,
-            epoch = epoch,
-        )
+        val event =
+            MembershipEventEntity(
+                conversationID = conversationId,
+                currentUserDID = canonicalActor,
+                memberDID = canonicalMember,
+                actorDID = canonicalActor,
+                eventType = eventType,
+                timestamp = now,
+                epoch = epoch,
+            )
         _membershipEventsByConvoFlow.value = _membershipEventsByConvoFlow.value +
             (conversationId to (_membershipEventsByConvoFlow.value[conversationId].orEmpty() + event))
     }
@@ -1420,36 +1624,46 @@ class MlsSdkManager private constructor(
         val canonicalActor = stripDidFragment(actorDid)
         val now = Date()
         val epoch = getConversationSnapshot(conversationId)?.epoch ?: 0L
-        val updated = _membersByConvoFlow.value[conversationId].orEmpty().map { m ->
-            if (canonicalDidEquals(m.did, canonicalMember)) m.copy(isActive = false, removedAt = now, updatedAt = now) else m
-        }
+        val updated =
+            _membersByConvoFlow.value[conversationId].orEmpty().map { m ->
+                if (canonicalDidEquals(m.did, canonicalMember)) m.copy(isActive = false, removedAt = now, updatedAt = now) else m
+            }
         _membersByConvoFlow.value = _membersByConvoFlow.value + (conversationId to updated)
-        val event = MembershipEventEntity(
-            conversationID = conversationId,
-            currentUserDID = canonicalActor,
-            memberDID = canonicalMember,
-            actorDID = canonicalActor,
-            eventType = eventType,
-            timestamp = now,
-            epoch = epoch,
-        )
+        val event =
+            MembershipEventEntity(
+                conversationID = conversationId,
+                currentUserDID = canonicalActor,
+                memberDID = canonicalMember,
+                actorDID = canonicalActor,
+                eventType = eventType,
+                timestamp = now,
+                epoch = epoch,
+            )
         _membershipEventsByConvoFlow.value = _membershipEventsByConvoFlow.value +
             (conversationId to (_membershipEventsByConvoFlow.value[conversationId].orEmpty() + event))
     }
 
-    fun markConversationLeftLocal(conversationId: String, actorDid: String) {
+    fun markConversationLeftLocal(
+        conversationId: String,
+        actorDid: String,
+    ) {
         val now = Date()
-        _conversationsFlow.value = _conversationsFlow.value.map { c ->
-            if (c.conversationID == conversationId) c.copy(isActive = false, updatedAt = now) else c
-        }
+        _conversationsFlow.value =
+            _conversationsFlow.value.map { c ->
+                if (c.conversationID == conversationId) c.copy(isActive = false, updatedAt = now) else c
+            }
         deactivateMemberLocal(conversationId, actorDid, actorDid, MembershipEventEntity.EVENT_LEFT)
     }
 
-    fun updateMutedUntil(conversationId: String, mutedUntil: Long?) {
+    fun updateMutedUntil(
+        conversationId: String,
+        mutedUntil: Long?,
+    ) {
         val now = Date()
-        _conversationsFlow.value = _conversationsFlow.value.map { c ->
-            if (c.conversationID == conversationId) c.copy(mutedUntil = mutedUntil, updatedAt = now) else c
-        }
+        _conversationsFlow.value =
+            _conversationsFlow.value.map { c ->
+                if (c.conversationID == conversationId) c.copy(mutedUntil = mutedUntil, updatedAt = now) else c
+            }
     }
 
     fun updateConversationMetadataLocal(
@@ -1459,18 +1673,19 @@ class MlsSdkManager private constructor(
         avatarUrl: String?,
     ) {
         val now = Date()
-        _conversationsFlow.value = _conversationsFlow.value.map { c ->
-            if (c.conversationID == conversationId) {
-                c.copy(
-                    title = title ?: c.title,
-                    description = description,
-                    avatarURL = avatarUrl ?: c.avatarURL,
-                    updatedAt = now,
-                )
-            } else {
-                c
+        _conversationsFlow.value =
+            _conversationsFlow.value.map { c ->
+                if (c.conversationID == conversationId) {
+                    c.copy(
+                        title = title ?: c.title,
+                        description = description,
+                        avatarURL = avatarUrl ?: c.avatarURL,
+                        updatedAt = now,
+                    )
+                } else {
+                    c
+                }
             }
-        }
     }
 
     fun isConversationPendingInvitation(conversationId: String): Boolean =
@@ -1479,9 +1694,10 @@ class MlsSdkManager private constructor(
         }
 
     fun acceptInvitationByConvoOrRequestId(conversationId: String) {
-        val matching = _requestsFlow.value.firstOrNull {
-            it.conversationId == conversationId || it.requestId == conversationId
-        }
+        val matching =
+            _requestsFlow.value.firstOrNull {
+                it.conversationId == conversationId || it.requestId == conversationId
+            }
         acceptRequest(matching?.requestId ?: conversationId)
     }
 
@@ -1495,29 +1711,40 @@ class MlsSdkManager private constructor(
         ensureChatEnrollment(session)
     }
 
-    private fun ensureChatEnrollment(session: RecoverySession): Unit = synchronized(enrollmentLock) {
-        val scopes = synchronized(clientLock) {
-            check(isCurrent(session) && isMlsChatEnabled() && _spacesStatusFlow.value.eligible &&
-                normalizeAccountDid(session.did) !in tombstonedAccounts) { "This encrypted chat session is no longer active." }
-            if (enrolledClient === session.client) return
-            activeGrantedScopes
+    private fun ensureChatEnrollment(session: RecoverySession): Unit =
+        synchronized(enrollmentLock) {
+            val scopes =
+                synchronized(clientLock) {
+                    check(
+                        isCurrent(session) &&
+                            isMlsChatEnabled() &&
+                            _spacesStatusFlow.value.eligible &&
+                            normalizeAccountDid(session.did) !in tombstonedAccounts,
+                    ) { "This encrypted chat session is no longer active." }
+                    if (enrolledClient === session.client) return
+                    activeGrantedScopes
+                }
+            val receipt = session.client.enrollDevice(scopes)
+            check(receipt.accountDid == session.did) { "Device enrollment returned a different account." }
+            check(!session.client.isDevicePendingApproval()) { "Approve this device from another signed-in device, then retry." }
+            synchronized(clientLock) {
+                check(isCurrent(session)) { "The active account changed during enrollment." }
+                enrolledClient = session.client
+            }
+            refreshPushReadToken()
+            latestFcmToken?.let(::registerFcmTokenBestEffort)
         }
-        val receipt = session.client.enrollDevice(scopes)
-        check(receipt.accountDid == session.did) { "Device enrollment returned a different account." }
-        check(!session.client.isDevicePendingApproval()) { "Approve this device from another signed-in device, then retry." }
-        synchronized(clientLock) {
-            check(isCurrent(session)) { "The active account changed during enrollment." }
-            enrolledClient = session.client
-        }
-        refreshPushReadToken()
-        latestFcmToken?.let(::registerFcmTokenBestEffort)
-    }
 
     private fun refreshPushReadToken() {
-        val (owner, transport) = synchronized(clientLock) {
-            if (activeClient == null || enrolledClient !== activeClient) return
-            (activeClientDid ?: return) to (activeTransport ?: return)
-        }
+        val target =
+            synchronized(clientLock) {
+                val active = activeClient
+                val enrolled = active != null && enrolledClient === active
+                val owner = activeClientDid
+                val transport = activeTransport
+                if (enrolled && owner != null && transport != null) owner to transport else null
+            } ?: return
+        val (owner, transport) = target
         runCatching {
             if (keyStore.loadCachedChatDpopToken(accountDidHashHex(owner)) == null) transport.warmPushReadToken()
         }.onFailure { Timber.w("Could not prepare background encrypted chat fetch") }
@@ -1526,9 +1753,10 @@ class MlsSdkManager private constructor(
     fun enableLabyrinthBackup(): LabyrinthBackupStatus {
         val session = checkNotNull(recoverySession()) { "Sign in and enable encrypted chat before enabling backup." }
         ensureChatEnrollment(session)
-        val status = checkNotNull(session.client.prepareLabyrinthArchive()) {
-            "Restore the existing backup with your recovery code, passkey or another device."
-        }
+        val status =
+            checkNotNull(session.client.prepareLabyrinthArchive()) {
+                "Restore the existing backup with your recovery code, passkey or another device."
+            }
         check(status.archiveEstablished) { "The encrypted backup is still being prepared. Retry when connected." }
         synchronized(clientLock) {
             check(isCurrent(session)) { "The active account changed during enrollment." }
@@ -1537,16 +1765,17 @@ class MlsSdkManager private constructor(
         return status
     }
 
-    fun setupRecoveryCode(): String? = synchronized(recoveryMutationLock) {
-        val session = recoverySession() ?: return@synchronized null
-        val result = session.client.setupRecoveryCodeWithReceipt()
-        val code = result.code.trim()
-        check(code.isNotEmpty()) { "Native recovery setup returned an empty recovery code" }
-        retainPendingRecoveryMaterial(session, result.recoveryGeneration, code, 0)
-        refreshLabyrinthStatus()
-        scheduleBackgroundOutboxDrain()
-        code
-    }
+    fun setupRecoveryCode(): String? =
+        synchronized(recoveryMutationLock) {
+            val session = recoverySession() ?: return@synchronized null
+            val result = session.client.setupRecoveryCodeWithReceipt()
+            val code = result.code.trim()
+            check(code.isNotEmpty()) { "Native recovery setup returned an empty recovery code" }
+            retainPendingRecoveryMaterial(session, result.recoveryGeneration, code, 0)
+            refreshLabyrinthStatus()
+            scheduleBackgroundOutboxDrain()
+            code
+        }
 
     private fun retainPendingRecoveryMaterial(
         session: RecoverySession,
@@ -1557,21 +1786,23 @@ class MlsSdkManager private constructor(
         synchronized(clientLock) {
             check(isCurrent(session)) { "The active account changed during recovery." }
             val code = replacementRecoveryCode?.trim()?.takeIf(String::isNotEmpty)
-            val notice = PendingLabyrinthRecoveryNotice(
-                accountDid = session.did,
-                replacementRecoveryCode = null,
-                rekeyedPasskeyCount = rekeyedPasskeyCount,
-                recoveryNeedsAttention = true,
-                replacementRecoveryCodeDurablyStored = false,
-                generation = generation,
-            )
+            val notice =
+                PendingLabyrinthRecoveryNotice(
+                    accountDid = session.did,
+                    replacementRecoveryCode = null,
+                    rekeyedPasskeyCount = rekeyedPasskeyCount,
+                    recoveryNeedsAttention = true,
+                    replacementRecoveryCodeDurablyStored = false,
+                    generation = generation,
+                )
             _pendingRecoveryNoticeFlow.value = notice
             if (generation == 0uL) return
             keyStore.storePendingRecoveryMaterial(session.did, generation, code, rekeyedPasskeyCount)
-            _pendingRecoveryNoticeFlow.value = notice.copy(
-                replacementRecoveryCode = code,
-                replacementRecoveryCodeDurablyStored = code != null,
-            )
+            _pendingRecoveryNoticeFlow.value =
+                notice.copy(
+                    replacementRecoveryCode = code,
+                    replacementRecoveryCodeDurablyStored = code != null,
+                )
         }
     }
 
@@ -1580,10 +1811,13 @@ class MlsSdkManager private constructor(
             val session = checkNotNull(recoverySession()) { "MLS client must be active" }
             synchronized(clientLock) {
                 val durable = keyStore.loadPendingRecoveryMaterial(session.did)
-                check(isCurrent(session) && expected.accountDid == session.did &&
-                    expected.canAcknowledge && expected == _pendingRecoveryNoticeFlow.value &&
-                    durable?.generation == expected.generation &&
-                    durable.replacementRecoveryCode == expected.replacementRecoveryCode
+                check(
+                    isCurrent(session) &&
+                        expected.accountDid == session.did &&
+                        expected.canAcknowledge &&
+                        expected == _pendingRecoveryNoticeFlow.value &&
+                        durable?.generation == expected.generation &&
+                        durable.replacementRecoveryCode == expected.replacementRecoveryCode,
                 ) { "The recovery code changed. Review the current code before acknowledging." }
             }
             val status = session.client.acknowledgeRecoveryGeneration(expected.generation)
@@ -1597,10 +1831,14 @@ class MlsSdkManager private constructor(
             status
         }
 
-    fun restoreWithRecoveryCode(code: String, accountDid: String): LabyrinthBackupStatus {
-        val session = checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
-            "The active account changed during recovery."
-        }
+    fun restoreWithRecoveryCode(
+        code: String,
+        accountDid: String,
+    ): LabyrinthBackupStatus {
+        val session =
+            checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
+                "The active account changed during recovery."
+            }
         val status = session.client.restoreWithRecoveryCode(code)
         synchronized(clientLock) {
             check(isCurrent(session)) { "The active account changed during recovery." }
@@ -1611,12 +1849,17 @@ class MlsSdkManager private constructor(
         return status
     }
 
-    fun registerPasskeyPrf(credentialId: ByteArray, prfOutput32: ByteArray, accountDid: String): LabyrinthBackupStatus {
+    fun registerPasskeyPrf(
+        credentialId: ByteArray,
+        prfOutput32: ByteArray,
+        accountDid: String,
+    ): LabyrinthBackupStatus {
         require(credentialId.isNotEmpty()) { "Passkey credential ID must not be empty" }
         require(prfOutput32.size == 32) { "Passkey PRF secret must be 32 bytes" }
-        val session = checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
-            "The active account changed during passkey registration."
-        }
+        val session =
+            checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
+                "The active account changed during passkey registration."
+            }
         val status = session.client.registerPasskeyPrf(credentialId, prfOutput32)
         synchronized(clientLock) {
             check(isCurrent(session)) { "The active account changed during passkey registration." }
@@ -1626,7 +1869,11 @@ class MlsSdkManager private constructor(
         return status
     }
 
-    fun restoreWithPasskeyPrf(credentialId: ByteArray, prfOutput32: ByteArray, accountDid: String): LabyrinthBackupStatus {
+    fun restoreWithPasskeyPrf(
+        credentialId: ByteArray,
+        prfOutput32: ByteArray,
+        accountDid: String,
+    ): LabyrinthBackupStatus {
         require(credentialId.isNotEmpty()) { "Passkey credential ID must not be empty" }
         require(prfOutput32.size == 32) { "Passkey PRF secret must be 32 bytes" }
         val hook = restorePasskeyPrfHook
@@ -1637,9 +1884,10 @@ class MlsSdkManager private constructor(
             scheduleBackgroundOutboxDrain()
             return status
         }
-        val session = checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
-            "The active account changed during passkey recovery."
-        }
+        val session =
+            checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
+                "The active account changed during passkey recovery."
+            }
         val status = session.client.restoreWithPasskeyPrf(credentialId, prfOutput32)
         synchronized(clientLock) {
             check(isCurrent(session)) { "The active account changed during passkey recovery." }
@@ -1659,16 +1907,19 @@ class MlsSdkManager private constructor(
         refreshLabyrinthStatus()
         val session = recoverySession()
         val did = session?.did ?: currentDidOrNull()
-        val currentDeviceId = peekCurrentDeviceId(did) ?: did?.let {
-            if (isMlsChatEnabled()) getOrCreateDeviceId(it) else null
-        }
-        val remoteSummaries = session?.client?.listDevices().orEmpty().map { device ->
-            mapRegisteredDevice(device, nowMs)
-        }
-        val localDevices = synchronized(clientLock) {
-            if ((session != null && !isCurrent(session)) || did != currentDidOrNull()) return emptyList()
-            _labyrinthStatusFlow.value.activeDeviceIds
-        }
+        val currentDeviceId =
+            peekCurrentDeviceId(did) ?: did?.let {
+                if (isMlsChatEnabled()) getOrCreateDeviceId(it) else null
+            }
+        val remoteSummaries =
+            session?.client?.listDevices().orEmpty().map { device ->
+                mapRegisteredDevice(device, nowMs)
+            }
+        val localDevices =
+            synchronized(clientLock) {
+                if ((session != null && !isCurrent(session)) || did != currentDidOrNull()) return emptyList()
+                _labyrinthStatusFlow.value.activeDeviceIds
+            }
 
         val byId = LinkedHashMap<String, OwnDeviceSummary>()
         for (item in remoteSummaries) {
@@ -1678,43 +1929,47 @@ class MlsSdkManager private constructor(
             val key = labyrinthDeviceId.trim().lowercase()
             if (key.isEmpty() || byId.containsKey(key)) continue
             val isSelf = currentDeviceId != null && currentDeviceId.equals(labyrinthDeviceId.trim(), ignoreCase = true)
-            byId[key] = OwnDeviceSummary(
-                deviceId = labyrinthDeviceId.trim(),
-                deviceName = null,
-                status = OwnDeviceLifecycleState.ACTIVE,
-                createdAt = null,
-                lastActiveAt = null,
-                dormantAt = null,
-                isCurrentDevice = isSelf,
-            )
+            byId[key] =
+                OwnDeviceSummary(
+                    deviceId = labyrinthDeviceId.trim(),
+                    deviceName = null,
+                    status = OwnDeviceLifecycleState.ACTIVE,
+                    createdAt = null,
+                    lastActiveAt = null,
+                    dormantAt = null,
+                    isCurrentDevice = isSelf,
+                )
         }
         if (byId.isEmpty() && !currentDeviceId.isNullOrBlank() && isMlsChatEnabled()) {
-            byId[currentDeviceId.lowercase()] = OwnDeviceSummary(
-                deviceId = currentDeviceId,
-                deviceName = null,
-                status = OwnDeviceLifecycleState.ACTIVE,
-                createdAt = null,
-                lastActiveAt = null,
-                dormantAt = null,
-                isCurrentDevice = true,
-            )
+            byId[currentDeviceId.lowercase()] =
+                OwnDeviceSummary(
+                    deviceId = currentDeviceId,
+                    deviceName = null,
+                    status = OwnDeviceLifecycleState.ACTIVE,
+                    createdAt = null,
+                    lastActiveAt = null,
+                    dormantAt = null,
+                    isCurrentDevice = true,
+                )
         }
         return byId.values.sortedWith(
             compareByDescending<OwnDeviceSummary> { it.isCurrentDevice }
                 .thenBy { it.status == OwnDeviceLifecycleState.REVOKED }
-                .thenBy { it.deviceId }
+                .thenBy { it.deviceId },
         )
     }
 
     fun initiateOtcPairing(): OtcPairingOffer {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before initiating OTC pairing")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before initiating OTC pairing")
         return client.initiateOtcPairing()
     }
 
     fun completeOtcPairing(sixDigitCode: String): OtcPairingCompletion {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before completing OTC pairing")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before completing OTC pairing")
         val result = client.completeOtcPairing(sixDigitCode)
         refreshLabyrinthStatus()
         scheduleBackgroundOutboxDrain()
@@ -1722,28 +1977,33 @@ class MlsSdkManager private constructor(
     }
 
     fun startOtcPairing(sixDigitCode: String): OtcInitiatedSession {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before starting live OTC pairing")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before starting live OTC pairing")
         return client.startOtcPairing(sixDigitCode.trim())
     }
 
-    fun respondOtcPairing(sessionIdHex: String, sixDigitCode: String? = null) {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before responding to live OTC pairing")
+    fun respondOtcPairing(
+        sessionIdHex: String,
+        sixDigitCode: String? = null,
+    ) {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before responding to live OTC pairing")
         client.respondOtcPairing(sessionIdHex.trim(), sixDigitCode?.trim()?.takeIf { it.isNotEmpty() })
         refreshLabyrinthStatus()
         refreshStateFromSdk(conversationId = null)
         scheduleBackgroundOutboxDrain()
     }
 
-    fun isDevicePendingApproval(): Boolean =
-        clientOrNull()?.isDevicePendingApproval() ?: false
+    fun isDevicePendingApproval(): Boolean = clientOrNull()?.isDevicePendingApproval() ?: false
 
     fun approveDevice(targetDeviceId: String) {
         val normalized = targetDeviceId.trim()
         require(normalized.isNotEmpty()) { "Target device ID must not be empty" }
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before approving a device")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before approving a device")
         client.approveDevice(normalized)
         refreshLabyrinthStatus()
         scheduleBackgroundOutboxDrain()
@@ -1756,128 +2016,141 @@ class MlsSdkManager private constructor(
     ) {
         val normalized = targetDeviceId.trim()
         require(normalized.isNotEmpty()) { "Target device ID must not be empty" }
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before approving a device")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before approving a device")
         client.approveDeviceWithKey(normalized, targetSignaturePublicKey, targetAuthGeneration)
         refreshLabyrinthStatus()
         scheduleBackgroundOutboxDrain()
     }
 
     fun listRegisteredDevices(): List<RegisteredDeviceInfo> {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before listing registered devices")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before listing registered devices")
         return client.listDevices()
     }
 
-    fun revokeDeviceUnified(targetDeviceId: String): DeviceRevocationReport = synchronized(recoveryMutationLock) {
-        val normalizedTarget = targetDeviceId.trim()
-        require(normalizedTarget.isNotEmpty()) { "Target device ID must not be empty" }
-        val selfDeviceId = peekCurrentDeviceId()
-        if (!selfDeviceId.isNullOrBlank() && selfDeviceId.equals(normalizedTarget, ignoreCase = true)) {
-            throw IllegalArgumentException(
-                "Cannot revoke this device from Device Management. Sign out from Account Settings to retire this device."
-            )
+    fun revokeDeviceUnified(targetDeviceId: String): DeviceRevocationReport =
+        synchronized(recoveryMutationLock) {
+            val normalizedTarget = targetDeviceId.trim()
+            require(normalizedTarget.isNotEmpty()) { "Target device ID must not be empty" }
+            val selfDeviceId = peekCurrentDeviceId()
+            if (!selfDeviceId.isNullOrBlank() && selfDeviceId.equals(normalizedTarget, ignoreCase = true)) {
+                throw IllegalArgumentException(
+                    "Cannot revoke this device from Device Management. Sign out from Account Settings to retire this device.",
+                )
+            }
+            val session =
+                recoverySession()
+                    ?: throw IllegalStateException("MLS client must be active before revoking a device")
+            val report = session.client.revokeDevice(normalizedTarget)
+            if (
+                report.labyrinthRotated ||
+                report.rekeyedRecoveryCode != null ||
+                report.rekeyedPasskeyIds.isNotEmpty()
+            ) {
+                retainPendingRecoveryMaterial(
+                    session = session,
+                    generation = report.recoveryGeneration,
+                    replacementRecoveryCode = report.rekeyedRecoveryCode,
+                    rekeyedPasskeyCount = report.rekeyedPasskeyIds.size,
+                )
+            }
+            refreshLabyrinthStatus()
+            scheduleBackgroundOutboxDrain()
+            report
         }
-        val session = recoverySession()
-            ?: throw IllegalStateException("MLS client must be active before revoking a device")
-        val report = session.client.revokeDevice(normalizedTarget)
-        if (
-            report.labyrinthRotated ||
-            report.rekeyedRecoveryCode != null ||
-            report.rekeyedPasskeyIds.isNotEmpty()
-        ) {
-            retainPendingRecoveryMaterial(
-                session = session,
-                generation = report.recoveryGeneration,
-                replacementRecoveryCode = report.rekeyedRecoveryCode,
-                rekeyedPasskeyCount = report.rekeyedPasskeyIds.size,
-            )
-        }
-        refreshLabyrinthStatus()
-        scheduleBackgroundOutboxDrain()
-        report
-    }
 
-    fun revokeLabyrinthDevice(targetDeviceId: String): LabyrinthRevocationOutcome = synchronized(recoveryMutationLock) {
-        val normalizedTarget = targetDeviceId.trim()
-        require(normalizedTarget.isNotEmpty()) { "Target device ID must not be empty" }
-        val selfDeviceId = peekCurrentDeviceId()
-        if (!selfDeviceId.isNullOrBlank() && selfDeviceId.equals(normalizedTarget, ignoreCase = true)) {
-            throw IllegalArgumentException(
-                "Cannot revoke this device from Device Management. Sign out from Account Settings to retire this device."
-            )
+    fun revokeLabyrinthDevice(targetDeviceId: String): LabyrinthRevocationOutcome =
+        synchronized(recoveryMutationLock) {
+            val normalizedTarget = targetDeviceId.trim()
+            require(normalizedTarget.isNotEmpty()) { "Target device ID must not be empty" }
+            val selfDeviceId = peekCurrentDeviceId()
+            if (!selfDeviceId.isNullOrBlank() && selfDeviceId.equals(normalizedTarget, ignoreCase = true)) {
+                throw IllegalArgumentException(
+                    "Cannot revoke this device from Device Management. Sign out from Account Settings to retire this device.",
+                )
+            }
+            val session =
+                recoverySession()
+                    ?: throw IllegalStateException("MLS client must be active before revoking a device")
+            val outcome = session.client.revokeLabyrinthDevice(normalizedTarget)
+            synchronized(clientLock) { if (isCurrent(session)) _labyrinthStatusFlow.value = outcome.status }
+            if (
+                outcome.status.recoveryNeedsAttention ||
+                outcome.rekeyedRecoveryCode != null ||
+                outcome.rekeyedPasskeyIds.isNotEmpty()
+            ) {
+                retainPendingRecoveryMaterial(
+                    session = session,
+                    generation = outcome.status.recoveryGeneration,
+                    replacementRecoveryCode = outcome.rekeyedRecoveryCode,
+                    rekeyedPasskeyCount = outcome.rekeyedPasskeyIds.size,
+                )
+            }
+            scheduleBackgroundOutboxDrain()
+            outcome
         }
-        val session = recoverySession()
-            ?: throw IllegalStateException("MLS client must be active before revoking a device")
-        val outcome = session.client.revokeLabyrinthDevice(normalizedTarget)
-        synchronized(clientLock) { if (isCurrent(session)) _labyrinthStatusFlow.value = outcome.status }
-        if (
-            outcome.status.recoveryNeedsAttention ||
-            outcome.rekeyedRecoveryCode != null ||
-            outcome.rekeyedPasskeyIds.isNotEmpty()
-        ) {
-            retainPendingRecoveryMaterial(
-                session = session,
-                generation = outcome.status.recoveryGeneration,
-                replacementRecoveryCode = outcome.rekeyedRecoveryCode,
-                rekeyedPasskeyCount = outcome.rekeyedPasskeyIds.size,
-            )
-        }
-        scheduleBackgroundOutboxDrain()
-        outcome
-    }
 
     fun listRecoveryMethods(): List<LabyrinthRecoveryMethodInfo> {
-        val session = recoverySession()
-            ?: throw IllegalStateException("MLS client must be active before listing recovery methods")
+        val session =
+            recoverySession()
+                ?: throw IllegalStateException("MLS client must be active before listing recovery methods")
         return session.client.listRecoveryMethods()
     }
 
-    fun removeRecoveryMethod(vdeviceId: ByteArray): LabyrinthRevocationOutcome = synchronized(recoveryMutationLock) {
-        require(vdeviceId.size == 16) { "Recovery method ID must be 16 bytes" }
-        val session = recoverySession()
-            ?: throw IllegalStateException("MLS client must be active before removing a recovery method")
-        val outcome = session.client.removeRecoveryMethod(vdeviceId.copyOf())
-        synchronized(clientLock) { if (isCurrent(session)) _labyrinthStatusFlow.value = outcome.status }
-        if (
-            outcome.rekeyedRecoveryCode != null ||
-            outcome.rekeyedPasskeyIds.isNotEmpty()
-        ) {
-            retainPendingRecoveryMaterial(
-                session = session,
-                generation = outcome.status.recoveryGeneration,
-                replacementRecoveryCode = outcome.rekeyedRecoveryCode,
-                rekeyedPasskeyCount = outcome.rekeyedPasskeyIds.size,
-            )
+    fun removeRecoveryMethod(vdeviceId: ByteArray): LabyrinthRevocationOutcome =
+        synchronized(recoveryMutationLock) {
+            require(vdeviceId.size == 16) { "Recovery method ID must be 16 bytes" }
+            val session =
+                recoverySession()
+                    ?: throw IllegalStateException("MLS client must be active before removing a recovery method")
+            val outcome = session.client.removeRecoveryMethod(vdeviceId.copyOf())
+            synchronized(clientLock) { if (isCurrent(session)) _labyrinthStatusFlow.value = outcome.status }
+            if (
+                outcome.rekeyedRecoveryCode != null ||
+                outcome.rekeyedPasskeyIds.isNotEmpty()
+            ) {
+                retainPendingRecoveryMaterial(
+                    session = session,
+                    generation = outcome.status.recoveryGeneration,
+                    replacementRecoveryCode = outcome.rekeyedRecoveryCode,
+                    rekeyedPasskeyCount = outcome.rekeyedPasskeyIds.size,
+                )
+            }
+            scheduleBackgroundOutboxDrain()
+            outcome
         }
-        scheduleBackgroundOutboxDrain()
-        outcome
-    }
 
     fun removeRecoveryMethodHex(vdeviceIdHex: String): LabyrinthRevocationOutcome {
         val normalized = vdeviceIdHex.trim().lowercase()
         require(normalized.length == 32 && normalized.all { it in '0'..'9' || it in 'a'..'f' }) {
             "Recovery method ID hex must be 32 lowercase hex characters"
         }
-        val bytes = ByteArray(16) { idx ->
-            normalized.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
-        }
+        val bytes =
+            ByteArray(16) { idx ->
+                normalized.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
+            }
         return removeRecoveryMethod(bytes)
     }
 
     fun verifyAndReindexHistory(conversationId: String): UInt {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before reindexing conversation history")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before reindexing conversation history")
         val reindexed = client.verifyAndReindexHistory(conversationId)
         if (reindexed > 0u) {
-            refreshStateFromSdk(conversationId = conversationId)
+            getMessagesSnapshot(conversationId)
+            refreshConversations()
         }
         return reindexed
     }
 
     fun replenishKeyPackages(count: UInt = 25u): UInt {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before replenishing key packages")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before replenishing key packages")
         return client.replenishKeyPackages(count)
     }
 
@@ -1886,45 +2159,67 @@ class MlsSdkManager private constructor(
         plaintext: ByteArray,
         mimeType: String,
     ): UploadedConversationAttachment {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before uploading Space attachments")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before uploading Space attachments")
         return client.uploadConversationAttachment(conversationId, plaintext, mimeType)
     }
 
-    fun fetchSpaceBlob(spaceUri: String, repoDid: String, cid: String): ByteArray {
-        val s = spaceUri.trim()
-        val r = repoDid.trim()
-        val c = cid.trim()
-        require(s.isNotEmpty() && r.isNotEmpty() && c.isNotEmpty()) {
-            "Space attachment locator components must be non-empty"
+    fun fetchSpaceBlob(
+        spaceUri: String,
+        repoDid: String,
+        cid: String,
+    ): ByteArray {
+        val locator =
+            validateSpaceBlobLocatorParts(spaceUri, repoDid, cid)
+                ?: throw IllegalArgumentException(
+                    "Space attachment locator components must be a valid `{spaceURI}|{repoDID}|{cid}`",
+                )
+        val transport =
+            synchronized(clientLock) {
+                activeTransport ?: if (isMlsChatEnabled()) transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this) else null
+            } ?: throw IllegalStateException("MLS Space media transport unavailable")
+        val pdsBase =
+            currentPdsEndpoint().takeIf { it.isNotBlank() }?.trimEnd('/')
+                ?: throw IllegalStateException("Authenticated PDS API endpoint is unavailable; retry eligibility")
+        val parsedPds = pdsBase.toHttpUrlOrNull()
+        check(parsedPds != null && parsedPds.isHttps && parsedPds.host.isNotBlank()) {
+            "Authenticated PDS API endpoint must use https://"
         }
-        val transport = synchronized(clientLock) {
-            activeTransport ?: if (isMlsChatEnabled()) transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this) else null
-        } ?: throw IllegalStateException("MLS Space media transport unavailable")
-        val pdsBase = currentPdsEndpoint().takeIf { it.isNotBlank() }?.trimEnd('/')
-            ?: throw IllegalStateException("Authenticated PDS API endpoint is unavailable; retry eligibility")
-        val encSpace = java.net.URLEncoder.encode(s, Charsets.UTF_8.name())
-        val encRepo = java.net.URLEncoder.encode(r, Charsets.UTF_8.name())
-        val encCid = java.net.URLEncoder.encode(c, Charsets.UTF_8.name())
-        val response = transport.executeHttp(
-            PlatformHttpRequest(
-                method = "GET",
-                url = "$pdsBase/xrpc/com.atproto.space.getBlob?space=$encSpace&repo=$encRepo&cid=$encCid",
-                headers = listOf(PlatformHttpHeader("Accept", "application/octet-stream")),
-                body = null,
+        val requestUrl =
+            parsedPds
+                .newBuilder()
+                .addPathSegment("xrpc")
+                .addPathSegment("com.atproto.space.getBlob")
+                .addQueryParameter("space", locator.spaceUri)
+                .addQueryParameter("repo", locator.repoDid)
+                .addQueryParameter("cid", locator.cid)
+                .build()
+                .toString()
+        val response =
+            transport.executeHttp(
+                PlatformHttpRequest(
+                    method = "GET",
+                    url = requestUrl,
+                    headers = listOf(PlatformHttpHeader("Accept", "application/octet-stream")),
+                    body = null,
+                ),
             )
-        )
         if (response.status.toInt() !in 200..299) {
-            throw IllegalStateException("Space getBlob failed for $s|$r|$c: HTTP ${response.status}")
+            throw IllegalStateException(
+                "Space getBlob failed for ${locator.spaceUri}|${locator.repoDid}|${locator.cid}: " +
+                    "HTTP ${response.status}",
+            )
         }
         return response.body
     }
 
-    fun prepareVoiceMessage(pcmPath: String, sampleRate: UInt = 48_000u): VoicePrepareResult =
-        ffiPrepareVoiceMessage(pcmPath, sampleRate)
+    fun prepareVoiceMessage(
+        pcmPath: String,
+        sampleRate: UInt = 48_000u,
+    ): VoicePrepareResult = ffiPrepareVoiceMessage(pcmPath, sampleRate)
 
-    fun decodeOpusVoiceToPcm(opusData: ByteArray): ByteArray =
-        ffiDecodeOpusToPcm(opusData)
+    fun decodeOpusVoiceToPcm(opusData: ByteArray): ByteArray = ffiDecodeOpusToPcm(opusData)
 
     // -- Encrypted Circles (`blue.catbird.circles.*`) ------------------------
 
@@ -1933,21 +2228,30 @@ class MlsSdkManager private constructor(
         return client.getCircleOwnerState(circleId)
     }
 
-    fun putCircleOwnerState(state: CircleOwnerStateDto, swapRecordCid: String? = null): String {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before writing circle owner state")
+    fun putCircleOwnerState(
+        state: CircleOwnerStateDto,
+        swapRecordCid: String? = null,
+    ): String {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before writing circle owner state")
         return client.putCircleOwnerState(state, swapRecordCid)
     }
 
     fun mergeCircleOwnerState(update: CircleOwnerStateDto): CircleOwnerStateDto {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before merging circle owner state")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before merging circle owner state")
         return client.mergeCircleOwnerState(update)
     }
 
-    fun clearCircleAclTombstone(circleId: String, memberDid: String): CircleOwnerStateDto? {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before clearing circle ACL tombstone")
+    fun clearCircleAclTombstone(
+        circleId: String,
+        memberDid: String,
+    ): CircleOwnerStateDto? {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before clearing circle ACL tombstone")
         return client.clearCircleAclTombstone(circleId, memberDid)
     }
 
@@ -1957,38 +2261,55 @@ class MlsSdkManager private constructor(
     }
 
     fun circleKeyGenerate(): ByteArray {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before generating a circle key")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before generating a circle key")
         return client.circleKeyGenerate()
     }
 
-    fun circleKeyWrap(req: CircleKeyWrapRequest, circleKey: ByteArray): CircleKeyWrapResult {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before wrapping a circle key")
+    fun circleKeyWrap(
+        req: CircleKeyWrapRequest,
+        circleKey: ByteArray,
+    ): CircleKeyWrapResult {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before wrapping a circle key")
         return client.circleKeyWrap(req, circleKey)
     }
 
-    fun circleKeyOpen(recordJson: String, spaceUri: String, ownerDid: String): CircleKeyOpenResult? {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before opening a circle key")
+    fun circleKeyOpen(
+        recordJson: String,
+        spaceUri: String,
+        ownerDid: String,
+    ): CircleKeyOpenResult? {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before opening a circle key")
         return client.circleKeyOpen(recordJson, spaceUri, ownerDid)
     }
 
     fun circlePostSeal(req: CirclePostSealRequest): String {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before sealing a circle post")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before sealing a circle post")
         return client.circlePostSeal(req)
     }
 
     fun circlePostOpen(req: CirclePostOpenRequest): String {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before opening a circle post")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before opening a circle post")
         return client.circlePostOpen(req)
     }
 
-    fun circlePostKey(circleKey: ByteArray, circleId: String, postUri: String): ByteArray {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before deriving a circle post key")
+    fun circlePostKey(
+        circleKey: ByteArray,
+        circleId: String,
+        postUri: String,
+    ): ByteArray {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before deriving a circle post key")
         return client.circlePostKey(circleKey, circleId, postUri)
     }
 
@@ -2001,23 +2322,27 @@ class MlsSdkManager private constructor(
     }
 
     fun flushLabyrinthQueue(): UInt {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before flushing Labyrinth queue")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before flushing Labyrinth queue")
         return client.flushLabyrinthQueue()
     }
 
     fun rescueConversationOnKick(conversationId: String): UInt {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before rescuing conversation history")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before rescuing conversation history")
         return client.rescueConversationOnKick(conversationId)
     }
 
     fun restoreConversationFromOwnerMailbox(conversationId: String): UInt {
-        val client = clientOrNull()
-            ?: throw IllegalStateException("MLS client must be active before restoring conversation history")
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before restoring conversation history")
         val restored = client.restoreConversationFromOwnerMailbox(conversationId)
         if (restored > 0u) {
-            refreshStateFromSdk(conversationId = conversationId)
+            getMessagesSnapshot(conversationId)
+            refreshConversations()
         }
         return restored
     }
@@ -2028,17 +2353,19 @@ class MlsSdkManager private constructor(
 
     private fun scheduleBackgroundOutboxDrain() {
         if (!isMlsChatEnabled()) return
-        val shouldLaunch = outboxDrainCoalescer.requestDrain {
-            val c = clientOrNull()
-            c == null || c.isHandleClosed()
-        }
-        if (!shouldLaunch) return
-
-        outboxDrainExecutor.execute {
-            val canStart = outboxDrainCoalescer.beginFirstIteration {
+        val shouldLaunch =
+            outboxDrainCoalescer.requestDrain {
                 val c = clientOrNull()
                 c == null || c.isHandleClosed()
             }
+        if (!shouldLaunch) return
+
+        outboxDrainExecutor.execute {
+            val canStart =
+                outboxDrainCoalescer.beginFirstIteration {
+                    val c = clientOrNull()
+                    c == null || c.isHandleClosed()
+                }
             if (!canStart) return@execute
 
             while (true) {
@@ -2048,10 +2375,11 @@ class MlsSdkManager private constructor(
                         .onFailure { Timber.d(it, "Best-effort background Labyrinth outbox flush deferred") }
                 }
 
-                val shouldRepeat = outboxDrainCoalescer.completeAndShouldRepeat {
-                    val c = clientOrNull()
-                    c == null || c.isHandleClosed()
-                }
+                val shouldRepeat =
+                    outboxDrainCoalescer.completeAndShouldRepeat {
+                        val c = clientOrNull()
+                        c == null || c.isHandleClosed()
+                    }
                 if (!shouldRepeat) {
                     return@execute
                 }
@@ -2069,19 +2397,21 @@ class MlsSdkManager private constructor(
     }
 
     private fun registerFcmTokenBestEffort(fcmToken: String) {
-        val (client, transport, did) = synchronized(clientLock) {
-            Triple(activeClient, activeTransport, activeDid)
-        }
+        val (client, transport, did) =
+            synchronized(clientLock) {
+                Triple(activeClient, activeTransport, activeDid)
+            }
         if (client == null || transport == null || did == null) return
         val deviceId = getOrCreateDeviceId(did)
         val pdsEndpoint = currentPdsEndpoint().ifBlank { DEFAULT_NEST_GATEWAY_ENDPOINT }
         runCatching {
-            val nestResp = registerPushKeyWithNestGateway(
-                transport = transport,
-                pdsEndpoint = pdsEndpoint,
-                deviceId = deviceId,
-                fcmToken = fcmToken,
-            )
+            val nestResp =
+                registerPushKeyWithNestGateway(
+                    transport = transport,
+                    pdsEndpoint = pdsEndpoint,
+                    deviceId = deviceId,
+                    fcmToken = fcmToken,
+                )
             if (nestResp.status.toInt() in 200..299) {
                 val parsed = Json.parseToJsonElement(nestResp.body.toString(Charsets.UTF_8)).jsonObject
                 val appId = parsed["appId"]?.jsonPrimitive?.contentOrNull ?: "blue.catbird.android"
@@ -2090,19 +2420,20 @@ class MlsSdkManager private constructor(
                 // Kept so the FCM wake path can open sealed (version 2) wakes for this
                 // account; stored before mls-ds learns the key so no wake can outrun it.
                 keyStore.storePushWakeKey(accountDid = did, pushKey = pushKey)
-                val signed = client.buildSignedPushGatewayRegistration(
-                    gatewayUrl = gatewayUrl,
-                    appId = appId,
-                    pushKey = pushKey,
-                    enabled = true,
-                )
+                val signed =
+                    client.buildSignedPushGatewayRegistration(
+                        gatewayUrl = gatewayUrl,
+                        appId = appId,
+                        pushKey = pushKey,
+                        enabled = true,
+                    )
                 transport.executeHttp(
                     PlatformHttpRequest(
                         method = "POST",
                         url = "${activeHomeDsEndpoint.trimEnd('/')}/xrpc/blue.catbird.chat.registerPushGateway",
                         headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
                         body = signed.requestJson.toByteArray(Charsets.UTF_8),
-                    )
+                    ),
                 )
             }
         }.onFailure { err ->
@@ -2115,11 +2446,12 @@ class MlsSdkManager private constructor(
         val keyId = "$hash:device_id"
         keyStore.loadSignatureKeypair(keyId)?.let { rawBytes ->
             val stored = rawBytes.toString(Charsets.UTF_8).trim()
-            val candidate = if (stored.startsWith("android-", ignoreCase = true)) {
-                stored.substring("android-".length)
-            } else {
-                stored
-            }
+            val candidate =
+                if (stored.startsWith("android-", ignoreCase = true)) {
+                    stored.substring("android-".length)
+                } else {
+                    stored
+                }
             val parsedUuid = runCatching { UUID.fromString(candidate) }.getOrNull()
             if (parsedUuid != null) {
                 val canonical = parsedUuid.toString().lowercase()
@@ -2144,17 +2476,22 @@ class MlsSdkManager private constructor(
         private val ACCOUNT_DATABASE_SUFFIXES = listOf(".db", ".db-wal", ".db-shm")
         const val DEVICE_DORMANCY_THRESHOLD_MS = 48L * 60L * 60L * 1_000L
 
-        private val payloadJsonSerializer = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+        private val payloadJsonSerializer =
+            Json {
+                encodeDefaults = true
+                ignoreUnknownKeys = true
+            }
 
-        val REQUIRED_SPACES_OAUTH_SCOPES: List<String> = listOf(
-            "atproto",
-            "blob:*/*",
-            "repo:blue.catbird.labyrinth.mailboxKeys",
-            "repo:blue.catbird.chat.device?action=create",
-            "repo:blue.catbird.chat.deviceRevocation?action=create",
-            "space:blue.catbird.labyrinth.mailbox?action=create&action=delete&action=read&action=update&collection=blue.catbird.labyrinth.attachmentManifest&collection=blue.catbird.labyrinth.circleOwnerState&collection=blue.catbird.labyrinth.device&collection=blue.catbird.labyrinth.epoch&collection=blue.catbird.labyrinth.epochMember&collection=blue.catbird.labyrinth.inviteLinkSecret&collection=blue.catbird.labyrinth.otcSession&collection=blue.catbird.labyrinth.ownerBatch&collection=blue.catbird.labyrinth.readState&collection=blue.catbird.labyrinth.virtualDevice&manage=create&manage=delete",
-            "space:blue.catbird.labyrinth.conversation?action=create&action=delete&action=read&action=update&authority=*&collection=blue.catbird.labyrinth.attachmentManifest&collection=blue.catbird.labyrinth.authorRedaction&collection=blue.catbird.labyrinth.batch&collection=blue.catbird.labyrinth.mek",
-        )
+        val REQUIRED_SPACES_OAUTH_SCOPES: List<String> =
+            listOf(
+                "atproto",
+                "blob:*/*",
+                "repo:blue.catbird.labyrinth.mailboxKeys",
+                "repo:blue.catbird.chat.device?action=create",
+                "repo:blue.catbird.chat.deviceRevocation?action=create",
+                "space:blue.catbird.labyrinth.mailbox?action=create&action=delete&action=read&action=update&collection=blue.catbird.labyrinth.attachmentManifest&collection=blue.catbird.labyrinth.circleOwnerState&collection=blue.catbird.labyrinth.device&collection=blue.catbird.labyrinth.epoch&collection=blue.catbird.labyrinth.epochMember&collection=blue.catbird.labyrinth.inviteLinkSecret&collection=blue.catbird.labyrinth.otcSession&collection=blue.catbird.labyrinth.ownerBatch&collection=blue.catbird.labyrinth.readState&collection=blue.catbird.labyrinth.virtualDevice&manage=create&manage=delete",
+                "space:blue.catbird.labyrinth.conversation?action=create&action=delete&action=read&action=update&authority=*&collection=blue.catbird.labyrinth.attachmentManifest&collection=blue.catbird.labyrinth.authorRedaction&collection=blue.catbird.labyrinth.batch&collection=blue.catbird.labyrinth.mek",
+            )
 
         fun forTesting(
             filesDir: File,
@@ -2185,12 +2522,13 @@ class MlsSdkManager private constructor(
             nestGatewayEndpoint: String = DEFAULT_NEST_GATEWAY_ENDPOINT,
             nestGatewayDid: String = DEFAULT_NEST_GATEWAY_DID,
         ): PlatformHttpResponse {
-            val nestBody = buildJsonObject {
-                put("deviceId", deviceId)
-                put("appId", "blue.catbird.android")
-                put("platform", "fcm")
-                put("nativeToken", fcmToken)
-            }.toString().toByteArray(Charsets.UTF_8)
+            val nestBody =
+                buildJsonObject {
+                    put("deviceId", deviceId)
+                    put("appId", "blue.catbird.android")
+                    put("platform", "fcm")
+                    put("nativeToken", fcmToken)
+                }.toString().toByteArray(Charsets.UTF_8)
             val normalizedPds = pdsEndpoint.trim().trimEnd('/')
             val normalizedNest = nestGatewayEndpoint.trim().trimEnd('/')
 
@@ -2201,45 +2539,26 @@ class MlsSdkManager private constructor(
                         url = "$normalizedNest/xrpc/blue.catbird.push.registerKey",
                         headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
                         body = nestBody,
-                    )
+                    ),
                 )
             }
 
             // Direct-PDS login (`D2` / `Spec §6.2`): mint `com.atproto.server.getServiceAuth`
             // (`aud = did:web:api.catbird.blue`, `lxm = blue.catbird.push.registerKey`) on the
             // user's PDS, then register the FCM token at the Catbird push gateway (`nest`).
-            val encodedAud = java.net.URLEncoder.encode(nestGatewayDid, Charsets.UTF_8.name())
-            val serviceAuthResp = runCatching {
-                transport.executeHttp(
-                    PlatformHttpRequest(
-                        method = "GET",
-                        url = "$normalizedPds/xrpc/com.atproto.server.getServiceAuth?aud=$encodedAud&lxm=blue.catbird.push.registerKey",
-                        headers = listOf(PlatformHttpHeader("Accept", "application/json")),
-                        body = null,
-                    )
-                )
-            }.getOrNull()
-
-            val serviceAuthToken = if (serviceAuthResp != null && serviceAuthResp.status.toInt() in 200..299) {
-                runCatching {
-                    Json.parseToJsonElement(serviceAuthResp.body.toString(Charsets.UTF_8))
-                        .jsonObject["token"]?.jsonPrimitive?.contentOrNull
-                }.getOrNull()?.takeIf { it.isNotBlank() }
-            } else {
-                null
-            }
-
+            val serviceAuthToken = mintPushGatewayServiceAuthToken(transport, normalizedPds, nestGatewayDid)
             if (serviceAuthToken != null) {
                 return transport.executeHttp(
                     PlatformHttpRequest(
                         method = "POST",
                         url = "$normalizedNest/xrpc/blue.catbird.push.registerKey",
-                        headers = listOf(
-                            PlatformHttpHeader("Content-Type", "application/json"),
-                            PlatformHttpHeader("Authorization", "Bearer $serviceAuthToken"),
-                        ),
+                        headers =
+                            listOf(
+                                PlatformHttpHeader("Content-Type", "application/json"),
+                                PlatformHttpHeader("Authorization", "Bearer $serviceAuthToken"),
+                            ),
                         body = nestBody,
-                    )
+                    ),
                 )
             }
 
@@ -2250,8 +2569,38 @@ class MlsSdkManager private constructor(
                     url = "$normalizedPds/xrpc/blue.catbird.push.registerKey",
                     headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
                     body = nestBody,
-                )
+                ),
             )
+        }
+
+        private fun mintPushGatewayServiceAuthToken(
+            transport: PlatformTransport,
+            normalizedPds: String,
+            nestGatewayDid: String,
+        ): String? {
+            val encodedAud = java.net.URLEncoder.encode(nestGatewayDid, Charsets.UTF_8.name())
+            val serviceAuthResp =
+                runCatching {
+                    transport.executeHttp(
+                        PlatformHttpRequest(
+                            method = "GET",
+                            url = "$normalizedPds/xrpc/com.atproto.server.getServiceAuth?aud=$encodedAud&lxm=blue.catbird.push.registerKey",
+                            headers = listOf(PlatformHttpHeader("Accept", "application/json")),
+                            body = null,
+                        ),
+                    )
+                }.getOrNull()
+            return if (serviceAuthResp != null && serviceAuthResp.status.toInt() in 200..299) {
+                runCatching {
+                    Json
+                        .parseToJsonElement(serviceAuthResp.body.toString(Charsets.UTF_8))
+                        .jsonObject["token"]
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
         }
 
         /**
@@ -2273,22 +2622,27 @@ class MlsSdkManager private constructor(
             if (method.isEmpty() || methodSpecific.isEmpty()) {
                 return bare
             }
-            val normalizedId = if (method == "web") {
-                methodSpecific.lowercase(java.util.Locale.ROOT)
-            } else {
-                methodSpecific
-            }
+            val normalizedId =
+                if (method == "web") {
+                    methodSpecific.lowercase(java.util.Locale.ROOT)
+                } else {
+                    methodSpecific
+                }
             return "$scheme:$method:$normalizedId"
         }
 
         fun accountDidHashHex(did: String): String {
             val normalized = normalizeAccountDid(did)
-            return MessageDigest.getInstance("SHA-256")
+            return MessageDigest
+                .getInstance("SHA-256")
                 .digest(normalized.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
         }
 
-        fun wipePreCutoverAndroidArtifacts(filesDir: File, databasesDir: File): Int {
+        fun wipePreCutoverAndroidArtifacts(
+            filesDir: File,
+            databasesDir: File,
+        ): Int {
             var deleted = 0
             if (databasesDir.exists()) {
                 databasesDir.listFiles().orEmpty().forEach { candidate ->
@@ -2355,12 +2709,13 @@ class MlsSdkManager private constructor(
             pdsSupportsSpaces: Boolean,
             grantedOauthScopes: List<String>,
         ): SpacesEligibilityStatus {
-            val input = SpacesEligibilityInput(
-                accountDid = normalizeAccountDid(accountDid),
-                pdsEndpoint = pdsEndpoint,
-                pdsSupportsSpaces = pdsSupportsSpaces,
-                grantedOauthScopes = grantedOauthScopes,
-            )
+            val input =
+                SpacesEligibilityInput(
+                    accountDid = normalizeAccountDid(accountDid),
+                    pdsEndpoint = pdsEndpoint,
+                    pdsSupportsSpaces = pdsSupportsSpaces,
+                    grantedOauthScopes = grantedOauthScopes,
+                )
             // Space scopes use Rust-compatible parameter subsumption. Y-6 device records are
             // intentionally stricter: only their exact create-only collection grants qualify.
             return evaluateSpacesEligibilityPure(input)
@@ -2374,10 +2729,11 @@ class MlsSdkManager private constructor(
             if (required.startsWith("space:") && '?' in required) {
                 val family = required.substringBefore('?')
                 val requiredQuery = required.substringAfter('?')
-                val requiredPairs = requiredQuery.split('&').mapNotNull { pair ->
-                    val idx = pair.indexOf('=')
-                    if (idx > 0) pair.substring(0, idx) to pair.substring(idx + 1) else null
-                }
+                val requiredPairs =
+                    requiredQuery.split('&').mapNotNull { pair ->
+                        val idx = pair.indexOf('=')
+                        if (idx > 0) pair.substring(0, idx) to pair.substring(idx + 1) else null
+                    }
                 val canonicalAccountDid = normalizeAccountDid(accountDid)
                 return grantedScopes.any { rawGrant ->
                     val grant = rawGrant.trim()
@@ -2406,9 +2762,11 @@ class MlsSdkManager private constructor(
                                 skey = value
                             }
                             "collection" -> {
-                                val validNsid = value == "*" || value.all { ch ->
-                                    ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '.' || ch == '-'
-                                }
+                                val validNsid =
+                                    value == "*" ||
+                                        value.all { ch ->
+                                            ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '.' || ch == '-'
+                                        }
                                 if (!validNsid) return@any false
                             }
                             "action" -> {
@@ -2424,13 +2782,14 @@ class MlsSdkManager private constructor(
 
                     val effectiveAuthority = authority ?: "self"
                     val anyAuthority = requiredPairs.contains("authority" to "*")
-                    val authorityMatches = if (anyAuthority) {
-                        effectiveAuthority == "*"
-                    } else {
-                        effectiveAuthority == "self" ||
-                            normalizeAccountDid(effectiveAuthority) == canonicalAccountDid ||
+                    val authorityMatches =
+                        if (anyAuthority) {
                             effectiveAuthority == "*"
-                    }
+                        } else {
+                            effectiveAuthority == "self" ||
+                                normalizeAccountDid(effectiveAuthority) == canonicalAccountDid ||
+                                effectiveAuthority == "*"
+                        }
                     if (!authorityMatches) return@any false
 
                     val personal = family == "space:blue.catbird.labyrinth.mailbox"
@@ -2449,18 +2808,22 @@ class MlsSdkManager private constructor(
             if (required.startsWith("repo:")) {
                 val reqHasQuery = '?' in required
                 val reqFamily = required.substringBefore('?')
-                val reqActions = if (reqHasQuery) {
-                    required.substringAfter('?').split('&').mapNotNull { pair ->
-                        val idx = pair.indexOf('=')
-                        if (idx > 0 && pair.substring(0, idx) == "action") {
-                            pair.substring(idx + 1).takeIf { it.isNotEmpty() }
-                        } else {
-                            null
-                        }
-                    }.toSet()
-                } else {
-                    ALL_REPO_RECORD_ACTIONS
-                }
+                val reqActions =
+                    if (reqHasQuery) {
+                        required
+                            .substringAfter('?')
+                            .split('&')
+                            .mapNotNull { pair ->
+                                val idx = pair.indexOf('=')
+                                if (idx > 0 && pair.substring(0, idx) == "action") {
+                                    pair.substring(idx + 1).takeIf { it.isNotEmpty() }
+                                } else {
+                                    null
+                                }
+                            }.toSet()
+                    } else {
+                        ALL_REPO_RECORD_ACTIONS
+                    }
                 val exactCreateOnly = required in CREATE_ONLY_REPO_SCOPES
 
                 return grantedScopes.any { rawGrant ->
@@ -2501,35 +2864,39 @@ class MlsSdkManager private constructor(
                     eligible = false,
                     blueskyDmsAvailable = true,
                     reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
-                    userMessage = "Your PDS (${input.pdsEndpoint}) does not yet advertise ATProto Spaces (`com.atproto.space.*`). Standard Bluesky DMs remain active.",
+                    userMessage = "Encrypted chat is not yet available on your account server. Standard Bluesky DMs remain active.",
                 )
             }
-            val missing = REQUIRED_SPACES_OAUTH_SCOPES.filterNot { required ->
-                scopeGranted(input.grantedOauthScopes, required, input.accountDid)
-            }
+            val missing =
+                REQUIRED_SPACES_OAUTH_SCOPES.filterNot { required ->
+                    scopeGranted(input.grantedOauthScopes, required, input.accountDid)
+                }
             if (missing.isNotEmpty()) {
                 return SpacesEligibilityStatus(
                     eligible = false,
                     blueskyDmsAvailable = true,
                     reason = SpacesUnavailableReason.MissingOAuthScopes(missingScopes = missing),
-                    userMessage = "Reauthorize this account for the required ATProto Spaces permissions (${missing.joinToString(", ")}), then retry. Standard Bluesky DMs remain active.",
+                    userMessage =
+                        "Sign out and sign back in to grant encrypted chat permissions, then retry. " +
+                            "Standard Bluesky DMs remain active.",
                 )
             }
             return SpacesEligibilityStatus(
                 eligible = true,
                 blueskyDmsAvailable = true,
                 reason = SpacesUnavailableReason.Available,
-                userMessage = "ATProto Spaces encrypted chat is available.",
+                userMessage = "Encrypted chat is available.",
             )
         }
 
         private val VALID_SPACE_RECORD_ACTIONS = setOf("read", "read_self", "create", "update", "delete")
         private val VALID_SPACE_MANAGE_ACTIONS = setOf("create", "update", "delete")
         private val ALL_REPO_RECORD_ACTIONS = setOf("create", "update", "delete")
-        private val CREATE_ONLY_REPO_SCOPES = setOf(
-            "repo:blue.catbird.chat.device?action=create",
-            "repo:blue.catbird.chat.deviceRevocation?action=create",
-        )
+        private val CREATE_ONLY_REPO_SCOPES =
+            setOf(
+                "repo:blue.catbird.chat.device?action=create",
+                "repo:blue.catbird.chat.deviceRevocation?action=create",
+            )
 
         fun buildPushGatewaySigningPayload(
             gatewayDid: String,
@@ -2539,16 +2906,19 @@ class MlsSdkManager private constructor(
         ): ByteArray {
             val prefix = PUSH_GATEWAY_DOMAIN_TAG.toByteArray(Charsets.UTF_8)
             val body = "$gatewayDid\u0000$pushKeyId\u0000$accountDid\u0000$deviceId".toByteArray(Charsets.UTF_8)
-            return ByteBuffer.allocate(prefix.size + body.size)
+            return ByteBuffer
+                .allocate(prefix.size + body.size)
                 .put(prefix)
                 .put(body)
                 .array()
         }
 
-        fun stripDidFragment(did: String): String =
-            normalizeAccountDid(did)
+        fun stripDidFragment(did: String): String = normalizeAccountDid(did)
 
-        fun canonicalDidEquals(a: String?, b: String?): Boolean {
+        fun canonicalDidEquals(
+            a: String?,
+            b: String?,
+        ): Boolean {
             if (a == null || b == null) return false
             val left = normalizeAccountDid(a)
             val right = normalizeAccountDid(b)
@@ -2580,17 +2950,22 @@ class MlsSdkManager private constructor(
             return false
         }
 
-        internal fun mapRegisteredDevice(device: RegisteredDeviceInfo, nowMs: Long): OwnDeviceSummary {
-            val lifecycle = when (device.status) {
-                "revoked" -> OwnDeviceLifecycleState.REVOKED
-                "pending_approval" -> OwnDeviceLifecycleState.PENDING_APPROVAL
-                "active" -> if (isDeviceDormant(device.dormantAt, device.lastActiveAt, nowMs)) {
-                    OwnDeviceLifecycleState.DORMANT
-                } else {
-                    OwnDeviceLifecycleState.ACTIVE
+        internal fun mapRegisteredDevice(
+            device: RegisteredDeviceInfo,
+            nowMs: Long,
+        ): OwnDeviceSummary {
+            val lifecycle =
+                when (device.status) {
+                    "revoked" -> OwnDeviceLifecycleState.REVOKED
+                    "pending_approval" -> OwnDeviceLifecycleState.PENDING_APPROVAL
+                    "active" ->
+                        if (isDeviceDormant(device.dormantAt, device.lastActiveAt, nowMs)) {
+                            OwnDeviceLifecycleState.DORMANT
+                        } else {
+                            OwnDeviceLifecycleState.ACTIVE
+                        }
+                    else -> OwnDeviceLifecycleState.UNKNOWN
                 }
-                else -> OwnDeviceLifecycleState.UNKNOWN
-            }
             return OwnDeviceSummary(
                 deviceId = device.deviceId,
                 deviceName = device.deviceName?.trim()?.takeIf { it.isNotEmpty() },
@@ -2618,6 +2993,42 @@ class MlsSdkManager private constructor(
                 text.contains("pending_approval", ignoreCase = true)
         }
 
+        private val SPACE_LOCATOR_DID_REGEX = Regex("^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$")
+        private val SPACE_LOCATOR_CID_REGEX = Regex("^[A-Za-z0-9_-]+$")
+
+        internal data class SpaceBlobLocator(
+            val spaceUri: String,
+            val repoDid: String,
+            val cid: String,
+        )
+
+        internal fun parseSpaceBlobLocator(raw: String): SpaceBlobLocator? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            val parts = trimmed.split('|')
+            if (parts.size != 3) return null
+            if (parts.any { it != it.trim() }) return null
+            return validateSpaceBlobLocatorParts(parts[0], parts[1], parts[2])
+        }
+
+        internal fun validateSpaceBlobLocatorParts(
+            spaceUri: String,
+            repoDid: String,
+            cid: String,
+        ): SpaceBlobLocator? {
+            val s = spaceUri.trim()
+            val r = repoDid.trim()
+            val c = cid.trim()
+            if (s.isEmpty() || r.isEmpty() || c.isEmpty()) return null
+            if (!s.startsWith("at://") || s.length <= "at://".length) return null
+            val afterScheme = s.removePrefix("at://")
+            if (afterScheme.startsWith("/") || s.any { it.isWhitespace() || it.isISOControl() || it == '|' }) {
+                return null
+            }
+            if (!SPACE_LOCATOR_DID_REGEX.matches(r)) return null
+            if (!SPACE_LOCATOR_CID_REGEX.matches(c)) return null
+            return SpaceBlobLocator(spaceUri = s, repoDid = r, cid = c)
+        }
     }
 }
 
@@ -2675,4 +3086,3 @@ internal class OutboxDrainCoalescer {
         }
     }
 }
-

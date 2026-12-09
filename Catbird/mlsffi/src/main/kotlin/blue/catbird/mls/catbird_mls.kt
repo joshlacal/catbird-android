@@ -1305,6 +1305,8 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1360,6 +1362,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device_with_key(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,`targetSignaturePublicKey`: RustBuffer.ByValue,`targetAuthGeneration`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_available_key_package_count(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_build_signed_push_gateway_registration(`ptr`: Pointer,`gatewayUrl`: RustBuffer.ByValue,`appId`: RustBuffer.ByValue,`pushKey`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_cancel_otc_pairing(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1820,6 +1824,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device_with_key(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_available_key_package_count(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_build_signed_push_gateway_registration(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_cancel_otc_pairing(
@@ -2157,6 +2163,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device_with_key() != 48294.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_available_key_package_count() != 35492.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_build_signed_push_gateway_registration() != 29444.toShort()) {
@@ -3100,6 +3109,11 @@ public interface CatbirdMlsClientInterface {
     
     fun `approveDeviceWithKey`(`targetDeviceId`: kotlin.String, `targetSignaturePublicKey`: kotlin.ByteArray, `targetAuthGeneration`: kotlin.Long)
     
+    /**
+     * This device's unused key-package count, read with a signed own-device inventory request.
+     */
+    fun `availableKeyPackageCount`(): kotlin.ULong
+    
     fun `buildSignedPushGatewayRegistration`(`gatewayUrl`: kotlin.String, `appId`: kotlin.String, `pushKey`: kotlin.String, `enabled`: kotlin.Boolean): SignedPushGatewayRegistration
     
     fun `cancelOtcPairing`()
@@ -3499,6 +3513,22 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
 }
     }
     
+    
+
+    
+    /**
+     * This device's unused key-package count, read with a signed own-device inventory request.
+     */
+    @Throws(MlsException::class)override fun `availableKeyPackageCount`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_available_key_package_count(
+        it, _status)
+}
+    }
+    )
+    }
     
 
     
@@ -10109,7 +10139,12 @@ data class PendingGroupCreationStatus (
     var `conversationId`: kotlin.String, 
     var `state`: PendingGroupCreationState, 
     var `retryAtMs`: kotlin.Long?, 
-    var `lastErrorCode`: kotlin.String?
+    var `lastErrorCode`: kotlin.String?, 
+    /**
+     * What the delivery service last answered a replayed attempt (HTTP status and error code,
+     * or `transport` when no answer arrived), so a stuck creation can say what refused it.
+     */
+    var `lastServerRefusal`: kotlin.String? = null
 ) {
     
     companion object
@@ -10125,6 +10160,7 @@ public object FfiConverterTypePendingGroupCreationStatus: FfiConverterRustBuffer
             FfiConverterTypePendingGroupCreationState.read(buf),
             FfiConverterOptionalLong.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -10132,7 +10168,8 @@ public object FfiConverterTypePendingGroupCreationStatus: FfiConverterRustBuffer
             FfiConverterString.allocationSize(value.`conversationId`) +
             FfiConverterTypePendingGroupCreationState.allocationSize(value.`state`) +
             FfiConverterOptionalLong.allocationSize(value.`retryAtMs`) +
-            FfiConverterOptionalString.allocationSize(value.`lastErrorCode`)
+            FfiConverterOptionalString.allocationSize(value.`lastErrorCode`) +
+            FfiConverterOptionalString.allocationSize(value.`lastServerRefusal`)
     )
 
     override fun write(value: PendingGroupCreationStatus, buf: ByteBuffer) {
@@ -10140,6 +10177,7 @@ public object FfiConverterTypePendingGroupCreationStatus: FfiConverterRustBuffer
             FfiConverterTypePendingGroupCreationState.write(value.`state`, buf)
             FfiConverterOptionalLong.write(value.`retryAtMs`, buf)
             FfiConverterOptionalString.write(value.`lastErrorCode`, buf)
+            FfiConverterOptionalString.write(value.`lastServerRefusal`, buf)
     }
 }
 

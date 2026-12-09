@@ -169,6 +169,50 @@ class BskyConversationViewModelTest {
         assertEquals(null, vm.uiState.value.replyTarget)
     }
 
+    @Test
+    fun `sendMessage sends embed-only message when text is blank and staged embed is present`() = runTest {
+        val postUri = "at://did:plc:author/app.bsky.feed.post/xyz123"
+        val preview = EmbeddedPostPreview(
+            uri = postUri,
+            cid = "bafyembed1",
+            authorDid = "did:plc:author",
+            authorHandle = "author.bsky.social",
+            authorDisplayName = "Author",
+            authorAvatarUrl = null,
+            text = "Check this out",
+            mediaCount = 1,
+            indexedAt = Date(),
+            labels = emptyList(),
+        )
+        io.mockk.coEvery { postLookupRepository.getPost(postUri) } returns Result.success(preview)
+        fakeRepository.conversations = listOf(makeConvo("convo-1"))
+        fakeRepository.messages = emptyList()
+
+        val savedState = SavedStateHandle(mapOf("convoId" to "convo-1", "pendingEmbedUri" to postUri))
+        val vm = BskyConversationViewModel(
+            repository = fakeRepository,
+            moderationRepository = moderationRepository,
+            profileRepository = profileRepository,
+            postLookupRepository = postLookupRepository,
+            chatEventBus = chatEventBus,
+            draftStore = draftStore,
+            currentConvoTracker = currentConvoTracker,
+            atProtoClient = atProtoClient,
+            savedStateHandle = savedState,
+        )
+        advanceUntilIdle()
+
+        assertEquals(postUri, vm.uiState.value.stagedEmbed?.uri)
+
+        vm.sendMessage("")
+        advanceUntilIdle()
+
+        assertEquals(postUri, fakeRepository.lastSendEmbed?.postUri)
+        assertEquals("bafyembed1", fakeRepository.lastSendEmbed?.postCid)
+        assertEquals(null, vm.uiState.value.stagedEmbed)
+        assertEquals(1, vm.uiState.value.messages.size)
+    }
+
     private fun makeConvo(id: String) = BlueskyConvo(
         id = id,
         rev = "1",
