@@ -190,7 +190,19 @@ object DeepLinkHandler {
                     DeepLinkResult(route = Routes.SEARCH)
                 }
             }
-            "starter-pack", "start", "starter-pack-short" -> {
+            "starter-pack-short" -> {
+                if (pathSegments.size >= 3) {
+                    val handleOrDid = pathSegments[1]
+                    val rkey = pathSegments[2]
+                    val atUri = "at://$handleOrDid/app.bsky.graph.starterpack/$rkey"
+                    DeepLinkResult(route = Routes.starterPack(atUri))
+                } else if (pathSegments.size >= 2 && pathSegments[1].isNotBlank()) {
+                    DeepLinkResult(route = Routes.starterPackShort(pathSegments[1]))
+                } else {
+                    DeepLinkResult()
+                }
+            }
+            "starter-pack", "start" -> {
                 if (pathSegments.size >= 3) {
                     val handleOrDid = pathSegments[1]
                     val rkey = pathSegments[2]
