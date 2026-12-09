@@ -31,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,21 +41,76 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import kotlinx.coroutines.flow.StateFlow
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PostLikedByScreen(
+    onBack: () -> Unit,
+    onUserClick: (String) -> Unit = {},
+    viewModel: PostEngagementViewModel = hiltViewModel(),
+) {
+    PostEngagementUsersScreen(
+        kind = EngagementKind.LIKES,
+        title = "Liked by",
+        defaultErrorMessage = "Failed to load likes",
+        emptyMessage = "No likes yet",
+        stateFlow = viewModel.likedBy,
+        didOf = { it.did },
+        handleOf = { it.handle },
+        displayNameOf = { it.displayName },
+        avatarUrlOf = { it.avatarUrl },
+        onBack = onBack,
+        onUserClick = onUserClick,
+        viewModel = viewModel,
+    )
+}
+
 @Composable
 fun PostRepostedByScreen(
     onBack: () -> Unit,
     onUserClick: (String) -> Unit = {},
     viewModel: PostEngagementViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.repostedBy.collectAsStateWithLifecycle()
+    PostEngagementUsersScreen(
+        kind = EngagementKind.REPOSTS,
+        title = "Reposted by",
+        defaultErrorMessage = "Failed to load reposts",
+        emptyMessage = "No reposts yet",
+        stateFlow = viewModel.repostedBy,
+        didOf = { it.did },
+        handleOf = { it.handle },
+        displayNameOf = { it.displayName },
+        avatarUrlOf = { it.avatarUrl },
+        onBack = onBack,
+        onUserClick = onUserClick,
+        viewModel = viewModel,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> PostEngagementUsersScreen(
+    kind: EngagementKind,
+    title: String,
+    defaultErrorMessage: String,
+    emptyMessage: String,
+    stateFlow: StateFlow<EngagementUiState<T>>,
+    didOf: (T) -> String,
+    handleOf: (T) -> String,
+    displayNameOf: (T) -> String?,
+    avatarUrlOf: (T) -> String?,
+    onBack: () -> Unit,
+    onUserClick: (String) -> Unit,
+    viewModel: PostEngagementViewModel,
+) {
+    val uiState by stateFlow.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
-    LaunchedEffect(Unit) {
-        viewModel.loadInitial(EngagementKind.REPOSTS)
+    LaunchedEffect(kind) {
+        viewModel.loadInitial(kind)
     }
 
     val shouldLoadMore by remember {
@@ -69,26 +123,26 @@ fun PostRepostedByScreen(
 
     LaunchedEffect(shouldLoadMore) {
         if (shouldLoadMore && !uiState.isLoadingMore && uiState.cursor != null) {
-            viewModel.loadMore(EngagementKind.REPOSTS)
+            viewModel.loadMore(kind)
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Reposted by", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(title, style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
             )
-        }
+        },
     ) { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding),
         ) {
             when {
                 uiState.isLoading && uiState.items.isEmpty() -> {
@@ -97,15 +151,15 @@ fun PostRepostedByScreen(
                 uiState.error != null && uiState.items.isEmpty() -> {
                     Column(
                         modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = uiState.error ?: "Failed to load reposts",
+                            text = uiState.error ?: defaultErrorMessage,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
+                            color = MaterialTheme.colorScheme.error,
                         )
                         FilledTonalButton(
-                            onClick = { viewModel.refresh(EngagementKind.REPOSTS) },
+                            onClick = { viewModel.refresh(kind) },
                             shape = CircleShape,
                             modifier = Modifier.padding(top = 12.dp),
                         ) {
@@ -122,7 +176,7 @@ fun PostRepostedByScreen(
                             .padding(24.dp),
                     ) {
                         Text(
-                            text = "No reposts yet",
+                            text = emptyMessage,
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
@@ -132,25 +186,27 @@ fun PostRepostedByScreen(
                 else -> {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(uiState.items, key = { it.did }) { user ->
-                            val label = user.displayName?.takeIf { it.isNotBlank() } ?: user.handle
+                        items(uiState.items, key = { didOf(it) }) { user ->
+                            val did = didOf(user)
+                            val handle = handleOf(user)
+                            val label = displayNameOf(user)?.takeIf { it.isNotBlank() } ?: handle
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onUserClick(user.did) }
+                                    .clickable { onUserClick(did) }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 AvatarImage(
-                                    avatarUrl = user.avatarUrl,
+                                    avatarUrl = avatarUrlOf(user),
                                     contentDescription = label,
                                     displayName = label,
                                     size = 48.dp,
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clip(CircleShape)
+                                        .clip(CircleShape),
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -159,14 +215,14 @@ fun PostRepostedByScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = "@${user.handle}",
+                                        text = "@$handle",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -182,7 +238,7 @@ fun PostRepostedByScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(16.dp),
-                                    horizontalArrangement = Arrangement.Center
+                                    horizontalArrangement = Arrangement.Center,
                                 ) {
                                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
                                 }
