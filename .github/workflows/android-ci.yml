@@ -155,7 +155,7 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
-      - name: Verify pins, JNI bundle, assemble Debug APK & run Android Lint
+      - name: Verify pins, JNI bundle, Kotlin style/Detekt, assemble Debug APK & run Android Lint
         working-directory: android/Catbird
         run: |
           ./gradlew --no-daemon \
@@ -166,11 +166,16 @@ jobs:
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
             :verifySiblingPins \
             :mlsffi:verifyMlsJniBundle \
+            :app:ktlintCheck \
+            :baselineprofile:ktlintCheck \
+            :app:detekt \
+            :baselineprofile:detekt \
             :mlsffi:assembleDebug \
             :app:assembleDebug \
+            :mlsffi:lintDebug \
             :app:lintDebug
 
-      - name: Upload Android Lint reports
+      - name: Upload Android Lint, ktlint, and Detekt reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -178,6 +183,10 @@ jobs:
           path: |
             android/Catbird/app/build/reports/lint-results-*.html
             android/Catbird/app/build/reports/lint-results-*.xml
+            android/Catbird/app/build/reports/detekt/
+            android/Catbird/app/build/reports/ktlint/
+            android/Catbird/baselineprofile/build/reports/detekt/
+            android/Catbird/baselineprofile/build/reports/ktlint/
             android/Catbird/mlsffi/build/reports/lint-results-*.html
             android/Catbird/mlsffi/build/reports/lint-results-*.xml
           if-no-files-found: warn

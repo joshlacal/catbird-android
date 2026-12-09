@@ -1,0 +1,34 @@
+config:
+  validation: true
+  warningsAsErrors: false
+
+complexity:
+  LongMethod:
+    active: true
+    ignoreAnnotated: ['Composable']
+  LongParameterList:
+    active: true
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    active: true
+    ignoreAnnotated: ['Composable']
+
+naming:
+  FunctionNaming:
+    active: true
+    ignoreAnnotated: ['Composable', 'Test']
+
+style:
+  ForbiddenImport:
+    active: true
+    forbiddenImports:
+      - value: 'android.util.Log'
+        reason: 'Use Timber for logging; reserve android.util.Log for early bring-up only (Catbird/AGENTS.md).'
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: true
+    maxLineLength: 140
+  UnusedPrivateFunction:
+    active: true
+    ignoreAnnotated: ['Preview']

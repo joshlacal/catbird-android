@@ -30,6 +30,8 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.baselineprofile)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.detekt)
 }
 
 fun buildConfigString(value: String): String =
@@ -291,6 +293,14 @@ android {
         metricsDestination = layout.buildDirectory.dir("compose_compiler")
     }
 
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkReleaseBuilds = true
+        lintConfig = file("lint.xml")
+        baseline = file("lint-baseline.xml")
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -393,6 +403,33 @@ baselineProfile {
     automaticGenerationDuringBuild = false
     saveInSrc = true
     baselineProfileOutputDir = "src/main/baselineProfiles"
+}
+
+ktlint {
+    android.set(true)
+    ignoreFailures.set(false)
+    baseline.set(file("config/ktlint/baseline.xml"))
+    filter {
+        exclude { element ->
+            val path = element.file.path.replace('\\', '/')
+            path.contains("/build/") || path.contains("/src/generated/")
+        }
+    }
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    allRules = false
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    baseline = file("config/detekt/detekt-baseline.xml")
+    source.setFrom(
+        files(
+            "src/main/kotlin",
+            "src/test/kotlin",
+            "src/androidTest/java",
+            "src/sharedTest/kotlin",
+        )
+    )
 }
 
 // Catbird design-system tokens.
