@@ -1,5 +1,6 @@
 package blue.catbird.feature.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -98,6 +99,17 @@ fun LoginScreen(
             onOpenAuthUrl(url)
         }
     }
+    val handleCancel = onCancel?.let { cancel ->
+        {
+            viewModel.onCancelAddAccount()
+            cancel()
+        }
+    }
+
+    if (uiState.isAddingAccount && handleCancel != null) {
+        BackHandler(onBack = handleCancel)
+    }
+
     LoginContent(
         uiState = uiState,
         onSubmit = viewModel::login,
@@ -106,7 +118,7 @@ fun LoginScreen(
         onSelectProvider = viewModel::selectProvider,
         onCustomPdsUrlChange = viewModel::updateCustomPdsUrl,
         onOpenExternalUrl = { url -> runCatching { uriHandler.openUri(url) } },
-        onCancel = onCancel,
+        onCancel = handleCancel,
         onDismissLocalWipeNotice = viewModel::dismissLocalWipeNotice,
         onDismissPendingStarterPack = viewModel::dismissPendingStarterPack,
     )

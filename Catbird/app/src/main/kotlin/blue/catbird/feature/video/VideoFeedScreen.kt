@@ -59,9 +59,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import blue.catbird.data.settings.AppFontFamily
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.theme.DarkThemeMode
+import blue.catbird.theme.LocalAccentColor
+import blue.catbird.theme.LocalAccessibilityPreferences
+import blue.catbird.theme.LocalUiPreferences
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
@@ -173,7 +177,17 @@ private fun VideoFeedDarkFallbackSurface(
     onBack: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    CatbirdTheme(darkTheme = true, darkThemeMode = DarkThemeMode.TrueBlack) {
+    val accentColor = LocalAccentColor.current
+    val uiPreferences = LocalUiPreferences.current
+    val accessibilityPreferences = LocalAccessibilityPreferences.current
+    CatbirdTheme(
+        darkTheme = true,
+        darkThemeMode = DarkThemeMode.TrueBlack,
+        accentColor = accentColor,
+        useEditorialTypography = uiPreferences.fontFamily == AppFontFamily.THEME,
+        accessibilityPreferences = accessibilityPreferences,
+        uiPreferences = uiPreferences,
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

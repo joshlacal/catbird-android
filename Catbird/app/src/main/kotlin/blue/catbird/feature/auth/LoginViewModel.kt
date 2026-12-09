@@ -8,6 +8,7 @@ import blue.catbird.data.auth.AuthState
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -175,6 +176,25 @@ class LoginViewModel private constructor(
         _uiState.update { it.copy(authUrl = null) }
     }
 
+    /**
+     * Restores the previously active account's [AuthState.Authenticated] if an add-account
+     * OAuth callback failed or was canceled before completing, so dismissing the modal
+     * never signs the active user out.
+     */
+    fun onCancelAddAccount() {
+        if (!isAddingAccountMode || _uiState.value.isAuthenticated) return
+        awaitingAddAccountCallback = false
+        sawCallbackLoading = false
+        initialActiveDid?.let { did ->
+            authRepository.restoreActiveSessionAfterCancelledAddAccount(did)
+        }
+    }
+
+    override fun onCleared() {
+        onCancelAddAccount()
+        super.onCleared()
+    }
+
     fun login(handle: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
@@ -187,6 +207,8 @@ class LoginViewModel private constructor(
                 } else {
                     authRepository.login(handle, "")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 awaitingAddAccountCallback = false
                 sawCallbackLoading = false
@@ -225,6 +247,8 @@ class LoginViewModel private constructor(
                 if (isAddingAccountMode) {
                     _uiState.update { it.copy(isLoading = false, authUrl = url) }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 awaitingAddAccountCallback = false
                 sawCallbackLoading = false
@@ -240,6 +264,8 @@ class LoginViewModel private constructor(
                     awaitingAddAccountCallback = true
                 }
                 authRepository.completeOAuthLogin(callbackUrl)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 awaitingAddAccountCallback = false
                 sawCallbackLoading = false

@@ -1171,6 +1171,32 @@ class AuthRepository(
         authUrl
     }
 
+    /**
+     * Restores [AuthState.Authenticated] for [expectedDid] when a modal add-account flow
+     * is dismissed after a failed or in-flight OAuth callback, provided the persisted
+     * active session still belongs to [expectedDid].
+     */
+    fun restoreActiveSessionAfterCancelledAddAccount(expectedDid: String): Boolean {
+        return synchronized(stateLock) {
+            val currentState = _authState.value
+            if (currentState is AuthState.Authenticated) {
+                return@synchronized sameAccount(currentState.did, expectedDid)
+            }
+            if (currentState !is AuthState.AuthenticationFailed && currentState !is AuthState.Loading) {
+                return@synchronized false
+            }
+            val persistedDid = sessionManager.getSession()?.did
+            if (!sameAccount(persistedDid, expectedDid)) {
+                return@synchronized false
+            }
+            stateGeneration.incrementAndGet()
+            inFlightOwner = 0L
+            inFlightDid = null
+            _authState.value = AuthState.Authenticated(expectedDid)
+            true
+        }
+    }
+
 
     /**
      * Start a full OAuth 2.0 flow (if configured), falling back to gateway login.

@@ -1,13 +1,24 @@
 package blue.catbird.feature.auth
 
+import android.content.Context
+import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.auth.AndroidGatewaySessionStore
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.auth.LocalWipeOutcome
+import blue.catbird.data.auth.SessionData
+import blue.catbird.data.auth.SessionManager
+import blue.catbird.di.DatabaseProvider
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.gatewayHandleCallback
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,5 +141,80 @@ class LoginViewModelTest {
         vm.signUp()
         advanceUntilIdle()
         coVerify(exactly = 1) { authRepository.beginGatewaySignUp("https://pds.example.com", false) }
+    }
+
+    @Test
+    fun `failed add-account callback followed by cancel restores existing authenticated session`() = runTest(testDispatcher) {
+        val existingDid = "did:plc:existing"
+        val context = mockk<Context>(relaxed = true)
+        val atProtoClient = mockk<ATProtoClient>(relaxed = true)
+        val sessionManager = mockk<SessionManager>(relaxed = true)
+        val databaseProvider = mockk<DatabaseProvider>(relaxed = true)
+        val gatewaySessionStore = mockk<AndroidGatewaySessionStore>(relaxed = true)
+        val accountManager = mockk<AccountManager>(relaxed = true)
+
+        every { sessionManager.getSession() } returns SessionData(
+            did = existingDid,
+            gatewaySessionId = "gw-session-existing",
+            email = null,
+            handle = "alice.bsky.social",
+        )
+
+        mockkStatic("blue.catbird.petrel.client.ATProtoClientGatewayExtKt")
+        try {
+            coEvery { atProtoClient.gatewayHandleCallback(any()) } throws IllegalStateException("OAuth state mismatch")
+
+            val realRepo = AuthRepository(
+                context = context,
+                atProtoClient = atProtoClient,
+                sessionManager = sessionManager,
+                databaseProvider = databaseProvider,
+                gatewaySessionStore = gatewaySessionStore,
+                accountManager = accountManager,
+            )
+
+            // Seed repository into Authenticated(existingDid) as if Account A is signed in
+            val authStateField = AuthRepository::class.java.getDeclaredField("_authState").apply {
+                isAccessible = true
+            }
+            @Suppress("UNCHECKED_CAST")
+            val mutableAuthState = authStateField.get(realRepo) as MutableStateFlow<AuthState>
+            mutableAuthState.value = AuthState.Authenticated(existingDid)
+
+            val vm = LoginViewModel(realRepo, isAddingAccount = true)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isAuthenticated)
+
+            // Failed callback puts AuthRepository into AuthenticationFailed
+            realRepo.completeGatewayLogin("catbird://oauth/callback?code=bad")
+            advanceUntilIdle()
+            assertTrue(realRepo.authState.value is AuthState.AuthenticationFailed)
+            assertEquals("OAuth state mismatch", vm.uiState.value.error)
+
+            // Canceling the add-account modal restores Authenticated(existingDid)
+            vm.onCancelAddAccount()
+            assertEquals(AuthState.Authenticated(existingDid), realRepo.authState.value)
+
+            // Guard: refusing restore when persisted session no longer matches expectedDid
+            mutableAuthState.value = AuthState.AuthenticationFailed("failed")
+            every { sessionManager.getSession() } returns null
+            assertFalse(realRepo.restoreActiveSessionAfterCancelledAddAccount(existingDid))
+            assertTrue(realRepo.authState.value is AuthState.AuthenticationFailed)
+        } finally {
+            unmockkStatic("blue.catbird.petrel.client.ATProtoClientGatewayExtKt")
+        }
+    }
+
+    @Test
+    fun `login rethrows CancellationException without surfacing an error`() = runTest(testDispatcher) {
+        val activeFlow = MutableStateFlow<AuthState>(AuthState.Authenticated("did:plc:existing"))
+        every { authRepository.authState } returns activeFlow
+        coEvery { authRepository.beginAddAccountGatewayLogin(any()) } throws CancellationException("cancelled")
+
+        val vm = LoginViewModel(authRepository, isAddingAccount = true)
+        vm.login("bob.bsky.social")
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.error)
     }
 }
