@@ -119,6 +119,15 @@ class CatbirdThemeContrastTest {
 
     @Test
     fun errorColors_meetContrastRequirements() {
+        val lightErrorOnWhite = contrastRatio(CatbirdLightScheme.error, Color.White)
+        assertTrue("Light error on white ($lightErrorOnWhite) must be >= 4.5:1", lightErrorOnWhite >= 4.5)
+
+        val lightErrorOnContainerLow = contrastRatio(CatbirdLightScheme.error, LightSurfaceContainerLow)
+        assertTrue("Light error on LightSurfaceContainerLow ($lightErrorOnContainerLow) must be >= 4.5:1", lightErrorOnContainerLow >= 4.5)
+
+        val lightOnError = contrastRatio(CatbirdLightScheme.onError, CatbirdLightScheme.error)
+        assertTrue("Light onError on error ($lightOnError) must be >= 4.5:1", lightOnError >= 4.5)
+
         val lightErrorContainerRatio = contrastRatio(CatbirdLightScheme.onErrorContainer, CatbirdLightScheme.errorContainer)
         assertTrue("Light onErrorContainer on errorContainer ($lightErrorContainerRatio) must be >= 4.5:1", lightErrorContainerRatio >= 4.5)
 
@@ -126,7 +135,85 @@ class CatbirdThemeContrastTest {
         assertTrue("Dark onErrorContainer on errorContainer ($darkErrorContainerRatio) must be >= 4.5:1", darkErrorContainerRatio >= 4.5)
     }
 
+    @Test
+    fun semanticColors_meetWcagAa_onLightAndDarkSurfaces() {
+        val lightRoles = listOf(
+            "repost" to LightCatbirdSemanticColors.repost,
+            "like" to LightCatbirdSemanticColors.like,
+            "warning" to LightCatbirdSemanticColors.warning,
+            "danger" to LightCatbirdSemanticColors.danger,
+            "success" to LightCatbirdSemanticColors.success,
+            "encryptionShield" to LightCatbirdSemanticColors.encryptionShield,
+            "encryptionText" to LightCatbirdSemanticColors.encryptionText,
+            "feedBadge" to LightCatbirdSemanticColors.feedBadge,
+            "hotBadge" to LightCatbirdSemanticColors.hotBadge,
+        )
+        for ((name, color) in lightRoles) {
+            val whiteRatio = contrastRatio(color, Color.White)
+            assertTrue("Light semantic $name on white ($whiteRatio) must be >= 4.5:1", whiteRatio >= 4.5)
+
+            val containerLowRatio = contrastRatio(color, LightSurfaceContainerLow)
+            assertTrue("Light semantic $name on LightSurfaceContainerLow ($containerLowRatio) must be >= 4.5:1", containerLowRatio >= 4.5)
+        }
+
+        val darkRoles = listOf(
+            "repost" to DarkCatbirdSemanticColors.repost,
+            "like" to DarkCatbirdSemanticColors.like,
+            "warning" to DarkCatbirdSemanticColors.warning,
+            "danger" to DarkCatbirdSemanticColors.danger,
+            "success" to DarkCatbirdSemanticColors.success,
+            "encryptionShield" to DarkCatbirdSemanticColors.encryptionShield,
+            "encryptionText" to DarkCatbirdSemanticColors.encryptionText,
+            "feedBadge" to DarkCatbirdSemanticColors.feedBadge,
+            "hotBadge" to DarkCatbirdSemanticColors.hotBadge,
+        )
+        for ((name, color) in darkRoles) {
+            val dimRatio = contrastRatio(color, DimSurface)
+            assertTrue("Dark semantic $name on DimSurface ($dimRatio) must be >= 4.5:1", dimRatio >= 4.5)
+
+            val trueBlackRatio = contrastRatio(color, TrueBlackSurface)
+            assertTrue("Dark semantic $name on TrueBlackSurface ($trueBlackRatio) must be >= 4.5:1", trueBlackRatio >= 4.5)
+        }
+    }
+
     // --- All 7 Accent Palettes Tests ---
+
+    @Test
+    fun allAccentPalettes_lightAccentText_meetsWcagAaOnLightSurfaces() {
+        for (accent in AccentColor.entries) {
+            val whiteRatio = contrastRatio(accent.text, Color.White)
+            assertTrue("Palette ${accent.name} light accent.text on white ($whiteRatio) must be >= 4.5:1", whiteRatio >= 4.5)
+
+            val surfaceRatio = contrastRatio(accent.text, LightSurface)
+            assertTrue("Palette ${accent.name} light accent.text on LightSurface ($surfaceRatio) must be >= 4.5:1", surfaceRatio >= 4.5)
+
+            val containerLowRatio = contrastRatio(accent.text, LightSurfaceContainerLow)
+            assertTrue("Palette ${accent.name} light accent.text on LightSurfaceContainerLow ($containerLowRatio) must be >= 4.5:1", containerLowRatio >= 4.5)
+
+            val lightScheme = CatbirdLightScheme.withAccent(accent, darkTheme = false)
+            assertEquals("Light scheme primary must use accent.text for ${accent.name}", accent.text, lightScheme.primary)
+            val onPrimaryRatio = contrastRatio(lightScheme.onPrimary, lightScheme.primary)
+            assertTrue("Palette ${accent.name} light onPrimary on primary ($onPrimaryRatio) must be >= 4.5:1", onPrimaryRatio >= 4.5)
+        }
+    }
+
+    @Test
+    fun allAccentPalettes_onAccentInk_meetsContrastAgainstSwatchFill() {
+        for (accent in AccentColor.entries) {
+            val lightSwatchRatio = contrastRatio(accent.onAccentLight, accent.seed)
+            assertTrue(
+                "Palette ${accent.name} onAccentLight on seed ($lightSwatchRatio) must be >= 3.0:1 (AA non-text icon)",
+                lightSwatchRatio >= 3.0,
+            )
+            val darkSwatchRatio = contrastRatio(accent.onAccentDark, accent.dark)
+            assertTrue(
+                "Palette ${accent.name} onAccentDark on dark ($darkSwatchRatio) must be >= 3.0:1 (AA non-text icon)",
+                darkSwatchRatio >= 3.0,
+            )
+        }
+        assertEquals(Color(0xFF0B0D12), AccentColor.Sunrise.onAccentLight)
+        assertEquals(Color(0xFF0B0D12), AccentColor.Aurora.onAccentLight)
+    }
 
     @Test
     fun allAccentPalettes_darkAccent_meetsWcagOnDarkSurfaces() {
@@ -181,7 +268,7 @@ class CatbirdThemeContrastTest {
         assertEquals(LightOnSurfaceVariant, scheme.onSurfaceVariant)
         assertEquals(LightOutline, scheme.outline)
         assertEquals(LightOutlineVariant, scheme.outlineVariant)
-        assertEquals(BrandConstants.Danger, scheme.error)
+        assertEquals(LightCatbirdSemanticColors.danger, scheme.error)
     }
 
     @Test

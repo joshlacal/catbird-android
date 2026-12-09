@@ -128,11 +128,11 @@ val CatbirdLightScheme: ColorScheme = lightColorScheme(
     onSurface = LightOnSurface,
     surfaceVariant = LightSurfaceContainerHighest,
     onSurfaceVariant = LightOnSurfaceVariant,
-    surfaceTint = BrandConstants.CatbirdAccentLight,
+    surfaceTint = BrandConstants.CatbirdAccentText,
     inverseSurface = Color(0xFF1D1F26),
     inverseOnSurface = Color(0xFFE6E6EC),
-    error = BrandConstants.Danger,
-    onError = legibleInk(BrandConstants.Danger),
+    error = LightCatbirdSemanticColors.danger,
+    onError = legibleInk(LightCatbirdSemanticColors.danger),
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
     outline = LightOutline,
@@ -148,9 +148,9 @@ val CatbirdLightScheme: ColorScheme = lightColorScheme(
 )
 
 // At this luminance black and white have equal WCAG contrast.
-private fun legibleInk(fill: Color) = if (fill.luminance() > 0.179f) Color.Black else Color.White
+internal fun legibleInk(fill: Color) = if (fill.luminance() > 0.179f) Color.Black else Color.White
 
-private fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): ColorScheme {
+internal fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): ColorScheme {
     if (accent == AccentColor.Catbird) return this
     return if (darkTheme) {
         copy(
@@ -167,8 +167,8 @@ private fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): Col
         )
     } else {
         copy(
-            primary = accent.seed,
-            onPrimary = legibleInk(accent.seed),
+            primary = accent.text,
+            onPrimary = legibleInk(accent.text),
             inversePrimary = accent.dark,
             primaryContainer = lerp(surfaceContainerLow, accent.seed, 0.18f),
             onPrimaryContainer = onSurface,
@@ -176,7 +176,7 @@ private fun ColorScheme.withAccent(accent: AccentColor, darkTheme: Boolean): Col
             onSecondary = legibleInk(accent.text),
             secondaryContainer = lerp(surfaceContainerLow, accent.seed, 0.22f),
             onSecondaryContainer = onSurface,
-            surfaceTint = accent.seed,
+            surfaceTint = accent.text,
         )
     }
 }
@@ -232,10 +232,13 @@ fun CatbirdTheme(
         readableAccent(accent, colorScheme.surface, colorScheme.onSurface)
     }
 
+    val semanticColors = if (darkTheme) DarkCatbirdSemanticColors else LightCatbirdSemanticColors
+
     CompositionLocalProvider(
         LocalLinkColor provides linkColor,
         LocalDarkThemeMode provides darkThemeMode,
         LocalAccentColor provides accentColor,
+        LocalCatbirdSemanticColors provides semanticColors,
     ) {
         MaterialExpressiveTheme(
             motionScheme = CatbirdExpressiveMotionScheme,
