@@ -50,8 +50,13 @@ All commands run from `android/Catbird/`:
 # Verify pinned sibling repositories against Catbird/sibling-repos.lock.json
 ./gradlew :verifySiblingPins
 
-# Lint
-./gradlew :app:lint
+# Kotlin formatting, Detekt static analysis, and strict Android Lint
+./gradlew :app:ktlintFormat :baselineprofile:ktlintFormat
+./gradlew :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt
+./gradlew :app:lintDebug :mlsffi:lintDebug
+
+# Install repository pre-commit hooks (Git-only checkouts)
+./scripts/install-git-hooks.sh
 
 # Clean
 ./gradlew clean
@@ -146,7 +151,7 @@ cd android/Catbird && ./gradlew :mlsffi:assembleDebug
 
 ## Coding Style
 
-- Kotlin 2.x, **4-space indent**, `kotlin.code.style=official` (see `.editorconfig`). Prefer `val` and immutable data classes; explicit return types on public APIs.
+- Kotlin 2.x, **4-space indent**, `kotlin.code.style=official` (`ktlint_code_style = ktlint_official` in `.editorconfig`). Prefer `val` and immutable data classes; explicit return types on public APIs. Enforced via `ktlintCheck` / `ktlintFormat`, `detekt` (`config/detekt/detekt.yml`, forbidding `android.util.Log`), strict Android Lint (`lint.xml` + `lint-baseline.xml`), and `.githooks/pre-commit`.
 - Organize UI by feature; keep entry composables stateless, drive state through Hilt-injected ViewModels.
 - Resource names lowercase-with-underscores (`ic_`, `img_`, `bg_`); layout IDs camelCase. Dependency versions live in `gradle/libs.versions.toml`.
 - Use Timber for logging; reserve `android.util.Log` for early bring-up only.

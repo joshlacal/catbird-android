@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Ignore generated Rust UniFFI bindings and emitted contract version -->
+    <issue id="all">
+        <ignore path="src/main/kotlin/blue/catbird/mls/catbird_mls.kt" />
+        <ignore path="src/generated/**" />
+    </issue>
+    <issue id="GradleDependency" severity="informational" />
+    <issue id="AndroidGradlePluginVersion" severity="informational" />
+    <issue id="NewerVersionAvailable" severity="informational" />
+</lint>

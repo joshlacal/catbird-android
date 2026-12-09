@@ -9,3 +9,35 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # 1. Secret and keystore hygiene guardrail (strict fail-closed).
 (cd "$REPO_ROOT" && bash "$REPO_ROOT/Catbird/scripts/check-secret-hygiene.sh" --staged)
+
+# 2. Kotlin formatting (ktlint) and static analysis (Detekt) on staged Catbird/ Kotlin/Gradle files.
+# Strictly ignores compose-samples/, generated UniFFI bindings, and generated brand sources.
+HAS_STAGED_KOTLIN=0
+while IFS= read -r -d '' path; do
+  case "$path" in
+    compose-samples/*|Catbird/mlsffi/src/*|Catbird/app/src/generated/*)
+      continue
+      ;;
+    Catbird/*.kt|Catbird/*.kts|Catbird/*/*.kt|Catbird/*/*.kts)
+      HAS_STAGED_KOTLIN=1
+      break
+      ;;
+  esac
+done < <(git -C "$REPO_ROOT" diff --cached --name-only --diff-filter=ACMR -z)
+
+if [[ "$HAS_STAGED_KOTLIN" -eq 1 ]]; then
+  GRADLE_ARGS=()
+  if [[ -n "${PETREL_KOTLIN_DIR:-}" ]]; then
+    GRADLE_ARGS+=("-PpetrelKotlinDir=$PETREL_KOTLIN_DIR")
+  fi
+  if [[ -n "${PETREL_CATBIRD_KOTLIN_DIR:-}" ]]; then
+    GRADLE_ARGS+=("-PpetrelCatbirdKotlinDir=$PETREL_CATBIRD_KOTLIN_DIR")
+  fi
+  echo "pre-commit: running ktlintCheck and detekt on Catbird/..."
+  (
+    cd "$REPO_ROOT/Catbird"
+    ./gradlew --no-daemon "${GRADLE_ARGS[@]}" \
+      :app:ktlintCheck :baselineprofile:ktlintCheck \
+      :app:detekt :baselineprofile:detekt
+  )
+fi

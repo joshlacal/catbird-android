@@ -11,7 +11,8 @@
 - Verify (matches `.github/workflows/android-ci.yml` CI jobs):
   - `mlsffi-python-checks`: `cd mlsffi && python3 -m unittest discover -s . -p 'test_*.py' -v && python3 manifest_paths.py check` (or `python3 -m pytest -v`)
   - `kotlin-sdk-compile-gate`: `./gradlew :verifySiblingPins :petrel-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin`
-  - `android-build-and-lint`: `./gradlew :mlsffi:verifyMlsJniBundle :mlsffi:assembleDebug :app:assembleDebug :app:lintDebug`
+  - `android-build-and-lint`: `./gradlew :mlsffi:verifyMlsJniBundle :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt :mlsffi:assembleDebug :app:assembleDebug :mlsffi:lintDebug :app:lintDebug`
+  - Auto-format Kotlin (`:app` and `:baselineprofile`; excludes generated `:mlsffi` and brand sources): `./gradlew :app:ktlintFormat :baselineprofile:ktlintFormat`
   - `android-jvm-unit-tests` (pure JVM, skips `cargo` and `pkl`): `./gradlew :app:testDebugUnitTest`
   - `android-native-unit-tests` (host JNA `CatbirdMlsNativeJnaBridgeTest` + `MlsffiArtifactCoherenceTest`): `./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true` (set `CATBIRD_MLS_HOST_DYLIB` to reuse a prebuilt host `libcatbird_mls.{dylib,so}`)
   - Brand token regeneration (opt-in; generated Kotlin is committed under `app/src/generated/brand/kotlin/`): `./gradlew :app:postProcessBrandTokens -PcatbirdRegenerateBrandTokens=true` (pass `-PcatbirdBrandTokensDir=<dir>` if tokens live outside `../../docs/brand/tokens`)
@@ -20,7 +21,7 @@
 - Local setup: ensure `local.properties` points to the Android SDK/NDK; avoid committing secrets or keystores. Run `bash scripts/install-git-hooks.sh` (or `git config core.hooksPath .githooks` in Git-only checkouts) to enable `.githooks/pre-commit`, and run `bash scripts/check-secret-hygiene.sh --tracked` locally to verify tracked files match `.github/workflows/secret-hygiene.yml`.
 
 ## Coding Style & Naming
-- Kotlin 2.x, Compose Material3; 4-space indent, prefer `val` and immutable data classes. Keep public APIs with explicit return types and opt-in flags from Gradle.
+- Kotlin 2.x, Compose Material3; 4-space indent, `kotlin.code.style=official` (`ktlint_code_style = ktlint_official` in `.editorconfig`), prefer `val` and immutable data classes. Keep public APIs with explicit return types and opt-in flags from Gradle. Enforced by `ktlint` (`./gradlew :app:ktlintCheck :baselineprofile:ktlintCheck`), `detekt` (`./gradlew :app:detekt :baselineprofile:detekt`, config in `config/detekt/detekt.yml`), and strict Android Lint (`abortOnError = true`, `warningsAsErrors = true`, baselines in `app/lint-baseline.xml` and `mlsffi/lint-baseline.xml`).
 - Organize UI by feature (`ui/conversation`, `ui/profile`, `ui/settings`); keep entry composables mostly stateless and feed state through ViewModels injected with Hilt (`di`).
 - Resource names are lowercase with underscores (`ic_`, `img_`, `bg_`); layout IDs in camelCase. Gradle versions live in `gradle/libs.versions.toml`.
 - Use Timber for logging; reserve `Log` for early bring-up only.
