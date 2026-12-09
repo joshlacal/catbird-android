@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
-import blue.catbird.crypto.KeyStoreManager
+import javax.crypto.KeyGenerator
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.local.db.AppDatabase
 import blue.catbird.data.local.db.entity.BlueskyConversationEntity
@@ -224,50 +224,38 @@ class Tier5AdversarialHardeningTest {
     // =========================================================================
 
     /**
-     * ADV-2.1: Master Keystore Key Rotation Recovery
-     * Invalidate/corrupt Keystore preferences. KeyStoreManager catches invalidation,
-     * logs telemetry, resets corrupted prefs, and cleanly re-initializes encryption keys.
+     * ADV-2.1: Direct Android Keystore Key Isolation & Wipe Recovery
+     * Verify per-account DB keys and signature keys in AndroidKeyStoreBridge stay
+     * isolated, survive unrelated entries, and rotate cleanly after account wipe.
      */
     @Test
     fun testADV2_1_MasterKeystoreKeyRotationRecovery() {
-        val securePrefs = testContext.context.getSharedPreferences("test_catbird_secure_prefs", Context.MODE_PRIVATE)
-        securePrefs.edit().clear().commit()
-        val contentPrefsMap = mutableMapOf<String, SharedPreferences>()
+        val wrappingKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val keyStoreBridge = AndroidKeyStoreBridge.inMemoryForTesting(wrappingKey)
 
-        val keyStoreManager = object : KeyStoreManager(testContext.context) {
-            override fun getSecurePreferences(): SharedPreferences = securePrefs
-            override fun openContentRootPrefs(userDid: String): SharedPreferences {
-                return contentPrefsMap.getOrPut(userDid) {
-                    val prefs = testContext.context.getSharedPreferences("test_content_prefs_$userDid", Context.MODE_PRIVATE)
-                    prefs.edit().clear().commit()
-                    prefs
-                }
-            }
-        }
-
-        val userDid = "did:plc:alice"
-        val dbKey = keyStoreManager.getOrCreateDatabaseKey(userDid)
+        val aliceHash = MlsSdkManager.accountDidHashHex("did:plc:alice")
+        val dbKey = keyStoreBridge.loadOrCreateDbKey(aliceHash)
         assertNotNull(dbKey)
         assertEquals(32, dbKey.size)
 
-        val contentKey = keyStoreManager.getOrCreateContentRootKey(userDid)
-        assertNotNull(contentKey)
-        assertEquals(32, contentKey.size)
+        val sigBytes = ByteArray(32) { 0x42 }
+        keyStoreBridge.storeSignatureKeypair("$aliceHash:sig", sigBytes)
+        assertNotNull(keyStoreBridge.loadSignatureKeypair("$aliceHash:sig"))
 
-        // Simulate corrupt entry in preferences and verify recovery produces fresh valid key
-        securePrefs.edit().putString("corrupted_key", "invalid_garbage_bytes").commit()
-
-        val recoveredDbKey = keyStoreManager.getOrCreateDatabaseKey(userDid)
+        // Existing account key stays readable and deterministic
+        val recoveredDbKey = keyStoreBridge.loadOrCreateDbKey(aliceHash)
         assertNotNull(recoveredDbKey)
         assertEquals(32, recoveredDbKey.size)
+        assertTrue(dbKey.contentEquals(recoveredDbKey))
 
         // Key deletion and wipe isolation
-        keyStoreManager.deleteDatabaseKey(userDid)
-        keyStoreManager.deleteContentRootKey(userDid)
+        keyStoreBridge.deleteAccountKeys(aliceHash)
+        assertTrue(keyStoreBridge.loadSignatureKeypair("$aliceHash:sig") == null)
 
-        val freshDbKey = keyStoreManager.getOrCreateDatabaseKey(userDid)
+        val freshDbKey = keyStoreBridge.loadOrCreateDbKey(aliceHash)
         assertNotNull(freshDbKey)
         assertEquals(32, freshDbKey.size)
+        assertFalse(dbKey.contentEquals(freshDbKey))
     }
 
     /**

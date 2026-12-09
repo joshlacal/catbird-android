@@ -1,14 +1,9 @@
 package blue.catbird.data.auth
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import timber.log.Timber
-import java.security.GeneralSecurityException
 
 @Serializable
 internal data class AccountMetadata(
@@ -18,7 +13,8 @@ internal data class AccountMetadata(
 )
 
 /**
- * Manages secure storage of user session data.
+ * Manages secure storage of user session data backed by direct Android Keystore
+ * AES-256-GCM encryption ([AndroidKeyStoreEncryptedStore]).
  *
  * Gateway session IDs are the canonical Android auth state. Legacy access/refresh
  * token fields are retained only so older installs can be detected and cleaned up
@@ -27,14 +23,23 @@ internal data class AccountMetadata(
  * every session without reading per-DID credentials.
  */
 class SessionManager internal constructor(
-    private val prefsProvider: () -> SharedPreferences,
+    private val storeProvider: () -> AndroidKeyStoreEncryptedStore,
 ) {
     constructor(context: Context) : this(
-        prefsProvider = { openEncryptedPreferencesFailClosed(context.applicationContext) },
+        storeProvider = {
+            AndroidKeyStoreEncryptedStore.create(
+                context = context,
+                storeName = PREFS_FILENAME_V2,
+                keyAlias = KEY_ALIAS,
+                legacyEncryptedPrefsName = LEGACY_PREFS_FILENAME,
+            )
+        },
     )
 
     companion object {
-        internal const val PREFS_FILENAME = "catbird_auth_prefs"
+        internal const val PREFS_FILENAME_V2 = "catbird_auth_prefs_v2"
+        internal const val LEGACY_PREFS_FILENAME = "catbird_auth_prefs"
+        internal const val KEY_ALIAS = "catbird_auth_session_wrap_v1"
         private const val KEY_USER_DID = "user_did"
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
@@ -42,51 +47,11 @@ class SessionManager internal constructor(
         private const val KEY_EMAIL = "email"
         private const val KEY_HANDLE = "handle"
         private const val KEY_ACCOUNTS_V2 = "accounts_v2"
-
-        private fun openEncryptedPreferencesFailClosed(context: Context): SharedPreferences {
-            // Fail closed if AndroidKeyStore / MasterKey initialization fails — never fall back to plaintext.
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            return try {
-                createEncryptedPrefs(context, masterKey)
-            } catch (err: Exception) {
-                if (isCorruptedPrefsFileError(err)) {
-                    Timber.w(err, "Corrupted encrypted auth prefs detected; resetting file once before failing closed")
-                    context.deleteSharedPreferences(PREFS_FILENAME)
-                    createEncryptedPrefs(context, masterKey)
-                } else {
-                    throw err
-                }
-            }
-        }
-
-        private fun createEncryptedPrefs(context: Context, masterKey: MasterKey): SharedPreferences =
-            EncryptedSharedPreferences.create(
-                context,
-                PREFS_FILENAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
-
-        private fun isCorruptedPrefsFileError(err: Throwable): Boolean {
-            var cur: Throwable? = err
-            while (cur != null) {
-                if (cur is GeneralSecurityException ||
-                    cur.javaClass.simpleName == "InvalidProtocolBufferException"
-                ) {
-                    return true
-                }
-                cur = cur.cause
-            }
-            return false
-        }
     }
 
     private val metadataJson = Json { ignoreUnknownKeys = true }
 
-    private val prefs: SharedPreferences by lazy { prefsProvider() }
+    private val store: AndroidKeyStoreEncryptedStore by lazy { storeProvider() }
 
     fun saveSession(
         did: String,
@@ -96,14 +61,16 @@ class SessionManager internal constructor(
         handle: String? = null,
         gatewaySessionId: String? = null
     ) {
-        prefs.edit()
-            .putString(KEY_USER_DID, did)
-            .putString(KEY_ACCESS_TOKEN, accessToken)
-            .putString(KEY_REFRESH_TOKEN, refreshToken)
-            .putString(KEY_GATEWAY_SESSION_ID, gatewaySessionId)
-            .putString(KEY_EMAIL, email)
-            .putString(KEY_HANDLE, handle)
-            .apply()
+        store.putStrings(
+            mapOf(
+                KEY_USER_DID to did,
+                KEY_ACCESS_TOKEN to accessToken,
+                KEY_REFRESH_TOKEN to refreshToken,
+                KEY_GATEWAY_SESSION_ID to gatewaySessionId,
+                KEY_EMAIL to email,
+                KEY_HANDLE to handle,
+            ),
+        )
     }
 
     fun saveGatewaySession(
@@ -125,16 +92,18 @@ class SessionManager internal constructor(
         did: String,
         handle: String?
     ) {
-        prefs.edit()
-            .putString(KEY_USER_DID, did)
-            .putString(KEY_HANDLE, handle)
-            .apply()
+        store.putStrings(
+            mapOf(
+                KEY_USER_DID to did,
+                KEY_HANDLE to handle,
+            ),
+        )
     }
 
     fun getGatewaySession(): GatewaySessionData? {
-        val did = prefs.getString(KEY_USER_DID, null) ?: return null
-        val gatewaySessionId = prefs.getString(KEY_GATEWAY_SESSION_ID, null) ?: return null
-        val handle = prefs.getString(KEY_HANDLE, null)
+        val did = store.getString(KEY_USER_DID) ?: return null
+        val gatewaySessionId = store.getString(KEY_GATEWAY_SESSION_ID) ?: return null
+        val handle = store.getString(KEY_HANDLE)
 
         return GatewaySessionData(
             did = did,
@@ -144,17 +113,17 @@ class SessionManager internal constructor(
     }
 
     fun hasLegacyTokenSession(): Boolean {
-        return !prefs.getString(KEY_ACCESS_TOKEN, null).isNullOrBlank() ||
-            !prefs.getString(KEY_REFRESH_TOKEN, null).isNullOrBlank()
+        return !store.getString(KEY_ACCESS_TOKEN).isNullOrBlank() ||
+            !store.getString(KEY_REFRESH_TOKEN).isNullOrBlank()
     }
 
     fun getSession(): SessionData? {
-        val did = prefs.getString(KEY_USER_DID, null) ?: return null
-        val access = prefs.getString(KEY_ACCESS_TOKEN, null)
-        val refresh = prefs.getString(KEY_REFRESH_TOKEN, null)
-        val gatewaySessionId = prefs.getString(KEY_GATEWAY_SESSION_ID, null)
-        val email = prefs.getString(KEY_EMAIL, null)
-        val handle = prefs.getString(KEY_HANDLE, null)
+        val did = store.getString(KEY_USER_DID) ?: return null
+        val access = store.getString(KEY_ACCESS_TOKEN)
+        val refresh = store.getString(KEY_REFRESH_TOKEN)
+        val gatewaySessionId = store.getString(KEY_GATEWAY_SESSION_ID)
+        val email = store.getString(KEY_EMAIL)
+        val handle = store.getString(KEY_HANDLE)
 
         if (gatewaySessionId == null && (access == null || refresh == null)) {
             return null
@@ -176,23 +145,21 @@ class SessionManager internal constructor(
      * signed out; each entry leaves through [removeAccountMetadata] when its account is removed.
      */
     fun clearSession() {
-        val editor = prefs.edit()
-        prefs.all.keys.filter { it != KEY_ACCOUNTS_V2 }.forEach { editor.remove(it) }
-        editor.apply()
+        store.removeAllExcept(setOf(KEY_ACCOUNTS_V2))
     }
 
     fun getAccessToken(): String? {
-        return prefs.getString(KEY_ACCESS_TOKEN, null)
+        return store.getString(KEY_ACCESS_TOKEN)
     }
 
     fun getRefreshToken(): String? {
-        return prefs.getString(KEY_REFRESH_TOKEN, null)
+        return store.getString(KEY_REFRESH_TOKEN)
     }
 
     // -- Multi-account metadata -------------------------------------------
 
     private fun readAccountsMetadata(): List<AccountMetadata> {
-        val raw = prefs.getString(KEY_ACCOUNTS_V2, null) ?: return emptyList()
+        val raw = store.getString(KEY_ACCOUNTS_V2) ?: return emptyList()
         return runCatching { metadataJson.decodeFromString<List<AccountMetadata>>(raw) }
             .getOrDefault(emptyList())
     }
@@ -213,7 +180,7 @@ class SessionManager internal constructor(
     }
 
     private fun persistAccountsMetadata(accounts: List<AccountMetadata>) {
-        prefs.edit().putString(KEY_ACCOUNTS_V2, metadataJson.encodeToString(accounts)).apply()
+        store.putString(KEY_ACCOUNTS_V2, metadataJson.encodeToString(accounts))
     }
 }
 
