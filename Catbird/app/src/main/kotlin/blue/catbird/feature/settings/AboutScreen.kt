@@ -60,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.BuildConfig
 import blue.catbird.theme.LocalCatbirdSemanticColors
-import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.util.LocalCrashLogStore
 import kotlinx.coroutines.launch
@@ -182,7 +181,7 @@ fun AboutScreen(
             // Support Catbird (optional external web supporter section — omitted when blank)
             if (supporterUrl.isNotBlank()) {
                 item {
-                    SectionHeader("Support Catbird")
+                    SettingsSectionHeader("Support Catbird")
                 }
 
                 item {
@@ -251,7 +250,7 @@ fun AboutScreen(
 
             // Get Help
             item {
-                SectionHeader("Get Help")
+                SettingsSectionHeader("Get Help")
             }
 
             item {
@@ -298,7 +297,7 @@ fun AboutScreen(
 
             // Legal links
             item {
-                SectionHeader("Legal & Policies")
+                SettingsSectionHeader("Legal & Policies")
             }
 
             item {
@@ -340,7 +339,7 @@ fun AboutScreen(
 
             // Build information
             item {
-                SectionHeader("Build Information")
+                SettingsSectionHeader("Build Information")
             }
 
             item {
@@ -476,15 +475,5 @@ private fun AboutRowDivider() {
         modifier = Modifier.padding(horizontal = 16.dp),
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-    )
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = expressiveSectionHeaderStyle(),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
     )
 }

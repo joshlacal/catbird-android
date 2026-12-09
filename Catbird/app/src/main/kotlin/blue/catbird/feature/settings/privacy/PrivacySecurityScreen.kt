@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.settings.EmailFlowState
-import blue.catbird.theme.expressiveSectionHeaderStyle
+import blue.catbird.feature.settings.SettingsSectionHeader
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,7 +110,7 @@ fun PrivacySecurityScreen(
                 .padding(paddingValues),
         ) {
             item {
-                SectionHeader("Security")
+                SettingsSectionHeader("Security")
             }
 
             // Email 2FA Toggle
@@ -178,7 +178,7 @@ fun PrivacySecurityScreen(
             }
 
             item {
-                SectionHeader("Privacy")
+                SettingsSectionHeader("Privacy")
             }
 
             // Activity Privacy + Logged-out Visibility grouped card
@@ -367,15 +367,5 @@ private fun PrivacyIconBadge(
             )
         }
     }
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = expressiveSectionHeaderStyle(),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-    )
 }
 

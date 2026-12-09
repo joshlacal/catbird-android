@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AltBadge
 import blue.catbird.ui.components.rememberHapticFeedbackController
@@ -79,7 +78,7 @@ fun AccessibilitySettingsScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item {
-                SectionHeader("Media")
+                SettingsSectionHeader("Media")
             }
 
             item {
@@ -129,7 +128,7 @@ fun AccessibilitySettingsScreen(
             }
 
             item {
-                SectionHeader("Haptics")
+                SettingsSectionHeader("Haptics")
             }
 
             item {
@@ -158,7 +157,7 @@ fun AccessibilitySettingsScreen(
             }
 
             item {
-                SectionHeader("Preview")
+                SettingsSectionHeader("Preview")
             }
 
             item {
@@ -263,14 +262,4 @@ private fun AccessibilityLivePreviewCard(
             }
         }
     }
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = expressiveSectionHeaderStyle(),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-    )
 }
