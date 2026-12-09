@@ -7,9 +7,11 @@ import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.UnifiedChatRepository
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.UnifiedConversation
+import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.MlsSdkManager
@@ -23,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -36,11 +39,12 @@ data class ConversationListUiState(
     val requestCount: Int = 0,
     val requestAvatars: List<String?> = emptyList(),
     val mlsEnabled: Boolean = false,
+    val isSpacesBannerDismissed: Boolean = false,
     val spacesStatus: SpacesEligibilityStatus = SpacesEligibilityStatus(
         eligible = false,
         blueskyDmsAvailable = true,
         reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
-        userMessage = "ATProto Spaces is required for encrypted MLS chat. Bluesky DMs remain active.",
+        userMessage = "Encrypted chat is not yet available on your account server. Standard Bluesky DMs remain active.",
     ),
 )
 
@@ -53,6 +57,7 @@ class ConversationListViewModel @Inject constructor(
     private val unreadCountsHolder: UnreadCountsHolder,
     private val chatEventBus: ChatEventBus,
     private val mlsClient: MLSClient,
+    private val settingsRepository: SettingsRepository,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
@@ -82,10 +87,32 @@ class ConversationListViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            mlsSdkManager.spacesStatusFlow.collect { status ->
-                _uiState.update { it.copy(spacesStatus = status) }
+            combine(
+                mlsSdkManager.spacesStatusFlow,
+                settingsRepository.observeEncryptedChatBannerDismissedKey(),
+            ) { status, dismissedKey ->
+                val fingerprint = EncryptedChatCopy.eligibilityFingerprint(status)
+                if (status.eligible && dismissedKey != null) {
+                    settingsRepository.encryptedChatBannerDismissedKey = null
+                }
+                status to (!status.eligible && dismissedKey == fingerprint)
+            }.collect { (status, dismissed) ->
+                _uiState.update {
+                    it.copy(
+                        spacesStatus = status,
+                        isSpacesBannerDismissed = dismissed,
+                    )
+                }
             }
         }
+    }
+
+    fun dismissSpacesBanner() {
+        val status = _uiState.value.spacesStatus
+        if (status.eligible) return
+        val fingerprint = EncryptedChatCopy.eligibilityFingerprint(status)
+        settingsRepository.encryptedChatBannerDismissedKey = fingerprint
+        _uiState.update { it.copy(isSpacesBannerDismissed = true) }
     }
 
     fun onResume() {

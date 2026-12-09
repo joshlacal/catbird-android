@@ -18,10 +18,13 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,11 +42,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -110,7 +117,7 @@ class LabyrinthViewModel @Inject constructor(
             refreshEligibility()
         } else {
             _feedback.update {
-                it.copy(statusBanner = "Encrypted Spaces Chat turned off.", errorMessage = null)
+                it.copy(statusBanner = "Encrypted chat turned off.", errorMessage = null)
             }
             _ownDevices.value = emptyList()
         }
@@ -119,10 +126,10 @@ class LabyrinthViewModel @Inject constructor(
     fun refreshEligibility() {
         val did = sdkManager.currentDidOrNull()
         if (did == null) {
-            _feedback.update { it.copy(errorMessage = "Sign in before checking ATProto Spaces eligibility.") }
+            _feedback.update { it.copy(errorMessage = "Sign in before checking encrypted chat support.") }
             return
         }
-        _feedback.update { it.copy(statusBanner = "Checking ATProto Spaces eligibility…", errorMessage = null) }
+        _feedback.update { it.copy(statusBanner = "Checking server support…", errorMessage = null) }
         viewModelScope.launch(ioDispatcher) {
             runCatching { authRepository.refreshMLSEligibility(did) }
                 .onSuccess {
@@ -130,9 +137,9 @@ class LabyrinthViewModel @Inject constructor(
                     _feedback.update {
                         it.copy(
                             statusBanner = if (eligible) {
-                                "Encrypted Spaces Chat enabled."
+                                "Encrypted chat enabled."
                             } else {
-                                "Eligibility check complete. Follow the status guidance below."
+                                "Server check complete. See details below."
                             },
                             errorMessage = null,
                         )
@@ -144,7 +151,7 @@ class LabyrinthViewModel @Inject constructor(
                     _feedback.update {
                         it.copy(
                             statusBanner = null,
-                            errorMessage = err.message ?: "Could not check ATProto Spaces eligibility. Retry when connected.",
+                            errorMessage = err.message ?: "Could not check server support. Retry when connected.",
                         )
                     }
                 }
@@ -156,10 +163,10 @@ class LabyrinthViewModel @Inject constructor(
             runCatching {
                 sdkManager.enableLabyrinthBackup()
             }.onSuccess {
-                _feedback.update { it.copy(statusBanner = "Labyrinth encrypted backup enabled.", errorMessage = null) }
+                _feedback.update { it.copy(statusBanner = "Encrypted message backup enabled.", errorMessage = null) }
                 refreshDevices()
             }.onFailure { err ->
-                _feedback.update { it.copy(errorMessage = err.message ?: "Failed to enable Labyrinth backup") }
+                _feedback.update { it.copy(errorMessage = err.message ?: "Could not enable message backup") }
             }
         }
     }
@@ -169,7 +176,7 @@ class LabyrinthViewModel @Inject constructor(
             _feedback.update { it.copy(isPasskeyBusy = true, errorMessage = null) }
             try {
                 val accountDid = sdkManager.currentDidOrNull()
-                    ?: throw IllegalStateException("Sign in to an account before registering a Passkey backup.")
+                    ?: throw IllegalStateException("Sign in to an account before setting up passkey backup.")
                 val material = passkeyBridge.registerPasskeyWithPrf(
                     activityContext = activityContext,
                     accountDid = accountDid,
@@ -179,7 +186,7 @@ class LabyrinthViewModel @Inject constructor(
                 _feedback.update {
                     it.copy(
                         isPasskeyBusy = false,
-                        statusBanner = "Passkey PRF automatic backup configured.",
+                        statusBanner = "Automatic passkey backup is ready.",
                         errorMessage = null,
                     )
                 }
@@ -191,7 +198,7 @@ class LabyrinthViewModel @Inject constructor(
                 _feedback.update {
                     it.copy(
                         isPasskeyBusy = false,
-                        errorMessage = err.message ?: "Passkey PRF registration failed",
+                        errorMessage = err.message ?: "Passkey backup setup failed",
                     )
                 }
             }
@@ -203,16 +210,16 @@ class LabyrinthViewModel @Inject constructor(
             _feedback.update { it.copy(isPasskeyBusy = true, errorMessage = null) }
             try {
                 val accountDid = sdkManager.currentDidOrNull()
-                    ?: throw IllegalStateException("Sign in to an account before restoring with a Passkey.")
+                    ?: throw IllegalStateException("Sign in to an account before restoring with a passkey.")
                 val material = passkeyBridge.authenticatePasskeyWithPrf(
                     activityContext = activityContext,
                     accountDid = accountDid,
                 )
-                val status = withContext(ioDispatcher) { sdkManager.restoreWithPasskeyPrf(material.credentialId, material.prfOutput32, accountDid) }
+                withContext(ioDispatcher) { sdkManager.restoreWithPasskeyPrf(material.credentialId, material.prfOutput32, accountDid) }
                 _feedback.update {
                     it.copy(
                         isPasskeyBusy = false,
-                        statusBanner = "Restored encrypted history with Passkey (Labyrinth epoch ${status.epochSeq}).",
+                        statusBanner = "Restored encrypted message history with your passkey.",
                         errorMessage = null,
                     )
                 }
@@ -224,7 +231,7 @@ class LabyrinthViewModel @Inject constructor(
                 _feedback.update {
                     it.copy(
                         isPasskeyBusy = false,
-                        errorMessage = err.message ?: "Passkey PRF restore failed",
+                        errorMessage = err.message ?: "Passkey restore failed",
                     )
                 }
             }
@@ -237,13 +244,13 @@ class LabyrinthViewModel @Inject constructor(
                 .onSuccess { code ->
                     _feedback.update {
                         it.copy(
-                            statusBanner = if (code != null) "40-character recovery code generated." else "MLS client not active.",
+                            statusBanner = if (code != null) "Recovery code generated. Save it somewhere safe." else "Encrypted chat is not active.",
                             errorMessage = null,
                         )
                     }
                 }
                 .onFailure { err ->
-                    _feedback.update { it.copy(errorMessage = err.message ?: "Recovery code setup failed") }
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not generate recovery code") }
                 }
         }
     }
@@ -254,7 +261,7 @@ class LabyrinthViewModel @Inject constructor(
                 .onSuccess {
                     _feedback.update {
                         it.copy(
-                            statusBanner = "Recovery material acknowledged.",
+                            statusBanner = "Recovery code confirmed.",
                             errorMessage = null,
                         )
                     }
@@ -263,7 +270,7 @@ class LabyrinthViewModel @Inject constructor(
                     _feedback.update {
                         it.copy(
                             errorMessage = err.message
-                                ?: "Could not acknowledge recovery material. The replacement remains available.",
+                                ?: "Could not confirm recovery code. The replacement remains available.",
                         )
                     }
                 }
@@ -274,17 +281,17 @@ class LabyrinthViewModel @Inject constructor(
         val accountDid = sdkManager.currentDidOrNull() ?: return
         viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.restoreWithRecoveryCode(code.trim(), accountDid) }
-                .onSuccess { status ->
+                .onSuccess {
                     _feedback.update {
                         it.copy(
-                            statusBanner = "Restored encrypted history (Labyrinth epoch ${status.epochSeq}).",
+                            statusBanner = "Restored encrypted message history.",
                             errorMessage = null,
                         )
                     }
                     refreshDevices()
                 }
                 .onFailure { err ->
-                    _feedback.update { it.copy(errorMessage = err.message ?: "Recovery code restore failed") }
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not restore from recovery code") }
                 }
         }
     }
@@ -296,13 +303,13 @@ class LabyrinthViewModel @Inject constructor(
                     _feedback.update {
                         it.copy(
                             otcFormattedOffer = offer.formattedCode,
-                            statusBanner = "Share this 6-digit hybrid PQ OTC code with your new device.",
+                            statusBanner = "Share this 6-digit pairing code with your new device.",
                             errorMessage = null,
                         )
                     }
                 }
                 .onFailure { err ->
-                    _feedback.update { it.copy(errorMessage = err.message ?: "Failed to start OTC pairing") }
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not create pairing code") }
                 }
         }
     }
@@ -310,17 +317,17 @@ class LabyrinthViewModel @Inject constructor(
     fun completeOtcPairing(code: String) {
         viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.completeOtcPairing(code.trim()) }
-                .onSuccess { completion ->
+                .onSuccess {
                     _feedback.update {
                         it.copy(
-                            statusBanner = "Paired via ML-KEM-768 OTC (epoch ${completion.newEpochSeq}).",
+                            statusBanner = "Device linked successfully.",
                             errorMessage = null,
                         )
                     }
                     refreshDevices()
                 }
                 .onFailure { err ->
-                    _feedback.update { it.copy(errorMessage = err.message ?: "OTC pairing failed") }
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not finish linking device") }
                 }
         }
     }
@@ -332,13 +339,13 @@ class LabyrinthViewModel @Inject constructor(
                     _feedback.update {
                         it.copy(
                             liveOtcSessionId = session.sessionIdHex,
-                            statusBanner = "Started live OTC session ${session.sessionIdHex.take(12)}…",
+                            statusBanner = "Pairing request started. Approve it on your trusted device.",
                             errorMessage = null,
                         )
                     }
                 }
                 .onFailure { err ->
-                    _feedback.update { it.copy(errorMessage = err.message ?: "Failed to initiate live OTC session") }
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not start pairing session") }
                 }
         }
     }
@@ -349,14 +356,14 @@ class LabyrinthViewModel @Inject constructor(
                 .onSuccess {
                     _feedback.update {
                         it.copy(
-                            statusBanner = "Completed live OTC response for session ${sessionIdHex.take(12)}…",
+                            statusBanner = "Pairing request approved. Finish linking on your new device.",
                             errorMessage = null,
                         )
                     }
                     refreshDevices()
                 }
                 .onFailure { err ->
-                    _feedback.update { it.copy(errorMessage = err.message ?: "Failed to respond to live OTC session") }
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not approve pairing session") }
                 }
         }
     }
@@ -367,14 +374,14 @@ class LabyrinthViewModel @Inject constructor(
                 .onSuccess {
                     _feedback.update {
                         it.copy(
-                            statusBanner = "Approved device $deviceId.",
+                            statusBanner = "Device approved.",
                             errorMessage = null,
                         )
                     }
                     refreshDevices()
                 }
                 .onFailure { err ->
-                    _feedback.update { it.copy(errorMessage = err.message ?: "Failed to approve device") }
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not approve device") }
                 }
         }
     }
@@ -403,46 +410,51 @@ class LabyrinthViewModel @Inject constructor(
         if (isSelf) {
             _feedback.update {
                 it.copy(
-                    errorMessage = "Cannot revoke this device here. Sign out from Account Settings to retire this device.",
+                    errorMessage = "Cannot remove this device here. Sign out from Account Settings to retire this device.",
                 )
             }
             return
         }
         viewModelScope.launch(ioDispatcher) {
             runCatching { sdkManager.revokeDeviceUnified(deviceId) }
-                .onSuccess { report ->
+                .onSuccess {
                     _feedback.update {
                         it.copy(
-                            statusBanner = "Revoked device $deviceId (epoch ${report.newEpochSeq ?: 0uL}).",
+                            statusBanner = "Device removed.",
                             errorMessage = null,
                         )
                     }
                     refreshDevices()
                 }
                 .onFailure { err ->
-                    _feedback.update { it.copy(errorMessage = err.message ?: "Failed to revoke device") }
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not remove device") }
                 }
         }
     }
 }
 
 /**
- * `I15`: Non-blocking capability gate banner explaining ATProto Spaces requirement
- * while keeping standard Bluesky DMs active in Unified Chat.
+ * `I15`: Non-blocking, dismissible capability gate banner shown ONLY when the user
+ * has opted into encrypted chat on an account server that doesn't support it yet.
+ * Hidden completely when encrypted chat is off (default) or already eligible.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpacesRequiredBanner(
     status: SpacesEligibilityStatus,
     mlsEnabled: Boolean,
     onOpenLabyrinthSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    isDismissed: Boolean = false,
+    onDismiss: (() -> Unit)? = null,
 ) {
-    if (mlsEnabled && status.eligible) return
+    if (!mlsEnabled || status.eligible || isDismissed) return
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("spaces_required_banner"),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -450,26 +462,36 @@ fun SpacesRequiredBanner(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = if (!mlsEnabled) "Encrypted Spaces Chat is Off" else "ATProto Spaces Required for Encrypted Chat",
+                text = EncryptedChatCopy.eligibilityHeadline(status),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = if (!mlsEnabled) {
-                    "Standard Bluesky DMs remain active. Enable Encrypted Spaces Chat in Labyrinth Settings when your PDS supports ATProto Spaces."
-                } else {
-                    status.userMessage
-                },
+                text = EncryptedChatCopy.eligibilityMessage(status),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onOpenLabyrinthSettings,
-                shape = CircleShape,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(if (!mlsEnabled) "Manage Spaces & Backup" else "View Spaces Status")
+                OutlinedButton(
+                    onClick = onOpenLabyrinthSettings,
+                    shape = CircleShape,
+                ) {
+                    Text("Encrypted Chat Settings")
+                }
+                if (onDismiss != null) {
+                    TextButton(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        modifier = Modifier.testTag("dismiss_spaces_banner"),
+                    ) {
+                        Text("Dismiss")
+                    }
+                }
             }
         }
     }
@@ -495,18 +517,18 @@ internal fun LabyrinthRecoveryAttentionCard(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Save Your Replacement Recovery Material",
+                "Save Your New Recovery Code",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Text(
                 when {
                     notice?.canAcknowledge == true ->
-                        "Your previous recovery code no longer works. Save this replacement before acknowledging."
+                        "Your previous recovery code no longer works. Save this replacement before continuing."
                     replacementCode != null ->
-                        "The replacement code is not durably saved. Generate a new one before acknowledging."
+                        "The replacement code could not be saved safely. Generate a new one before continuing."
                     else ->
-                        "The one-time replacement was not retained. Generate and save a fresh recovery code before acknowledging."
+                        "The one-time replacement code was not saved. Generate and save a new recovery code before continuing."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -523,7 +545,7 @@ internal fun LabyrinthRecoveryAttentionCard(
             }
             if ((notice?.rekeyedPasskeyCount ?: 0) > 0) {
                 Text(
-                    "${notice!!.rekeyedPasskeyCount} virtual passkey recovery registration(s) were rotated. This count is advisory; review current recovery methods before registering another passkey.",
+                    "${notice!!.rekeyedPasskeyCount} passkey backup(s) were rotated. Review your current recovery methods before adding another passkey.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
@@ -563,15 +585,15 @@ internal fun LabyrinthEligibilityCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("ATProto Spaces Eligibility", style = MaterialTheme.typography.titleMedium)
+            Text("Server Support", style = MaterialTheme.typography.titleMedium)
             Text(
-                text = if (status.eligible) "Eligible" else "Unavailable (Bluesky DMs active)",
+                text = EncryptedChatCopy.eligibilityHeadline(status),
                 style = MaterialTheme.typography.labelLarge,
             )
-            Text(status.userMessage, style = MaterialTheme.typography.bodySmall)
+            Text(EncryptedChatCopy.eligibilityMessage(status), style = MaterialTheme.typography.bodySmall)
             if (mlsEnabled && !status.eligible) {
                 OutlinedButton(onClick = onRetry, shape = CircleShape) {
-                    Text("Retry Eligibility Check")
+                    Text("Check Again")
                 }
             }
         }
@@ -591,9 +613,9 @@ internal fun LabyrinthBackupStatusCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Labyrinth Encrypted History Backup", style = MaterialTheme.typography.titleMedium)
+            Text("Encrypted Message Backup", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Status: ${if (status.backupEnabled) "Enabled" else "Disabled"} · Epoch ${status.epochSeq}",
+                "Status: ${if (status.backupEnabled) "Enabled" else "Off"}",
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
@@ -603,13 +625,13 @@ internal fun LabyrinthBackupStatusCard(
                         status.hasRecoveryCode && status.hasPasskeyPrf -> "Ready · Code and passkey"
                         status.hasRecoveryCode -> "Ready · Recovery code"
                         status.hasPasskeyPrf -> "Ready · Passkey"
-                        else -> "Not configured"
+                        else -> "Not set up"
                     }
                 }",
                 style = MaterialTheme.typography.bodySmall,
             )
             Button(onClick = onEnable, enabled = enabled, shape = CircleShape) {
-                Text("Enable Labyrinth Backup")
+                Text(if (status.backupEnabled) "Backup Active" else "Enable Message Backup")
             }
         }
     }
@@ -632,7 +654,11 @@ internal fun LabyrinthRecoveryCodeCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("40-Character GF(32) Recovery Code", style = MaterialTheme.typography.titleMedium)
+            Text("Recovery Code", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Create a backup code you can store safely to restore your encrypted messages on a new device.",
+                style = MaterialTheme.typography.bodySmall,
+            )
             Button(onClick = onGenerate, enabled = canGenerate, shape = CircleShape) {
                 Text("Generate Recovery Code")
             }
@@ -644,7 +670,7 @@ internal fun LabyrinthRecoveryCodeCard(
             OutlinedTextField(
                 value = recoveryCode,
                 onValueChange = onRecoveryCodeChange,
-                label = { Text("Enter 40-char Recovery Code") },
+                label = { Text("Enter Recovery Code") },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -672,6 +698,7 @@ fun LabyrinthBackupScreen(
     var otcCodeInput by remember { mutableStateOf("") }
     var otcSessionIdInput by remember { mutableStateOf("") }
     var verifyConvoIdInput by remember { mutableStateOf("") }
+    var showAdvancedDiagnostics by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(mlsEnabled) {
         if (mlsEnabled) {
@@ -687,7 +714,7 @@ fun LabyrinthBackupScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Spaces & Labyrinth Backup", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text("Encrypted Chat & Backup", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -722,7 +749,7 @@ fun LabyrinthBackupScreen(
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
                         Text(
-                            "Enter a 6-digit pairing code from an already-trusted device, or restore with your Passkey or 40-character recovery code below.",
+                            "Enter a 6-digit pairing code from a trusted device, or restore with your passkey or recovery code below.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
@@ -751,9 +778,9 @@ fun LabyrinthBackupScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Encrypted Spaces Chat (MLS)", style = MaterialTheme.typography.titleMedium)
+                        Text("Encrypted Chat", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Off by default. Bluesky DMs always remain active.",
+                            "Off by default. Standard Bluesky DMs always remain active.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -795,71 +822,127 @@ fun LabyrinthBackupScreen(
                 }
             }
 
+            // Unified Message Backup Card (Backup status + Passkey backup + Recovery code)
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("message_backup_card"),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Passkey Automatic Backup (WebAuthn PRF)", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Choose a passkey that syncs across devices. If you used an earlier Catbird passkey, set up a new passkey on a trusted device or restore with your recovery code first. Without either, the older passkey alone cannot restore this backup.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Message Backup", style = MaterialTheme.typography.titleMedium)
+                    Column(
+                        modifier = Modifier.testTag("labyrinth_backup_card"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        Text(
+                            "Status: ${if (backupStatus.backupEnabled) "Enabled" else "Off"} · Recovery: ${
+                                when {
+                                    backupStatus.recoveryNeedsAttention -> "Needs replacement code"
+                                    backupStatus.hasRecoveryCode && backupStatus.hasPasskeyPrf -> "Code and passkey"
+                                    backupStatus.hasRecoveryCode -> "Recovery code"
+                                    backupStatus.hasPasskeyPrf -> "Passkey"
+                                    else -> "Not set up"
+                                }
+                            }",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         Button(
-                            onClick = { viewModel.enrollPasskeyPrf(context) },
-                            enabled = mlsEnabled &&
-                                spacesStatus.eligible &&
-                                !backupStatus.recoveryNeedsAttention &&
-                                !feedback.isPasskeyBusy,
+                            onClick = viewModel::enableBackup,
+                            enabled = mlsEnabled && spacesStatus.eligible,
                             shape = CircleShape,
                         ) {
-                            Text("Set Up Passkey Backup")
+                            Text(if (backupStatus.backupEnabled) "Backup Active" else "Enable Message Backup")
                         }
-                        OutlinedButton(
-                            onClick = { viewModel.restoreFromPasskeyPrf(context) },
-                            enabled = mlsEnabled &&
-                                !backupStatus.recoveryNeedsAttention &&
-                                !feedback.isPasskeyBusy,
+                    }
+
+                    HorizontalDivider()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Passkey Backup", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Choose a passkey that syncs across devices to restore encrypted messages automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = { viewModel.enrollPasskeyPrf(context) },
+                                enabled = mlsEnabled &&
+                                    spacesStatus.eligible &&
+                                    !backupStatus.recoveryNeedsAttention &&
+                                    !feedback.isPasskeyBusy,
+                                shape = CircleShape,
+                            ) {
+                                Text("Set Up Passkey Backup")
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.restoreFromPasskeyPrf(context) },
+                                enabled = mlsEnabled &&
+                                    !backupStatus.recoveryNeedsAttention &&
+                                    !feedback.isPasskeyBusy,
+                                shape = CircleShape,
+                            ) {
+                                Text("Restore with Passkey")
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Column(
+                        modifier = Modifier.testTag("labyrinth_recovery_card"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Recovery Code", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Generate a recovery code to keep offline in case you lose access to your devices.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(
+                            onClick = viewModel::generateRecoveryCode,
+                            enabled = mlsEnabled && spacesStatus.eligible,
                             shape = CircleShape,
                         ) {
-                            Text("Restore with Passkey")
+                            Text("Generate Recovery Code")
+                        }
+                        pendingRecoveryNotice?.replacementRecoveryCode?.let { code ->
+                            SelectionContainer {
+                                Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                        OutlinedTextField(
+                            value = recoveryCodeInput,
+                            onValueChange = { recoveryCodeInput = it },
+                            label = { Text("Enter Recovery Code") },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedButton(
+                            onClick = { viewModel.restoreFromRecoveryCode(recoveryCodeInput) },
+                            enabled = mlsEnabled &&
+                                !backupStatus.recoveryNeedsAttention &&
+                                recoveryCodeInput.isNotBlank(),
+                            shape = CircleShape,
+                        ) {
+                            Text("Restore History from Code")
                         }
                     }
                 }
             }
 
-            LabyrinthBackupStatusCard(
-                status = backupStatus,
-                onEnable = viewModel::enableBackup,
-                enabled = mlsEnabled && spacesStatus.eligible,
-            )
-
-            LabyrinthRecoveryCodeCard(
-                generatedCode = pendingRecoveryNotice?.replacementRecoveryCode,
-                recoveryCode = recoveryCodeInput,
-                onRecoveryCodeChange = { recoveryCodeInput = it },
-                onGenerate = viewModel::generateRecoveryCode,
-                onRestore = { viewModel.restoreFromRecoveryCode(recoveryCodeInput) },
-                canGenerate = mlsEnabled && spacesStatus.eligible,
-                canRestore = mlsEnabled &&
-                    !backupStatus.recoveryNeedsAttention &&
-                    recoveryCodeInput.isNotBlank(),
-            )
-
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("6-Digit Hybrid PQ OTC Device Pairing", style = MaterialTheme.typography.titleMedium)
+                    Text("Link a New Device", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Trusted device: show a 6-digit code and approve the new device's session ID. New device: start a pairing session with that 6-digit code, then complete pairing once approved.",
+                        "Show a 6-digit code on a trusted device, then enter it on your new device to link it.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Button(
@@ -883,7 +966,7 @@ fun LabyrinthBackupScreen(
                     OutlinedTextField(
                         value = otcCodeInput,
                         onValueChange = { otcCodeInput = it },
-                        label = { Text("Enter 6-Digit OTC Code") },
+                        label = { Text("Enter 6-Digit Pairing Code") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("otc_code_input"),
@@ -921,61 +1004,6 @@ fun LabyrinthBackupScreen(
                             )
                         }
                     }
-                    OutlinedTextField(
-                        value = otcSessionIdInput,
-                        onValueChange = { otcSessionIdInput = it },
-                        label = { Text("Enter New Device Session ID") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("otc_session_id_input"),
-                        shape = RoundedCornerShape(16.dp),
-                        singleLine = true,
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.respondLiveOtcSession(
-                                sessionIdHex = otcSessionIdInput,
-                                code = otcCodeInput.takeIf { it.isNotBlank() },
-                            )
-                        },
-                        enabled = mlsEnabled && spacesStatus.eligible && otcSessionIdInput.isNotBlank(),
-                        shape = CircleShape,
-                        modifier = Modifier.testTag("respond_live_otc_button"),
-                    ) {
-                        Text("Approve Pairing Session")
-                    }
-                }
-            }
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("History Verification & Re-Index", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Cryptographically verify conversation Space history batches and rebuild the local message index.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = verifyConvoIdInput,
-                        onValueChange = { verifyConvoIdInput = it },
-                        label = { Text("Conversation ID") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("verify_reindex_convo_input"),
-                        shape = RoundedCornerShape(16.dp),
-                        singleLine = true,
-                    )
-                    Button(
-                        onClick = { viewModel.verifyAndReindexConversation(verifyConvoIdInput) },
-                        enabled = mlsEnabled && verifyConvoIdInput.isNotBlank(),
-                        shape = CircleShape,
-                        modifier = Modifier.testTag("verify_reindex_button"),
-                    ) {
-                        Text("Verify & Re-Index")
-                    }
                 }
             }
 
@@ -986,7 +1014,7 @@ fun LabyrinthBackupScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Registered Devices", style = MaterialTheme.typography.titleMedium)
+                        Text("Linked Devices", style = MaterialTheme.typography.titleMedium)
                         val displayRows = if (ownDevices.isNotEmpty()) {
                             ownDevices
                         } else {
@@ -1072,11 +1100,118 @@ fun LabyrinthBackupScreen(
                                             onClick = { viewModel.revokeDevice(device.deviceId) },
                                             shape = CircleShape,
                                         ) {
-                                            Text("Revoke")
+                                            Text("Remove")
                                         }
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Collapsed Advanced & Diagnostics section (manual pairing + history re-index + technical status)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) {
+                                showAdvancedDiagnostics = !showAdvancedDiagnostics
+                            }
+                            .testTag("advanced_diagnostics_toggle"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Advanced & Diagnostics", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Manual pairing approval, history re-indexing, and technical status.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = if (showAdvancedDiagnostics) {
+                                Icons.Default.ExpandLess
+                            } else {
+                                Icons.Default.ExpandMore
+                            },
+                            contentDescription = if (showAdvancedDiagnostics) {
+                                "Collapse Advanced & Diagnostics"
+                            } else {
+                                "Expand Advanced & Diagnostics"
+                            },
+                        )
+                    }
+
+                    if (showAdvancedDiagnostics) {
+                        HorizontalDivider()
+
+                        Text(
+                            text = EncryptedChatCopy.diagnosticSummary(spacesStatus, backupStatus),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("advanced_diagnostics_summary"),
+                        )
+
+                        HorizontalDivider()
+
+                        Text("Manual Pairing Session Approval", style = MaterialTheme.typography.titleSmall)
+                        OutlinedTextField(
+                            value = otcSessionIdInput,
+                            onValueChange = { otcSessionIdInput = it },
+                            label = { Text("Enter New Device Session ID") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("otc_session_id_input"),
+                            shape = RoundedCornerShape(16.dp),
+                            singleLine = true,
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.respondLiveOtcSession(
+                                    sessionIdHex = otcSessionIdInput,
+                                    code = otcCodeInput.takeIf { it.isNotBlank() },
+                                )
+                            },
+                            enabled = mlsEnabled && spacesStatus.eligible && otcSessionIdInput.isNotBlank(),
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("respond_live_otc_button"),
+                        ) {
+                            Text("Approve Pairing Session")
+                        }
+
+                        HorizontalDivider()
+
+                        Text("History Verification & Re-Index", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Verify stored encrypted conversation history batches and rebuild the local message index.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = verifyConvoIdInput,
+                            onValueChange = { verifyConvoIdInput = it },
+                            label = { Text("Conversation ID") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("verify_reindex_convo_input"),
+                            shape = RoundedCornerShape(16.dp),
+                            singleLine = true,
+                        )
+                        Button(
+                            onClick = { viewModel.verifyAndReindexConversation(verifyConvoIdInput) },
+                            enabled = mlsEnabled && verifyConvoIdInput.isNotBlank(),
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("verify_reindex_button"),
+                        ) {
+                            Text("Verify & Re-Index")
                         }
                     }
                 }

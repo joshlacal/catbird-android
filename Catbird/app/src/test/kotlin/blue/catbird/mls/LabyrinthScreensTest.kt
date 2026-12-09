@@ -7,17 +7,22 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.feature.chat.QuarantineState
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -104,6 +109,10 @@ class LabyrinthScreensTest {
         }
         composeTestRule.waitForIdle()
 
+        // Advanced & Diagnostics controls are collapsed by default
+        composeTestRule.onNodeWithTag("otc_session_id_input").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("verify_reindex_convo_input").assertDoesNotExist()
+
         // 1. Trusted responder generates 6-digit offer
         composeTestRule.onNodeWithTag("start_otc_offer_button")
             .performScrollTo()
@@ -137,7 +146,12 @@ class LabyrinthScreensTest {
             .performScrollTo()
             .assertIsEnabled()
 
-        // 3. Trusted responder enters new device session ID and approves pairing session
+        // 3. Expand Advanced & Diagnostics -> trusted responder enters new device session ID and approves pairing session
+        composeTestRule.onNodeWithTag("advanced_diagnostics_toggle")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("otc_session_id_input")
             .performScrollTo()
             .performTextInput("aabbccddeeff0011")
@@ -155,11 +169,11 @@ class LabyrinthScreensTest {
             .performClick()
         composeTestRule.waitForIdle()
         verify(exactly = 1) { mockClient.completeOtcPairing("654321") }
-        composeTestRule.onNodeWithText("Paired via ML-KEM-768 OTC (epoch 12).")
+        composeTestRule.onNodeWithText("Device linked successfully.")
             .performScrollTo()
             .assertIsDisplayed()
 
-        // 5. Conversation history verification & re-index
+        // 5. Conversation history verification & re-index (inside expanded Advanced & Diagnostics)
         composeTestRule.onNodeWithTag("verify_reindex_convo_input")
             .performScrollTo()
             .performTextInput("convo-verify-42")
@@ -173,5 +187,104 @@ class LabyrinthScreensTest {
         composeTestRule.onNodeWithText("Verified and reindexed 17 message(s).")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun `SpacesRequiredBanner is hidden when encrypted chat is off and dismissible when ineligible`() {
+        var dismissed = false
+        val ineligible = SpacesEligibilityStatus(
+            eligible = false,
+            blueskyDmsAvailable = true,
+            reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+            userMessage = "Your PDS (https://bsky.social) does not yet advertise ATProto Spaces (`com.atproto.space.*`).",
+        )
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                SpacesRequiredBanner(
+                    status = ineligible,
+                    mlsEnabled = false,
+                    onOpenLabyrinthSettings = {},
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("spaces_required_banner").assertDoesNotExist()
+        assertFalse(dismissed)
+    }
+
+    @Test
+    fun `SpacesRequiredBanner shows plain language without jargon and invokes dismiss when enabled on unsupported server`() {
+        var dismissed = false
+        val ineligible = SpacesEligibilityStatus(
+            eligible = false,
+            blueskyDmsAvailable = true,
+            reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+            userMessage = "Your PDS (https://bsky.social) does not yet advertise ATProto Spaces (`com.atproto.space.*`).",
+        )
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                SpacesRequiredBanner(
+                    status = ineligible,
+                    mlsEnabled = true,
+                    onOpenLabyrinthSettings = {},
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("spaces_required_banner").assertIsDisplayed()
+        listOf("Labyrinth", "ATProto Spaces", "PDS", "com.atproto.space", "MLS").forEach { jargon ->
+            assertEquals(
+                "Banner must not expose jargon '$jargon'",
+                0,
+                composeTestRule.onAllNodesWithText(jargon, substring = true, ignoreCase = true)
+                    .fetchSemanticsNodes().size,
+            )
+        }
+        composeTestRule.onNodeWithTag("dismiss_spaces_banner").performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun `LabyrinthBackupScreen default view hides cryptography jargon and QuarantineState avoids sequencer epoch terms`() {
+        val mockClient = mockk<CatbirdMlsClient>(relaxed = true)
+        val manager = createActiveManager(mockClient)
+        val viewModel = LabyrinthViewModel(manager, mockk<AuthRepository>(relaxed = true), Dispatchers.Main.immediate)
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                LabyrinthBackupScreen(
+                    onBack = {},
+                    viewModel = viewModel,
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val forbiddenTerms = listOf(
+            "Labyrinth",
+            "GF(32)",
+            "WebAuthn",
+            "PQ OTC",
+            "ML-KEM",
+            "ATProto Spaces",
+            "Epoch",
+            "PDS",
+        )
+        forbiddenTerms.forEach { jargon ->
+            assertEquals(
+                "Default Encrypted Chat & Backup screen must not expose '$jargon'",
+                0,
+                composeTestRule.onAllNodesWithText(jargon, substring = true, ignoreCase = true)
+                    .fetchSemanticsNodes().size,
+            )
+        }
+
+        val quarantineDesc = QuarantineState("equivocation", null, emptyList()).description
+        assertFalse(quarantineDesc.contains("sequencer", ignoreCase = true))
+        assertFalse(quarantineDesc.contains("epoch", ignoreCase = true))
     }
 }

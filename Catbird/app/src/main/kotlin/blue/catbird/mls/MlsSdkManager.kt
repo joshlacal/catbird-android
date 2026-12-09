@@ -450,19 +450,19 @@ class MlsSdkManager private constructor(
         }
         val eligibility = when {
             scopes == null -> unknownEligibility(
-                "Could not verify this session's granted permissions. Check your connection and retry. Standard Bluesky DMs remain active.",
+                "Could not verify this session's permissions. Check your connection and retry. Standard Bluesky DMs remain active.",
             )
             !missingScopes.isNullOrEmpty() -> SpacesEligibilityStatus(
                 eligible = false,
                 blueskyDmsAvailable = true,
                 reason = SpacesUnavailableReason.MissingOAuthScopes(missingScopes),
-                userMessage = "Reauthorize this account for the required ATProto Spaces permissions (${missingScopes.joinToString(", ")}), then retry. Standard Bluesky DMs remain active.",
+                userMessage = "Sign out and sign back in to grant encrypted chat permissions, then retry. Standard Bluesky DMs remain active.",
             )
             evidence.accountPdsEndpoint.isNullOrBlank() -> unknownEligibility(
-                "Could not verify your account's PDS endpoint. Check your connection and retry. Standard Bluesky DMs remain active.",
+                "Could not reach your account server. Check your connection and retry. Standard Bluesky DMs remain active.",
             )
             evidence.pdsSupportsSpaces == null -> unknownEligibility(
-                "Could not verify ATProto Spaces support at ${evidence.accountPdsEndpoint}. Check your connection and retry. Standard Bluesky DMs remain active.",
+                "Could not check encrypted chat support on your account server. Check your connection and retry. Standard Bluesky DMs remain active.",
             )
             else -> evaluateAccountSpacesEligibility(
                 accountDid = normalizedDid,
@@ -2487,7 +2487,7 @@ class MlsSdkManager private constructor(
                     eligible = false,
                     blueskyDmsAvailable = true,
                     reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
-                    userMessage = "Your PDS (${input.pdsEndpoint}) does not yet advertise ATProto Spaces (`com.atproto.space.*`). Standard Bluesky DMs remain active.",
+                    userMessage = "Encrypted chat is not yet available on your account server. Standard Bluesky DMs remain active.",
                 )
             }
             val missing = REQUIRED_SPACES_OAUTH_SCOPES.filterNot { required ->
@@ -2498,14 +2498,14 @@ class MlsSdkManager private constructor(
                     eligible = false,
                     blueskyDmsAvailable = true,
                     reason = SpacesUnavailableReason.MissingOAuthScopes(missingScopes = missing),
-                    userMessage = "Reauthorize this account for the required ATProto Spaces permissions (${missing.joinToString(", ")}), then retry. Standard Bluesky DMs remain active.",
+                    userMessage = "Sign out and sign back in to grant encrypted chat permissions, then retry. Standard Bluesky DMs remain active.",
                 )
             }
             return SpacesEligibilityStatus(
                 eligible = true,
                 blueskyDmsAvailable = true,
                 reason = SpacesUnavailableReason.Available,
-                userMessage = "ATProto Spaces encrypted chat is available.",
+                userMessage = "Encrypted chat is available.",
             )
         }
 

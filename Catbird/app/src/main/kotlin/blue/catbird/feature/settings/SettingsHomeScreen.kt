@@ -322,7 +322,7 @@ internal fun SettingsHomeContent(
                         isSelected = selectedRoute == Routes.SETTINGS_CHAT,
                     )
                     SettingsRow(
-                        title = "Devices (MLS)",
+                        title = "Devices",
                         icon = Icons.Outlined.Devices,
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
