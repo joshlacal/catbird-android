@@ -4,10 +4,12 @@ import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.composerReduce
+import blue.catbird.feature.composer.state.isBskyPostUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -129,5 +131,40 @@ class ComposerReducerTest {
         var s = initialState()
         s = composerReduce(s, ComposerAction.SetLanguages(listOf("en", "ja", "de", "fr")))
         assertEquals(listOf("en", "ja", "de"), s.languages)
+    }
+
+    @Test
+    fun `attach link routes at protocol post uri to quoteUri`() {
+        val atUri = "at://did:plc:alice123/app.bsky.feed.post/3abc123"
+        assertTrue(isBskyPostUrl(atUri))
+        val s = composerReduce(initialState(), ComposerAction.AttachLink("post-1", atUri))
+        assertEquals(atUri, s.posts[0].quoteUri)
+        assertNull(s.posts[0].linkUrl)
+    }
+
+    @Test
+    fun `setQuote and updateQuotePreview manage preview and dirty state`() {
+        val preview = ComposerQuotePreview(
+            uri = "at://did:plc:alice/app.bsky.feed.post/3q1",
+            cid = "bafyQ1",
+            authorHandle = "alice.bsky.social",
+            text = "Quoted body",
+        )
+        var s = composerReduce(initialState(), ComposerAction.SetQuote("post-1", preview.uri, null))
+        assertEquals(preview.uri, s.posts[0].quoteUri)
+        assertNull(s.posts[0].quotePreview)
+        assertTrue(s.isDirty)
+
+        s = composerReduce(s, ComposerAction.MarkSaved("draft-1"))
+        assertFalse(s.isDirty)
+
+        s = composerReduce(s, ComposerAction.UpdateQuotePreview("post-1", preview))
+        assertEquals(preview, s.posts[0].quotePreview)
+        assertFalse(s.isDirty)
+
+        s = composerReduce(s, ComposerAction.RemoveQuote("post-1"))
+        assertNull(s.posts[0].quoteUri)
+        assertNull(s.posts[0].quotePreview)
+        assertTrue(s.isDirty)
     }
 }

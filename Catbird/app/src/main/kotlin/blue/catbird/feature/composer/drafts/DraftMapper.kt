@@ -5,11 +5,13 @@ import blue.catbird.feature.composer.toAllowUnion
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.CID
 import blue.catbird.petrel.core.types.Language
 import blue.catbird.petrel.core.types.URI
 import blue.catbird.petrel.generated.AppBskyDraftDefsDraft
@@ -19,6 +21,7 @@ import blue.catbird.petrel.generated.AppBskyDraftDefsDraftEmbedGallery
 import blue.catbird.petrel.generated.AppBskyDraftDefsDraftEmbedGalleryItemsDraftEmbedGalleryItemsUnion
 import blue.catbird.petrel.generated.AppBskyDraftDefsDraftEmbedImage
 import blue.catbird.petrel.generated.AppBskyDraftDefsDraftEmbedLocalRef
+import blue.catbird.petrel.generated.AppBskyDraftDefsDraftEmbedRecord
 import blue.catbird.petrel.generated.AppBskyDraftDefsDraftEmbedVideo
 import blue.catbird.petrel.generated.AppBskyDraftDefsDraftPost
 import blue.catbird.petrel.generated.AppBskyDraftDefsDraftPostLabelsUnion
@@ -31,6 +34,7 @@ import blue.catbird.petrel.generated.AppBskyFeedThreadgateListRule
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateMentionRule
 import blue.catbird.petrel.generated.ComAtprotoLabelDefsSelfLabel
 import blue.catbird.petrel.generated.ComAtprotoLabelDefsSelfLabels
+import blue.catbird.petrel.generated.ComAtprotoRepoStrongRef
 import java.io.File
 import java.net.URLDecoder
 import java.util.UUID
@@ -100,13 +104,29 @@ object DraftMapper {
                 else -> null
             }
 
+            // Quoted post -> embedRecords
+            val embedRecords = post.quotePreview?.let { preview ->
+                if (preview.uri.startsWith("at://") && preview.cid.isNotBlank()) {
+                    listOf(
+                        AppBskyDraftDefsDraftEmbedRecord(
+                            record = ComAtprotoRepoStrongRef(
+                                uri = ATProtocolURI(preview.uri),
+                                cid = CID(preview.cid),
+                            )
+                        )
+                    )
+                } else {
+                    null
+                }
+            }
+
             AppBskyDraftDefsDraftPost(
                 text = post.text,
                 labels = labels,
                 embedGallery = embedGallery,
                 embedVideos = embedVideos,
                 embedExternals = embedExternals,
-                embedRecords = null,
+                embedRecords = embedRecords,
             )
         }
 
@@ -209,6 +229,16 @@ object DraftMapper {
                 }
             }
 
+            // Restore Quote record
+            val restoredQuoteRecord = draftPost.embedRecords?.firstOrNull()?.record
+            val quoteUri = restoredQuoteRecord?.uri?.toString()
+            val quotePreview = restoredQuoteRecord?.let { rec ->
+                ComposerQuotePreview(
+                    uri = rec.uri.toString(),
+                    cid = rec.cid.toString(),
+                )
+            }
+
             ComposerPostDraft(
                 id = UUID.randomUUID().toString(),
                 text = draftPost.text,
@@ -217,6 +247,8 @@ object DraftMapper {
                 video = videoState,
                 gif = gif,
                 linkUrl = linkUrl,
+                quoteUri = quoteUri,
+                quotePreview = quotePreview,
             )
         }.ifEmpty { listOf(ComposerPostDraft()) }
 
