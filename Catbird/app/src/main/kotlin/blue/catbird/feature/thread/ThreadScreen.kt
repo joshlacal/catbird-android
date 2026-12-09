@@ -2,12 +2,13 @@ package blue.catbird.feature.thread
 
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.domain.model.toDisplayCount
-import android.widget.Toast
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,14 +47,17 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,13 +104,18 @@ import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.ActionButton
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.InlinePostTranslation
+import blue.catbird.ui.components.LocalPostActionController
+import blue.catbird.ui.components.PostActionFeedback
 import blue.catbird.ui.components.PostEmbed
 import blue.catbird.ui.components.PostMenuActions
+import blue.catbird.ui.components.PostMenuRequest
 import blue.catbird.ui.components.PostMenuSheet
 import blue.catbird.ui.components.PostMenuVisibility
 import blue.catbird.ui.components.PostShareMenu
 import blue.catbird.ui.components.computePostMenuVisibility
 import blue.catbird.ui.components.rememberHighlightedPostText
+import blue.catbird.ui.components.toPostMenuTarget
 import blue.catbird.ui.icons.CatbirdIcons
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -149,7 +158,8 @@ fun ThreadScreen(
     val listState = rememberSaveable(postUri, saver = LazyListState.Saver) { LazyListState() }
     val snackbarHostState = remember { SnackbarHostState() }
     val postShareService = remember(context) { PostShareService(context) }
-    val translationService = remember(context) { TranslationService(context) }
+    val translationService = viewModel.translationService
+    val postActionController = LocalPostActionController.current
 
     var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
     var menuPostUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -174,6 +184,71 @@ fun ThreadScreen(
                 message = error,
                 duration = SnackbarDuration.Short,
             )
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.actionFeedback.collect { feedback ->
+            when (feedback) {
+                is PostActionFeedback.Success -> {
+                    snackbarHostState.showSnackbar(
+                        message = feedback.message,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+                is PostActionFeedback.Error -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = feedback.message,
+                        actionLabel = if (feedback.retry != null) "Retry" else null,
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        feedback.retry?.invoke()
+                    }
+                }
+            }
+        }
+    }
+
+    val openPostMenu: (AppBskyFeedDefsPostView) -> Unit = { targetPost ->
+        if (postActionController != null) {
+            val record = decodePostRecord(targetPost)
+            val copyable = if (record != null) postShareService.copyPostText(record) else ""
+            val target = targetPost.toPostMenuTarget(
+                record = record,
+                quoteEmbed = viewModel.quoteEmbedOf(targetPost),
+                copyableText = copyable,
+            )
+            postActionController.openMenu(
+                PostMenuRequest(
+                    target = target,
+                    threadRootUri = viewModel.postUri,
+                    onTranslateOverride = {
+                        if (record?.text?.isNotBlank() == true) {
+                            viewModel.translatePost(
+                                postUri = targetPost.uri.value,
+                                text = record.text,
+                                sourceLangHints = record.langs?.map { it.toString() }.orEmpty(),
+                            )
+                        }
+                    },
+                    onPostDeleted = {
+                        if (targetPost.uri.value == viewModel.postUri) {
+                            onBack()
+                        }
+                    },
+                )
+            )
+        } else {
+            menuPostUri = targetPost.uri.value
+        }
+    }
+
+    val openPostShare: (AppBskyFeedDefsPostView) -> Unit = { targetPost ->
+        if (postActionController != null) {
+            postActionController.openShare(targetPost.toPostMenuTarget())
+        } else {
+            sharePostUri = targetPost.uri.value
         }
     }
 
@@ -246,27 +321,56 @@ fun ThreadScreen(
                                     val postView = item.item.post
                                     if (postView != null) {
                                         if (item.isAnchor) {
-                                            RootPostItem(
-                                                post = postView,
-                                                translationService = translationService,
-                                                onPostClick = onPostClick,
-                                                onAuthorClick = { onAuthorClick(postView.author.did.toString()) },
-                                                onReplyClick = { onReplyToPost(postView.uri.value) },
-                                                onLikeClick = { viewModel.toggleLike(postView) },
-                                                onRepostClick = { viewModel.toggleRepost(postView) },
-                                                onQuoteClick = { onQuotePost(postView.uri.value) },
-                                                onBookmarkClick = { viewModel.toggleBookmark(postView) },
-                                                onShareClick = { sharePostUri = postView.uri.value },
-                                                onOverflowClick = { menuPostUri = postView.uri.value },
-                                                onLikedByClick = { onLikedByClick(postView.uri.value) },
-                                                onRepostedByClick = { onRepostedByClick(postView.uri.value) },
-                                                onQuotesClick = { onQuotesClick(postView.uri.value) },
-                                            )
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                RootPostItem(
+                                                    post = postView,
+                                                    translationService = translationService,
+                                                    onRetryTranslate = {
+                                                        val rec = decodePostRecord(postView)
+                                                        if (rec?.text?.isNotBlank() == true) {
+                                                            viewModel.translatePost(
+                                                                postUri = postView.uri.value,
+                                                                text = rec.text,
+                                                                sourceLangHints = rec.langs?.map { it.toString() }.orEmpty(),
+                                                            )
+                                                        }
+                                                    },
+                                                    onPostClick = onPostClick,
+                                                    onAuthorClick = { onAuthorClick(postView.author.did.toString()) },
+                                                    onReplyClick = { onReplyToPost(postView.uri.value) },
+                                                    onLikeClick = { viewModel.toggleLike(postView) },
+                                                    onRepostClick = { viewModel.toggleRepost(postView) },
+                                                    onQuoteClick = { onQuotePost(postView.uri.value) },
+                                                    onBookmarkClick = { viewModel.toggleBookmark(postView) },
+                                                    onShareClick = { openPostShare(postView) },
+                                                    onOverflowClick = { openPostMenu(postView) },
+                                                    onLikedByClick = { onLikedByClick(postView.uri.value) },
+                                                    onRepostedByClick = { onRepostedByClick(postView.uri.value) },
+                                                    onQuotesClick = { onQuotesClick(postView.uri.value) },
+                                                )
+                                                ThreadControlsBar(
+                                                    currentSort = sort,
+                                                    currentView = view,
+                                                    isReloading = uiState.isLoading,
+                                                    onSortChange = viewModel::setSort,
+                                                    onViewChange = viewModel::setView,
+                                                )
+                                            }
                                         } else {
                                             ThreadRowItem(
                                                 item = item,
                                                 viewMode = view,
                                                 translationService = translationService,
+                                                onRetryTranslate = {
+                                                    val rec = decodePostRecord(postView)
+                                                    if (rec?.text?.isNotBlank() == true) {
+                                                        viewModel.translatePost(
+                                                            postUri = postView.uri.value,
+                                                            text = rec.text,
+                                                            sourceLangHints = rec.langs?.map { it.toString() }.orEmpty(),
+                                                        )
+                                                    }
+                                                },
                                                 onPostClick = { onPostClick(postView.uri.value) },
                                                 onQuotePostClick = onPostClick,
                                                 onToggleCollapse = { viewModel.toggleBranchCollapse(postView.uri.value) },
@@ -276,8 +380,8 @@ fun ThreadScreen(
                                                 onRepostClick = { viewModel.toggleRepost(postView) },
                                                 onQuoteClick = { onQuotePost(postView.uri.value) },
                                                 onBookmarkClick = { viewModel.toggleBookmark(postView) },
-                                                onShareClick = { sharePostUri = postView.uri.value },
-                                                onOverflowClick = { menuPostUri = postView.uri.value },
+                                                onShareClick = { openPostShare(postView) },
+                                                onOverflowClick = { openPostMenu(postView) },
                                             )
                                         }
                                     }
@@ -320,16 +424,19 @@ fun ThreadScreen(
         }
     }
 
-    // Overflows & Sheets
+    // Fallback Overflows & Sheets (used only when ThreadScreen is mounted outside PostActionControllerHost)
     val threadCoroutineScope = rememberCoroutineScope()
     menuPost?.let { post ->
         val record = remember(post) { decodePostRecord(post) }
-        val visibility = remember(post, record, hiddenPosts) {
+        val quoteEmbed = remember(post, uiState.viewerDid) { viewModel.quoteEmbedOf(post) }
+        val visibility = remember(post, record, uiState.viewerDid, hiddenPosts, uiState.threadgateHiddenReplies, quoteEmbed) {
             computePostMenuVisibility(
                 post = post,
                 record = record,
-                viewerDid = null,
+                viewerDid = uiState.viewerDid,
                 hiddenPosts = hiddenPosts,
+                threadgateHiddenReplies = uiState.threadgateHiddenReplies,
+                quoteEmbed = quoteEmbed,
             )
         }
 
@@ -340,53 +447,49 @@ fun ThreadScreen(
             actions = PostMenuActions(
                 onTranslate = {
                     if (record?.text?.isNotBlank() == true) {
-                        threadCoroutineScope.launch {
-                            translationService.translate(
-                                key = post.uri.value,
-                                text = record.text,
-                                sourceLangHints = record.langs?.map { it.toString() }.orEmpty()
-                            )
-                        }
+                        viewModel.translatePost(
+                            postUri = post.uri.value,
+                            text = record.text,
+                            sourceLangHints = record.langs?.map { it.toString() }.orEmpty(),
+                        )
                     }
                 },
                 onCopyText = {
                     if (record != null) {
                         val text = postShareService.copyPostText(record)
                         postShareService.copyToClipboard("Post text", text)
-                        Toast.makeText(context, "Copied post text", Toast.LENGTH_SHORT).show()
+                        threadCoroutineScope.launch {
+                            snackbarHostState.showSnackbar("Copied post text", duration = SnackbarDuration.Short)
+                        }
                     }
                 },
                 onMuteThread = {
-                    viewModel.toggleThreadMute(post, record) { muted ->
-                        val msg = if (muted) "You will no longer receive notifications for this thread"
-                        else "You will now receive notifications for this thread"
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                    }
+                    viewModel.toggleThreadMute(post, record)
                 },
                 onMuteWords = {
-                    Toast.makeText(context, "Muted words can be managed in Settings", Toast.LENGTH_SHORT).show()
+                    threadCoroutineScope.launch {
+                        snackbarHostState.showSnackbar("Muted words can be managed in Settings", duration = SnackbarDuration.Short)
+                    }
                 },
                 onHideForMe = {
                     viewModel.hidePostForMe(post.uri.value)
-                    Toast.makeText(context, "Post hidden", Toast.LENGTH_SHORT).show()
                 },
                 onToggleReplyVisibility = {
                     val hide = !visibility.isReplyHiddenByThreadgate
                     viewModel.toggleReplyVisibility(post.uri.value, hide)
-                    Toast.makeText(context, if (hide) "Reply hidden for everyone" else "Reply visible for everyone", Toast.LENGTH_SHORT).show()
                 },
                 onToggleQuoteDetach = {
-                    val detach = !visibility.quoteDetached
-                    viewModel.toggleQuoteDetach(quotingPostUri = viewModel.postUri, quotedPostUri = post.uri.value, detach = detach)
-                    Toast.makeText(context, if (detach) "Quote detached" else "Quote re-attached", Toast.LENGTH_SHORT).show()
+                    val quotedUri = quoteEmbed?.quotedUri
+                    if (quotedUri != null) {
+                        val detach = !visibility.quoteDetached
+                        viewModel.toggleQuoteDetach(quotingPostUri = post.uri.value, quotedPostUri = quotedUri, detach = detach)
+                    }
                 },
                 onMuteAuthor = {
                     viewModel.muteAuthor(post.author.did.toString())
-                    Toast.makeText(context, "Account muted", Toast.LENGTH_SHORT).show()
                 },
                 onBlockAuthor = {
                     viewModel.blockAuthor(post.author.did.toString())
-                    Toast.makeText(context, "Account blocked", Toast.LENGTH_SHORT).show()
                 },
                 onReport = {
                     reportingPostSubject = ReportSubject.Post(post.uri.value, post.cid.value)
@@ -394,14 +497,12 @@ fun ThreadScreen(
                 onPin = {
                     val pin = !visibility.isPinned
                     viewModel.setPinnedPost(post.uri.value, post.cid.value, pin)
-                    Toast.makeText(context, if (pin) "Pinned to profile" else "Unpinned from profile", Toast.LENGTH_SHORT).show()
                 },
                 onEditInteractionSettings = {
                     editInteractionSettingsPostUri = post.uri.value
                 },
                 onDelete = {
                     viewModel.deletePost(post.uri.value) {
-                        Toast.makeText(context, "Post deleted", Toast.LENGTH_SHORT).show()
                         if (post.uri.value == viewModel.postUri) {
                             onBack()
                         }
@@ -413,7 +514,6 @@ fun ThreadScreen(
     }
 
     sharePost?.let { post ->
-        val record = remember(post) { decodePostRecord(post) }
         val labels = post.labels?.map { it.`val` }.orEmpty()
         PostShareMenu(
             postUri = post.uri.value,
@@ -423,7 +523,9 @@ fun ThreadScreen(
             onDismiss = { sharePostUri = null },
             onSendInChat = { _, _, url ->
                 postShareService.copyToClipboard("Post Link", url)
-                Toast.makeText(context, "Link ready to paste in chat", Toast.LENGTH_SHORT).show()
+                threadCoroutineScope.launch {
+                    snackbarHostState.showSnackbar("Link copied to clipboard", duration = SnackbarDuration.Short)
+                }
             }
         )
     }
@@ -444,9 +546,65 @@ fun ThreadScreen(
 }
 
 @Composable
+private fun ThreadControlsBar(
+    currentSort: ThreadSortOption,
+    currentView: ThreadViewOption,
+    isReloading: Boolean,
+    onSortChange: (ThreadSortOption) -> Unit,
+    onViewChange: (ThreadViewOption) -> Unit,
+) {
+    val isTopSelected = currentSort == ThreadSortOption.HOTNESS ||
+        currentSort == ThreadSortOption.MOST_LIKES ||
+        currentSort == ThreadSortOption.RANDOM
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("thread_controls_bar"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = currentView == ThreadViewOption.TREE,
+                onClick = { onViewChange(ThreadViewOption.TREE) },
+                label = { Text("Threaded") },
+            )
+            FilterChip(
+                selected = currentView == ThreadViewOption.LINEAR,
+                onClick = { onViewChange(ThreadViewOption.LINEAR) },
+                label = { Text("Linear") },
+            )
+            FilterChip(
+                selected = isTopSelected,
+                onClick = { onSortChange(ThreadSortOption.HOTNESS) },
+                label = { Text("Top") },
+            )
+            FilterChip(
+                selected = currentSort == ThreadSortOption.NEWEST,
+                onClick = { onSortChange(ThreadSortOption.NEWEST) },
+                label = { Text("Newest") },
+            )
+            FilterChip(
+                selected = currentSort == ThreadSortOption.OLDEST,
+                onClick = { onSortChange(ThreadSortOption.OLDEST) },
+                label = { Text("Oldest") },
+            )
+        }
+        if (isReloading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    }
+}
+
+@Composable
 private fun RootPostItem(
     post: AppBskyFeedDefsPostView,
     translationService: TranslationService,
+    onRetryTranslate: () -> Unit,
     onPostClick: (String) -> Unit,
     onAuthorClick: () -> Unit,
     onReplyClick: () -> Unit,
@@ -569,42 +727,11 @@ private fun RootPostItem(
         }
 
         // Inline translation result if available
-        when (val state = translationState) {
-            is TranslationService.TranslationState.Success -> {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = "Translated from ${state.sourceLang.uppercase()}:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = state.translatedText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                }
-            }
-            is TranslationService.TranslationState.Loading -> {
-                Row(
-                    modifier = Modifier.padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Translating…", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            else -> Unit
-        }
+        InlinePostTranslation(
+            state = translationState,
+            onHide = { translationService.clear(post.uri.value) },
+            onRetry = onRetryTranslate,
+        )
 
         ThreadPostEmbed(
             post = post,
@@ -784,6 +911,7 @@ private fun ThreadRowItem(
     item: ThreadDisplayItem.Post,
     viewMode: ThreadViewOption,
     translationService: TranslationService,
+    onRetryTranslate: () -> Unit,
     onPostClick: () -> Unit,
     onQuotePostClick: (String) -> Unit = {},
     onToggleCollapse: () -> Unit,
@@ -798,6 +926,7 @@ private fun ThreadRowItem(
 ) {
     val post = item.item.post ?: return
     val text = extractText(post)
+    val translationState by translationService.stateFor(post.uri.value).collectAsStateWithLifecycle()
     val depthIndent = if (viewMode == ThreadViewOption.TREE && item.depth > 0) {
         (item.depth.coerceAtMost(6) * 12).dp
     } else {
@@ -950,6 +1079,12 @@ private fun ThreadRowItem(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
+
+                InlinePostTranslation(
+                    state = translationState,
+                    onHide = { translationService.clear(post.uri.value) },
+                    onRetry = onRetryTranslate,
+                )
 
                 ThreadPostEmbed(
                     post = post,
