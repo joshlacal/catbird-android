@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Repository pre-commit hook for catbird-android.
+# Install with: Catbird/scripts/install-git-hooks.sh (or git config core.hooksPath .githooks)
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# 1. Secret and keystore hygiene guardrail (strict fail-closed).
+(cd "$REPO_ROOT" && bash "$REPO_ROOT/Catbird/scripts/check-secret-hygiene.sh" --staged)

@@ -65,7 +65,7 @@ adb logcat -v threadtime -b main -b crash AndroidRuntime:E blue.catbird.debug:V 
 ./scripts/catbird-logs.sh --filter MLSRust
 ```
 
-`local.properties` must point at the Android SDK (and NDK, required for `:mlsffi`). Do not commit it, keystores, or secrets.
+`local.properties` must point at the Android SDK (and NDK, required for `:mlsffi`). Do not commit `local.properties`, `keystore.properties`, `google-services.json`, keystores (`*.keystore`, `*.jks`, `*.p12`), or secrets — enforced by root `.gitignore`, `.githooks/pre-commit` (`./scripts/install-git-hooks.sh`), and `.github/workflows/secret-hygiene.yml` (`./scripts/check-secret-hygiene.sh --tracked`).
 
 ### Brand-token codegen (preBuild)
 
