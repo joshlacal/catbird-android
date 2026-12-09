@@ -2,6 +2,7 @@ package blue.catbird.services.deeplink
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.IntentCompat
 
 /**
  * Result of parsing a share intent.
@@ -56,8 +57,8 @@ object ShareIntentHandler {
       }
 
       type.startsWith("image/") -> {
-        @Suppress("DEPRECATION")
-        val imageUri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        val imageUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+          ?: firstClipUri(intent)
         if (imageUri != null) {
           val text = intent.getStringExtra(Intent.EXTRA_TEXT)
           ShareIntentResult.ShareImage(imageUri, text)
@@ -67,8 +68,8 @@ object ShareIntentHandler {
       }
 
       type.startsWith("video/") -> {
-        @Suppress("DEPRECATION")
-        val videoUri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        val videoUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+          ?: firstClipUri(intent)
         if (videoUri != null) {
           val text = intent.getStringExtra(Intent.EXTRA_TEXT)
           ShareIntentResult.ShareVideo(videoUri, text)
@@ -80,16 +81,36 @@ object ShareIntentHandler {
       else -> ShareIntentResult.Unsupported
     }
   }
+
   private fun handleSendMultiple(intent: Intent): ShareIntentResult {
     val type = intent.type ?: return ShareIntentResult.Unsupported
     if (!type.startsWith("image/")) return ShareIntentResult.Unsupported
 
-    @Suppress("DEPRECATION")
-    val uris = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
-    if (uris.isNullOrEmpty()) return ShareIntentResult.Unsupported
+    val uris = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+      ?.filterNotNull()
+      ?.takeIf { it.isNotEmpty() }
+      ?: allClipUris(intent)
+    if (uris.isEmpty()) return ShareIntentResult.Unsupported
 
     val text = intent.getStringExtra(Intent.EXTRA_TEXT)
     return ShareIntentResult.ShareImages(uris, text)
+  }
+
+  private fun firstClipUri(intent: Intent): Uri? {
+    val clip = intent.clipData ?: return null
+    for (i in 0 until clip.itemCount) {
+      clip.getItemAt(i)?.uri?.let { return it }
+    }
+    return null
+  }
+
+  private fun allClipUris(intent: Intent): List<Uri> {
+    val clip = intent.clipData ?: return emptyList()
+    return buildList {
+      for (i in 0 until clip.itemCount) {
+        clip.getItemAt(i)?.uri?.let { add(it) }
+      }
+    }
   }
 
   private fun handleView(intent: Intent): ShareIntentResult {

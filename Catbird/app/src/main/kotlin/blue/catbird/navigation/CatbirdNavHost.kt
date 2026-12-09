@@ -607,6 +607,16 @@ fun CatbirdNavHost(
                     type = NavType.BoolType
                     defaultValue = false
                 },
+                navArgument("sharedImageUris") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("sharedVideoUri") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
             )
         ) { backStackEntry ->
             val replyToUri = backStackEntry.arguments?.getString("replyToUri")?.let {
@@ -621,11 +631,19 @@ fun CatbirdNavHost(
             val initialText = backStackEntry.arguments?.getString("initialText")?.let {
                 if (it == "{initialText}") null else runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
             }
+            val sharedImageUris = backStackEntry.arguments?.getString("sharedImageUris")?.takeUnless {
+                it == "{sharedImageUris}" || it.isBlank()
+            }
+            val sharedVideoUri = backStackEntry.arguments?.getString("sharedVideoUri")?.takeUnless {
+                it == "{sharedVideoUri}" || it.isBlank()
+            }
 
             backStackEntry.arguments?.putString("replyToUri", replyToUri)
             backStackEntry.arguments?.putString("quoteUri", quoteUri)
             backStackEntry.arguments?.putString("mention", mention)
             backStackEntry.arguments?.putString("initialText", initialText)
+            backStackEntry.arguments?.putString("sharedImageUris", sharedImageUris)
+            backStackEntry.arguments?.putString("sharedVideoUri", sharedVideoUri)
 
             PostComposerScreen(
                 onClose = { navController.popBackStack() },
