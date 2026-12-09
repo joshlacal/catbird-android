@@ -39,10 +39,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
+import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.settings.ThemeMode
 import blue.catbird.mls.MLSInitializer
 import blue.catbird.navigation.DeepLinkHandler
+import blue.catbird.navigation.Routes
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.theme.CatbirdTheme
@@ -298,8 +300,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    // Process pending deep link once navController is ready, authenticated, resumed, and unlocked
-                    LaunchedEffect(controller, isAuthenticated, isAppLocked, isActivityResumed, pendingDeepLink) {
+                    // Process pending deep link once navController is ready, auth resolves, resumed, and unlocked
+                    LaunchedEffect(controller, authState, isAppLocked, isActivityResumed, pendingDeepLink) {
                         tryExecutePendingDeepLink()
                     }
                 }
@@ -382,15 +384,27 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val controller = navController ?: return
+        val currentAuthState = authRepository.authState.value
         if (!canExecuteDeepLinkNavigation(
-                authState = authRepository.authState.value,
+                authState = currentAuthState,
                 isAppLocked = biometricAuthManager.isAppLocked.value,
                 isResumed = isActivityResumed,
+                route = route,
+                requiredDid = result.requiredDid,
             )
         ) {
             return
         }
         pendingDeepLink = null
+
+        if (currentAuthState !is AuthState.Authenticated) {
+            val resolved = resolveUnauthenticatedStarterPackRoute(route) ?: return
+            resolved.pendingContext?.let { context ->
+                settingsRepository.pendingStarterPack = context
+            }
+            DeepLinkHandler.navigate(controller, resolved.landingRoute)
+            return
+        }
 
         val requiredDid = result.requiredDid
         val currentDid = accountManager.currentDid.value
@@ -476,10 +490,71 @@ class MainActivity : AppCompatActivity() {
         var askedThisSession = false
         private const val TAG = "MainActivity"
 
+        internal data class UnauthenticatedStarterPackTarget(
+            val landingRoute: String,
+            val pendingContext: PendingStarterPackContext? = null,
+        )
+
         internal fun canExecuteDeepLinkNavigation(
             authState: AuthState,
             isAppLocked: Boolean,
             isResumed: Boolean = true,
-        ): Boolean = authState is AuthState.Authenticated && !isAppLocked && isResumed
+            route: String? = null,
+            requiredDid: String? = null,
+        ): Boolean {
+            if (isAppLocked || !isResumed) return false
+            if (authState is AuthState.Authenticated) return true
+            if (authState is AuthState.Unauthenticated && requiredDid == null && route != null) {
+                return resolveUnauthenticatedStarterPackRoute(route) != null
+            }
+            return false
+        }
+
+        internal fun resolveUnauthenticatedStarterPackRoute(rawRoute: String): UnauthenticatedStarterPackTarget? {
+            val trimmed = rawRoute.trim()
+            if (trimmed.isEmpty() || trimmed.contains('#') || trimmed.contains('\\')) return null
+
+            val base = trimmed.substringBefore('?')
+            val query = trimmed.substringAfter('?', "")
+            val landingBase = Routes.STARTER_PACK_LANDING.substringBefore('?')
+
+            if (base == landingBase) {
+                return UnauthenticatedStarterPackTarget(landingRoute = trimmed)
+            }
+
+            val parts = base.split('/')
+            if (parts.size != 3 || parts[0] != "starterpack") return null
+
+            if (parts[1] == "short") {
+                if (query.isNotEmpty()) return null
+                val rawCode = parts[2]
+                if (rawCode.isBlank() || rawCode == "." || rawCode == "..") return null
+                val code = Routes.decodeRouteParam(rawCode).trim()
+                if (code.isEmpty() || code == "." || code == ".." || code.contains('/')) return null
+                return UnauthenticatedStarterPackTarget(
+                    landingRoute = Routes.starterPackLanding(shortCode = code),
+                    pendingContext = PendingStarterPackContext(shortCode = code),
+                )
+            }
+
+            if (parts[1] == "wizard") return null
+            if (query.isNotEmpty() && query != "new=true" && query != "new=false") return null
+
+            val rawDid = parts[1]
+            val rawRkey = parts[2]
+            if (rawDid.isBlank() || rawRkey.isBlank() || rawDid == "." || rawDid == ".." || rawRkey == "." || rawRkey == "..") {
+                return null
+            }
+            val did = Routes.decodeRouteParam(rawDid).trim()
+            val rkey = Routes.decodeRouteParam(rawRkey).trim()
+            if (did.isEmpty() || rkey.isEmpty() || did == "." || did == ".." || rkey == "." || rkey == ".." || did.contains('/') || rkey.contains('/')) {
+                return null
+            }
+            val atUri = "at://$did/app.bsky.graph.starterpack/$rkey"
+            return UnauthenticatedStarterPackTarget(
+                landingRoute = Routes.starterPackLanding(uri = atUri),
+                pendingContext = PendingStarterPackContext(uri = atUri),
+            )
+        }
     }
 }

@@ -21,8 +21,6 @@
     <string name="onboarding_choose_interests">Select topics that interest you to personalize your feed and recommendations.</string>
     <string name="onboarding_accounts">Find people to follow</string>
     <string name="onboarding_packs">Starter Packs</string>
-    <string name="onboarding_finished">Welcome to Catbird!</string>
-    <string name="onboarding_finished_detail">Your feeds and following lists are ready. You can always discover more people, custom feeds, and starter packs anytime.</string>
     <string name="onboarding_accounts_empty">No suggestions available right now. You can skip this step.</string>
     <string name="onboarding_packs_empty">No starter packs found. You can proceed to the next step.</string>
     <string name="onboarding_back">Back</string>

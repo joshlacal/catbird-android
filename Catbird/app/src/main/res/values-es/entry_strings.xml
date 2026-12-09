@@ -19,8 +19,6 @@
     <string name="onboarding_choose_interests">Selecciona temas que te interesen para personalizar tu feed y tus recomendaciones.</string>
     <string name="onboarding_accounts">Encuentra personas a las que seguir</string>
     <string name="onboarding_packs">Paquetes de inicio</string>
-    <string name="onboarding_finished">¡Te damos la bienvenida a Catbird!</string>
-    <string name="onboarding_finished_detail">Tus feeds y listas de cuentas seguidas están listos. Siempre puedes descubrir más personas, feeds personalizados y paquetes de inicio en cualquier momento.</string>
     <string name="onboarding_accounts_empty">No hay sugerencias disponibles ahora mismo. Puedes omitir este paso.</string>
     <string name="onboarding_packs_empty">No se encontraron paquetes de inicio. Puedes continuar al siguiente paso.</string>
     <string name="onboarding_back">Atrás</string>
@@ -48,6 +46,7 @@
     <string name="starter_pack_short_resolve_error">No se pudo abrir ese enlace de paquete de inicio.</string>
     <plurals name="onboarding_joined">
         <item quantity="one">%1$d unido</item>
+        <item quantity="many">%1$d unidos</item>
         <item quantity="other">%1$d unidos</item>
     </plurals>
 </resources>

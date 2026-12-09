@@ -72,15 +72,14 @@ object DeepLinkHandler {
                     return parseCatbirdUri(host, directShareUri)
                 }
             }
-            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-            val hasStream = intent.hasExtra(Intent.EXTRA_STREAM)
-            val route = Routes.composer(initialText = text, openGallery = hasStream)
-            return DeepLinkResult(route = route, shareText = text)
         }
-        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
-            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-            val route = Routes.composer(initialText = text, openGallery = true)
-            return DeepLinkResult(route = route, shareText = text)
+        if (ShareIntentParser.isShareAction(intent)) {
+            ShareIntentParser.toComposerRoute(intent)?.let { route ->
+                return DeepLinkResult(
+                    route = route,
+                    shareText = ShareIntentParser.parse(intent)?.text,
+                )
+            }
         }
 
         val uri = intent.data ?: return DeepLinkResult()

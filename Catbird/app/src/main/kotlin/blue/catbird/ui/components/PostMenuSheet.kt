@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeMute
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
@@ -28,8 +30,6 @@ import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.VolumeMute
-import androidx.compose.material.icons.outlined.VolumeOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -253,7 +253,7 @@ fun PostMenuSheet(
             ) {
                 Column {
                     MenuItem(
-                        icon = if (visibility.isThreadMuted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeMute,
+                        icon = if (visibility.isThreadMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeMute,
                         text = if (visibility.isThreadMuted) "Unmute thread" else "Mute thread",
                         onClick = {
                             actions.onMuteThread()
@@ -267,7 +267,7 @@ fun PostMenuSheet(
                     )
 
                     MenuItem(
-                        icon = Icons.Outlined.VolumeMute,
+                        icon = Icons.AutoMirrored.Outlined.VolumeMute,
                         text = "Mute words & tags",
                         onClick = {
                             actions.onMuteWords()
@@ -345,7 +345,7 @@ fun PostMenuSheet(
                 ) {
                     Column {
                         MenuItem(
-                            icon = Icons.Outlined.VolumeMute,
+                            icon = Icons.AutoMirrored.Outlined.VolumeMute,
                             text = if (visibility.isAuthorMuted) "Unmute @$handle" else "Mute @$handle",
                             onClick = {
                                 actions.onMuteAuthor()

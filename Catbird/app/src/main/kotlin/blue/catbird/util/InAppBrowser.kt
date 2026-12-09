@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.net.toUri
 import timber.log.Timber
 import java.util.Locale
 
@@ -20,13 +21,13 @@ object InAppBrowser {
         if (url.isEmpty() || url != url.trim() || url.any { it.isISOControl() }) {
             return null
         }
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        val uri = runCatching { url.toUri() }.getOrNull() ?: return null
         val rawScheme = uri.scheme?.takeIf { it.isNotEmpty() } ?: return null
         val scheme = rawScheme.lowercase(Locale.ROOT)
         return when (scheme) {
             in ACTION_SCHEMES -> {
                 if (uri.schemeSpecificPart?.trim().isNullOrEmpty()) return null
-                if (rawScheme == scheme) uri else Uri.parse("$scheme:${url.substring(rawScheme.length + 1)}")
+                if (rawScheme == scheme) uri else "$scheme:${url.substring(rawScheme.length + 1)}".toUri()
             }
             in WEB_SCHEMES -> {
                 if (!url.startsWith("$rawScheme://")) return null
@@ -58,7 +59,7 @@ object InAppBrowser {
     fun openUrl(context: Context, url: String, useInApp: Boolean = true) {
         val uri = parseAllowedUri(url)
         if (uri == null) {
-            val rejectedScheme = runCatching { Uri.parse(url.trim()).scheme?.lowercase(Locale.ROOT) }
+            val rejectedScheme = runCatching { url.trim().toUri().scheme?.lowercase(Locale.ROOT) }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
                 ?: "<missing>"

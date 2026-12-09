@@ -17,6 +17,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import android.widget.Toast
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeMute
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
@@ -55,7 +57,6 @@ import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material.icons.outlined.VolumeMute
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -564,7 +565,7 @@ fun PostCard(
                                     DropdownMenuItem(
                                         leadingIcon = {
                                             Icon(
-                                                imageVector = Icons.Outlined.VolumeMute,
+                                                imageVector = Icons.AutoMirrored.Outlined.VolumeMute,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp),
                                             )
@@ -667,8 +668,9 @@ fun PostCard(
                             onReplyClick()
                         },
                     )
+                    val semanticColors = LocalCatbirdSemanticColors.current
                     val isReposted = post.repostUri != null
-                    val repostColor = if (isReposted) Color(0xFF30A46C) else MaterialTheme.colorScheme.onSurfaceVariant
+                    val repostColor = if (isReposted) semanticColors.repost else MaterialTheme.colorScheme.onSurfaceVariant
                     var showRepostMenu by remember { mutableStateOf(false) }
                     Box {
                         ActionButton(
@@ -676,7 +678,7 @@ fun PostCard(
                             count = post.repostCount,
                             contentDescription = "Repost",
                             tint = repostColor,
-                            activeContainerColor = Color(0xFF30A46C).copy(alpha = 0.14f),
+                            activeContainerColor = semanticColors.repost.copy(alpha = 0.14f),
                             isActive = isReposted,
                             onClick = {
                                 hapticController.performTap()
@@ -727,7 +729,7 @@ fun PostCard(
                     }
                     val isLiked = post.likeUri != null
                     val (likeIcon, likeColor) = if (isLiked) {
-                        Icons.Filled.Favorite to Color(0xFFE5484D)
+                        Icons.Filled.Favorite to semanticColors.like
                     } else {
                         CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
                     }
@@ -736,7 +738,7 @@ fun PostCard(
                         count = post.likeCount,
                         contentDescription = "Like",
                         tint = likeColor,
-                        activeContainerColor = Color(0xFFE5484D).copy(alpha = 0.14f),
+                        activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
                         isActive = isLiked,
                         onClick = {
                             hapticController.performSuccess()

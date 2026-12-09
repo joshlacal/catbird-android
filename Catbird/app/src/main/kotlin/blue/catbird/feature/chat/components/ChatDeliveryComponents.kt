@@ -62,8 +62,8 @@ internal fun MessageDeliveryFooter(
     timestampMs: Long,
     deliveryStatus: MessageDeliveryStatus,
     isOwn: Boolean,
-    onRetryClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onRetryClick: (() -> Unit)? = null,
 ) {
     val isFailed = deliveryStatus.isFailed
     Row(

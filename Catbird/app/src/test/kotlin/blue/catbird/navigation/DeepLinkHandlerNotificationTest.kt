@@ -191,4 +191,155 @@ class DeepLinkHandlerNotificationTest {
         assertFalse(MainActivity.canExecuteDeepLinkNavigation(AuthState.Authenticated("did:plc:alice"), isAppLocked = false, isResumed = false))
         assertTrue(MainActivity.canExecuteDeepLinkNavigation(AuthState.Authenticated("did:plc:alice"), isAppLocked = false, isResumed = true))
     }
+
+    @Test
+    fun `MainActivity allows logged-out starter pack landing routes while blocking all other unauthenticated routes`() {
+        val landingRoute = Routes.starterPackLanding(uri = "at://did:plc:alice/app.bsky.graph.starterpack/3labc")
+        val starterPackRoute = Routes.starterPack("at://did:plc:alice/app.bsky.graph.starterpack/3labc")
+        val shortPackRoute = Routes.starterPackShort("AbCdEf123")
+
+        // Allowed when Unauthenticated, unlocked, resumed, and no account-switch requiredDid
+        assertTrue(
+            MainActivity.canExecuteDeepLinkNavigation(
+                authState = AuthState.Unauthenticated,
+                isAppLocked = false,
+                isResumed = true,
+                route = landingRoute,
+            ),
+        )
+        assertTrue(
+            MainActivity.canExecuteDeepLinkNavigation(
+                authState = AuthState.Unauthenticated,
+                isAppLocked = false,
+                isResumed = true,
+                route = starterPackRoute,
+            ),
+        )
+        assertTrue(
+            MainActivity.canExecuteDeepLinkNavigation(
+                authState = AuthState.Unauthenticated,
+                isAppLocked = false,
+                isResumed = true,
+                route = shortPackRoute,
+            ),
+        )
+
+        // Starter pack routes map to StarterPackLanding with preserved PendingStarterPackContext
+        val resolvedFull = MainActivity.resolveUnauthenticatedStarterPackRoute(starterPackRoute)
+        assertEquals(landingRoute, resolvedFull?.landingRoute)
+        assertEquals("at://did:plc:alice/app.bsky.graph.starterpack/3labc", resolvedFull?.pendingContext?.uri)
+
+        val resolvedShort = MainActivity.resolveUnauthenticatedStarterPackRoute(shortPackRoute)
+        assertEquals(Routes.starterPackLanding(shortCode = "AbCdEf123"), resolvedShort?.landingRoute)
+        assertEquals("AbCdEf123", resolvedShort?.pendingContext?.shortCode)
+
+        // Blocked while Loading, app-locked, paused/not-resumed, or carrying requiredDid
+        assertFalse(
+            MainActivity.canExecuteDeepLinkNavigation(
+                authState = AuthState.Loading,
+                isAppLocked = false,
+                isResumed = true,
+                route = landingRoute,
+            ),
+        )
+        assertFalse(
+            MainActivity.canExecuteDeepLinkNavigation(
+                authState = AuthState.Unauthenticated,
+                isAppLocked = true,
+                isResumed = true,
+                route = landingRoute,
+            ),
+        )
+        assertFalse(
+            MainActivity.canExecuteDeepLinkNavigation(
+                authState = AuthState.Unauthenticated,
+                isAppLocked = false,
+                isResumed = false,
+                route = landingRoute,
+            ),
+        )
+        assertFalse(
+            MainActivity.canExecuteDeepLinkNavigation(
+                authState = AuthState.Unauthenticated,
+                isAppLocked = false,
+                isResumed = true,
+                route = landingRoute,
+                requiredDid = "did:plc:victim",
+            ),
+        )
+
+        // Strictly block all authenticated, notification, composer, wizard, and traversal routes while logged out
+        val blockedUnauthRoutes = listOf(
+            Routes.NOTIFICATIONS,
+            Routes.thread("at://did:plc:alice/app.bsky.feed.post/123"),
+            Routes.profile("did:plc:alice"),
+            Routes.conversationDetail("convo-1"),
+            Routes.bskyConversation("convo-2"),
+            Routes.SETTINGS_ACCOUNT,
+            Routes.POST_COMPOSER,
+            Routes.starterPackWizard(),
+            Routes.ADD_ACCOUNT,
+            "starterpack/wizard/edit",
+            "starterpack/../settings",
+            "starterpack_landing/../../settings",
+            "starterpack/short/code?injected=1",
+        )
+        for (blocked in blockedUnauthRoutes) {
+            assertFalse(
+                "Unauthenticated route '$blocked' must remain blocked",
+                MainActivity.canExecuteDeepLinkNavigation(
+                    authState = AuthState.Unauthenticated,
+                    isAppLocked = false,
+                    isResumed = true,
+                    route = blocked,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `DeepLinkHandler routes share intents through ShareIntentParser for images video and multiple images`() {
+        val imageUri = Uri.parse("content://media/external/images/media/42")
+        val imageIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_TEXT, "Check this photo")
+            putExtra(Intent.EXTRA_STREAM, imageUri)
+        }
+        val imageResult = DeepLinkHandler.parse(imageIntent)
+        assertEquals("Check this photo", imageResult.shareText)
+        assertEquals(ShareIntentParser.toComposerRoute(imageIntent), imageResult.route)
+        assertTrue(imageResult.route!!.contains("sharedImageUris="))
+        assertFalse(imageResult.route!!.contains("openGallery=true"))
+
+        val videoUri = Uri.parse("content://media/external/video/media/99")
+        val videoIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, videoUri)
+        }
+        val videoResult = DeepLinkHandler.parse(videoIntent)
+        assertEquals(ShareIntentParser.toComposerRoute(videoIntent), videoResult.route)
+        assertTrue(videoResult.route!!.contains("sharedVideoUri="))
+
+        val multiIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/*"
+            putParcelableArrayListExtra(
+                Intent.EXTRA_STREAM,
+                arrayListOf(
+                    Uri.parse("content://media/external/images/media/1"),
+                    Uri.parse("file:///data/data/blue.catbird/databases/secret.db"),
+                    Uri.parse("content://media/external/images/media/2"),
+                ),
+            )
+        }
+        val multiResult = DeepLinkHandler.parse(multiIntent)
+        assertEquals(ShareIntentParser.toComposerRoute(multiIntent), multiResult.route)
+        val encoded = multiResult.route!!.substringAfter("sharedImageUris=").substringBefore("&")
+        assertEquals(
+            listOf(
+                "content://media/external/images/media/1",
+                "content://media/external/images/media/2",
+            ),
+            ShareIntentParser.decodeUriList(encoded),
+        )
+    }
 }

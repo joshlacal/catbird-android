@@ -284,26 +284,22 @@ class ThreadViewModel @Inject constructor(
             val branchingFactor = if (isTree) null else 1
             val querySort = currentSort.queryValue
 
-            try {
-                threadRepository.getThreadV2(
-                    anchor = currentUri,
-                    above = true,
-                    below = below,
-                    branchingFactor = branchingFactor,
-                    sort = querySort,
-                ).onSuccess { thread ->
-                    _rawThreadItems.value = thread.items
-                    _hasServerOtherReplies.value = thread.hasOtherReplies
-                    _isLoading.value = false
-                    _error.value = null
-                }.onFailure { e ->
-                    if (e is CancellationException) throw e
-                    Timber.e(e, "Failed to load thread: $currentUri")
-                    _isLoading.value = false
-                    _error.value = e.message ?: "Failed to load thread"
-                }
-            } catch (e: CancellationException) {
-                throw e
+            threadRepository.getThreadV2(
+                anchor = currentUri,
+                above = true,
+                below = below,
+                branchingFactor = branchingFactor,
+                sort = querySort,
+            ).onSuccess { thread ->
+                _rawThreadItems.value = thread.items
+                _hasServerOtherReplies.value = thread.hasOtherReplies
+                _isLoading.value = false
+                _error.value = null
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                Timber.e(e, "Failed to load thread: $currentUri")
+                _isLoading.value = false
+                _error.value = e.message ?: "Failed to load thread"
             }
         }
     }

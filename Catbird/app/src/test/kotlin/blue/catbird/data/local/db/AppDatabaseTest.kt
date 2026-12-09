@@ -110,8 +110,13 @@ class AppDatabaseTest {
         val config = SupportSQLiteOpenHelper.Configuration.builder(context)
             .name(null)
             .callback(object : SupportSQLiteOpenHelper.Callback(4) {
-                override fun onCreate(db: SupportSQLiteDatabase) {}
-                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    // Schema created explicitly via migration under test
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                    // Schema upgraded explicitly via migration under test
+                }
             })
             .build()
         val sqliteDb = FrameworkSQLiteOpenHelperFactory().create(config).writableDatabase

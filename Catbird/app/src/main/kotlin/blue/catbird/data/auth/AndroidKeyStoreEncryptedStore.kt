@@ -1,5 +1,6 @@
 package blue.catbird.data.auth
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
@@ -62,6 +63,9 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
         fun allKeys(): Set<String>
     }
 
+    // SharedPreferences.edit(commit = true) KTX discards commit()'s Boolean result,
+    // which this fail-closed encrypted store must inspect to verify persistence.
+    @SuppressLint("UseKtx")
     private class SharedPrefsBacking(
         private val prefs: SharedPreferences,
     ) : KeyValueBacking {

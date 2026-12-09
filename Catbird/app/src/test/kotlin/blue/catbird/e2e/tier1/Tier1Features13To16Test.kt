@@ -200,8 +200,13 @@ class Tier1Features13To16Test {
             putExtra(Intent.EXTRA_STREAM, imageUri)
         }
         val result = DeepLinkHandler.parse(shareIntent)
-        assertNotNull(result.route)
-        assertTrue(result.route!!.contains("openGallery=true"))
+        val route = requireNotNull(result.route)
+        assertTrue(route.contains("sharedImageUris="))
+        val encoded = route.substringAfter("sharedImageUris=").substringBefore("&")
+        assertEquals(
+            listOf(imageUri.toString()),
+            blue.catbird.navigation.ShareIntentParser.decodeUriList(encoded),
+        )
     }
 
     @Test

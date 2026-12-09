@@ -22,7 +22,15 @@ internal object NoOpOutboxManager : OutboxManager {
     override suspend fun drainQueue(ownerDid: String?): OutboxDrainResult = OutboxDrainResult()
     override fun observePendingCount(ownerDid: String?): Flow<Int> = flowOf(0)
     override fun observeOutbox(ownerDid: String?): Flow<List<OutboxEntity>> = flowOf(emptyList())
-    override suspend fun removeAction(id: String) {}
-    override suspend fun retryAction(id: String) {}
-    override suspend fun clearCompleted(ownerDid: String?) {}
+    override suspend fun removeAction(id: String) {
+        // No-op fallback
+    }
+
+    override suspend fun retryAction(id: String) {
+        // No-op fallback
+    }
+
+    override suspend fun clearCompleted(ownerDid: String?) {
+        // No-op fallback
+    }
 }
