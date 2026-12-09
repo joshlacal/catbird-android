@@ -10,11 +10,13 @@
 - Run: `./gradlew :app:installDebug` to deploy to a device/emulator.
 - Verify (matches `.github/workflows/android-ci.yml` CI jobs):
   - `mlsffi-python-checks`: `cd mlsffi && python3 -m unittest discover -s . -p 'test_*.py' -v && python3 manifest_paths.py check` (or `python3 -m pytest -v`)
-  - `kotlin-sdk-compile-gate`: `./gradlew :petrel-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin`
+  - `kotlin-sdk-compile-gate`: `./gradlew :verifySiblingPins :petrel-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin`
   - `android-build-and-lint`: `./gradlew :mlsffi:verifyMlsJniBundle :mlsffi:assembleDebug :app:assembleDebug :app:lintDebug`
-  - `android-unit-tests`: `./gradlew :app:testDebugUnitTest` (set `CATBIRD_MLS_HOST_DYLIB` to reuse a prebuilt host `libcatbird_mls.{dylib,so}`)
+  - `android-jvm-unit-tests` (pure JVM, skips `cargo` and `pkl`): `./gradlew :app:testDebugUnitTest`
+  - `android-native-unit-tests` (host JNA `CatbirdMlsNativeJnaBridgeTest` + `MlsffiArtifactCoherenceTest`): `./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true` (set `CATBIRD_MLS_HOST_DYLIB` to reuse a prebuilt host `libcatbird_mls.{dylib,so}`)
+  - Brand token regeneration (opt-in; generated Kotlin is committed under `app/src/generated/brand/kotlin/`): `./gradlew :app:postProcessBrandTokens -PcatbirdRegenerateBrandTokens=true` (pass `-PcatbirdBrandTokensDir=<dir>` if tokens live outside `../../docs/brand/tokens`)
   - Device/emulator UI tests: `./gradlew :app:connectedAndroidTest`
-  - Sibling pin verification: `python3 scripts/verify-ci-dependencies.py manifest` / `python3 scripts/verify-ci-dependencies.py checkouts`
+  - Sibling pin manifest (`sibling-repos.lock.json`): `./gradlew :verifySiblingPins` (pass `-PcatbirdStrictSiblingPins=true` to fail on SHA drift); bootstrap clean CI checkouts via `python3 scripts/checkout-siblings.py --workspace-root <dir> --profile jvm|native`
 - Local setup: ensure `local.properties` points to the Android SDK/NDK; avoid committing secrets or keystores. Run `bash scripts/install-git-hooks.sh` (or `git config core.hooksPath .githooks` in Git-only checkouts) to enable `.githooks/pre-commit`, and run `bash scripts/check-secret-hygiene.sh --tracked` locally to verify tracked files match `.github/workflows/secret-hygiene.yml`.
 
 ## Coding Style & Naming

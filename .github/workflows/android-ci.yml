@@ -86,13 +86,6 @@ jobs:
           path: PetrelCatbird
           persist-credentials: false
 
-      - name: Verify pinned SDK checkouts
-        run: |
-          python3 android/Catbird/scripts/verify-ci-dependencies.py checkouts \
-            --workspace-root "${{ github.workspace }}" \
-            --only Petrel,PetrelCatbird \
-            --strict
-
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -104,12 +97,16 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
-      - name: Compile Petrel & PetrelCatbird Kotlin SDKs
+      - name: Verify sibling pins and compile Kotlin SDKs
         working-directory: android/Catbird
         run: |
           ./gradlew --no-daemon \
+            -PcatbirdStrictSiblingPins=true \
+            -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
+            -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
             -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
+            :verifySiblingPins \
             :petrel-kotlin:compileKotlin \
             :petrel-catbird-kotlin:compileKotlin
 
@@ -147,13 +144,6 @@ jobs:
           path: PetrelCatbird
           persist-credentials: false
 
-      - name: Verify pinned SDK checkouts
-        run: |
-          python3 android/Catbird/scripts/verify-ci-dependencies.py checkouts \
-            --workspace-root "${{ github.workspace }}" \
-            --only Petrel,PetrelCatbird \
-            --strict
-
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -165,12 +155,16 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
-      - name: Verify MLS JNI bundle, assemble Debug APK & run Android Lint
+      - name: Verify pins, JNI bundle, assemble Debug APK & run Android Lint
         working-directory: android/Catbird
         run: |
           ./gradlew --no-daemon \
+            -PcatbirdStrictSiblingPins=true \
+            -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
+            -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
             -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
+            :verifySiblingPins \
             :mlsffi:verifyMlsJniBundle \
             :mlsffi:assembleDebug \
             :app:assembleDebug \
@@ -188,8 +182,75 @@ jobs:
             android/Catbird/mlsffi/build/reports/lint-results-*.xml
           if-no-files-found: warn
 
-  android-unit-tests:
-    name: Android JVM Unit Tests
+  android-jvm-unit-tests:
+    name: Android Pure-JVM Unit Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout catbird-android
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          path: android
+          persist-credentials: false
+
+      - name: Read pinned sibling revisions
+        id: deps
+        run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
+
+      - name: Checkout pinned Petrel
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/Petrel
+          ref: ${{ steps.deps.outputs.petrel_revision }}
+          path: Petrel
+          persist-credentials: false
+
+      - name: Checkout pinned PetrelCatbird
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/PetrelCatbird
+          ref: ${{ steps.deps.outputs.petrelcatbird_revision }}
+          path: PetrelCatbird
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Run pure-JVM unit tests (no cargo or pkl required)
+        working-directory: android/Catbird
+        run: |
+          ./gradlew --no-daemon \
+            -PcatbirdStrictSiblingPins=true \
+            -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
+            -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
+            -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
+            -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
+            :verifySiblingPins \
+            :app:testDebugUnitTest
+
+      - name: Upload pure-JVM unit test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-jvm-unit-test-results
+          path: |
+            android/Catbird/app/build/reports/tests/testDebugUnitTest/
+            android/Catbird/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+
+  android-native-unit-tests:
+    name: Android Native JNA & MLS Coherence Tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -246,19 +307,12 @@ jobs:
           path: labyrinth
           persist-credentials: false
 
-      - name: Verify pinned sibling checkouts
-        run: |
-          python3 android/Catbird/scripts/verify-ci-dependencies.py checkouts \
-            --workspace-root "${{ github.workspace }}" \
-            --only Petrel,PetrelCatbird,catbird-mls,catbird-atproto,labyrinth \
-            --strict
-
       - name: Cache host libcatbird_mls.so
         id: host-dylib-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: android/Catbird/mlsffi/build/host-jna/linux-x86-64/libcatbird_mls.so
-          key: host-catbird-mls-${{ runner.os }}-${{ steps.deps.outputs.catbird_mls_revision }}-${{ hashFiles('catbird-mls/Cargo.lock') }}
+          key: host-catbird-mls-${{ runner.os }}-${{ hashFiles('android/Catbird/sibling-repos.lock.json') }}-${{ hashFiles('catbird-mls/Cargo.lock') }}
 
       - name: Install Rust toolchain for host JNA fixture
         if: steps.host-dylib-cache.outputs.cache-hit != 'true'
@@ -293,22 +347,28 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
-      - name: Run Android JVM unit tests
+      - name: Run native JNA & MLS artifact coherence tests
         working-directory: android/Catbird
         env:
           CATBIRD_MLS_HOST_DYLIB: ${{ github.workspace }}/android/Catbird/mlsffi/build/host-jna/linux-x86-64/libcatbird_mls.so
         run: |
           ./gradlew --no-daemon \
+            -PcatbirdStrictSiblingPins=true \
+            -PcatbirdSiblingOnly=Petrel,PetrelCatbird,catbird-mls,catbird-atproto,labyrinth \
+            -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
             -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
-            :app:testDebugUnitTest
+            -PcatbirdEnableNativeTests=true \
+            :verifySiblingPins \
+            :mlsffi:verifyMlsJniBundle \
+            :app:testDebugNativeUnitTest
 
-      - name: Upload unit test results
+      - name: Upload native unit test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: android-unit-test-results
+          name: android-native-unit-test-results
           path: |
-            android/Catbird/app/build/reports/tests/testDebugUnitTest/
-            android/Catbird/app/build/test-results/testDebugUnitTest/
+            android/Catbird/app/build/reports/tests/testDebugNativeUnitTest/
+            android/Catbird/app/build/test-results/testDebugNativeUnitTest/
           if-no-files-found: warn

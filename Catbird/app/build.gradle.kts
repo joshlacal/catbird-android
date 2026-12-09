@@ -373,10 +373,10 @@ android {
         }
     }
 
-    // Pkl-generated Catbird brand token sources. pkl-codegen-kotlin emits
-    // `<out>/kotlin/<package>/*.kt` + `<out>/resources/META-INF/...` (Maven
-    // convention), so the output root is .../brand/main and srcDirs points
-    // at .../brand/main/kotlin.
+    // Pkl-generated Catbird brand token sources are committed under
+    // src/generated/brand/kotlin so standalone builds and CI do not require
+    // `pkl` or `pkl-codegen-kotlin`. Pass -PcatbirdRegenerateBrandTokens=true
+    // (or run :app:postProcessBrandTokens) after updating docs/brand/tokens/*.pkl.
     sourceSets["test"].kotlin.srcDir("src/sharedTest/kotlin")
     sourceSets["androidTest"].kotlin.srcDir("src/sharedTest/kotlin")
     fixtureRes?.let { sourceSets["debug"].res.srcDir(it) }
@@ -385,7 +385,7 @@ android {
         sourceSets["androidTest"].assets.srcDir(corpus)
     }
     sourceSets["main"].kotlin.srcDirs(
-        "build/generated/source/brand/main/kotlin"
+        "src/generated/brand/kotlin"
     )
 }
 
@@ -444,6 +444,10 @@ val tokensDir = providers.gradleProperty("catbirdBrandTokensDir")
 val brandOutputRoot = layout.buildDirectory.dir("generated/source/brand/main")
 val brandAssetDir = layout.projectDirectory.dir("src/main/assets/brand")
 val brandPkgDir = layout.buildDirectory.dir("generated/source/brand/main/kotlin/blue/catbird/brand")
+val committedBrandPkgDir = layout.projectDirectory.dir("src/generated/brand/kotlin/blue/catbird/brand")
+val regenerateBrandTokens = providers.gradleProperty("catbirdRegenerateBrandTokens")
+    .map { it.equals("true", ignoreCase = true) }
+    .getOrElse(false)
 
 val generateBrandKotlin = tasks.register<Exec>("generateBrandKotlin") {
     description = "pkl-codegen-kotlin → typed data classes under blue.catbird.brand"
@@ -516,18 +520,32 @@ val generateBrandJson = tasks.register<Exec>("generateBrandJson") {
 }
 
 val postProcessBrandTokens = tasks.register<Exec>("postProcessBrandTokens") {
-    description = "Inject @Serializable + emit BrandConstants.kt"
+    description = "Inject @Serializable + emit BrandConstants.kt and sync into src/generated/brand/kotlin"
     dependsOn(generateBrandKotlin, generateBrandJson)
     workingDir = rootProject.projectDir
+    val stagingDir = brandPkgDir.get().asFile
+    val committedDir = committedBrandPkgDir.asFile
     commandLine(
         "python3",
         "${rootProject.projectDir}/scripts/post-process-brand.py",
-        brandPkgDir.get().asFile.absolutePath,
+        stagingDir.absolutePath,
         brandAssetDir.file("tokens.json").asFile.absolutePath,
     )
+    doLast {
+        committedDir.mkdirs()
+        val emitted = stagingDir.listFiles { file -> file.isFile && file.extension == "kt" }.orEmpty()
+        check(emitted.isNotEmpty()) { "postProcessBrandTokens produced no .kt files in ${stagingDir.absolutePath}" }
+        val emittedNames = emitted.map { it.name }.toSet()
+        committedDir.listFiles { file -> file.isFile && file.extension == "kt" && file.name !in emittedNames }
+            ?.forEach { stale -> stale.delete() }
+        emitted.forEach { srcFile ->
+            srcFile.copyTo(File(committedDir, srcFile.name), overwrite = true)
+        }
+    }
     inputs.dir(brandOutputRoot)
     inputs.file(brandAssetDir.file("tokens.json"))
     outputs.dir(brandOutputRoot)
+    outputs.dir(committedBrandPkgDir)
 }
 
 val verifyReleaseSigningConfig by tasks.registering {
@@ -552,12 +570,14 @@ tasks.matching { it.name in releaseSigningGuardedTasks }.configureEach {
     dependsOn(verifyReleaseSigningConfig)
 }
 
-tasks.named("preBuild") {
-    dependsOn(postProcessBrandTokens)
-}
+if (regenerateBrandTokens) {
+    tasks.named("preBuild") {
+        dependsOn(postProcessBrandTokens)
+    }
 
-tasks.matching { it.name.startsWith("ksp") }.configureEach {
-    dependsOn(postProcessBrandTokens)
+    tasks.matching { it.name.startsWith("ksp") }.configureEach {
+        dependsOn(postProcessBrandTokens)
+    }
 }
 
 dependencies {
@@ -751,36 +771,56 @@ kotlin {
     }
 }
 
+val enableNativeTests = providers.gradleProperty("catbirdEnableNativeTests")
+    .map { it.equals("true", ignoreCase = true) }
+    .getOrElse(false)
+
+fun hostCatbirdMlsDylibFile(): File {
+    val explicit = System.getenv("CATBIRD_MLS_HOST_DYLIB")
+        ?.takeIf { it.isNotBlank() }
+        ?.let(::File)
+    if (explicit != null) {
+        return explicit
+    }
+    val isMac = System.getProperty("os.name").startsWith("Mac")
+    val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
+    val abiDir = when {
+        isMac && isArm64 -> "darwin-aarch64"
+        isMac -> "darwin-x86-64"
+        else -> "linux-x86-64"
+    }
+    val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
+    return rootProject.file("mlsffi/build/host-jna/$abiDir/$libName")
+}
+
 val prepareHostCatbirdMlsDylib by tasks.registering {
     description = "Builds host libcatbird_mls for JVM JNA unit tests if absent after clean."
     onlyIf {
-        val explicit = System.getenv("CATBIRD_MLS_HOST_DYLIB")?.takeIf { it.isNotBlank() }?.let(::File)
-        if (explicit?.isFile == true) return@onlyIf false
-        val isMac = System.getProperty("os.name").startsWith("Mac")
-        val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
-        val abiDir = when {
-            isMac && isArm64 -> "darwin-aarch64"
-            isMac -> "darwin-x86-64"
-            else -> "linux-x86-64"
-        }
-        val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
-        !rootProject.file("mlsffi/build/host-jna/$abiDir/$libName").isFile
+        !hostCatbirdMlsDylibFile().isFile
     }
     doLast {
-        val isMac = System.getProperty("os.name").startsWith("Mac")
-        val isArm64 = System.getProperty("os.arch") in setOf("aarch64", "arm64")
-        val abiDir = when {
-            isMac && isArm64 -> "darwin-aarch64"
-            isMac -> "darwin-x86-64"
-            else -> "linux-x86-64"
+        val outFile = hostCatbirdMlsDylibFile()
+        if (outFile.isFile) {
+            return@doLast
         }
+        val explicit = System.getenv("CATBIRD_MLS_HOST_DYLIB")?.takeIf { it.isNotBlank() }
+        if (explicit != null) {
+            throw GradleException(
+                "CATBIRD_MLS_HOST_DYLIB points to a missing file: $explicit"
+            )
+        }
+        val isMac = System.getProperty("os.name").startsWith("Mac")
         val libName = if (isMac) "libcatbird_mls.dylib" else "libcatbird_mls.so"
-        val outFile = rootProject.file("mlsffi/build/host-jna/$abiDir/$libName")
         val crateCandidates = listOfNotNull(
             System.getenv("CATBIRD_MLS_DIR")?.takeIf { it.isNotBlank() }?.let(::File),
             rootProject.file("../../catbird-mls"),
         )
-        val crateDir = crateCandidates.firstOrNull { File(it, "Cargo.toml").isFile } ?: return@doLast
+        val crateDir = crateCandidates.firstOrNull { File(it, "Cargo.toml").isFile }
+            ?: throw GradleException(
+                "Cannot build host libcatbird_mls for native JVM tests: catbird-mls checkout not found. " +
+                    "Set CATBIRD_MLS_HOST_DYLIB to a prebuilt library, set CATBIRD_MLS_DIR, or check out " +
+                    "the pinned sibling revision from Catbird/sibling-repos.lock.json."
+            )
         outFile.parentFile.mkdirs()
         val tempTargetDir = File(System.getProperty("java.io.tmpdir"), "catbird-mls-host-jna-${ProcessHandle.current().pid()}")
         try {
@@ -801,6 +841,61 @@ val prepareHostCatbirdMlsDylib by tasks.registering {
     }
 }
 
-tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+val testDebugNativeUnitTest = tasks.register<org.gradle.api.tasks.testing.Test>("testDebugNativeUnitTest") {
+    group = "verification"
+    description = "Runs host-JVM native JNA and MLS artifact coherence unit tests (requires host libcatbird_mls)."
     dependsOn(prepareHostCatbirdMlsDylib)
+    filter {
+        includeTestsMatching("blue.catbird.mls.CatbirdMlsNativeJnaBridgeTest")
+        includeTestsMatching("blue.catbird.mls.MlsffiArtifactCoherenceTest")
+        isFailOnNoMatchingTests = true
+    }
+    doFirst {
+        val dylib = hostCatbirdMlsDylibFile()
+        if (!dylib.isFile) {
+            throw GradleException(
+                "Host native MLS library missing at ${dylib.absolutePath}. " +
+                    "Provide CATBIRD_MLS_HOST_DYLIB or ensure catbird-mls is checked out."
+            )
+        }
+    }
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    if (name == "testDebugNativeUnitTest") {
+        return@configureEach
+    }
+    if (enableNativeTests) {
+        dependsOn(prepareHostCatbirdMlsDylib)
+    } else {
+        exclude("**/CatbirdMlsNativeJnaBridgeTest*")
+    }
+}
+
+afterEvaluate {
+    val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? org.gradle.api.tasks.testing.Test
+    if (debugUnitTestTask != null) {
+        testDebugNativeUnitTest.configure {
+            dependsOn(
+                "compileDebugUnitTestKotlin",
+                "compileDebugUnitTestJavaWithJavac",
+                "processDebugUnitTestJavaRes",
+            )
+            tasks.findByName("generateDebugUnitTestConfig")?.let { dependsOn(it) }
+            testClassesDirs = debugUnitTestTask.testClassesDirs
+            classpath = debugUnitTestTask.classpath
+            jvmArgs = debugUnitTestTask.jvmArgs
+            systemProperties(debugUnitTestTask.systemProperties)
+            debugUnitTestTask.jvmArgumentProviders.forEach { provider ->
+                jvmArgumentProviders.add(provider)
+            }
+            maxParallelForks = 1
+            forkEvery = 1
+            testLogging {
+                events("started", "passed", "skipped", "failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showStandardStreams = false
+            }
+        }
+    }
 }
