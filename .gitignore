@@ -1,2 +1,14 @@
 /_trash/
 .DS_Store
+
+# Signing keystores and local secret/credential files
+*.keystore
+*.jks
+*.p12
+google-services.json
+keystore.properties
+local.properties
+
+# Python bytecode caches
+__pycache__/
+*.pyc
