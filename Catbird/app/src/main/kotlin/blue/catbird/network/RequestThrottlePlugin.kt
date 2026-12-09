@@ -26,6 +26,9 @@ enum class RequestThrottleLane {
     BULK,
 }
 
+private val CLOCK_ORIGIN_NANOS: Long = System.nanoTime()
+internal const val NO_COOLDOWN_DEADLINE: Long = Long.MIN_VALUE
+
 /**
  * Inspectable concurrency and rate-limit state backing an installed [RequestThrottle] plugin.
  */
@@ -35,7 +38,7 @@ internal class RequestThrottleState(
 ) {
     val interactiveSemaphore = Semaphore(interactiveMaxConcurrent)
     val bulkSemaphore = Semaphore(bulkMaxConcurrent)
-    val cooldownUntilMs = AtomicLong(0L)
+    val cooldownUntilMs = AtomicLong(NO_COOLDOWN_DEADLINE)
     val consecutive429s = AtomicInteger(0)
 
     fun semaphoreFor(lane: RequestThrottleLane): Semaphore = when (lane) {
@@ -64,7 +67,7 @@ class RequestThrottleConfig {
     var laneClassifier: (encodedPath: String) -> RequestThrottleLane = ::defaultRequestThrottleLane
 
     /** Monotonic clock in milliseconds (injectable for deterministic unit tests). */
-    internal var nowMsProvider: () -> Long = { System.nanoTime() / 1_000_000L }
+    internal var nowMsProvider: () -> Long = { (System.nanoTime() - CLOCK_ORIGIN_NANOS) / 1_000_000L }
 
     /** Wall-clock epoch milliseconds used only when parsing HTTP-date Retry-After headers. */
     internal var wallClockMsProvider: () -> Long = { System.currentTimeMillis() }
@@ -145,7 +148,9 @@ val RequestThrottle = createClientPlugin("RequestThrottle", ::RequestThrottleCon
         // Wait out any active 429 cooldown BEFORE acquiring a concurrency permit so
         // cancelled waiters never consume or leak permits.
         while (true) {
-            val waitMs = state.cooldownUntilMs.get() - nowMsProvider()
+            val deadline = state.cooldownUntilMs.get()
+            if (deadline == NO_COOLDOWN_DEADLINE) break
+            val waitMs = deadline - nowMsProvider()
             if (waitMs <= 0L) break
             delay(waitMs)
         }

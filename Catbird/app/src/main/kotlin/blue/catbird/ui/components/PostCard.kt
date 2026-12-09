@@ -627,12 +627,16 @@ fun PostCard(
                         modifier = Modifier.padding(top = 6.dp),
                     )
                     if (postActionController != null && post.postUri.isNotBlank()) {
-                        val translationState by postActionController.translationService
-                            .stateFor(post.postUri)
-                            .collectAsStateWithLifecycle()
+                        val translationService = postActionController.translationService
+                        val translationFlow = remember(translationService, post.postUri) {
+                            translationService.observeState(post.postUri)
+                        }
+                        val translationState by translationFlow.collectAsStateWithLifecycle(
+                            initialValue = translationService.currentState(post.postUri),
+                        )
                         InlinePostTranslation(
                             state = translationState,
-                            onHide = { postActionController.translationService.clear(post.postUri) },
+                            onHide = { translationService.clear(post.postUri) },
                             onRetry = { postActionController.translate(post.toPostMenuTarget()) },
                         )
                     }

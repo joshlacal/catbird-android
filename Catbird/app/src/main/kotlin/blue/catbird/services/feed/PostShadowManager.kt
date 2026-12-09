@@ -55,29 +55,28 @@ class PostShadowManager @Inject constructor() {
         shadows.compute(uri) { _, existing ->
             transform(existing ?: PostShadow())
         }
-        val event = synchronized(historyLock) {
+        synchronized(historyLock) {
             val nextRev = revCounter.incrementAndGet()
-            val ev = PostShadowEvent(revision = nextRev, uri = uri)
+            val event = PostShadowEvent(revision = nextRev, uri = uri)
             if (recentMutations.size >= MAX_MUTATION_HISTORY) {
                 recentMutations.removeFirst()
             }
-            recentMutations.addLast(ev)
-            ev
+            recentMutations.addLast(event)
+            _lastEvent.value = event
+            _revision.value = event.revision
         }
-        _lastEvent.value = event
-        _revision.value = event.revision
     }
 
     fun clearAll() {
         shadows.clear()
-        val event = synchronized(historyLock) {
+        synchronized(historyLock) {
             val nextRev = revCounter.incrementAndGet()
             clearAllRevision = nextRev
             recentMutations.clear()
-            PostShadowEvent(revision = nextRev, uri = null)
+            val event = PostShadowEvent(revision = nextRev, uri = null)
+            _lastEvent.value = event
+            _revision.value = event.revision
         }
-        _lastEvent.value = event
-        _revision.value = event.revision
     }
 
     /**

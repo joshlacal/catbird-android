@@ -75,4 +75,35 @@ class PostShadowManagerTest {
         assertNull(manager.lastEvent.value.uri)
         assertNull("clearAll must force full Stage B resync", manager.changedUrisSince(startRev, clearedRev))
     }
+
+    @Test
+    fun concurrent_updates_publish_monotonic_revision_without_losing_uris() {
+        val threadCount = 8
+        val perThread = 10
+        val total = threadCount * perThread
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threadCount)
+        try {
+            val latch = java.util.concurrent.CountDownLatch(1)
+            val futures = (0 until threadCount).map { t ->
+                pool.submit {
+                    latch.await()
+                    for (i in 0 until perThread) {
+                        val uri = "at://p/$t/$i"
+                        manager.update(uri) { it.copy(likeUri = ShadowUri.Pending) }
+                    }
+                }
+            }
+            latch.countDown()
+            futures.forEach { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        val finalRev = manager.revision.value
+        assertEquals(total.toLong(), finalRev)
+        assertEquals(finalRev, manager.lastEvent.value.revision)
+        val changed = manager.changedUrisSince(0L, finalRev)
+        assertNotNull(changed)
+        assertEquals(total, changed!!.size)
+    }
 }

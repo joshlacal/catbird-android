@@ -40,6 +40,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 import java.net.URLDecoder
 import javax.inject.Inject
@@ -52,6 +55,7 @@ data class ThreadUiState(
     val otherItemsVisible: Boolean = false,
     val serverOtherItems: List<ThreadItemV2> = emptyList(),
     val viewerDid: String? = null,
+    val threadRootUri: String = "",
     val threadgateHiddenReplies: Set<String> = emptySet(),
     val isLoading: Boolean = true,
     val error: String? = null,
@@ -182,6 +186,19 @@ class ThreadViewModel @Inject constructor(
         LoadingErrorState(loading, err)
     }
 
+    private fun resolveThreadRootUri(items: List<ThreadItemV2>, fallbackUri: String): String {
+        val anchor = items.firstOrNull { it.isAnchor } ?: items.firstOrNull { it.uri == fallbackUri }
+        val replyRootUri = anchor?.post?.record?.let { recordEl ->
+            runCatching {
+                recordEl.jsonObject["reply"]?.jsonObject
+                    ?.get("root")?.jsonObject
+                    ?.get("uri")?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+        }
+        if (!replyRootUri.isNullOrBlank()) return replyRootUri
+        return items.minByOrNull { it.depth }?.uri ?: fallbackUri
+    }
+
     val uiState: StateFlow<ThreadUiState> = combine(
         _rawThreadItems,
         hiddenPosts,
@@ -194,7 +211,8 @@ class ThreadViewModel @Inject constructor(
         _postUri,
     ) { items, hiddenPostUris, localHidden, _, otherState, currentView, collapsedBranches, loadErr, currentUri ->
         val viewerDid = sessionManager.getSession()?.did
-        val localHiddenForRoot = localHidden[currentUri].orEmpty()
+        val resolvedRootUri = resolveThreadRootUri(items, currentUri)
+        val localHiddenForRoot = localHidden[resolvedRootUri].orEmpty()
         val display = buildThreadDisplay(
             items = items,
             view = currentView,
@@ -214,6 +232,7 @@ class ThreadViewModel @Inject constructor(
             otherItemsVisible = otherState.visible,
             serverOtherItems = otherState.serverItems,
             viewerDid = viewerDid,
+            threadRootUri = resolvedRootUri,
             threadgateHiddenReplies = localHiddenForRoot,
             isLoading = loadErr.isLoading,
             error = loadErr.error,
@@ -221,7 +240,11 @@ class ThreadViewModel @Inject constructor(
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        ThreadUiState(isLoading = true, viewerDid = sessionManager.getSession()?.did),
+        ThreadUiState(
+            isLoading = true,
+            viewerDid = sessionManager.getSession()?.did,
+            threadRootUri = _postUri.value,
+        ),
     )
 
     fun toggleBranchCollapse(uri: String) {
@@ -407,9 +430,13 @@ class ThreadViewModel @Inject constructor(
         }
     }
 
-    fun toggleReplyVisibility(replyUri: String, hide: Boolean) {
+    fun toggleReplyVisibility(
+        replyUri: String,
+        hide: Boolean,
+        rootPostUri: String = resolveThreadRootUri(_rawThreadItems.value, postUri),
+    ) {
         viewModelScope.launch {
-            threadgateRepository.setReplyVisibility(postUri, replyUri, hide)
+            threadgateRepository.setReplyVisibility(rootPostUri, replyUri, hide)
                 .onSuccess {
                     _actionFeedback.emit(
                         PostActionFeedback.Success(
@@ -422,7 +449,7 @@ class ThreadViewModel @Inject constructor(
                     _actionFeedback.emit(
                         PostActionFeedback.Error(
                             message = e.message ?: if (hide) "Failed to hide reply" else "Failed to show reply",
-                            retry = { toggleReplyVisibility(replyUri, hide) },
+                            retry = { toggleReplyVisibility(replyUri, hide, rootPostUri) },
                         )
                     )
                 }
