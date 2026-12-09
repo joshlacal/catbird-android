@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -80,7 +81,7 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var videoPipManager: VideoPipManager
 
     private var navController: NavHostController? = null
-    private var pendingDeepLink: DeepLinkHandler.DeepLinkResult? = null
+    private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
 
     private val pipActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -199,6 +200,10 @@ class MainActivity : AppCompatActivity() {
 
         lifecycle.addObserver(mlsInitializer)
 
+        // Evaluate app-lock state before processing any launch intent so a cold-start
+        // deep link or notification cannot bypass biometric lock.
+        biometricAuthManager.onAppForegrounded()
+
         // Handle initial intent
         if (savedInstanceState == null) {
             handleIntent(intent)
@@ -296,12 +301,9 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    // Process pending deep link once navController is ready
-                    pendingDeepLink?.let { result ->
-                        result.route?.let { route ->
-                            DeepLinkHandler.navigate(controller, route)
-                        }
-                        pendingDeepLink = null
+                    // Process pending deep link once navController is ready, authenticated, and unlocked
+                    LaunchedEffect(controller, isAuthenticated, isAppLocked, pendingDeepLink) {
+                        tryExecutePendingDeepLink()
                     }
                 }
             }
@@ -331,6 +333,7 @@ class MainActivity : AppCompatActivity() {
             )
             if (result is BiometricPromptHelper.AuthResult.Success) {
                 biometricAuthManager.unlockApp()
+                tryExecutePendingDeepLink()
             }
         }
     }
@@ -356,33 +359,57 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Navigation deep link — route via navController
+        // Navigation deep link — gate on authentication and app-lock state before
+        // switching accounts or navigating.
         if (result.route != null) {
-            val controller = navController
-            val requiredDid = result.requiredDid
-            val currentDid = accountManager.currentDid.value
+            pendingDeepLink = result
+            tryExecutePendingDeepLink()
+        }
+    }
 
-            if (requiredDid != null && requiredDid != currentDid) {
-                lifecycleScope.launch {
-                    try {
-                        authRepository.switchAccount(requiredDid)
-                    } catch (e: Exception) {
-                        Timber.e(e, "Failed to switch account for notification deep link")
-                    }
-                    if (controller != null) {
-                        DeepLinkHandler.navigate(controller, result.route)
-                    } else {
-                        pendingDeepLink = result
-                    }
-                }
-            } else {
-                if (controller != null) {
-                    DeepLinkHandler.navigate(controller, result.route)
-                } else {
-                    // NavController not yet ready — defer
+    private fun tryExecutePendingDeepLink() {
+        val result = pendingDeepLink ?: return
+        val route = result.route ?: run {
+            pendingDeepLink = null
+            return
+        }
+        val controller = navController ?: return
+        if (!canExecuteDeepLinkNavigation(authRepository.authState.value, biometricAuthManager.isAppLocked.value)) {
+            return
+        }
+        pendingDeepLink = null
+
+        val requiredDid = result.requiredDid
+        val currentDid = accountManager.currentDid.value
+        if (requiredDid != null && requiredDid != currentDid) {
+            lifecycleScope.launch {
+                if (!canExecuteDeepLinkNavigation(authRepository.authState.value, biometricAuthManager.isAppLocked.value)) {
                     pendingDeepLink = result
+                    return@launch
+                }
+                val switched = try {
+                    authRepository.switchAccount(requiredDid).isSuccess
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to switch account for notification deep link")
+                    false
+                }
+                if (!switched) {
+                    Timber.w("Skipping notification navigation because account switch to %s failed", requiredDid)
+                    return@launch
+                }
+                if (!canExecuteDeepLinkNavigation(authRepository.authState.value, biometricAuthManager.isAppLocked.value)) {
+                    pendingDeepLink = result.copy(requiredDid = null)
+                    return@launch
+                }
+                val activeController = navController
+                if (activeController != null) {
+                    DeepLinkHandler.navigate(activeController, route)
+                } else {
+                    pendingDeepLink = result.copy(requiredDid = null)
                 }
             }
+        } else {
+            DeepLinkHandler.navigate(controller, route)
         }
     }
 
@@ -425,5 +452,10 @@ class MainActivity : AppCompatActivity() {
     companion object {
         var askedThisSession = false
         private const val TAG = "MainActivity"
+
+        internal fun canExecuteDeepLinkNavigation(
+            authState: AuthState,
+            isAppLocked: Boolean,
+        ): Boolean = authState is AuthState.Authenticated && !isAppLocked
     }
 }

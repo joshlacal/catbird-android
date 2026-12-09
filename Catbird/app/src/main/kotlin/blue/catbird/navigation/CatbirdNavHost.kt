@@ -494,7 +494,7 @@ fun CatbirdNavHost(
             route = Routes.CONVERSATION_DETAIL,
             arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
         ) { backStackEntry ->
-            val conversationId = backStackEntry.arguments?.getString("conversationId") ?: ""
+            val conversationId = Routes.decodeRouteParam(backStackEntry.arguments?.getString("conversationId") ?: "")
             ConversationDetailScreen(
                 conversationId = conversationId,
                 onBack = { navController.popBackStack() },
@@ -515,7 +515,7 @@ fun CatbirdNavHost(
                 },
             ),
         ) { backStackEntry ->
-            val convoId = backStackEntry.arguments?.getString("convoId") ?: ""
+            val convoId = Routes.decodeRouteParam(backStackEntry.arguments?.getString("convoId") ?: "")
             val pendingEmbedUri = backStackEntry.arguments?.getString("pendingEmbedUri")
             BskyConversationScreen(
                 convoId = convoId,
@@ -546,7 +546,7 @@ fun CatbirdNavHost(
             route = Routes.GROUP_DETAIL,
             arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
         ) { backStackEntry ->
-            val conversationId = backStackEntry.arguments?.getString("conversationId").orEmpty()
+            val conversationId = Routes.decodeRouteParam(backStackEntry.arguments?.getString("conversationId").orEmpty())
             GroupDetailScreen(
                 onBack = { navController.popBackStack() },
                 onLeft = {
