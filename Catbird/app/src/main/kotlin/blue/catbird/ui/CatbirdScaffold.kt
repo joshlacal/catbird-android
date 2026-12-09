@@ -214,6 +214,7 @@ fun CatbirdScaffold(
     LaunchedEffect(isAuthenticated, currentRoute, navBackStackEntry) {
         val routeBase = currentRoute?.substringBefore('?')
         val isUnauthenticatedAllowed = routeBase == Routes.LOGIN ||
+            routeBase == Routes.ADD_ACCOUNT ||
             routeBase == Routes.STARTER_PACK_LANDING.substringBefore('?')
         if (!isAuthenticated && currentRoute != null && !isUnauthenticatedAllowed) {
             if (currentRoute == Routes.STARTER_PACK) {
