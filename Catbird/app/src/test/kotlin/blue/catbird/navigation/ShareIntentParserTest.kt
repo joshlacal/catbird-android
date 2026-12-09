@@ -117,16 +117,35 @@ class ShareIntentParserTest {
     }
 
     @Test
-    fun `rejects non-local URI schemes in shared media`() {
-        val unsafeUri = Uri.parse("https://evil.example/payload.jpg")
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
-            putExtra(Intent.EXTRA_STREAM, unsafeUri)
-        }
+    fun `rejects non-content URI schemes including file and android resource in shared media`() {
+        val unsafeUris = listOf(
+            "https://evil.example/payload.jpg",
+            "file:///data/user/0/blue.catbird/databases/catbird.db",
+            "file:///sdcard/DCIM/photo.jpg",
+            "android.resource://blue.catbird/raw/secret",
+        )
+        for (raw in unsafeUris) {
+            val imageIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, Uri.parse(raw))
+            }
+            val parsedImage = ShareIntentParser.parse(imageIntent)!!
+            assertTrue("Expected $raw to be rejected for image share", parsedImage.imageUris.isEmpty())
+            assertNull("Expected $raw to be rejected as video", parsedImage.videoUri)
 
-        val parsed = ShareIntentParser.parse(intent)!!
-        assertTrue(parsed.imageUris.isEmpty())
-        assertNull(parsed.videoUri)
+            val videoIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "video/mp4"
+                putExtra(Intent.EXTRA_STREAM, Uri.parse(raw))
+            }
+            val parsedVideo = ShareIntentParser.parse(videoIntent)!!
+            assertNull("Expected $raw to be rejected for video share", parsedVideo.videoUri)
+
+            val encodedList = ShareIntentParser.encodeUriList(listOf(raw))
+            assertTrue("Expected decodeUriList to reject $raw", ShareIntentParser.decodeUriList(encodedList).isEmpty())
+
+            val encodedSingle = ShareIntentParser.encodeSingleUri(raw)
+            assertNull("Expected decodeSingleUri to reject $raw", ShareIntentParser.decodeSingleUri(encodedSingle))
+        }
     }
 
     @Test
