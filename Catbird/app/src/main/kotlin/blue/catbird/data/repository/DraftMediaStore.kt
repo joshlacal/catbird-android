@@ -27,6 +27,14 @@ class DraftMediaStore @Inject constructor(
     fun save(localRefPath: String, source: Uri) {
         try {
             val dest = fileForRef(localRefPath)
+            // A restored draft points at the stored copy itself; copying a file onto itself
+            // would truncate it.
+            val sourcePath = source.path
+            if (source.scheme == "file" && sourcePath != null &&
+                File(sourcePath).canonicalFile == dest.canonicalFile
+            ) {
+                return
+            }
             context.contentResolver.openInputStream(source)?.use { input ->
                 FileOutputStream(dest).use { output ->
                     input.copyTo(output)
@@ -34,6 +42,14 @@ class DraftMediaStore @Inject constructor(
             }
         } catch (e: Exception) {
             Timber.e(e, "Failed to save draft media for $localRefPath")
+        }
+    }
+
+    fun saveText(localRefPath: String, text: String) {
+        try {
+            fileForRef(localRefPath).writeText(text)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to save draft text media for $localRefPath")
         }
     }
 

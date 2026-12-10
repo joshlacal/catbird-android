@@ -10,6 +10,7 @@ import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
+import blue.catbird.feature.composer.state.VideoCaptionRules
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.core.types.CID
 import blue.catbird.petrel.core.types.Language
@@ -69,11 +70,44 @@ object DraftMapper {
         return if (changed) state.copy(posts = posts) else state
     }
 
-    /** Every DraftMediaStore key referenced by [state] (images and videos). */
+    /** Every DraftMediaStore key referenced by [state] (images, videos and caption tracks). */
     fun localRefs(state: ComposerThreadState): Set<String> =
         state.posts.flatMap { post ->
-            post.images.mapNotNull { it.localRefPath } + listOfNotNull(post.videoLocalRefPath)
+            val videoRef = post.videoLocalRefPath
+            val captionRefs = if (videoRef != null) {
+                post.video?.captions.orEmpty().map { captionRefPath(videoRef, it.lang) }
+            } else {
+                emptyList()
+            }
+            post.images.mapNotNull { it.localRefPath } + listOfNotNull(videoRef) + captionRefs
         }.toSet()
+
+    private const val CAPTION_REF_MARKER = ":caption:"
+
+    /**
+     * DraftMediaStore key for a caption track. The draft lexicon's caption has only `lang` and
+     * `content`, so the key is derived from the video key plus the language (unique per video).
+     * Unlike image/video keys it is not content-stable, so saves always rewrite it.
+     */
+    fun captionRefPath(videoRefPath: String, lang: String): String = "$videoRefPath$CAPTION_REF_MARKER$lang"
+
+    fun isCaptionRefPath(refPath: String): Boolean = refPath.contains(CAPTION_REF_MARKER)
+
+    /**
+     * Inline draft text for a caption (`draftEmbedCaption.content`, maxLength 10000). Longer
+     * tracks are stored as "" and restored from the device-local media copy only.
+     */
+    internal fun captionDraftContent(vttUri: String): String {
+        val text = runCatching {
+            val uri = Uri.parse(vttUri)
+            val path = uri.path
+            if (uri.scheme != "file" || path == null) return@runCatching null
+            val file = File(path)
+            if (!file.isFile || file.length() > VideoCaptionRules.MAX_CAPTION_BYTES) return@runCatching null
+            file.readText()
+        }.getOrNull() ?: return ""
+        return if (text.length <= VideoCaptionRules.MAX_DRAFT_CAPTION_CHARS) text else ""
+    }
 
     fun toServerDraft(
         state: ComposerThreadState,
@@ -114,10 +148,11 @@ object DraftMapper {
                     AppBskyDraftDefsDraftEmbedVideo(
                         localRef = AppBskyDraftDefsDraftEmbedLocalRef(path = refPath),
                         alt = post.video.altText.ifBlank { null },
-                        captions = post.video.captions.map { caption ->
+                        captions = post.video.captions.take(VideoCaptionRules.MAX_CAPTIONS).map { caption ->
+                            mediaMap[captionRefPath(refPath, caption.lang)] = Uri.parse(caption.vttUri)
                             AppBskyDraftDefsDraftEmbedCaption(
                                 lang = Language(caption.lang),
-                                content = caption.vttUri,
+                                content = captionDraftContent(caption.vttUri),
                             )
                         }.ifEmpty { null },
                     )
@@ -242,9 +277,14 @@ object DraftMapper {
                 val file = loadedMedia[refPath]
                 if (file != null) {
                     videoRefPath = refPath
-                    val captions = vid.captions?.map { cap ->
-                        VideoCaption(lang = cap.lang.toString(), vttUri = cap.content)
-                    } ?: emptyList()
+                    // Caption files were copied into the media store at save time (or materialized
+                    // from inline content by DraftRepository); tracks without a local file are dropped.
+                    val captions = vid.captions.orEmpty().mapNotNull { cap ->
+                        val lang = cap.lang.toString()
+                        loadedMedia[captionRefPath(refPath, lang)]?.let { captionFile ->
+                            VideoCaption(lang = lang, vttUri = Uri.fromFile(captionFile).toString())
+                        }
+                    }
                     videoState = ComposerVideoState.Idle(
                         uri = Uri.fromFile(file).toString(),
                         altText = vid.alt ?: "",

@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Rational
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import blue.catbird.domain.model.DraftPost
 import blue.catbird.feature.composer.VideoMetadataExtractor
 import blue.catbird.ui.video.pip.VideoPipManager
 import io.mockk.every
@@ -24,7 +25,7 @@ import kotlin.math.abs
 
 /**
  * Empirical challenger stress tests for MediaCompressor downscaling, H.264 macroblock
- * alignment, ATProto 50MB/60s bitrate budgets, and VideoPipManager boundary clamping.
+ * alignment, shared DraftPost video-limit bitrate budgets, and VideoPipManager boundary clamping.
  */
 @RunWith(RobolectricTestRunner::class)
 class MediaCompressorStressTest {
@@ -148,41 +149,31 @@ class MediaCompressorStressTest {
     // =========================================================================
 
     @Test
-    fun `ATProto 4Mbps bitrate guarantees 60s video fits within 50MB limit`() {
-        val videoBitrateBps = MediaCompressor.TARGET_VIDEO_BITRATE
-        val audioBitrateBps = 128_000 // Standard AAC stereo bitrate
-        val totalBitrateBps = videoBitrateBps + audioBitrateBps
-        val maxDurationSec = MediaCompressor.MAX_ATPROTO_DURATION_MS / 1000.0
+    fun `4Mbps pass 1 fits videos up to 9 minutes within the size limit`() {
+        val totalBitrateBps = MediaCompressor.TARGET_VIDEO_BITRATE + 128_000 // + AAC stereo
+        val maxAllowedBytes = DraftPost.MAX_VIDEO_SIZE_BYTES.toDouble()
 
-        val estimatedSizeBytes = (totalBitrateBps * maxDurationSec) / 8.0
-        val maxAllowedBytes = MediaCompressor.MAX_ATPROTO_SIZE_BYTES.toDouble()
-
-        // 60s at 4.128 Mbps = ~30.96 MB, safely below 50 MB (62% of capacity)
-        assertTrue(
-            "Estimated size $estimatedSizeBytes exceeds max allowed $maxAllowedBytes",
-            estimatedSizeBytes < maxAllowedBytes
-        )
-        val safetyMargin = (maxAllowedBytes - estimatedSizeBytes) / maxAllowedBytes
-        assertTrue("Safety margin should be at least 35%", safetyMargin > 0.35)
+        // 9 min at 4.128 Mbps = ~278.6 MB (< 300 MB). Longer clips fall through to pass 2.
+        val nineMinuteBytes = (totalBitrateBps * 540.0) / 8.0
+        assertTrue("Estimated $nineMinuteBytes exceeds $maxAllowedBytes", nineMinuteBytes < maxAllowedBytes)
+        val fullLengthBytes = (totalBitrateBps * (DraftPost.MAX_VIDEO_DURATION_MS / 1000.0)) / 8.0
+        assertTrue("Max-length pass 1 output should trigger the fallback", fullLengthBytes > maxAllowedBytes)
     }
 
     @Test
-    fun `ATProto 2_5Mbps fallback guarantees high-complexity videos fit within 50MB`() {
-        val videoBitrateBps = MediaCompressor.FALLBACK_VIDEO_BITRATE
-        val audioBitrateBps = 128_000
-        val totalBitrateBps = videoBitrateBps + audioBitrateBps
-        val maxDurationSec = MediaCompressor.MAX_ATPROTO_DURATION_MS / 1000.0
-
+    fun `2_5Mbps fallback fits a max-length video within the size limit`() {
+        val totalBitrateBps = MediaCompressor.FALLBACK_VIDEO_BITRATE + 128_000
+        val maxDurationSec = DraftPost.MAX_VIDEO_DURATION_MS / 1000.0
         val fallbackSizeBytes = (totalBitrateBps * maxDurationSec) / 8.0
-        val maxAllowedBytes = MediaCompressor.MAX_ATPROTO_SIZE_BYTES.toDouble()
+        val maxAllowedBytes = DraftPost.MAX_VIDEO_SIZE_BYTES.toDouble()
 
-        // 60s at 2.628 Mbps = ~19.71 MB (< 40% of 50MB limit)
+        // 10 min at 2.628 Mbps = ~197.1 MB (~34% under the 300 MB limit)
         assertTrue(
             "Fallback size $fallbackSizeBytes exceeds max allowed $maxAllowedBytes",
             fallbackSizeBytes < maxAllowedBytes
         )
         val safetyMargin = (maxAllowedBytes - fallbackSizeBytes) / maxAllowedBytes
-        assertTrue("Fallback safety margin should be at least 60%", safetyMargin > 0.60)
+        assertTrue("Fallback safety margin should be at least 30%", safetyMargin > 0.30)
     }
 
     // =========================================================================

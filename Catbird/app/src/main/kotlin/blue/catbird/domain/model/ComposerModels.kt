@@ -35,8 +35,18 @@ data class DraftPost(
   companion object {
     const val MAX_IMAGES = 10
     const val MAX_TEXT_GRAPHEMES = 300
-    const val MAX_VIDEO_DURATION_MS = 60_000L // 60s ATProto limit
-    const val MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024L // 50MB ATProto limit
+    /*
+     * Single source for the client-side video limits (composer intake, transcoder, upload).
+     * Mirrors the official app: social-app/src/lib/constants.ts:197 (10 minutes) and :202-203
+     * (300 MB, ISO megabytes, because the video service counts 1 MB = 1,000,000 bytes).
+     * The service's own app.bsky.video.getUploadLimits answer is still checked per upload.
+     */
+    const val MAX_VIDEO_DURATION_MS = 10 * 60 * 1000L
+    const val MAX_VIDEO_SIZE_MB = 300
+    const val MAX_VIDEO_SIZE_BYTES = MAX_VIDEO_SIZE_MB * 1000 * 1000L
+
+    /** User-facing copy for the limits above, e.g. "10 minutes". */
+    val maxVideoDurationLabel: String get() = "${MAX_VIDEO_DURATION_MS / 60_000L} minutes"
   }
 }
 

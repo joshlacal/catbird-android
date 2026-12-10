@@ -17,6 +17,7 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.model.DraftPost
 import blue.catbird.feature.composer.ExtractedVideoMetadata
 import blue.catbird.feature.composer.VideoMetadataExtractor
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -53,8 +54,7 @@ data class CompressedVideoResult(
  * - H.264 (AVC) video encoding & AAC stereo audio
  * - Max 1080p resolution scaling with even pixel dimensions
  * - Target 4.0 Mbps bitrate with 2.5 Mbps two-pass fallback for oversized videos
- * - 60-second duration clipping
- * - 50 MB ATProto blob size cap
+ * - Duration clipping and output size cap at the shared DraftPost video limits
  * - Real-time progress reporting and coroutine cancellation cleanup
  */
 @Singleton
@@ -64,8 +64,6 @@ class MediaCompressor @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
-        const val MAX_ATPROTO_DURATION_MS = 60_000L // 60s limit
-        const val MAX_ATPROTO_SIZE_BYTES = 50 * 1024 * 1024L // 50MB limit
         const val TARGET_VIDEO_BITRATE = 4_000_000 // 4 Mbps
         const val FALLBACK_VIDEO_BITRATE = 2_500_000 // 2.5 Mbps fallback
         const val MAX_DIMENSION = 1080
@@ -81,7 +79,7 @@ class MediaCompressor @Inject constructor(
                 ?: throw IllegalArgumentException("Could not extract video metadata from $inputUri")
 
             val targetResolution = calculateTargetResolution(metadata.width, metadata.height)
-            val durationToUse = metadata.durationMs.coerceAtMost(MAX_ATPROTO_DURATION_MS)
+            val durationToUse = metadata.durationMs.coerceAtMost(DraftPost.MAX_VIDEO_DURATION_MS)
 
             // Pass 1: Standard 4Mbps transcode
             val outputFile = File(context.cacheDir, "transcode_${UUID.randomUUID()}.mp4")
@@ -90,14 +88,14 @@ class MediaCompressor @Inject constructor(
                 outputFile = outputFile,
                 targetWidth = targetResolution.first,
                 targetHeight = targetResolution.second,
-                clipEndMs = if (metadata.durationMs > MAX_ATPROTO_DURATION_MS) MAX_ATPROTO_DURATION_MS else null,
+                clipEndMs = if (metadata.durationMs > DraftPost.MAX_VIDEO_DURATION_MS) DraftPost.MAX_VIDEO_DURATION_MS else null,
                 targetBitrate = TARGET_VIDEO_BITRATE,
                 onProgress = onProgress,
             )
 
-            // Safety check: if resulting file still exceeds 50MB, do Pass 2 fallback with 2.5Mbps
-            val finalFile = if (outputFile.length() > MAX_ATPROTO_SIZE_BYTES) {
-                Timber.w("Pass 1 output ${outputFile.length()} bytes exceeds 50MB. Starting Pass 2 fallback...")
+            // Safety check: if the output exceeds the size limit, do Pass 2 fallback with 2.5Mbps
+            val finalFile = if (outputFile.length() > DraftPost.MAX_VIDEO_SIZE_BYTES) {
+                Timber.w("Pass 1 output ${outputFile.length()} bytes exceeds the video size limit. Starting Pass 2 fallback...")
                 outputFile.delete()
                 val fallbackFile = File(context.cacheDir, "transcode_fallback_${UUID.randomUUID()}.mp4")
                 executeTranscode(
@@ -105,7 +103,7 @@ class MediaCompressor @Inject constructor(
                     outputFile = fallbackFile,
                     targetWidth = targetResolution.first,
                     targetHeight = targetResolution.second,
-                    clipEndMs = if (metadata.durationMs > MAX_ATPROTO_DURATION_MS) MAX_ATPROTO_DURATION_MS else null,
+                    clipEndMs = if (metadata.durationMs > DraftPost.MAX_VIDEO_DURATION_MS) DraftPost.MAX_VIDEO_DURATION_MS else null,
                     targetBitrate = FALLBACK_VIDEO_BITRATE,
                     onProgress = onProgress,
                 )
@@ -114,9 +112,12 @@ class MediaCompressor @Inject constructor(
                 outputFile
             }
 
-            if (finalFile.length() > MAX_ATPROTO_SIZE_BYTES) {
+            val finalSize = finalFile.length()
+            if (finalSize > DraftPost.MAX_VIDEO_SIZE_BYTES) {
                 finalFile.delete()
-                throw IllegalStateException("Compressed video (${finalFile.length()} bytes) exceeds ATProto 50MB limit.")
+                throw IllegalStateException(
+                    "Compressed video ($finalSize bytes) exceeds the ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit."
+                )
             }
 
             CompressedVideoResult(

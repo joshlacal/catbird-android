@@ -106,6 +106,9 @@ class DraftRepository @Inject constructor(
                         refs.add(path)
                         mediaCount++
                         if (!mediaStore.exists(path)) missingCount++
+                        vid.captions?.forEach { cap ->
+                            refs.add(DraftMapper.captionRefPath(path, cap.lang.toString()))
+                        }
                     }
                 }
 
@@ -161,7 +164,8 @@ class DraftRepository @Inject constructor(
 
             // Save local media files
             mediaMap.forEach { (refPath, sourceUri) ->
-                if (!mediaStore.exists(refPath)) {
+                // Caption keys are per video + language, not per file, so always rewrite them.
+                if (!mediaStore.exists(refPath) || DraftMapper.isCaptionRefPath(refPath)) {
                     mediaStore.save(refPath, sourceUri)
                 }
             }
@@ -171,6 +175,18 @@ class DraftRepository @Inject constructor(
     }
 
     suspend fun loadDraftState(summary: DraftSummary): ComposerThreadState = withContext(Dispatchers.IO) {
+        // Captions carried inline (drafts from another client, or an evicted local copy) are
+        // written back to the media store so the composer has a file to upload.
+        summary.draft.posts.forEach { post ->
+            post.embedVideos?.forEach { vid ->
+                vid.captions?.forEach { cap ->
+                    val ref = DraftMapper.captionRefPath(vid.localRef.path, cap.lang.toString())
+                    if (cap.content.isNotBlank() && !mediaStore.exists(ref)) {
+                        mediaStore.saveText(ref, cap.content)
+                    }
+                }
+            }
+        }
         val loadedMedia = mutableMapOf<String, File>()
         summary.localRefs.forEach { refPath ->
             mediaStore.load(refPath)?.let { loadedMedia[refPath] = it }
