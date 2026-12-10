@@ -1,6 +1,7 @@
 package blue.catbird.feature.composer.drafts
 
 import android.net.Uri
+import androidx.core.net.toUri
 import blue.catbird.feature.composer.toAllowUnion
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerImageRef
@@ -149,7 +150,7 @@ object DraftMapper {
                         localRef = AppBskyDraftDefsDraftEmbedLocalRef(path = refPath),
                         alt = post.video.altText.ifBlank { null },
                         captions = post.video.captions.take(VideoCaptionRules.MAX_CAPTIONS).map { caption ->
-                            mediaMap[captionRefPath(refPath, caption.lang)] = Uri.parse(caption.vttUri)
+                            mediaMap[captionRefPath(refPath, caption.lang)] = caption.vttUri.toUri()
                             AppBskyDraftDefsDraftEmbedCaption(
                                 lang = Language(caption.lang),
                                 content = captionDraftContent(caption.vttUri),

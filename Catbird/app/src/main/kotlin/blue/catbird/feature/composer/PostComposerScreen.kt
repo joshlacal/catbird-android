@@ -659,7 +659,7 @@ fun PostComposerScreen(
             VideoCaptionsSheet(
                 captions = captionVideo.captions,
                 defaultLanguage = uiState.threadState.languages.firstOrNull()
-                    ?: java.util.Locale.getDefault().language.ifBlank { "en" },
+                    ?: configuration.locales[0].language.ifBlank { "en" },
                 error = uiState.captionError,
                 onPickFile = { lang ->
                     pendingCaptionLang = lang
