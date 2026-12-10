@@ -869,7 +869,7 @@ internal class MlsProtocolTestTransport(
         spaceRecords.entries
             .filter { it.key.space == space && it.key.repo == writer }
             .sortedWith { a, b ->
-                compareCanonicalText(
+                compareUtf8Bytewise(
                     "${a.key.collection}/${a.key.rkey}",
                     "${b.key.collection}/${b.key.rkey}",
                 )
@@ -1342,6 +1342,22 @@ internal class MlsProtocolTestTransport(
             output.write(byte)
         } while (length != 0)
         output.write(payload)
+    }
+
+    // STAR archives and record listings order paths by their UTF-8 bytes alone.
+    // DAG-CBOR map keys (compareCanonicalText) order shorter keys first, which
+    // puts "…otcSession/<32 hex>" ahead of "…device/<64 hex>" and makes the
+    // native reader reject the archive.
+    private fun compareUtf8Bytewise(left: String, right: String): Int {
+        val leftBytes = left.toByteArray(Charsets.UTF_8)
+        val rightBytes = right.toByteArray(Charsets.UTF_8)
+        for (index in 0 until minOf(leftBytes.size, rightBytes.size)) {
+            val compared =
+                (leftBytes[index].toInt() and 0xff)
+                    .compareTo(rightBytes[index].toInt() and 0xff)
+            if (compared != 0) return compared
+        }
+        return leftBytes.size.compareTo(rightBytes.size)
     }
 
     private fun compareCanonicalText(left: String, right: String): Int {
