@@ -7,8 +7,10 @@ import blue.catbird.data.repository.SearchRepository
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.guardFfi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -17,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -36,7 +39,19 @@ data class NewConversationUiState(
     val error: String? = null,
     val createdConversationId: String? = null,
     val createdBlueskyConvoId: String? = null,
+    /** Whether this account can start an encrypted (MLS) chat right now. */
+    val encryptedAvailable: Boolean = true,
+    /** Plain-language reason shown under the chat-type picker when [encryptedAvailable] is false. */
+    val encryptedUnavailableMessage: String? = null,
 )
+
+internal const val ENCRYPTED_CHAT_OFF_MESSAGE =
+    "Encrypted chat is off. Turn it on in Settings to start an encrypted conversation. Bluesky DMs work now."
+internal const val CREATE_ENCRYPTED_FAILED_MESSAGE =
+    "Couldn't start the encrypted chat. Check your connection and try again, or start a Bluesky DM instead."
+internal const val START_DM_FAILED_MESSAGE = "Couldn't start the chat. Check your connection and try again."
+internal const val CHECK_DM_AVAILABILITY_FAILED_MESSAGE =
+    "Couldn't check whether this person can receive messages. Check your connection and try again."
 
 @HiltViewModel
 class NewConversationViewModel @Inject constructor(
@@ -44,6 +59,7 @@ class NewConversationViewModel @Inject constructor(
     private val blueskyRepository: BlueskyConversationRepository,
     private val mlsClient: MLSClient,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val mlsSdkManager: MlsSdkManager? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NewConversationUiState())
@@ -51,7 +67,42 @@ class NewConversationViewModel @Inject constructor(
 
     private var searchJob: Job? = null
 
+    /**
+     * Set once the user picks a chat type, searches or selects someone. Until then the chat
+     * type follows encrypted-chat availability; after it, nothing changes the type under them.
+     */
+    private var userCommitted = false
+
+    init {
+        mlsSdkManager?.let { manager ->
+            viewModelScope.launch {
+                combine(manager.mlsEnabledFlow, manager.spacesStatusFlow) { enabled, status ->
+                    when {
+                        !enabled -> false to ENCRYPTED_CHAT_OFF_MESSAGE
+                        !status.eligible -> false to EncryptedChatCopy.eligibilityMessage(status)
+                        else -> true to null
+                    }
+                }.collect { (available, message) -> applyEncryptedAvailability(available, message) }
+            }
+        }
+    }
+
+    private fun applyEncryptedAvailability(available: Boolean, message: String?) {
+        _uiState.update {
+            it.copy(encryptedAvailable = available, encryptedUnavailableMessage = message)
+        }
+        if (!userCommitted) {
+            val defaultKind = if (available) ChatKind.MLS else ChatKind.BLUESKY
+            if (_uiState.value.kind != defaultKind) resetForKind(defaultKind)
+        }
+    }
+
     fun setKind(kind: ChatKind) {
+        userCommitted = true
+        resetForKind(kind)
+    }
+
+    private fun resetForKind(kind: ChatKind) {
         _uiState.update {
             it.copy(
                 kind = kind,
@@ -65,6 +116,7 @@ class NewConversationViewModel @Inject constructor(
     }
 
     fun updateQuery(query: String) {
+        if (query.isNotEmpty()) userCommitted = true
         _uiState.update { it.copy(query = query) }
         searchJob?.cancel()
         if (query.length < 2) {
@@ -106,6 +158,7 @@ class NewConversationViewModel @Inject constructor(
     }
 
     fun selectParticipant(profile: TypeaheadProfile) {
+        userCommitted = true
         val current = _uiState.value
         if (current.selectedParticipants.any { it.did == profile.did }) return
         _uiState.update {
@@ -159,7 +212,7 @@ class NewConversationViewModel @Inject constructor(
                                 _uiState.update {
                                     it.copy(
                                         isCreating = false,
-                                        error = err.message ?: "Failed to start chat",
+                                        error = START_DM_FAILED_MESSAGE,
                                     )
                                 }
                             }
@@ -178,7 +231,7 @@ class NewConversationViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isCreating = false,
-                            error = err.message ?: "Failed to check chat availability",
+                            error = CHECK_DM_AVAILABILITY_FAILED_MESSAGE,
                         )
                     }
                 }
@@ -189,6 +242,12 @@ class NewConversationViewModel @Inject constructor(
     fun createConversation() {
         val state = _uiState.value
         if (state.selectedParticipants.isEmpty() || state.isCreating) return
+        if (!state.encryptedAvailable) {
+            _uiState.update {
+                it.copy(error = state.encryptedUnavailableMessage ?: ENCRYPTED_CHAT_OFF_MESSAGE)
+            }
+            return
+        }
 
         viewModelScope.launch(ioDispatcher) {
             _uiState.update { it.copy(isCreating = true, error = null) }
@@ -212,10 +271,11 @@ class NewConversationViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
+                Timber.e(e, "Failed to create encrypted conversation")
                 _uiState.update {
                     it.copy(
                         isCreating = false,
-                        error = e.message ?: "Failed to create conversation",
+                        error = CREATE_ENCRYPTED_FAILED_MESSAGE,
                     )
                 }
             }

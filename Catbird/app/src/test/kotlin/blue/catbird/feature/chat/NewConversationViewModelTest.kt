@@ -5,7 +5,14 @@ import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.ConvoAvailability
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.SpacesEligibilityStatus
+import blue.catbird.mls.SpacesUnavailableReason
+import io.mockk.coVerify
+import io.mockk.every
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -104,5 +112,123 @@ class NewConversationViewModelTest {
     advanceUntilIdle()
 
     assertNotNull(vm.uiState.value.error)
+  }
+
+  private val eligible = SpacesEligibilityStatus(
+    eligible = true,
+    reason = SpacesUnavailableReason.Available,
+    blueskyDmsAvailable = true,
+    userMessage = "",
+  )
+  private val unsupported = SpacesEligibilityStatus(
+    eligible = false,
+    reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+    blueskyDmsAvailable = true,
+    userMessage = "ATProto Spaces is required for encrypted MLS chat. Bluesky DMs remain active.",
+  )
+
+  private fun availabilityVm(
+    enabled: MutableStateFlow<Boolean>,
+    status: MutableStateFlow<SpacesEligibilityStatus>,
+  ): NewConversationViewModel {
+    val manager: MlsSdkManager = mockk(relaxed = true)
+    every { manager.mlsEnabledFlow } returns enabled
+    every { manager.spacesStatusFlow } returns status
+    return NewConversationViewModel(
+      searchRepository = searchRepo,
+      blueskyRepository = bskyRepo,
+      mlsClient = mlsClient,
+      ioDispatcher = testDispatcher,
+      mlsSdkManager = manager,
+    )
+  }
+
+  @Test
+  fun `new chat defaults to Bluesky DM with a visible reason when encrypted chat is off`() = runTest {
+    val vm = availabilityVm(MutableStateFlow(false), MutableStateFlow(eligible))
+    advanceUntilIdle()
+
+    val state = vm.uiState.value
+    assertEquals(ChatKind.BLUESKY, state.kind)
+    assertFalse(state.encryptedAvailable)
+    assertEquals(ENCRYPTED_CHAT_OFF_MESSAGE, state.encryptedUnavailableMessage)
+  }
+
+  @Test
+  fun `new chat defaults to Bluesky DM when the account server lacks Spaces`() = runTest {
+    val vm = availabilityVm(MutableStateFlow(true), MutableStateFlow(unsupported))
+    advanceUntilIdle()
+
+    assertEquals(ChatKind.BLUESKY, vm.uiState.value.kind)
+    assertEquals(EncryptedChatCopy.eligibilityMessage(unsupported), vm.uiState.value.encryptedUnavailableMessage)
+  }
+
+  @Test
+  fun `new chat defaults to Encrypted once eligibility resolves before the user commits`() = runTest {
+    val status = MutableStateFlow(unsupported)
+    val vm = availabilityVm(MutableStateFlow(true), status)
+    advanceUntilIdle()
+    assertEquals(ChatKind.BLUESKY, vm.uiState.value.kind)
+
+    status.value = eligible
+    advanceUntilIdle()
+
+    assertEquals(ChatKind.MLS, vm.uiState.value.kind)
+    assertTrue(vm.uiState.value.encryptedAvailable)
+  }
+
+  @Test
+  fun `availability never switches the chat type after the user picked one`() = runTest {
+    val status = MutableStateFlow(eligible)
+    val vm = availabilityVm(MutableStateFlow(true), status)
+    advanceUntilIdle()
+    vm.setKind(ChatKind.MLS)
+
+    status.value = unsupported
+    advanceUntilIdle()
+
+    assertEquals("no silent fallback from encrypted to unencrypted", ChatKind.MLS, vm.uiState.value.kind)
+    assertFalse(vm.uiState.value.encryptedAvailable)
+  }
+
+  @Test
+  fun `typing a search commits the current type`() = runTest {
+    val status = MutableStateFlow(unsupported)
+    val vm = availabilityVm(MutableStateFlow(true), status)
+    advanceUntilIdle()
+    vm.updateQuery("al")
+
+    status.value = eligible
+    advanceUntilIdle()
+
+    assertEquals(ChatKind.BLUESKY, vm.uiState.value.kind)
+  }
+
+  @Test
+  fun `creating an encrypted chat while unavailable shows the reason and never calls the engine`() = runTest {
+    val status = MutableStateFlow(eligible)
+    val vm = availabilityVm(MutableStateFlow(true), status)
+    advanceUntilIdle()
+    vm.setKind(ChatKind.MLS)
+    vm.selectParticipant(TypeaheadProfile(did = "did:plc:bob", handle = "bob.test", displayName = null, avatarUrl = null))
+    status.value = unsupported
+    advanceUntilIdle()
+
+    vm.createConversation()
+    advanceUntilIdle()
+
+    assertEquals(EncryptedChatCopy.eligibilityMessage(unsupported), vm.uiState.value.error)
+    coVerify(exactly = 0) { mlsClient.createConversation(any(), any()) }
+  }
+
+  @Test
+  fun `encrypted chat creation failure shows plain copy, not the exception text`() = runTest {
+    coEvery { mlsClient.createConversation(any(), any()) } throws IllegalStateException("KeyPackageFetch: 404 for did:plc:bob")
+    vm.selectParticipant(TypeaheadProfile(did = "did:plc:bob", handle = "bob.test", displayName = null, avatarUrl = null))
+
+    vm.createConversation()
+    advanceUntilIdle()
+
+    assertEquals(CREATE_ENCRYPTED_FAILED_MESSAGE, vm.uiState.value.error)
   }
 }

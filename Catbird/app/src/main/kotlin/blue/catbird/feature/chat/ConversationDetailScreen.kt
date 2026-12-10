@@ -1,5 +1,6 @@
 package blue.catbird.feature.chat
 
+import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -92,6 +94,8 @@ import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -869,6 +873,9 @@ private fun MessageBubble(
             senderColorForDid(message.senderDid)
         }
     var showReactionsPopup by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
+    val clipboardScope = rememberCoroutineScope()
+    val copyableText = remember(message.parsedMessage) { mlsCopyableText(message.parsedMessage) }
     val highlightColor by animateColorAsState(
         targetValue =
             if (isHighlighted) {
@@ -928,8 +935,7 @@ private fun MessageBubble(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val quickEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "🔥")
-                    quickEmojis.forEach { emoji ->
+                    MLS_QUICK_REACTIONS.forEach { emoji ->
                         Box(
                             modifier =
                                 Modifier
@@ -961,6 +967,20 @@ private fun MessageBubble(
                         onReply()
                     },
                 )
+                copyableText?.let { text ->
+                    DropdownMenuItem(
+                        text = { Text("Copy text") },
+                        leadingIcon = {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null)
+                        },
+                        onClick = {
+                            showReactionsPopup = false
+                            clipboardScope.launch {
+                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", text)))
+                            }
+                        },
+                    )
+                }
             }
         },
         reactions =
@@ -1061,6 +1081,16 @@ internal fun ReactionChip(
         Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = contentColor)
     }
 }
+
+/** Same seven quick reactions, in the same order, as the Bluesky DM actions sheet. */
+internal val MLS_QUICK_REACTIONS = listOf("👍", "😆", "❤️", "😢", "😮", "🔥", "🎉")
+
+/** Text the long-press "Copy text" action copies, or null when there is nothing to copy. */
+internal fun mlsCopyableText(parsed: ParsedMlsMessage): String? =
+    when (parsed) {
+        is ParsedMlsMessage.PlainText -> parsed.text
+        is ParsedMlsMessage.ImageMessage -> parsed.caption
+    }.takeIf { it.isNotBlank() }
 
 /**
  * Owns the draft text so a keystroke recomposes only the composer, never the screen root,

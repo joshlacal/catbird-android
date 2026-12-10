@@ -170,6 +170,9 @@ class ConversationDetailViewModel
         }
 
         private val conversationId: String = savedStateHandle["conversationId"] ?: ""
+
+        /** Failed messages the user retried; hidden from the timeline (see [retryMessage]). */
+        private val retriedFailedIds = MutableStateFlow<Set<String>>(emptySet())
         private val restoredReplyTarget: ReplyTarget? = savedStateHandle[KEY_REPLY_TARGET]
 
         private val _uiState =
@@ -205,11 +208,14 @@ class ConversationDetailViewModel
                 combine(
                     messageLimit,
                     mlsSdkManager.observeMessages(conversationId),
-                ) { limit, entities ->
+                    retriedFailedIds,
+                ) { limit, entities, retried ->
                     // The Rust store returns the newest sequences first. The timeline consumes oldest first.
                     val bounded = entities.take(limit).asReversed()
                     lastLoadedCount = bounded.size
-                    bounded.map { it.toChatItem(userDid, senderNames) }
+                    bounded
+                        .map { it.toChatItem(userDid, senderNames) }
+                        .filterNot { it.id in retried && it.deliveryStatus.isFailed }
                 }.flowOn(ioDispatcher)
                     .collect { items ->
                         _uiState.update { it.copy(messages = items, isLoading = false) }
@@ -357,8 +363,17 @@ class ConversationDetailViewModel
             typingIndicatorManager?.onLocalUserTyping(conversationId, text) { }
         }
 
+        /**
+         * Resends a failed message in place: the failed row is hidden before the resend so the
+         * timeline shows one copy, not the failed original plus the new send. A second tap on
+         * the same row is ignored. The row stays hidden for this screen's lifetime only; the
+         * failed record itself is owned by the Rust store.
+         */
         fun retryMessage(messageId: String) {
             val targetMessage = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
+            if (!targetMessage.deliveryStatus.isFailed || messageId in retriedFailedIds.value) return
+            retriedFailedIds.update { it + messageId }
+            _uiState.update { state -> state.copy(messages = state.messages.filterNot { it.id == messageId }) }
             sendMessage(targetMessage.text)
         }
 
