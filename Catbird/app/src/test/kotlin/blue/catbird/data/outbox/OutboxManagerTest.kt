@@ -225,7 +225,7 @@ class OutboxManagerTest {
 
     @Test
     fun testTransientFailureTriggersExponentialBackoff() = runTest(testDispatcher) {
-        coEvery { postingService.createPost(any(), any(), any()) } returns Result.failure(
+        coEvery { postingService.createPost(any(), any(), any(), any()) } returns Result.failure(
             IOException("ConnectException: failed to connect")
         )
 
@@ -259,7 +259,7 @@ class OutboxManagerTest {
 
     @Test
     fun testTerminalFailureAfterMaxRetries() = runTest(testDispatcher) {
-        coEvery { postingService.createPost(any(), any(), any()) } returns Result.failure(
+        coEvery { postingService.createPost(any(), any(), any(), any()) } returns Result.failure(
             IOException("Network timeout")
         )
 
@@ -288,7 +288,7 @@ class OutboxManagerTest {
 
     @Test
     fun testTerminalFailureOn400BadRequest() = runTest(testDispatcher) {
-        coEvery { postingService.createPost(any(), any(), any()) } returns Result.failure(
+        coEvery { postingService.createPost(any(), any(), any(), any()) } returns Result.failure(
             Exception("HTTP 400 Bad Request: InvalidRequest - schema validation failed")
         )
 
@@ -530,7 +530,7 @@ class OutboxManagerTest {
         assertEquals(ref.rootUri, stored.replyRootUri)
 
         val drafts = mutableListOf<DraftPost>()
-        coEvery { postingService.createPost(capture(drafts), any(), any()) } returns
+        coEvery { postingService.createPost(capture(drafts), any(), any(), any()) } returns
             Result.success("at://did:plc:alice/app.bsky.feed.post/new")
         fakeNetworkMonitor.setOnline(true)
         outboxManager.drainQueue("did:plc:alice")
@@ -569,7 +569,7 @@ class OutboxManagerTest {
             )
         }
         val drafts = mutableListOf<DraftPost>()
-        coEvery { postingService.createPost(capture(drafts), any(), any()) } returns
+        coEvery { postingService.createPost(capture(drafts), any(), any(), any()) } returns
             Result.success("at://did:plc:alice/app.bsky.feed.post/new")
 
         fakeNetworkMonitor.setOnline(true)

@@ -257,8 +257,7 @@ class Tier1Features01To04Test {
 
     @Test
     fun test3_3_CreatePostRoutesToPostingService() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.postingService.createPost(any(), any(), any()) } returns Result.success("at://alice/post/1")
-        coEvery { testContext.postingService.createPost(any()) } returns Result.success("at://alice/post/1")
+        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/1")
 
         val action = OutboxEntity(
             id = "post_act_1",
@@ -275,7 +274,7 @@ class Tier1Features01To04Test {
         advanceUntilIdle()
 
         assertEquals(1, result.succeeded)
-        coVerify(exactly = 1) { testContext.postingService.createPost(any()) }
+        coVerify(exactly = 1) { testContext.postingService.createPost(any(), any(), any(), any()) }
     }
 
     @Test

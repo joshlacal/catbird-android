@@ -154,12 +154,12 @@ class Tier5AdversarialHardeningTest {
     fun testADV1_2_AccountSwitchMidOutboxDrainIsolation() {
         runTest(testContext.testDispatcher) {
             val executedDids = mutableListOf<String>()
-            coEvery { testContext.postingService.createPost(any(), any(), any()) } answers {
+            coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } answers {
                 val session = testContext.sessionManager.getSession()
                 executedDids.add(session?.did ?: "unknown")
                 Result.success("at://post/${executedDids.size}")
             }
-            coEvery { testContext.postingService.createPost(any()) } answers {
+            coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } answers {
                 val session = testContext.sessionManager.getSession()
                 executedDids.add(session?.did ?: "unknown")
                 Result.success("at://post/${executedDids.size}")
@@ -381,11 +381,11 @@ class Tier5AdversarialHardeningTest {
     fun testADV3_1_HighFrequencyNetworkOscillationDuringDrain() {
         runTest(testContext.testDispatcher) {
             var processedCount = 0
-            coEvery { testContext.postingService.createPost(any(), any(), any()) } answers {
+            coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } answers {
                 processedCount++
                 Result.success("at://alice/post/$processedCount")
             }
-            coEvery { testContext.postingService.createPost(any()) } answers {
+            coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } answers {
                 processedCount++
                 Result.success("at://alice/post/$processedCount")
             }
@@ -426,8 +426,7 @@ class Tier5AdversarialHardeningTest {
     fun testADV3_2_ExponentialBackoffAndMaxRetriesCutoff() {
         runTest(testContext.testDispatcher) {
             testContext.networkMonitor.setOnline(true)
-            coEvery { testContext.postingService.createPost(any(), any(), any()) } throws IOException("500 Internal Server Error")
-            coEvery { testContext.postingService.createPost(any()) } throws IOException("500 Internal Server Error")
+            coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } throws IOException("500 Internal Server Error")
 
             val action = OutboxEntity(
                 id = "retry_cap_test",
@@ -522,8 +521,7 @@ class Tier5AdversarialHardeningTest {
     @Test
     fun testADV3_4_ConcurrentMultiTenantOutboxQueueDraining() {
         runTest(testContext.testDispatcher) {
-            coEvery { testContext.postingService.createPost(any(), any(), any()) } returns Result.success("at://post/concurrent")
-            coEvery { testContext.postingService.createPost(any()) } returns Result.success("at://post/concurrent")
+            coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://post/concurrent")
 
             testContext.networkMonitor.setOnline(false)
             val accounts = listOf("did:plc:alice", "did:plc:bob", "did:plc:charlie")

@@ -214,6 +214,14 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideOutboxRetryScheduler(
+        scheduler: blue.catbird.data.outbox.WorkManagerOutboxRetryScheduler
+    ): blue.catbird.data.outbox.OutboxRetryScheduler {
+        return scheduler
+    }
+
+    @Provides
+    @Singleton
     fun provideOkHttpClient(): okhttp3.OkHttpClient {
         return okhttp3.OkHttpClient.Builder()
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
