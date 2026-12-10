@@ -55,7 +55,7 @@ class Tier3SubsystemInteractionsTest {
     // ==========================================
     @Test
     fun testCross1_MultiTenantSwitchingWithDurableOutboxIsolation() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.postingService.createPost(any()) } returns Result.success("at://alice/post/1")
+        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/1")
 
         testContext.networkMonitor.setOnline(false)
         testContext.switchAccount("did:plc:alice")
@@ -103,7 +103,7 @@ class Tier3SubsystemInteractionsTest {
         val canEnterPiP = inputVideoDurationSec > 0
         assertTrue(canEnterPiP)
 
-        coEvery { testContext.postingService.createPost(any()) } returns Result.success("at://alice/post/video1")
+        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/video1")
         val result = testContext.postingService.createPost(E2EMockData.createDraftPost(text = "Video post"))
         assertTrue(result.isSuccess)
     }
@@ -220,7 +220,7 @@ class Tier3SubsystemInteractionsTest {
     // ==========================================
     @Test
     fun testCross7_StrictTlsSecurityWithOutboxReplay() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.postingService.createPost(any(), any(), any()) } returns Result.success("at://alice/post/sec1")
+        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/sec1")
 
         testContext.networkMonitor.setOnline(false)
         val actionId = testContext.outboxManager.enqueuePost(

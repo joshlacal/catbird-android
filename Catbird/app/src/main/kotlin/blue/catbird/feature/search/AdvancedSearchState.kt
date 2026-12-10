@@ -32,6 +32,9 @@ data class AdvancedSearchState(
     val until: String? = null,
     val filterRows: List<FilterRow> = emptyList(),
 ) : Parcelable {
+    /** Non-null while since/until are malformed or inverted; the sheet blocks Apply. */
+    val dateRangeError: DateRangeError? get() = SearchDates.validate(since, until)
+
     companion object {
         fun parse(q: String, filters: SearchFilters): AdvancedSearchState {
             val augmented = SearchQueryParser.augment(q)
@@ -243,8 +246,8 @@ data class AdvancedSearchState(
             tag = tagInc?.takeIf { it.isNotBlank() },
             excludeTag = tagExc?.takeIf { it.isNotBlank() },
             lang = language?.takeIf { it.isNotBlank() },
-            since = since?.takeIf { it.isNotBlank() },
-            until = until?.takeIf { it.isNotBlank() },
+            since = since?.takeIf { SearchDates.parse(it) != null }?.trim(),
+            until = until?.takeIf { SearchDates.parse(it) != null }?.trim(),
             replies = repliesStr,
             media = hasMedia,
             video = hasVideo,

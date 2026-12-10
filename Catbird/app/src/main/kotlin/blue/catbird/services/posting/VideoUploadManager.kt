@@ -67,7 +67,8 @@ class VideoUploadManager @Inject constructor(
                 ComposerVideoState.Done(
                     uri = sourceUri.toString(),
                     jobId = "",
-                    blobJson = blob.cid.toString(),
+                    // Full blob (ref, mimeType, size) so publish can embed it without re-uploading.
+                    blobJson = VideoBlobCodec.encode(blob),
                     width = compressed.width,
                     height = compressed.height,
                 )

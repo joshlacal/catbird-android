@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Tests for the MLS JNI bundle provisioner (mls_jni_bundle.py)."""
+
+from pathlib import Path
+import hashlib
+import io
+import json
+import sys
+import tarfile
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).parent))
+import mls_jni_bundle as bundle  # noqa: E402
+
+ABIS = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
+BUILD_ID = "6e1440ef-aaa2-45f9-930d-43cdebd27db2"
+
+
+def payload(abi):
+    return (abi.encode() * 997)[: 4096 + len(abi)]
+
+
+def write_manifest(path, overrides=None):
+    artifacts = {}
+    for abi in ABIS:
+        data = payload(abi)
+        artifacts[f"src/main/jniLibs/{abi}/libcatbird_mls.so"] = {
+            "bytes": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+    artifacts["src/main/kotlin/blue/catbird/mls/catbird_mls.kt"] = {"bytes": 1, "sha256": "0" * 64}
+    manifest = {"abis": ABIS, "artifacts": artifacts, "build_id": BUILD_ID}
+    manifest.update(overrides or {})
+    path.write_text(json.dumps(manifest))
+
+
+def write_libs(root, mutate=None):
+    for abi in ABIS:
+        data = payload(abi)
+        if mutate and abi in mutate:
+            data = mutate[abi](data)
+        lib = root / abi / "libcatbird_mls.so"
+        lib.parent.mkdir(parents=True, exist_ok=True)
+        lib.write_bytes(data)
+
+
+def tar_with(path, members):
+    with tarfile.open(path, "w:gz") as tar:
+        for name, data in members:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+
+class MlsJniBundleTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.manifest = self.tmp / "native-packaged-manifest.json"
+        write_manifest(self.manifest)
+        self.source = self.tmp / "source-jnilibs"
+        self.target = self.tmp / "target-jnilibs"
+        self.out = self.tmp / "out"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_cli(self, *args, jnilibs=None):
+        return bundle.main(["--manifest", str(self.manifest), "--jnilibs", str(jnilibs or self.target), *args])
+
+    def packed(self):
+        write_libs(self.source)
+        self.assertEqual(self.run_cli("pack", "--out", str(self.out), jnilibs=self.source), 0)
+        return self.out / bundle.asset_name(BUILD_ID)
+
+    def test_release_coordinates_derive_from_build_id(self):
+        self.assertEqual(bundle.release_tag(BUILD_ID), f"mls-jni-{BUILD_ID}")
+        self.assertEqual(
+            bundle.asset_url("joshlacal/catbird-android", BUILD_ID),
+            f"https://github.com/joshlacal/catbird-android/releases/download/mls-jni-{BUILD_ID}/"
+            f"catbird-mls-jni-{BUILD_ID}.tar.gz",
+        )
+
+    def test_pack_then_fetch_round_trip_installs_verified_libs(self):
+        archive = self.packed()
+        self.assertEqual(self.run_cli("fetch", "--archive", str(archive)), 0)
+        self.assertEqual(self.run_cli("verify"), 0)
+        for abi in ABIS:
+            lib = self.target / abi / "libcatbird_mls.so"
+            self.assertEqual(lib.read_bytes(), payload(abi))
+            self.assertEqual(lib.stat().st_mode & 0o222, 0, "installed libs are read-only")
+
+    def test_pack_is_byte_reproducible(self):
+        first = self.packed().read_bytes()
+        self.out = self.tmp / "out2"
+        self.assertEqual(self.packed().read_bytes(), first)
+
+    def test_pack_refuses_libraries_that_do_not_match(self):
+        write_libs(self.source, mutate={"x86": lambda d: d[:-1] + b"!"})
+        self.assertEqual(self.run_cli("pack", "--out", str(self.out), jnilibs=self.source), 1)
+        self.assertFalse((self.out / bundle.asset_name(BUILD_ID)).exists())
+
+    def test_fetch_is_noop_when_installed_libs_already_match(self):
+        write_libs(self.target)
+        missing = self.tmp / "does-not-exist.tar.gz"
+        self.assertEqual(self.run_cli("fetch", "--archive", str(missing)), 0)
+
+    def test_fetch_replaces_tampered_cached_libs(self):
+        write_libs(self.target, mutate={"arm64-v8a": lambda d: b"X" + d[1:]})
+        self.assertEqual(self.run_cli("verify"), 1)
+        self.assertEqual(self.run_cli("fetch", "--archive", str(self.packed())), 0)
+        self.assertEqual(self.run_cli("verify"), 0)
+
+    def test_fetch_rejects_tampered_archive_member_and_installs_nothing(self):
+        members = [(f"{abi}/libcatbird_mls.so", payload(abi)) for abi in ABIS]
+        members[2] = (members[2][0], b"Z" + members[2][1][1:])
+        archive = self.tmp / "tampered.tar.gz"
+        tar_with(archive, members)
+        self.assertEqual(self.run_cli("fetch", "--archive", str(archive)), 1)
+        self.assertFalse(self.target.exists())
+
+    def test_fetch_rejects_missing_abi(self):
+        archive = self.tmp / "partial.tar.gz"
+        tar_with(archive, [(f"{abi}/libcatbird_mls.so", payload(abi)) for abi in ABIS[:3]])
+        self.assertEqual(self.run_cli("fetch", "--archive", str(archive)), 1)
+        self.assertFalse(self.target.exists())
+
+    def test_fetch_rejects_unexpected_or_traversal_members(self):
+        good = [(f"{abi}/libcatbird_mls.so", payload(abi)) for abi in ABIS]
+        for extra in ("../evil.so", "/abs/libcatbird_mls.so", "x86/other.so", "README"):
+            with self.subTest(extra=extra):
+                archive = self.tmp / "extra.tar.gz"
+                tar_with(archive, good + [(extra, b"x")])
+                self.assertEqual(self.run_cli("fetch", "--archive", str(archive)), 1)
+                self.assertFalse(self.target.exists())
+
+    def test_fetch_rejects_symlink_member(self):
+        archive = self.tmp / "link.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            info = tarfile.TarInfo("x86/libcatbird_mls.so")
+            info.type = tarfile.SYMTYPE
+            info.linkname = "/etc/passwd"
+            tar.addfile(info)
+        self.assertEqual(self.run_cli("fetch", "--archive", str(archive)), 1)
+
+    def test_fetch_rejects_corrupt_archive(self):
+        archive = self.tmp / "corrupt.tar.gz"
+        archive.write_bytes(b"not a tarball")
+        self.assertEqual(self.run_cli("fetch", "--archive", str(archive)), 1)
+
+    def test_unreachable_url_fails_closed(self):
+        self.assertEqual(self.run_cli("fetch", "--url", "http://127.0.0.1:9/missing.tar.gz"), 1)
+        self.assertFalse(self.target.exists())
+
+    def test_malformed_manifest_fails_closed(self):
+        for overrides in ({"build_id": ""}, {"build_id": "../x"}, {"abis": []}, {"artifacts": None}):
+            with self.subTest(overrides=overrides):
+                write_manifest(self.manifest, overrides)
+                self.assertEqual(self.run_cli("verify"), 1)
+
+    def test_real_manifest_parses(self):
+        build_id, expected = bundle.load_expected(bundle.DEFAULT_MANIFEST)
+        self.assertTrue(build_id)
+        self.assertEqual(sorted(expected), ABIS)
+
+
+if __name__ == "__main__":
+    unittest.main()

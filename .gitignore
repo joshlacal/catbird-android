@@ -1,7 +1,12 @@
 /_trash/
 .DS_Store
-# Public source builds regenerate these JNI libraries from the pinned SDK.
+# JNI libraries come from mlsffi/regenerate.sh or the verified prebuilt bundle
+# (Catbird/mlsffi/mls_jni_bundle.py fetch); never commit them.
 /Catbird/mlsffi/src/main/jniLibs/
+
+# Unrelated local AOSP reference checkout (formerly an orphan gitlink with no
+# .gitmodules entry, which broke actions/checkout on every CI run).
+/compose-samples/
 
 # Signing keystores and local secret/credential files
 *.keystore

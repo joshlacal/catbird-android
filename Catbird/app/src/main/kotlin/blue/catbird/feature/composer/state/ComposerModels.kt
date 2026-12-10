@@ -107,6 +107,11 @@ data class ComposerPostDraft(
     val labels: List<String> = emptyList(),
     val images: List<ComposerImageRef> = emptyList(),
     val video: ComposerVideoState? = null,
+    /**
+     * Stable DraftMediaStore key for [video], assigned on first draft save and reused by every
+     * later autosave so the file is copied once. Cleared when the video is replaced or removed.
+     */
+    val videoLocalRefPath: String? = null,
     val gif: ComposerGif? = null,
     val linkUrl: String? = null,
     val dismissedLinkUrls: Set<String> = emptySet(),

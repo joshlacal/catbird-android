@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,6 +85,7 @@ fun FeedVideoEmbed(
     val activeKey by coordinator.activeKey.collectAsStateWithLifecycle()
     val isActive = activeKey == key
     val muted by coordinator.muted.collectAsStateWithLifecycle()
+    val videoFeedLauncher = LocalVideoFeedLauncher.current
 
     val rawRatio = (video.aspectRatio?.let { (w, h) -> w.toFloat() / h.toFloat() }) ?: (16f / 9f)
     val clampedRatio = rawRatio.coerceAtLeast(0.5f)
@@ -357,6 +359,29 @@ fun FeedVideoEmbed(
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                 )
+                            }
+                        }
+                    }
+
+                    // Open this video in the vertical video feed (top-start).
+                    if (videoFeedLauncher != null) {
+                        IconButton(
+                            onClick = { videoFeedLauncher.openAt(postUri) },
+                            modifier = Modifier.align(Alignment.TopStart),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.6f),
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.VideoLibrary,
+                                        contentDescription = "Open in video feed",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }

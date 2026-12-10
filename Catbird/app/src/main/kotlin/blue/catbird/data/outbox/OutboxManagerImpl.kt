@@ -50,6 +50,8 @@ class OutboxManagerImpl @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
     private val postShadowManager: PostShadowManager = PostShadowManager(),
+    private val retryScheduler: OutboxRetryScheduler = OutboxRetryScheduler.None,
+    private val mediaStore: OutboxMediaStore? = null,
 ) : OutboxManager {
 
     companion object {
@@ -62,6 +64,12 @@ class OutboxManagerImpl @Inject constructor(
     private val drainMutex = Mutex()
 
     init {
+        // Re-arm the background drain for anything left from a previous process (waiting
+        // retries, or rows stranded IN_FLIGHT by process death).
+        applicationScope.launch {
+            runCatching { scheduleNextDrain(resolveOwnerDid(null)) }
+                .onFailure { Timber.w(it, "Failed to schedule outbox drain at startup") }
+        }
         // Observe network transitions: automatically drain pending actions when network is restored
         applicationScope.launch {
             networkMonitor.isOnline.collect { isOnline ->
@@ -82,7 +90,14 @@ class OutboxManagerImpl @Inject constructor(
     override suspend fun enqueuePost(draft: DraftPost, ownerDid: String?): String = withContext(ioDispatcher) {
         val effectiveOwner = resolveOwnerDid(ownerDid)
         val actionId = UUID.randomUUID().toString()
-        val payload = PostOutboxPayload.fromDraftPost(draft)
+        // Copy images out of cacheDir / content:// into filesDir so a queued post survives
+        // cache eviction and process death.
+        val durableDraft = mediaStore?.let { store ->
+            val durableUris = store.persist(actionId, draft.images.map { it.uri })
+            draft.copy(images = draft.images.zip(durableUris) { image, uri -> image.copy(uri = uri) })
+        } ?: draft
+        val payload = PostOutboxPayload.fromDraftPost(durableDraft)
+            .copy(recordRkey = blue.catbird.util.Tid.next())
         val payloadJson = json.encodeToString(payload)
         val idempotencyKey = "post_${effectiveOwner}_${draft.text.hashCode()}_${System.currentTimeMillis()}_${UUID.randomUUID()}"
 
@@ -270,10 +285,39 @@ class OutboxManagerImpl @Inject constructor(
             applicationScope.launch {
                 drainQueue(ownerDid)
             }
+        } else {
+            // Offline: WorkManager runs the drain once connectivity returns, even if the app
+            // has been backgrounded or killed by then.
+            retryScheduler.scheduleDrain(0L)
         }
     }
 
+    /**
+     * Schedules a drain for the earliest waiting action of [ownerDid]. Without this a
+     * FAILED_RETRYABLE row only moved again on a network transition or a new enqueue.
+     */
+    private suspend fun scheduleNextDrain(ownerDid: String) {
+        val earliest = outboxDao.getEarliestScheduledAt(ownerDid) ?: return
+        val delayMs = (earliest - System.currentTimeMillis()).coerceAtLeast(0L)
+        retryScheduler.scheduleDrain(delayMs)
+    }
+
     override suspend fun drainQueue(ownerDid: String?): OutboxDrainResult = withContext(ioDispatcher) {
+        // Re-arm the background drain once this one ends. Launched (not awaited) so it runs
+        // outside drainMutex and outside a calling OutboxDrainWorker, whose unique work the
+        // REPLACE policy would otherwise cancel mid-run.
+        val scheduleOwner = resolveOwnerDid(ownerDid)
+        try {
+            drainLocked(ownerDid)
+        } finally {
+            applicationScope.launch {
+                runCatching { scheduleNextDrain(scheduleOwner) }
+                    .onFailure { Timber.w(it, "Failed to schedule next outbox drain") }
+            }
+        }
+    }
+
+    private suspend fun drainLocked(ownerDid: String?): OutboxDrainResult =
         drainMutex.withLock {
             val effectiveOwner = resolveOwnerDid(ownerDid)
             var totalProcessed = 0
@@ -281,7 +325,9 @@ class OutboxManagerImpl @Inject constructor(
             var failedRetryable = 0
             var failedTerminal = 0
 
-            val readyActions = outboxDao.getPendingActions(effectiveOwner, System.currentTimeMillis())
+            // Includes IN_FLIGHT rows: inside the mutex none is really in flight, so those were
+            // stranded by a drain that died with its process and are sent again here.
+            val readyActions = outboxDao.getDrainableActions(effectiveOwner, System.currentTimeMillis())
             if (readyActions.isEmpty()) {
                 return@withLock OutboxDrainResult()
             }
@@ -303,6 +349,7 @@ class OutboxManagerImpl @Inject constructor(
                     reconcileShadowOnSuccess(action, createdRecordUri)
                     // Succeeded: remove from outbox
                     outboxDao.deleteAction(action.id)
+                    mediaStore?.delete(action.id)
                     succeeded++
                     Timber.d("Outbox action ${action.id} (${action.actionType}) completed successfully")
                 } catch (e: Exception) {
@@ -312,6 +359,7 @@ class OutboxManagerImpl @Inject constructor(
                         // Action was already applied or redundant on server -> treat as success
                         reconcileShadowOnSuccess(action, null)
                         outboxDao.deleteAction(action.id)
+                        mediaStore?.delete(action.id)
                         succeeded++
                         Timber.i("Outbox action ${action.id} recognized as already completed on server (idempotent)")
                     } else if (isTerminalError(e) || action.retryCount + 1 >= MAX_RETRIES) {
@@ -353,13 +401,31 @@ class OutboxManagerImpl @Inject constructor(
                 failedTerminal = failedTerminal
             )
         }
-    }
 
     private suspend fun executeAction(action: OutboxEntity): String? {
         return when (action.actionType) {
             OutboxActionType.CREATE_POST -> {
                 val payload = json.decodeFromString<PostOutboxPayload>(action.payloadJson)
-                val result = postingService.get().createPost(payload.toDraftPost())
+                val service = postingService.get()
+                val draft = payload.toDraftPost().let { d ->
+                    val reply = d.replyTo
+                    if (payload.needsReplyRootHealing && reply != null) {
+                        d.copy(replyTo = service.healLegacyReplyRoot(reply))
+                    } else {
+                        d
+                    }
+                }
+                val rkey = payload.recordRkey
+                // Idempotency: a previous attempt (lastAttemptAt set, including one stranded
+                // IN_FLIGHT by process death) may have created the record and lost the ack.
+                // The record key is fixed at enqueue time, so look before re-sending.
+                if (rkey != null && action.lastAttemptAt != null) {
+                    service.findExistingPostUri(rkey)?.takeIf { it.isNotBlank() }?.let { existing ->
+                        Timber.i("Outbox post ${action.id} already published at $existing; not re-sending")
+                        return existing
+                    }
+                }
+                val result = service.createPost(draft, rkey = rkey)
                 result.getOrThrow()
             }
             OutboxActionType.LIKE_POST -> {
@@ -521,8 +587,9 @@ class OutboxManagerImpl @Inject constructor(
         return outboxDao.observeOutbox(effectiveOwner)
     }
 
-    override suspend fun removeAction(id: String) = withContext(ioDispatcher) {
+    override suspend fun removeAction(id: String): Unit = withContext(ioDispatcher) {
         outboxDao.deleteAction(id)
+        mediaStore?.delete(id)
     }
 
     override suspend fun retryAction(id: String) = withContext(ioDispatcher) {
@@ -534,7 +601,7 @@ class OutboxManagerImpl @Inject constructor(
             retryCount = resetRetryCount,
             scheduledAt = System.currentTimeMillis(),
             errorMessage = null,
-            lastAttemptAt = null
+            lastAttemptAt = action.lastAttemptAt
         )
         if (networkMonitor.isCurrentlyOnline()) {
             applicationScope.launch {

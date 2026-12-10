@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -34,14 +35,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
 import java.time.Instant
@@ -96,6 +102,7 @@ fun AdvancedSearchSheet(
                             val (serializedQ, serializedFilters) = state.serialize()
                             onSubmit(serializedQ, serializedFilters)
                         },
+                        enabled = state.dateRangeError == null,
                         shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Apply")
@@ -225,17 +232,34 @@ fun AdvancedSearchSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val dateError = state.dateRangeError
                 DateInputField(
                     label = "Since (YYYY-MM-DD)",
                     value = state.since.orEmpty(),
                     onValueChange = { state = state.copy(since = it.ifBlank { null }) },
+                    isError = dateError == DateRangeError.INVALID_SINCE || dateError == DateRangeError.SINCE_AFTER_UNTIL,
+                    pickerLabel = "Pick since date",
                     modifier = Modifier.weight(1f),
                 )
                 DateInputField(
                     label = "Until (YYYY-MM-DD)",
                     value = state.until.orEmpty(),
                     onValueChange = { state = state.copy(until = it.ifBlank { null }) },
+                    isError = dateError == DateRangeError.INVALID_UNTIL || dateError == DateRangeError.SINCE_AFTER_UNTIL,
+                    pickerLabel = "Pick until date",
                     modifier = Modifier.weight(1f),
+                )
+            }
+            state.dateRangeError?.let { error ->
+                Text(
+                    text = when (error) {
+                        DateRangeError.INVALID_SINCE -> "Since must be a date like 2024-01-31"
+                        DateRangeError.INVALID_UNTIL -> "Until must be a date like 2024-01-31"
+                        DateRangeError.SINCE_AFTER_UNTIL -> "Since must be on or before until"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
 
@@ -270,6 +294,7 @@ fun AdvancedSearchSheet(
                     onRemove = {
                         state = state.copy(filterRows = state.filterRows.filterNot { it.id == row.id })
                     },
+                    typeahead = typeahead,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
@@ -299,21 +324,51 @@ fun AdvancedSearchSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateInputField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
+    isError: Boolean,
+    pickerLabel: String,
     modifier: Modifier = Modifier,
 ) {
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    if (showPicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = SearchDates.toPickerMillis(value))
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { onValueChange(SearchDates.fromPickerMillis(it)) }
+                        showPicker = false
+                    },
+                    enabled = pickerState.selectedDateMillis != null,
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
+        isError = isError,
         trailingIcon = {
-            if (value.isNotEmpty()) {
-                IconButton(onClick = { onValueChange("") }) {
-                    Icon(Icons.Default.Clear, contentDescription = "Clear")
+            Row {
+                if (value.isNotEmpty()) {
+                    IconButton(onClick = { onValueChange("") }) {
+                        Icon(Icons.Default.Clear, contentDescription = "Clear")
+                    }
+                }
+                IconButton(onClick = { showPicker = true }) {
+                    Icon(Icons.Default.DateRange, contentDescription = pickerLabel)
                 }
             }
         },
@@ -329,8 +384,15 @@ private fun FilterRowItem(
     row: FilterRow,
     onUpdate: (FilterRow) -> Unit,
     onRemove: () -> Unit,
+    typeahead: suspend (String) -> List<TypeaheadProfile>,
 ) {
     var fieldMenuOpen by rememberSaveable { mutableStateOf(false) }
+    val isHandleField = row.field == FilterField.AUTHORS || row.field == FilterField.MENTIONS
+    val scope = rememberCoroutineScope()
+    val currentTypeahead by rememberUpdatedState(typeahead)
+    val typeaheadController = remember(scope) { HandleTypeaheadController(scope, { currentTypeahead(it) }) }
+    val suggestions by typeaheadController.suggestions.collectAsState()
+    var valueFocused by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -372,15 +434,48 @@ private fun FilterRowItem(
             label = { Text(if (row.mode == FilterMode.INCLUDE) "Include" else "Exclude") },
         )
 
-        // Value text field
-        OutlinedTextField(
-            value = row.value,
-            onValueChange = { onUpdate(row.copy(value = it)) },
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            placeholder = { Text("value") },
-        )
+        // Value text field, with handle suggestions for author/mention rows
+        Box(modifier = Modifier.weight(1f)) {
+            OutlinedTextField(
+                value = row.value,
+                onValueChange = {
+                    onUpdate(row.copy(value = it))
+                    if (isHandleField) typeaheadController.onQueryChange(it) else typeaheadController.clear()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { valueFocused = it.isFocused },
+                singleLine = true,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                placeholder = { Text(if (isHandleField) "handle" else "value") },
+            )
+            DropdownMenu(
+                expanded = isHandleField && valueFocused && suggestions.isNotEmpty(),
+                onDismissRequest = { typeaheadController.clear() },
+                properties = PopupProperties(focusable = false),
+            ) {
+                suggestions.forEach { profile ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                profile.displayName?.takeIf { it.isNotBlank() }?.let {
+                                    Text(it, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Text(
+                                    "@${profile.handle}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        onClick = {
+                            onUpdate(row.copy(value = profile.handle))
+                            typeaheadController.clear()
+                        },
+                    )
+                }
+            }
+        }
 
         IconButton(onClick = onRemove) {
             Icon(Icons.Default.Close, contentDescription = "Remove row")
