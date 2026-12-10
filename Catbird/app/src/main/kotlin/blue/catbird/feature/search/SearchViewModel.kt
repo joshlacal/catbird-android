@@ -300,6 +300,19 @@ class SearchViewModel @Inject constructor(
         applyFilters(_uiState.value.filters.copy(lang = code))
     }
 
+    /** Handle suggestions for advanced-search author/mention rows; empty on failure. */
+    suspend fun searchActorsTypeahead(query: String): List<TypeaheadProfile> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return searchRepository.searchActorsTypeahead(trimmed).getOrDefault(emptyList())
+    }
+
+    /** Explore "Search feeds" / "Search users": start a fresh search scoped to [tab]. */
+    fun beginScopedSearch(tab: SearchTab) {
+        clearSearch()
+        selectTab(tab)
+    }
+
     fun selectTab(tab: SearchTab) {
         if (tab !in _uiState.value.visibleTabs) return
         _uiState.update { it.copy(selectedTab = tab) }
