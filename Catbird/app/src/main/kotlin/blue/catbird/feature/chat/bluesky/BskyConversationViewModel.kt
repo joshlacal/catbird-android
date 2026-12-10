@@ -56,7 +56,6 @@ data class BskyConversationUiState(
     val isResolvingEmbed: Boolean = false,
     val snackbarMessage: String? = null,
     val otherMemberDid: String? = null,
-    val graphemeCount: Int = 0,
     val typingState: TypingIndicatorState = TypingIndicatorState.None,
 )
 
@@ -205,8 +204,6 @@ class BskyConversationViewModel @Inject constructor(
         savedStateHandle["draft_$convoId"] = text
         savedStateHandle[KEY_DRAFT_TEXT] = text
         draftStore.set(convoId, text)
-        val count = countGraphemes(text)
-        _uiState.update { it.copy(graphemeCount = count) }
         typingIndicatorManager?.onLocalUserTyping(convoId, text) { }
 
         if (_uiState.value.stagedEmbed != null) return
@@ -247,7 +244,7 @@ class BskyConversationViewModel @Inject constructor(
     }
 
     fun sendMessage(text: String) {
-        if (countGraphemes(text) > 1000) return
+        if (countChatGraphemes(text) > MAX_CHAT_GRAPHEMES) return
         val embed = _uiState.value.stagedEmbed?.let {
             BlueskyEmbedInput(postUri = it.uri, postCid = it.cid)
         }
@@ -267,7 +264,6 @@ class BskyConversationViewModel @Inject constructor(
             it.copy(
                 replyTarget = null,
                 stagedEmbed = null,
-                graphemeCount = 0,
             )
         }
     }
@@ -469,19 +465,22 @@ class BskyConversationViewModel @Inject constructor(
         _uiState.update { it.copy(snackbarMessage = null) }
     }
 
-    private fun countGraphemes(text: String): Int {
-        val iterator = BreakIterator.getCharacterInstance()
-        iterator.setText(text)
-        var count = 0
-        while (iterator.next() != BreakIterator.DONE) {
-            count++
-        }
-        return count
-    }
-
     override fun onCleared() {
         super.onCleared()
         typingIndicatorManager?.clearConversation(convoId)
         session.dispose()
     }
+}
+
+internal const val MAX_CHAT_GRAPHEMES = 1000
+
+/** User-perceived character count for the Bluesky 1000-grapheme DM limit. */
+internal fun countChatGraphemes(text: String): Int {
+    val iterator = BreakIterator.getCharacterInstance()
+    iterator.setText(text)
+    var count = 0
+    while (iterator.next() != BreakIterator.DONE) {
+        count++
+    }
+    return count
 }

@@ -61,13 +61,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -78,9 +78,9 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,6 +100,8 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import blue.catbird.data.chat.BskyConvoSession
 import blue.catbird.domain.model.BlueskyMessage
+import blue.catbird.feature.chat.ChatCompositionProbe
+import blue.catbird.feature.chat.LocalChatCompositionProbe
 import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
 import blue.catbird.feature.chat.components.ReplyPreviewBar
@@ -169,7 +171,6 @@ fun BskyConversationScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var inputText by rememberSaveable(convoId) { mutableStateOf(viewModel.getDraft()) }
     var showOverflow by rememberSaveable { mutableStateOf(false) }
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
     var showMembersSheet by rememberSaveable { mutableStateOf(false) }
@@ -181,9 +182,13 @@ fun BskyConversationScreen(
     var selectedMessageForReportId by rememberSaveable { mutableStateOf<String?>(null) }
     var highlightedMessageId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val selectedMessageForActions = uiState.messages.firstOrNull { it.id == selectedMessageForActionsId }
-    val selectedMessageForReactionsDetail = uiState.messages.firstOrNull { it.id == selectedMessageForReactionsDetailId }
-    val selectedMessageForReport = uiState.messages.firstOrNull { it.id == selectedMessageForReportId }
+    // Indexed once per message/member list change, not scanned per keystroke or per row.
+    val messagesById = remember(uiState.messages) { uiState.messages.associateBy { it.id } }
+    val membersByDid = remember(uiState.members) { uiState.members.associateBy { it.did } }
+    val selectedMessageForActions = selectedMessageForActionsId?.let { messagesById[it] }
+    val selectedMessageForReactionsDetail = selectedMessageForReactionsDetailId?.let { messagesById[it] }
+    val selectedMessageForReport = selectedMessageForReportId?.let { messagesById[it] }
+    LocalChatCompositionProbe.current?.let { probe -> SideEffect { probe(ChatCompositionProbe.SCREEN_ROOT) } }
 
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
@@ -228,7 +233,8 @@ fun BskyConversationScreen(
         }
     }
 
-    val currentInputText by rememberUpdatedState(inputText)
+    // The draft is persisted synchronously on every keystroke (onComposerTextChanged), so the
+    // root reads it from the ViewModel here instead of observing the composer text state.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer =
@@ -236,13 +242,13 @@ fun BskyConversationScreen(
                 if (event == Lifecycle.Event.ON_RESUME) {
                     viewModel.resume()
                 } else if (event == Lifecycle.Event.ON_PAUSE) {
-                    viewModel.background(currentInputText)
+                    viewModel.background(viewModel.getDraft())
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.background(currentInputText)
+            viewModel.background(viewModel.getDraft())
         }
     }
 
@@ -421,8 +427,7 @@ fun BskyConversationScreen(
                 // Reply target preview bar
                 uiState.replyTarget?.let { target ->
                     val replyName =
-                        uiState.members
-                            .firstOrNull { it.did == target.senderDid }
+                        membersByDid[target.senderDid]
                             ?.effectiveDisplayName
                             ?: if (target.isFromMe) "yourself" else target.senderDid.takeLast(12)
                     ReplyPreviewBar(
@@ -453,20 +458,16 @@ fun BskyConversationScreen(
                         onLeave = { viewModel.leaveConversation() },
                     )
                 } else {
-                    MessageInputBar(
-                        text = inputText,
-                        graphemeCount = uiState.graphemeCount,
+                    BskyComposerSection(
+                        convoId = convoId,
+                        initialDraft = viewModel::getDraft,
                         hasStagedEmbed = uiState.stagedEmbed != null,
-                        onTextChange = {
-                            inputText = it
-                            viewModel.onComposerTextChanged(it)
-                        },
-                        onSend = {
-                            if (inputText.isNotBlank() || uiState.stagedEmbed != null) {
+                        onTextChange = viewModel::onComposerTextChanged,
+                        onSend = { text ->
+                            if (text.isNotBlank() || uiState.stagedEmbed != null) {
                                 feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
                             }
-                            viewModel.sendMessage(inputText)
-                            inputText = ""
+                            viewModel.sendMessage(text)
                         },
                     )
                 }
@@ -514,6 +515,9 @@ fun BskyConversationScreen(
                         key = { _, message -> message.id },
                         contentType = { _, message -> if (message.isDeleted) "deleted" else "message" },
                     ) { index, message ->
+                        LocalChatCompositionProbe.current?.let { probe ->
+                            SideEffect { probe(ChatCompositionProbe.MESSAGE_ROW) }
+                        }
                         val prevMessage = messages.getOrNull(index + 1) // +1 because reversed
                         val nextMessage = messages.getOrNull(index - 1)
 
@@ -532,14 +536,13 @@ fun BskyConversationScreen(
                         if (message.isDeleted) {
                             SystemMessage(text = "Message deleted")
                         } else {
-                            val senderProfile = uiState.members.firstOrNull { it.did == message.senderDid }
+                            val senderProfile = membersByDid[message.senderDid]
                             val senderName = senderProfile?.effectiveDisplayName ?: message.senderDid.takeLast(12)
 
                             val repliedTo = message.repliedTo
                             val parentSenderName =
                                 repliedTo?.takeUnless { it.isUnavailable }?.let { rt ->
-                                    uiState.members
-                                        .firstOrNull { it.did == rt.senderDid }
+                                    membersByDid[rt.senderDid]
                                         ?.effectiveDisplayName
                                         ?: rt.senderDid.takeLast(12)
                                 }
@@ -989,6 +992,36 @@ private fun resolveBskyBubbleTextColor(
         else -> surfaceColor
     }
 
+/**
+ * Owns the draft text so a keystroke recomposes only the composer, never the screen root or
+ * the message list. The grapheme count is derived here instead of round-tripping through
+ * the screen UI state.
+ */
+@Composable
+internal fun BskyComposerSection(
+    convoId: String,
+    initialDraft: () -> String,
+    hasStagedEmbed: Boolean,
+    onTextChange: (String) -> Unit,
+    onSend: (String) -> Unit,
+) {
+    var inputText by rememberSaveable(convoId) { mutableStateOf(initialDraft()) }
+    val graphemeCount = remember(inputText) { countChatGraphemes(inputText) }
+    MessageInputBar(
+        text = inputText,
+        graphemeCount = graphemeCount,
+        hasStagedEmbed = hasStagedEmbed,
+        onTextChange = {
+            inputText = it
+            onTextChange(it)
+        },
+        onSend = {
+            onSend(inputText)
+            inputText = ""
+        },
+    )
+}
+
 @Composable
 internal fun MessageInputBar(
     text: String,
@@ -997,7 +1030,7 @@ internal fun MessageInputBar(
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
-    val isOverLimit = graphemeCount > 1000
+    val isOverLimit = graphemeCount > MAX_CHAT_GRAPHEMES
     val showCounter = graphemeCount >= 900
 
     Row(
