@@ -1581,7 +1581,7 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun `switch restore that lands between a sign-out choosing its account and the gateway logout does not get the switch target revoked`() =
+    fun `switch restore that lands between a sign-out choosing its account and the gateway logout does not revoke the switch target`() =
         runTest {
             val (repo, client) = signInAliceWithBobSaved()
             val (switchJob, release) = parkSwitchToBobInsideItsRestore(repo, client)
