@@ -52,7 +52,6 @@
     <ID>ComplexCondition:RequestThrottlePlugin.kt:encodedPath.endsWith("app.bsky.video.uploadVideo") || encodedPath.endsWith("com.atproto.repo.uploadBlob") || encodedPath.endsWith("app.bsky.video.getJobStatus") || encodedPath.endsWith("chat.bsky.convo.getLog")</ID>
     <ID>ComplexCondition:SearchResultLists.kt:nearEnd &amp;&amp; page.hasMore &amp;&amp; !page.isLoadingMore &amp;&amp; !page.isLoading</ID>
     <ID>ComplexCondition:SearchViewModel.kt:SearchViewModel$!page.hasMore || page.isLoadingMore || page.isLoading || page.cursor == null</ID>
-    <ID>ComplexCondition:StringUtils.kt:StringUtils$cleaned.startsWith(".") || cleaned.endsWith(".") || cleaned.startsWith("-") || cleaned.endsWith("-") || cleaned.startsWith("_") || cleaned.endsWith("_")</ID>
     <ID>ComplexCondition:TagFeedViewModel.kt:TagFeedViewModel$!page.hasMore || page.isLoadingMore || page.isLoading || page.cursor == null</ID>
     <ID>ComplexCondition:UnreadNotificationsManager.kt:UnreadNotificationsManager$cachedFirstPage != null &amp;&amp; ( page.items.firstOrNull()?.key != cachedFirstPage?.items?.firstOrNull()?.key || page.unreadCountOnPage != cachedFirstPage?.unreadCountOnPage || page.items.firstOrNull()?.additional?.size != cachedFirstPage?.items?.firstOrNull()?.additional?.size )</ID>
     <ID>CyclomaticComplexMethod:AccountRepository.kt:AccountRepository$private fun &lt;T&gt; mapError: AccountError</ID>
@@ -789,10 +788,6 @@
     <ID>ReturnCount:SocialNotificationRenderer.kt:SocialPushPayload.Companion$fun fromData: SocialPushPayload?</ID>
     <ID>ReturnCount:StarterPackViewModel.kt:StarterPackViewModel$fun loadMoreMembers</ID>
     <ID>ReturnCount:StarterPackViewModel.kt:StarterPackViewModel$fun loadMorePosts</ID>
-    <ID>ReturnCount:StringUtils.kt:StringUtils$fun formatDID: String</ID>
-    <ID>ReturnCount:StringUtils.kt:StringUtils$fun generateInitials: String</ID>
-    <ID>ReturnCount:StringUtils.kt:StringUtils$fun isValidHandle: Boolean</ID>
-    <ID>ReturnCount:StringUtils.kt:StringUtils$fun truncate: String</ID>
     <ID>ReturnCount:Tid.kt:Tid$fun timestampMicros: Long?</ID>
     <ID>ReturnCount:TranslationService.kt:TranslationService$private suspend fun resolveSourceLang: String</ID>
     <ID>ReturnCount:UiErrorMapper.kt:UiErrorMapper$fun map: UiError</ID>
@@ -814,7 +809,6 @@
     <ID>StringShouldBeRawString:PostInteractionServiceTest.kt:PostInteractionServiceTest$"{\"error\":\"InvalidRequest\"}"</ID>
     <ID>StringShouldBeRawString:SearchQueryParser.kt:SearchQueryParser$"^\\d{4}-\\d{2}-\\d{2}$"</ID>
     <ID>StringShouldBeRawString:SearchQueryParserTest.kt:SearchQueryParserTest$"\"hello world\" and ‘other’ or \"end\""</ID>
-    <ID>StringShouldBeRawString:StringUtils.kt:StringUtils$"[\\x00-\\x08\\x0B-\\x0C\\x0E-\\x1F\\x7F]"</ID>
     <ID>SwallowedException:AccountSettingsViewModel.kt:AccountSettingsViewModel$e: Exception</ID>
     <ID>SwallowedException:AddMemberViewModel.kt:AddMemberViewModel$e: MlsFfiPanicException</ID>
     <ID>SwallowedException:AppDatabaseConverters.kt:AppDatabaseConverters$e: Exception</ID>
@@ -975,7 +969,6 @@
     <ID>TooManyFunctions:CatbirdFirebaseMessagingService.kt:CatbirdFirebaseMessagingService$Companion</ID>
     <ID>TooManyFunctions:ConversationDetailViewModel.kt:ConversationDetailViewModel : ViewModel</ID>
     <ID>TooManyFunctions:ConversationListViewModel.kt:ConversationListViewModel : ViewModel</ID>
-    <ID>TooManyFunctions:DateTimeUtils.kt:DateTimeUtils</ID>
     <ID>TooManyFunctions:FeedPageViewModel.kt:FeedPageViewModel : ViewModel</ID>
     <ID>TooManyFunctions:FeedPager.kt:FeedPager</ID>
     <ID>TooManyFunctions:FeedRepository.kt:FeedRepository</ID>
@@ -1017,8 +1010,6 @@
     <ID>TooManyFunctions:SessionManager.kt:SessionManager</ID>
     <ID>TooManyFunctions:SettingsRepository.kt:SettingsRepository</ID>
     <ID>TooManyFunctions:StarterPackViewModel.kt:StarterPackViewModel : ViewModel</ID>
-    <ID>TooManyFunctions:StringUtils.kt:StringUtils</ID>
-    <ID>TooManyFunctions:StringUtils.kt:blue.catbird.util.StringUtils.kt</ID>
     <ID>TooManyFunctions:ThreadScreen.kt:blue.catbird.feature.thread.ThreadScreen.kt</ID>
     <ID>TooManyFunctions:ThreadViewModel.kt:ThreadViewModel : ViewModel</ID>
     <ID>TooManyFunctions:VideoPipManager.kt:VideoPipManager</ID>
