@@ -85,7 +85,7 @@ class PreferencesRepository @Inject constructor(
             val cached = dao.get(did)
             if (cached != null) {
                 val raw = json.decodeFromString<List<AppBskyActorDefsPreferencesPreferencesUnion>>(cached.rawJson)
-                _preferences.value = PreferencesMapper.fromUnion(raw)
+                _preferences.value = withLocalThreadView(did, PreferencesMapper.fromUnion(raw))
             }
         } catch (e: Exception) {
             Timber.w(e, "Failed to load cached preferences for $did")
@@ -127,7 +127,24 @@ class PreferencesRepository @Inject constructor(
         }
     }
 
-    private suspend fun publish(did: String, raw: List<AppBskyActorDefsPreferencesPreferencesUnion>, parsed: BskyPreferences) {
+    /**
+     * `app.bsky.actor.defs#threadViewPref` has no tree-view field in the lexicon (the official
+     * app writes an unlexiconed `lab_treeViewEnabled`), so the mapper always decodes it as
+     * false. Tree view is therefore stored locally, keyed by account DID, and overlaid on
+     * every decode so refreshes, restarts and unrelated writes cannot reset it.
+     */
+    private fun withLocalThreadView(did: String, parsed: BskyPreferences): BskyPreferences {
+        val key = treeViewKey(did)
+        if (!prefs.contains(key)) return parsed
+        return parsed.copy(
+            threadViewPrefs = parsed.threadViewPrefs.copy(treeViewEnabled = prefs.getBoolean(key, false)),
+        )
+    }
+
+    private fun treeViewKey(did: String) = "thread_tree_view_$did"
+
+    private suspend fun publish(did: String, raw: List<AppBskyActorDefsPreferencesPreferencesUnion>, decoded: BskyPreferences) {
+        val parsed = withLocalThreadView(did, decoded)
         _preferences.value = parsed
         try {
             val rawJson = json.encodeToString(raw)
@@ -256,13 +273,18 @@ class PreferencesRepository @Inject constructor(
         current.copy(feedViewPrefs = transform(current.feedViewPrefs))
     }
 
-    suspend fun setThreadViewPrefs(sort: String? = null, treeViewEnabled: Boolean? = null): Result<Unit> = mutate { current ->
-        current.copy(
-            threadViewPrefs = current.threadViewPrefs.copy(
-                sort = sort ?: current.threadViewPrefs.sort,
-                treeViewEnabled = treeViewEnabled ?: current.threadViewPrefs.treeViewEnabled
-            )
-        )
+    suspend fun setThreadViewPrefs(sort: String? = null, treeViewEnabled: Boolean? = null): Result<Unit> {
+        if (treeViewEnabled != null) {
+            val did = (authRepository.authState.value as? AuthState.Authenticated)?.did
+                ?: return Result.failure(IllegalStateException("User is not authenticated"))
+            prefs.edit().putBoolean(treeViewKey(did), treeViewEnabled).apply()
+            _preferences.value = withLocalThreadView(did, _preferences.value)
+        }
+        // Tree view is local-only; only a sort change needs a server write.
+        if (sort == null) return Result.success(Unit)
+        return mutate { current ->
+            current.copy(threadViewPrefs = current.threadViewPrefs.copy(sort = sort))
+        }
     }
 
     suspend fun overwriteSavedFeeds(feeds: List<SavedFeed>): Result<Unit> = mutate { current ->

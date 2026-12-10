@@ -1,6 +1,7 @@
 package blue.catbird.services.translation
 
 import android.content.Context
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.composer.LanguageIdentifierProvider
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
@@ -28,7 +29,13 @@ import javax.inject.Singleton
 class TranslationService @Inject constructor(
     @ApplicationContext private val context: Context,
     private val languageIdentifierProvider: LanguageIdentifierProvider? = null,
+    private val settingsRepository: SettingsRepository? = null,
 ) {
+    /** Settings > Languages > Primary language (translation target), else the device language. */
+    private fun defaultTargetLang(): String =
+        settingsRepository?.primaryLanguage?.takeIf { it.isNotBlank() }
+            ?: Locale.getDefault().language.ifBlank { "en" }
+
     sealed interface TranslationState {
         data object Idle : TranslationState
         data object Loading : TranslationState
@@ -56,7 +63,7 @@ class TranslationService @Inject constructor(
     suspend fun translate(
         key: String,
         text: String,
-        targetLang: String = Locale.getDefault().language.ifBlank { "en" },
+        targetLang: String = defaultTargetLang(),
         sourceLangHints: List<String> = emptyList(),
     ) {
         _states.update { it + (key to TranslationState.Loading) }
@@ -110,7 +117,7 @@ class TranslationService @Inject constructor(
 
     fun googleTranslateUrl(
         text: String,
-        targetLang: String = Locale.getDefault().language.ifBlank { "en" }
+        targetLang: String = defaultTargetLang(),
     ): String {
         val encoded = try {
             URLEncoder.encode(text, "UTF-8")

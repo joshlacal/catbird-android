@@ -7,9 +7,11 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.LabelPreference
+import blue.catbird.data.repository.ActivitySubscriptionRepository
 import blue.catbird.data.repository.LabelerRepository
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPage
@@ -32,6 +34,8 @@ import blue.catbird.services.moderation.ModerationSubjectProfile
 import blue.catbird.services.moderation.ViewerRelation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -41,6 +45,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import blue.catbird.util.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -81,6 +86,19 @@ sealed interface ProfileEvent {
     data class Error(val message: String) : ProfileEvent
 }
 
+/**
+ * Whether the viewer may subscribe to this account's activity, mirroring the official app:
+ * `followers` (or unset) needs the viewer to follow; `mutuals` needs a mutual follow; `none` never.
+ */
+fun canSubscribeToActivity(p: ProfileDetailed, isMe: Boolean, hasSession: Boolean): Boolean {
+    if (isMe || !hasSession || p.isBlocked || p.viewer.blockedBy) return false
+    return when (p.associated.allowSubscriptions) {
+        null, "followers" -> p.isFollowing
+        "mutuals" -> p.isFollowing && p.isFollowedBy
+        else -> false
+    }
+}
+
 data class ProfileUiState(
     val profile: ProfileDetailed? = null,
     val isOwnProfile: Boolean = false,
@@ -94,6 +112,7 @@ data class ProfileUiState(
     val labelerDetails: LabelerDetails? = null,
     val labelPrefs: Map<String, LabelPreference> = emptyMap(),
     val isLabelerSubscribed: Boolean = false,
+    val canSubscribeToActivity: Boolean = false,
     val labelerLikedByViewer: Boolean = false,
     val labelerLikeCount: Int = 0,
     val suggestedFollows: List<ProfileView> = emptyList(),
@@ -127,6 +146,7 @@ class ProfileViewModel @Inject constructor(
     private val postInteractionService: PostInteractionService,
     private val sessionManager: SessionManager,
     private val liveStatusResolver: LiveStatusResolver,
+    private val activitySubscriptionRepository: ActivitySubscriptionRepository,
 ) : ViewModel() {
 
     private val rawActorParam: String = savedStateHandle["did"] ?: ""
@@ -258,6 +278,7 @@ class ProfileViewModel @Inject constructor(
                 labelerDetails = rawLabelerDetails.value,
                 labelPrefs = labelerPrefsMap,
                 isLabelerSubscribed = isSubscribed,
+                canSubscribeToActivity = p?.let { canSubscribeToActivity(it, isMe, hasSession) } ?: false,
                 labelerLikedByViewer = rawLabelerDetails.value?.likedByViewer != null,
                 labelerLikeCount = rawLabelerDetails.value?.likeCount ?: 0,
                 suggestedFollows = suggestedFollowsList.value,
@@ -284,7 +305,8 @@ class ProfileViewModel @Inject constructor(
             profileError.value = null
             isResolveErrorState.value = false
 
-            // Step 1: Resolve handle to DID if needed
+            // getProfile and getAuthorFeed both accept a handle or a DID as `actor`, so a handle
+            // route is fetched directly; resolveHandle only runs on failure to classify the error.
             val actorToFetch = if (resolvedDid.isNotBlank()) {
                 resolvedDid
             } else if (rawActorParam == "me" || rawActorParam.isBlank()) {
@@ -297,47 +319,85 @@ class ProfileViewModel @Inject constructor(
                     profileError.value = "Not signed in"
                     return@launch
                 }
-            } else if (rawActorParam.isNotBlank()) {
-                val resolveResult = profileRepository.resolveHandle(rawActorParam)
-                if (resolveResult.isFailure) {
-                    isLoadingProfile.value = false
-                    isResolveErrorState.value = true
-                    profileError.value = "Could not resolve handle: $rawActorParam"
-                    return@launch
-                }
-                val did = resolveResult.getOrThrow()
-                resolvedDid = did
-                did
             } else {
-                isLoadingProfile.value = false
-                profileError.value = "No actor specified"
-                return@launch
+                rawActorParam
             }
 
-            // Step 2: Fetch profile
+            // Start the first POSTS page alongside the profile (one round trip instead of 2-3).
+            // Registered as the POSTS tab job, so a reload or tab reset cancels it like any tab load.
+            val speculativePosts = startPostsPrefetch(actorToFetch)
+
             profileRepository.getProfile(actorToFetch)
                 .onSuccess { p ->
+                    resolvedDid = p.did
                     rawProfile.value = p
                     isLoadingProfile.value = false
 
-                    // If labeler, fetch labeler details
-                    if (p.associated.isLabeler) {
-                        loadLabelerDetails(p.did)
-                    }
-
-                    // Preload initial tab
                     val isMe = p.did == myDid
                     val hasSession = myDid != null
-                    val tabs = profileTabs(p, isMe, hasSession)
-                    val initialTab = tabs.firstOrNull() ?: ProfileTab.POSTS
+                    val initialTab = profileTabs(p, isMe, hasSession).firstOrNull() ?: ProfileTab.POSTS
                     selectedTabState.value = initialTab
-                    loadTab(initialTab, reset = true)
+
+                    if (initialTab == ProfileTab.POSTS && !p.associated.isLabeler) {
+                        applyPostsPrefetch(speculativePosts)
+                    } else {
+                        cancelPostsPrefetch(speculativePosts)
+                        if (p.associated.isLabeler) {
+                            loadLabelerDetails(p.did)
+                        }
+                        loadTab(initialTab, reset = true)
+                    }
                 }
                 .onFailure { e ->
+                    cancelPostsPrefetch(speculativePosts)
+                    if (!isActive) return@launch // superseded by a reload; leave its state alone
                     isLoadingProfile.value = false
-                    isResolveErrorState.value = false
-                    profileError.value = e.message ?: "Failed to load profile"
+                    val isHandleRoute = resolvedDid.isBlank() && !rawActorParam.startsWith("did:")
+                    if (isHandleRoute && profileRepository.resolveHandle(rawActorParam).also { r ->
+                            r.onSuccess { resolvedDid = it }
+                        }.isFailure
+                    ) {
+                        isResolveErrorState.value = true
+                        profileError.value = "Could not resolve handle: $rawActorParam"
+                    } else {
+                        isResolveErrorState.value = false
+                        profileError.value = e.message ?: "Failed to load profile"
+                    }
                 }
+        }
+    }
+
+    private fun startPostsPrefetch(actor: String): Deferred<Result<FeedPage>> {
+        tabJobs[ProfileTab.POSTS]?.cancel()
+        rawLoadingByTab.update { it + (ProfileTab.POSTS to true) }
+        val deferred = viewModelScope.async {
+            profileRepository.getAuthorFeed(actor, ProfileTab.POSTS.filter, null, includePins = true)
+        }
+        tabJobs[ProfileTab.POSTS] = deferred
+        return deferred
+    }
+
+    private suspend fun applyPostsPrefetch(deferred: Deferred<Result<FeedPage>>) {
+        // Throws CancellationException if a reload/tab reset superseded it: the stale page is dropped.
+        val result = deferred.await()
+        if (tabJobs[ProfileTab.POSTS] !== deferred) return
+        result
+            .onSuccess { page ->
+                rawPostsByTab.update { it + (ProfileTab.POSTS to page.posts) }
+                rawCursorsByTab.update { it + (ProfileTab.POSTS to page.cursor) }
+                rawHasMoreByTab.update { it + (ProfileTab.POSTS to page.hasMore) }
+                rawLoadingByTab.update { it + (ProfileTab.POSTS to false) }
+            }
+            .onFailure {
+                rawLoadingByTab.update { it + (ProfileTab.POSTS to false) }
+            }
+    }
+
+    private fun cancelPostsPrefetch(deferred: Deferred<Result<FeedPage>>) {
+        deferred.cancel()
+        if (tabJobs[ProfileTab.POSTS] === deferred) {
+            tabJobs.remove(ProfileTab.POSTS)
+            rawLoadingByTab.update { it + (ProfileTab.POSTS to false) }
         }
     }
 
@@ -580,6 +640,35 @@ class ProfileViewModel @Inject constructor(
                 likedByViewer = if (wasLiked) null else "liked",
                 likeCount = if (wasLiked) (details.likeCount - 1).coerceAtLeast(0) else details.likeCount.adjustDisplayCount(1),
             )
+        }
+    }
+
+    /** Saves post/reply activity notifications for this profile; optimistic with rollback. */
+    fun setActivitySubscription(sub: ActivitySubscription) {
+        val p = uiState.value.profile ?: return
+        val previous = p.viewer.activitySubscription
+        fun apply(value: ActivitySubscription?) {
+            rawProfile.update { current ->
+                if (current?.did != p.did) current
+                else current.copy(viewer = current.viewer.copy(activitySubscription = value))
+            }
+        }
+        apply(sub)
+        viewModelScope.launch {
+            activitySubscriptionRepository.setSubscription(p.did, sub)
+                .onSuccess { saved ->
+                    apply(saved)
+                    val message = if (saved.post || saved.reply) {
+                        "You'll be notified about activity from @${p.handle}"
+                    } else {
+                        "Activity notifications turned off for @${p.handle}"
+                    }
+                    _events.emit(ProfileEvent.Toast(message))
+                }
+                .onFailure {
+                    apply(previous)
+                    _events.emit(ProfileEvent.Error("Couldn't update notifications for @${p.handle}"))
+                }
         }
     }
 

@@ -501,6 +501,7 @@ fun CatbirdNavHost(
                     navController.navigate(Routes.composer(quoteUri = uri))
                 },
                 onSearchPosts = { did -> navController.navigate(Routes.profileSearch(did)) },
+                onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
             )
         }
         composable(

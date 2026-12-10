@@ -208,6 +208,58 @@ private val NON_DOMAIN_ABBREVIATIONS = setOf(
 
 private const val TRAILING_PUNCTUATION = ".,!?;:'\"’”)]}>"
 
+enum class HighlightKind { URL, MENTION, HASHTAG }
+
+/** A highlightable token in plain text: [start] inclusive, [end] exclusive. */
+data class HighlightToken(val start: Int, val end: Int, val kind: HighlightKind, val text: String)
+
+/**
+ * Finds the URL, `@mention` and `#hashtag` tokens that [rememberHighlightedPostText] styles,
+ * trimming trailing sentence punctuation. Shared by the clickable profile bio.
+ */
+fun findHighlightTokens(text: String): List<HighlightToken> {
+    val tokens = mutableListOf<HighlightToken>()
+    for (match in FACET_HIGHLIGHT_REGEX.findAll(text)) {
+        val start = match.range.first
+        var end = match.range.last + 1
+
+        // Strip trailing sentence punctuation while preserving balanced parentheses in URLs
+        while (end > start && text[end - 1] in TRAILING_PUNCTUATION) {
+            if (text[end - 1] == ')') {
+                val sub = text.substring(start, end)
+                if (sub.count { it == '(' } >= sub.count { it == ')' }) break
+            }
+            end--
+        }
+
+        if (end <= start + 1) continue
+        val token = text.substring(start, end)
+
+        val kind = when {
+            token.startsWith("#") -> {
+                val tagBody = token.substring(1)
+                // Hashtags must contain at least one non-digit character
+                if (tagBody.isEmpty() || tagBody.all { it.isDigit() }) continue
+                HighlightKind.HASHTAG
+            }
+            token.startsWith("@") -> {
+                val handleBody = token.substring(1)
+                if (handleBody.isEmpty() || handleBody.all { it == '.' || it == '_' || it == '-' }) continue
+                HighlightKind.MENTION
+            }
+            !token.startsWith("http://") && !token.startsWith("https://") -> {
+                val lower = token.lowercase()
+                if (lower in NON_DOMAIN_ABBREVIATIONS) continue
+                if (token.all { it.isDigit() || it == '.' }) continue
+                HighlightKind.URL
+            }
+            else -> HighlightKind.URL
+        }
+        tokens.add(HighlightToken(start, end, kind, token))
+    }
+    return tokens
+}
+
 /**
  * Highlights links, mentions and hashtags in [text]. [highlightStyle] overrides the default
  * accent-colored span, e.g. bubble-ink + underline on sent chat bubbles where the accent
@@ -233,44 +285,8 @@ internal fun buildHighlightedPostText(
 ): AnnotatedString =
     buildAnnotatedString {
         append(text)
-        for (match in FACET_HIGHLIGHT_REGEX.findAll(text)) {
-            var start = match.range.first
-            var end = match.range.last + 1
-
-            // Strip trailing sentence punctuation while preserving balanced parentheses in URLs
-            while (end > start && text[end - 1] in TRAILING_PUNCTUATION) {
-                if (text[end - 1] == ')') {
-                    val sub = text.substring(start, end)
-                    if (sub.count { it == '(' } >= sub.count { it == ')' }) break
-                }
-                end--
-            }
-
-            if (end <= start + 1) continue
-            val token = text.substring(start, end)
-
-            when {
-                token.startsWith("#") -> {
-                    val tagBody = token.substring(1)
-                    // Hashtags must contain at least one non-digit character
-                    if (tagBody.isEmpty() || tagBody.all { it.isDigit() }) continue
-                }
-                token.startsWith("@") -> {
-                    val handleBody = token.substring(1)
-                    if (handleBody.isEmpty() || handleBody.all { it == '.' || it == '_' || it == '-' }) continue
-                }
-                !token.startsWith("http://") && !token.startsWith("https://") -> {
-                    val lower = token.lowercase()
-                    if (lower in NON_DOMAIN_ABBREVIATIONS) continue
-                    if (token.all { it.isDigit() || it == '.' }) continue
-                }
-            }
-
-            addStyle(
-                style = style,
-                start = start,
-                end = end,
-            )
+        for (token in findHighlightTokens(text)) {
+            addStyle(style = style, start = token.start, end = token.end)
         }
     }
 

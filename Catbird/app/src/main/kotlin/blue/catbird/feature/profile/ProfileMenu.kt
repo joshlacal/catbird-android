@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Repeat
@@ -57,6 +59,8 @@ fun ProfileMenu(
     onReport: () -> Unit,
     onVerify: () -> Unit = {},
     onRemoveVerification: () -> Unit = {},
+    canSubscribeToActivity: Boolean = false,
+    onActivitySubscription: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -160,6 +164,24 @@ fun ProfileMenu(
         )
 
         if (hasSession && !isMe) {
+            // Activity notifications (posts / replies), when the account allows it
+            if (canSubscribeToActivity) {
+                val subscribed = profile.viewer.activitySubscription?.isActive == true
+                DropdownMenuItem(
+                    text = { Text(if (subscribed) "Edit activity notifications" else "Get activity notifications") },
+                    leadingIcon = {
+                        Icon(
+                            if (subscribed) Icons.Default.NotificationsActive else Icons.Default.Notifications,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onActivitySubscription()
+                    }
+                )
+            }
+
             // 3. Follow/Unfollow (for labelers or blocked accounts)
             if (isLabeler || isBlocked) {
                 DropdownMenuItem(

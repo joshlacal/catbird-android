@@ -14,6 +14,11 @@ import blue.catbird.petrel.generated.AppBskyGraphGetListParameters
 import blue.catbird.petrel.generated.getFeedGenerators
 import blue.catbird.petrel.generated.getList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -56,40 +61,50 @@ class SavedFeedsHydrator @Inject constructor(
             .distinctUntilChanged()
             .map { unpinnedFeeds -> hydrate(unpinnedFeeds) }
 
+    /** Per-key in-flight fetches ("feed:<uri>" / "list:<uri>") shared by overlapping [hydrate] calls. */
+    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+
+    /** Bounds concurrent hydration RPCs across all callers. */
+    private val networkPermits = Semaphore(MAX_CONCURRENT_REQUESTS)
+
     suspend fun hydrate(feeds: List<SavedFeed>): Result<List<FeedSourceInfo>> = runCatching {
         val feedUris = feeds.filter { it.type == SavedFeedType.FEED }.map { it.value }
         val listUris = feeds.filter { it.type == SavedFeedType.LIST }.map { it.value }
 
-        // 1. Batch fetch feed generators in chunks of 25 (ATProto getFeedGenerators limit)
-        val missingFeedUris = feedUris.filterNot { cachedGenerators.containsKey(it) }
-        for (chunk in missingFeedUris.chunked(25)) {
-            try {
-                val response = client.app.bsky.feed.getFeedGenerators(
-                    AppBskyFeedGetFeedGeneratorsParameters(feeds = chunk.map { ATProtocolURI(it) })
-                )
-                response.data?.feeds?.forEach { gen ->
-                    cachedGenerators[gen.uri.value] = gen
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.w(e, "Failed to batch fetch feed generators; using fallback cards")
-            }
-        }
+        val missingFeedUris = feedUris.filterNot { cachedGenerators.containsKey(it) }.distinct()
+        val missingListUris = listUris.filterNot { cachedLists.containsKey(it) }.distinct()
 
-        // 2. Fetch lists (individual failures ignored)
-        val missingListUris = listUris.filterNot { cachedLists.containsKey(it) }
-        for (lUri in missingListUris) {
-            try {
-                val response = client.app.bsky.graph.getList(
-                    AppBskyGraphGetListParameters(list = ATProtocolURI(lUri), limit = 1)
-                )
-                response.data?.list?.let { listView ->
-                    cachedLists[listView.uri.value] = listView
+        // Claim each missing URI; URIs another caller is already fetching are awaited instead.
+        val feedClaim = claim(missingFeedUris, FEED_KEY) { cachedGenerators.containsKey(it) }
+        val listClaim = claim(missingListUris, LIST_KEY) { cachedLists.containsKey(it) }
+        try {
+            coroutineScope {
+                // 1. Feed generators in chunks of 25 (ATProto getFeedGenerators limit), in parallel.
+                for (chunk in feedClaim.owned.keys.toList().chunked(25)) {
+                    launch {
+                        try {
+                            networkPermits.withPermit { fetchGeneratorChunk(chunk) }
+                        } finally {
+                            chunk.forEach { feedClaim.release(it) }
+                        }
+                    }
                 }
-            } catch (e: Exception) {
-                Timber.w(e, "Failed to hydrate list $lUri")
+                // 2. Lists, in parallel (individual failures ignored).
+                for (lUri in listClaim.owned.keys.toList()) {
+                    launch {
+                        try {
+                            networkPermits.withPermit { fetchList(lUri) }
+                        } finally {
+                            listClaim.release(lUri)
+                        }
+                    }
+                }
             }
+            (feedClaim.awaited + listClaim.awaited).forEach { it.await() }
+        } finally {
+            // Children cancelled before they started never ran their finally blocks.
+            feedClaim.releaseAll()
+            listClaim.releaseAll()
         }
 
         // 3. Assemble in preference order
@@ -161,7 +176,7 @@ class SavedFeedsHydrator @Inject constructor(
         }
 
         infos
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun hydrateGenerators(uris: List<String>): Result<List<FeedSourceInfo>> = runCatching {
         val missingUris = uris.filterNot { cachedGenerators.containsKey(it) }
@@ -177,6 +192,75 @@ class SavedFeedsHydrator @Inject constructor(
         uris.mapNotNull { uri ->
             cachedGenerators[uri]?.toFeedSourceInfo(savedFeed = null)
         }
+    }
+
+    private suspend fun fetchGeneratorChunk(chunk: List<String>) {
+        try {
+            val response = client.app.bsky.feed.getFeedGenerators(
+                AppBskyFeedGetFeedGeneratorsParameters(feeds = chunk.map { ATProtocolURI(it) })
+            )
+            response.data?.feeds?.forEach { gen ->
+                cachedGenerators[gen.uri.value] = gen
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to batch fetch feed generators; using fallback cards")
+        }
+    }
+
+    private suspend fun fetchList(lUri: String) {
+        try {
+            val response = client.app.bsky.graph.getList(
+                AppBskyGraphGetListParameters(list = ATProtocolURI(lUri), limit = 1)
+            )
+            response.data?.list?.let { listView ->
+                cachedLists[listView.uri.value] = listView
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to hydrate list $lUri")
+        }
+    }
+
+    private inner class Claim(
+        private val prefix: String,
+        val owned: Map<String, CompletableDeferred<Unit>>,
+        val awaited: List<CompletableDeferred<Unit>>,
+    ) {
+        fun release(uri: String) {
+            val deferred = owned[uri] ?: return
+            inFlight.remove(prefix + uri, deferred)
+            deferred.complete(Unit)
+        }
+
+        fun releaseAll() = owned.keys.forEach { release(it) }
+    }
+
+    private fun claim(uris: List<String>, prefix: String, isCached: (String) -> Boolean): Claim {
+        val owned = LinkedHashMap<String, CompletableDeferred<Unit>>()
+        val awaited = mutableListOf<CompletableDeferred<Unit>>()
+        for (uri in uris) {
+            val mine = CompletableDeferred<Unit>()
+            val existing = inFlight.putIfAbsent(prefix + uri, mine)
+            when {
+                existing != null -> awaited += existing
+                // Another caller finished between our cache check and the claim.
+                isCached(uri) -> {
+                    inFlight.remove(prefix + uri, mine)
+                    mine.complete(Unit)
+                }
+                else -> owned[uri] = mine
+            }
+        }
+        return Claim(prefix, owned, awaited)
+    }
+
+    private companion object {
+        const val MAX_CONCURRENT_REQUESTS = 4
+        const val FEED_KEY = "feed:"
+        const val LIST_KEY = "list:"
     }
 
     private fun AppBskyFeedDefsGeneratorView.toFeedSourceInfo(savedFeed: SavedFeed?): FeedSourceInfo {

@@ -115,6 +115,7 @@ class ThreadViewModelActionsTest {
         threadMuteRepository = mockk(relaxed = true)
         threadgateRepository = mockk(relaxed = true) {
             every { locallyHiddenReplies } returns MutableStateFlow(emptyMap())
+            every { locallyUnhiddenReplies } returns MutableStateFlow(emptyMap())
         }
         postgateRepository = mockk(relaxed = true)
         sessionManager = mockk(relaxed = true) {
