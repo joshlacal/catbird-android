@@ -107,7 +107,7 @@ import blue.catbird.feature.chat.components.ReplyPreviewBar
 import blue.catbird.feature.chat.components.SystemMessage
 import blue.catbird.feature.chat.components.TypingIndicatorBubble
 import blue.catbird.feature.chat.components.senderColorForDid
-import blue.catbird.feature.chat.sentBubbleHighlightStyle
+import blue.catbird.feature.chat.ChatBubbleText
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
@@ -947,19 +947,11 @@ private fun MessageBubble(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (message.text.isNotBlank()) {
-                val displayText =
-                    if (useSentGradient) {
-                        val highlight = remember(textColor) { sentBubbleHighlightStyle(textColor) }
-                        blue.catbird.ui.components
-                            .rememberHighlightedPostText(message.text, highlight)
-                    } else {
-                        blue.catbird.ui.components
-                            .rememberHighlightedPostText(message.text)
-                    }
-                Text(
-                    text = displayText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = textColor,
+                ChatBubbleText(
+                    text = message.text,
+                    ink = textColor,
+                    isSentBubble = useSentGradient,
+                    facets = message.facets,
                 )
             }
 

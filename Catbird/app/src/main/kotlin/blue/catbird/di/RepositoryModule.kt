@@ -58,11 +58,13 @@ object RepositoryModule {
     @Singleton
     fun provideBlueskyConversationRepository(
         atProtoClient: blue.catbird.petrel.client.ATProtoClient,
-        @IoDispatcher ioDispatcher: CoroutineDispatcher
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        facetDetector: blue.catbird.services.posting.FacetDetector,
     ): blue.catbird.data.repository.BlueskyConversationRepository {
         return blue.catbird.data.repository.BlueskyConversationRepositoryImpl(
             atProtoClient = atProtoClient,
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            facetDetector = facetDetector,
         )
     }
 

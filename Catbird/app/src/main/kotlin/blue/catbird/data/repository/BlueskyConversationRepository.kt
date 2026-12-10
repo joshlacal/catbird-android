@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.services.posting.FacetDetector
 import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyEmbedInput
@@ -86,6 +87,7 @@ fun canBeMessaged(allowIncoming: String?, followedByViewer: Boolean): Boolean =
 class BlueskyConversationRepositoryImpl @Inject constructor(
   private val atProtoClient: ATProtoClient,
   private val ioDispatcher: CoroutineDispatcher,
+  private val facetDetector: FacetDetector? = null,
 ) : BlueskyConversationRepository {
 
   companion object {
@@ -462,7 +464,7 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
             convoId = convoId,
             message = ChatBskyConvoDefsMessageInput(
               text = text,
-              facets = null,
+              facets = outgoingFacets(text),
               embed = embedInput,
               replyTo = replyToMessageId?.let {
                 ChatBskyConvoDefsReplyRef(messageId = it)
@@ -646,7 +648,12 @@ class BlueskyConversationRepositoryImpl @Inject constructor(
       )
     },
     embed = msg.embed?.let { mapEmbedUnionToDomain(it) },
+    facets = msg.facets.orEmpty().mapNotNull { it.toDomainFacet() },
   )
+
+  /** Facets for an outgoing DM; null (plain text) when none are found or detection fails. */
+  private suspend fun outgoingFacets(text: String) =
+    facetDetector?.let { detectOutgoingDmFacets(text, it::detectFacets, it::detectFacetsLocal) }
 
   private fun mapDeletedMessageView(
     msg: blue.catbird.petrel.generated.ChatBskyConvoDefsDeletedMessageView,

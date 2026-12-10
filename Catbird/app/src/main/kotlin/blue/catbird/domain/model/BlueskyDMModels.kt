@@ -56,6 +56,8 @@ data class BlueskyMessage(
   val repliedTo: BlueskyRepliedTo? = null,
   val reactions: List<BlueskyReaction> = emptyList(),
   val embed: BlueskyMessageEmbed? = null,
+  /** Rich-text facets from the server (UTF-8 byte offsets); empty → render-time detection. */
+  val facets: List<RichTextFacet> = emptyList(),
 )
 
 /**

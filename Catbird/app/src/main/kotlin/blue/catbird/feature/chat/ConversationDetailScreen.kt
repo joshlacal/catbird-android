@@ -1023,20 +1023,8 @@ private fun MessageBubble(
                 )
             }
             is ParsedMlsMessage.PlainText -> {
-                val displayText =
-                    if (isOwn) {
-                        val highlight = remember(bubbleTextColor) { sentBubbleHighlightStyle(bubbleTextColor) }
-                        blue.catbird.ui.components
-                            .rememberHighlightedPostText(parsed.text, highlight)
-                    } else {
-                        blue.catbird.ui.components
-                            .rememberHighlightedPostText(parsed.text)
-                    }
-                Text(
-                    text = displayText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = bubbleTextColor,
-                )
+                // MLS payloads carry no facets (wire format unchanged): detect locally at render.
+                ChatBubbleText(text = parsed.text, ink = bubbleTextColor, isSentBubble = isOwn)
             }
         }
     }
