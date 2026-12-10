@@ -147,6 +147,10 @@ fun CatbirdNavHost(
             navController.removeOnDestinationChangedListener(listener)
         }
     }
+    // The coordinator owns one ExoPlayer; free it when this NavHost (one account shell) goes away.
+    DisposableEffect(playbackCoordinator) {
+        onDispose { playbackCoordinator.release() }
+    }
 
     CompositionLocalProvider(
         LocalLightboxController provides effectiveLightboxController,
