@@ -1025,8 +1025,9 @@ private fun MessageBubble(
             is ParsedMlsMessage.PlainText -> {
                 val displayText =
                     if (isOwn) {
-                        androidx.compose.ui.text
-                            .AnnotatedString(parsed.text)
+                        val highlight = remember(bubbleTextColor) { sentBubbleHighlightStyle(bubbleTextColor) }
+                        blue.catbird.ui.components
+                            .rememberHighlightedPostText(parsed.text, highlight)
                     } else {
                         blue.catbird.ui.components
                             .rememberHighlightedPostText(parsed.text)

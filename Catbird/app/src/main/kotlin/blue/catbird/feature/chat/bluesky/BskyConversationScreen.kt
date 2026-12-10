@@ -82,7 +82,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.os.bundleOf
@@ -108,6 +107,7 @@ import blue.catbird.feature.chat.components.ReplyPreviewBar
 import blue.catbird.feature.chat.components.SystemMessage
 import blue.catbird.feature.chat.components.TypingIndicatorBubble
 import blue.catbird.feature.chat.components.senderColorForDid
+import blue.catbird.feature.chat.sentBubbleHighlightStyle
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
@@ -949,7 +949,9 @@ private fun MessageBubble(
             if (message.text.isNotBlank()) {
                 val displayText =
                     if (useSentGradient) {
-                        AnnotatedString(message.text)
+                        val highlight = remember(textColor) { sentBubbleHighlightStyle(textColor) }
+                        blue.catbird.ui.components
+                            .rememberHighlightedPostText(message.text, highlight)
                     } else {
                         blue.catbird.ui.components
                             .rememberHighlightedPostText(message.text)

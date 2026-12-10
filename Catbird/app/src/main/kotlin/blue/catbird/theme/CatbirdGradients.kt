@@ -16,8 +16,12 @@ import androidx.compose.ui.graphics.luminance
  * `onAccentDark`).
  */
 object CatbirdGradients {
-    private const val MIN_BUBBLE_INK_CONTRAST = 3.0f
+    /** WCAG 2.1 AA for normal-size text (16sp body, 14sp captions): 4.5:1 for every ink. */
+    internal const val MIN_BUBBLE_INK_CONTRAST = 4.5f
     private const val MIN_DARK_INK_CONTRAST = 4.5f
+
+    /** How far past the end stop (toward the deep anchor) the start stop sits when both clamp. */
+    private const val START_STOP_DEEPENING = 0.35f
     private const val CONTRAST_SEARCH_STEPS = 20
 
     /** Canonical Catbird 135° brand gradient stops (`#5192FF -> #7FAEFF`). */
@@ -118,11 +122,17 @@ object CatbirdGradients {
         return listOf(start, end)
     }
 
+    /**
+     * White ink: both stops are deepened (toward the palette's text color, then toward a
+     * darker anchor if needed) until white clears 4.5:1. The start stop is kept deeper than
+     * the end stop so the 135° sweep stays visible instead of collapsing to one solid color.
+     */
     private fun whiteInkSentBubbleColors(
         accentColor: AccentColor,
         darkTheme: Boolean,
         ink: Color,
     ): List<Color> {
+        val deepAnchor = lerp(accentColor.text, Color.Black, 0.35f)
         val endNeedsDeepening = contrastRatio(ink, accentColor.gradientPartner) < MIN_BUBBLE_INK_CONTRAST
         val startCandidate =
             if (endNeedsDeepening) {
@@ -130,10 +140,30 @@ object CatbirdGradients {
             } else {
                 accentColor.seed
             }
-        val start = ensureStopContrast(startCandidate, ink, accentColor.text, MIN_BUBBLE_INK_CONTRAST)
         val clampedEnd = ensureStopContrast(accentColor.gradientPartner, ink, accentColor.seed, MIN_BUBBLE_INK_CONTRAST)
-        val end = ensureStopContrast(clampedEnd, ink, accentColor.text, MIN_BUBBLE_INK_CONTRAST)
-        return listOf(start, end)
+        val end = ensureWhiteInkStop(clampedEnd, ink, accentColor.text, deepAnchor)
+        val start = ensureWhiteInkStop(startCandidate, ink, accentColor.text, deepAnchor)
+        val deeperStart =
+            if (contrastRatio(ink, start) <= contrastRatio(ink, end)) {
+                // Darker = higher contrast against white ink, so this only moves further past 4.5:1.
+                lerp(end, deepAnchor, START_STOP_DEEPENING)
+            } else {
+                start
+            }
+        return listOf(deeperStart, end)
+    }
+
+    private fun ensureWhiteInkStop(
+        stop: Color,
+        ink: Color,
+        toward: Color,
+        deepAnchor: Color,
+    ): Color {
+        val viaText = ensureStopContrast(stop, ink, toward, MIN_BUBBLE_INK_CONTRAST)
+        if (contrastRatio(ink, viaText) >= MIN_BUBBLE_INK_CONTRAST) return viaText
+        val viaAnchor = ensureStopContrast(viaText, ink, deepAnchor, MIN_BUBBLE_INK_CONTRAST)
+        if (contrastRatio(ink, viaAnchor) >= MIN_BUBBLE_INK_CONTRAST) return viaAnchor
+        return ensureStopContrast(viaAnchor, ink, Color.Black, MIN_BUBBLE_INK_CONTRAST)
     }
 
     private fun ensureStopContrast(
