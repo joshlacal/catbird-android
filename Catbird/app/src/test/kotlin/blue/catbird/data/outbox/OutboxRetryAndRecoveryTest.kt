@@ -180,6 +180,24 @@ class OutboxRetryAndRecoveryTest {
     }
 
     @Test
+    fun `offline enqueue is not pushed back to an older row's backoff time`() = runTest(testDispatcher) {
+        // An older action is waiting out a long backoff.
+        val farFuture = System.currentTimeMillis() + 240_000L
+        outboxDao.insert(
+            postRow("old", OutboxStatus.FAILED_RETRYABLE, PostOutboxPayload("old"), lastAttemptAt = 1L)
+                .copy(scheduledAt = farFuture),
+        )
+        val manager = newManager() // startup re-arm launches, not yet run
+        manager.enqueuePost(DraftPost(text = "new"), owner)
+        advanceUntilIdle()
+
+        // Whatever the interleaving of the startup re-arm and the offline enqueue, the drain
+        // that ends up scheduled (REPLACE: last one wins) is the immediate one.
+        assertTrue("expected at least one schedule", scheduledDelays.isNotEmpty())
+        assertEquals(0L, scheduledDelays.last())
+    }
+
+    @Test
     fun `row stranded in flight by process death is recovered and sent after restart`() = runTest(testDispatcher) {
         outboxDao.insertAction(postRow("stuck", OutboxStatus.IN_FLIGHT, PostOutboxPayload("stuck", recordRkey = "3kabc2222222a"), 500L))
         val manager = newManager()
