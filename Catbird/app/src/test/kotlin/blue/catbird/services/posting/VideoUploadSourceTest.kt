@@ -24,18 +24,24 @@ import java.io.InputStream
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class VideoUploadSourceTest {
-
     @get:Rule
     val tmp = TemporaryFolder()
 
     private val resolver = mockk<ContentResolver>()
 
     /** Counts bytes handed out so tests can prove how much was (not) read. */
-    private class CountingStream(private val inner: InputStream) : InputStream() {
+    private class CountingStream(
+        private val inner: InputStream,
+    ) : InputStream() {
         var count = 0L
+
         override fun read(): Int = inner.read().also { if (it >= 0) count++ }
-        override fun read(b: ByteArray, off: Int, len: Int): Int =
-            inner.read(b, off, len).also { if (it > 0) count += it }
+
+        override fun read(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ): Int = inner.read(b, off, len).also { if (it > 0) count += it }
     }
 
     private inline fun <reified T : Throwable> expect(block: () -> Unit): T {
@@ -54,9 +60,10 @@ class VideoUploadSourceTest {
         val file = tmp.newFile("big.mp4").apply { writeBytes(ByteArray(1_001)) }
         val uri = Uri.fromFile(file)
 
-        val e = expect<VideoTooLargeException> {
-            VideoUploadSource.open(resolver, uri, tmp.root, maxBytes = 1_000)
-        }
+        val e =
+            expect<VideoTooLargeException> {
+                VideoUploadSource.open(resolver, uri, tmp.root, maxBytes = 1_000)
+            }
 
         assertEquals(1_001L, e.sizeBytes)
         verify(exactly = 0) { resolver.openInputStream(any()) }

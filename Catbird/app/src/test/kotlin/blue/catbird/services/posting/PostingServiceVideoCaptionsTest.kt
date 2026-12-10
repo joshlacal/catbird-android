@@ -242,6 +242,6 @@ class PostingServiceVideoCaptionsTest {
 
             // The allowance check throws before any byte is sent.
             assertTrue(result.exceptionOrNull()?.message?.contains("remaining daily upload allowance") == true)
-            coVerify(exactly = 0) { videoUploader.upload(any(), any(), any()) }
+            coVerify(exactly = 0) { videoUploader.uploadMultipart(any(), any(), any(), any()) }
         }
 }
