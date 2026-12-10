@@ -16,19 +16,24 @@ import java.io.IOException
 import java.io.InputStream
 
 /** The video is over the shared size cap; thrown before (known length) or while (unknown) spooling. */
-class VideoTooLargeException(val sizeBytes: Long?) : Exception(
-    if (sizeBytes != null) {
-        "Video size exceeds ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit ($sizeBytes bytes)"
-    } else {
-        "Video size exceeds ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit"
-    },
-)
+class VideoTooLargeException(
+    val sizeBytes: Long?,
+) : Exception(
+        if (sizeBytes != null) {
+            "Video size exceeds ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit ($sizeBytes bytes)"
+        } else {
+            "Video size exceeds ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit"
+        },
+    )
 
 /** The file produced fewer or more bytes than its declared length while it was being sent. */
-class VideoChangedDuringUploadException(expected: Long, actual: Long) : IOException(
-    "Video changed while it was being uploaded " +
-        "(expected $expected bytes, read ${if (actual > expected) "more" else actual.toString()})",
-)
+class VideoChangedDuringUploadException(
+    expected: Long,
+    actual: Long,
+) : IOException(
+        "Video changed while it was being uploaded " +
+            "(expected $expected bytes, read ${if (actual > expected) "more" else actual.toString()})",
+    )
 
 /**
  * A video with a known byte length that can be opened (again) as a stream, so the upload body
@@ -40,7 +45,6 @@ class VideoUploadSource internal constructor(
     private val opener: () -> InputStream,
     private val cleanup: () -> Unit = {},
 ) : Closeable {
-
     fun openStream(): InputStream = opener()
 
     override fun close() = cleanup()
@@ -72,19 +76,27 @@ class VideoUploadSource internal constructor(
         }
 
         /** Byte length when the provider reports one; null (unknown) for 0, negative or failures. */
-        internal fun knownLength(resolver: ContentResolver, uri: Uri): Long? {
-            val length = runCatching {
-                val path = uri.path
-                if (uri.scheme == "file" && path != null) {
-                    File(path).takeIf { it.isFile }?.length()
-                } else {
-                    resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
-                }
-            }.getOrNull()
+        internal fun knownLength(
+            resolver: ContentResolver,
+            uri: Uri,
+        ): Long? {
+            val length =
+                runCatching {
+                    val path = uri.path
+                    if (uri.scheme == "file" && path != null) {
+                        File(path).takeIf { it.isFile }?.length()
+                    } else {
+                        resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                    }
+                }.getOrNull()
             return length?.takeIf { it > 0 }
         }
 
-        internal fun copyBounded(input: InputStream, output: java.io.OutputStream, maxBytes: Long): Long {
+        internal fun copyBounded(
+            input: InputStream,
+            output: java.io.OutputStream,
+            maxBytes: Long,
+        ): Long {
             val buffer = ByteArray(COPY_BUFFER_BYTES)
             var total = 0L
             while (true) {
@@ -110,7 +122,6 @@ class VideoUploadBody(
     override val contentType: ContentType,
     private val onBytesSent: (sent: Long, total: Long) -> Unit = { _, _ -> },
 ) : OutgoingContent.WriteChannelContent() {
-
     override val contentLength: Long get() = source.length
 
     override suspend fun writeTo(channel: ByteWriteChannel) {

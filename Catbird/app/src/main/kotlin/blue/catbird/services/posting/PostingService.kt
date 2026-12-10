@@ -948,6 +948,13 @@ class PostingService
         suspend fun uploadVideo(
             video: PostVideo,
             onProgress: ((Float) -> Unit)? = null,
+        ): Blob = uploadVideo(video, VideoUploadTransportMode.MULTIPART, onProgress)
+
+        /** [transportMode] exists only for an explicit rollback to the single POST; see [VideoUploadTransportMode]. */
+        suspend fun uploadVideo(
+            video: PostVideo,
+            transportMode: VideoUploadTransportMode,
+            onProgress: ((Float) -> Unit)?,
         ): Blob =
             withContext(Dispatchers.IO) {
                 val limits = videoUploader.getUploadLimits()
@@ -967,7 +974,12 @@ class PostingService
                         }
                         onProgress?.invoke(0f)
                         // Upload bytes map to 0..0.3; processing (below) maps to 0.3..1.0.
-                        videoUploader.upload(source, video.mimeType) { sent -> onProgress?.invoke(0.3f * sent) }
+                        val onSent: (Float) -> Unit = { sent -> onProgress?.invoke(0.3f * sent) }
+                        when (transportMode) {
+                            VideoUploadTransportMode.MULTIPART ->
+                                videoUploader.uploadMultipart(source, video.mimeType, video.durationMs.takeIf { it > 0 }, onSent)
+                            VideoUploadTransportMode.LEGACY -> videoUploader.upload(source, video.mimeType, onSent)
+                        }
                     }
                 val jobId = jobStatus.jobId
 

@@ -132,10 +132,10 @@ class PostingServiceVideoTest {
             coEvery { videoUploader.getUploadLimits() } returns AppBskyVideoGetUploadLimitsOutput(canUpload = true)
 
             // 2. Initial upload returns jobId with state "processing"
-            coEvery { videoUploader.upload(any(), any(), any()) } answers {
+            coEvery { videoUploader.uploadMultipart(any(), any(), any(), any()) } answers {
                 // Drain the streamed source the way the HTTP body would, and report full progress.
                 firstArg<VideoUploadSource>().openStream().use { it.readBytes() }
-                thirdArg<(Float) -> Unit>().invoke(1f)
+                arg<(Float) -> Unit>(3).invoke(1f)
                 AppBskyVideoDefsJobStatus(
                     jobId = "job-xyz-123",
                     did = DID.parse("did:plc:alice"),
@@ -194,10 +194,10 @@ class PostingServiceVideoTest {
 
             coEvery { videoUploader.getUploadLimits() } returns AppBskyVideoGetUploadLimitsOutput(canUpload = true)
 
-            coEvery { videoUploader.upload(any(), any(), any()) } answers {
+            coEvery { videoUploader.uploadMultipart(any(), any(), any(), any()) } answers {
                 // Drain the streamed source the way the HTTP body would, and report full progress.
                 firstArg<VideoUploadSource>().openStream().use { it.readBytes() }
-                thirdArg<(Float) -> Unit>().invoke(1f)
+                arg<(Float) -> Unit>(3).invoke(1f)
                 AppBskyVideoDefsJobStatus(
                     jobId = "job-failed-123",
                     did = DID.parse("did:plc:alice"),
@@ -247,10 +247,10 @@ class PostingServiceVideoTest {
 
             coEvery { videoUploader.getUploadLimits() } returns AppBskyVideoGetUploadLimitsOutput(canUpload = true)
 
-            coEvery { videoUploader.upload(any(), any(), any()) } answers {
+            coEvery { videoUploader.uploadMultipart(any(), any(), any(), any()) } answers {
                 // Drain the streamed source the way the HTTP body would, and report full progress.
                 firstArg<VideoUploadSource>().openStream().use { it.readBytes() }
-                thirdArg<(Float) -> Unit>().invoke(1f)
+                arg<(Float) -> Unit>(3).invoke(1f)
                 AppBskyVideoDefsJobStatus(
                     jobId = "job-completed",
                     did = DID.parse("did:plc:alice"),
@@ -318,10 +318,10 @@ class PostingServiceVideoTest {
 
             coEvery { videoUploader.getUploadLimits() } returns AppBskyVideoGetUploadLimitsOutput(canUpload = true)
 
-            coEvery { videoUploader.upload(any(), any(), any()) } answers {
+            coEvery { videoUploader.uploadMultipart(any(), any(), any(), any()) } answers {
                 // Drain the streamed source the way the HTTP body would, and report full progress.
                 firstArg<VideoUploadSource>().openStream().use { it.readBytes() }
-                thirdArg<(Float) -> Unit>().invoke(1f)
+                arg<(Float) -> Unit>(3).invoke(1f)
                 AppBskyVideoDefsJobStatus(
                     jobId = "job-quote-completed",
                     did = DID.parse("did:plc:alice"),
