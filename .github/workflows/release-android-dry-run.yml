@@ -1,0 +1,187 @@
+name: Release Android (dry run)
+
+# Manual release-packaging rehearsal from any branch: same gates and Gradle
+# release tasks as release-android.yml, but signed with a throwaway keystore
+# generated in this run. It never reads a CATBIRD_RELEASE_* secret, never
+# attests provenance and never creates a GitHub Release. Its artifacts are
+# NOT installable upgrades of production builds and must never be shipped.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "versionName to rehearse (SemVer, e.g. 1.2.0 or 1.2.0-rc.1)"
+        required: true
+        type: string
+      version_code:
+        description: "Positive integer versionCode (e.g. 10200999)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-android-dry-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-android-ci:
+    name: Pre-release Android CI
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-ci.yml
+
+  verify-secret-hygiene:
+    name: Pre-release Secret Hygiene
+    permissions:
+      contents: read
+    uses: ./.github/workflows/secret-hygiene.yml
+
+  build-dry-run:
+    name: Build Dry-run Android AAB & APK (ephemeral key)
+    needs: [verify-android-ci, verify-secret-hygiene]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout catbird-android
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          path: android
+          persist-credentials: false
+
+      - name: Validate dry-run version inputs
+        id: version
+        env:
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PY' >> "$GITHUB_OUTPUT"
+          import os, re, sys
+
+          semver_re = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$")
+          version_name = os.environ.get("INPUT_VERSION_NAME", "").strip().lstrip("v")
+          version_code_raw = os.environ.get("INPUT_VERSION_CODE", "").strip()
+          if not semver_re.fullmatch(version_name):
+              sys.exit(f"Invalid version_name '{version_name}': expected SemVer X.Y.Z[-prerelease]")
+          if not version_code_raw.isdigit() or not 1 <= int(version_code_raw) <= 2100000000:
+              sys.exit(f"Invalid version_code '{version_code_raw}': expected an integer in 1..2100000000")
+          print(f"version_name={version_name}")
+          print(f"version_code={int(version_code_raw)}")
+          PY
+
+      - name: Read pinned sibling revisions
+        id: deps
+        run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
+
+      - name: Checkout pinned Petrel
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/Petrel
+          ref: ${{ steps.deps.outputs.petrel_revision }}
+          path: Petrel
+          persist-credentials: false
+
+      - name: Checkout pinned PetrelCatbird
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/PetrelCatbird
+          ref: ${{ steps.deps.outputs.petrelcatbird_revision }}
+          path: PetrelCatbird
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Provision verified MLS JNI libraries
+        uses: ./android/.github/actions/provision-mls-jnilibs
+
+      - name: Generate ephemeral dry-run signing keystore
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/catbird-dry-run.keystore"
+          DRY_RUN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$DRY_RUN_PASSWORD"
+          keytool -genkeypair -noprompt \
+            -storetype PKCS12 \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$DRY_RUN_PASSWORD" \
+            -keypass "$DRY_RUN_PASSWORD" \
+            -alias catbird-dry-run \
+            -keyalg RSA -keysize 3072 -validity 2 \
+            -dname "CN=Catbird Android DRY RUN - NOT FOR DISTRIBUTION"
+          chmod 600 "$KEYSTORE_PATH"
+          {
+            echo "CATBIRD_RELEASE_STORE_FILE=$KEYSTORE_PATH"
+            echo "CATBIRD_RELEASE_STORE_PASSWORD=$DRY_RUN_PASSWORD"
+            echo "CATBIRD_RELEASE_KEY_ALIAS=catbird-dry-run"
+            echo "CATBIRD_RELEASE_KEY_PASSWORD=$DRY_RUN_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify pins, JNI bundle, and build dry-run Release AAB & APK
+        working-directory: android/Catbird
+        env:
+          CATBIRD_REQUIRE_RELEASE_SIGNING: "true"
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon \
+            -PcatbirdStrictSiblingPins=true \
+            -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
+            -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
+            -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
+            -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
+            -PcatbirdRequireReleaseSigning=true \
+            -PcatbirdVersionCode="$VERSION_CODE" \
+            -PcatbirdVersionName="$VERSION_NAME" \
+            :verifySiblingPins \
+            :mlsffi:verifyMlsJniBundle \
+            :app:bundleRelease \
+            :app:assembleRelease
+
+      - name: Stage dry-run artifacts and generate SHA256SUMS.txt
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR="$RUNNER_TEMP/dry-run-stage"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+          PREFIX="catbird-android-dry-run-${VERSION_NAME}"
+          cp android/Catbird/app/build/outputs/bundle/release/app-release.aab "$STAGE_DIR/${PREFIX}.aab"
+          cp android/Catbird/app/build/outputs/apk/release/app-release.apk "$STAGE_DIR/${PREFIX}.apk"
+          cp android/Catbird/app/build/outputs/mapping/release/mapping.txt "$STAGE_DIR/${PREFIX}-mapping.txt"
+          (cd "$STAGE_DIR" && sha256sum "${PREFIX}.aab" "${PREFIX}.apk" "${PREFIX}-mapping.txt" > SHA256SUMS.txt)
+          cat "$STAGE_DIR/SHA256SUMS.txt"
+
+      - name: Upload dry-run artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: catbird-android-dry-run-${{ steps.version.outputs.version_name }}
+          path: ${{ runner.temp }}/dry-run-stage/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Clean up ephemeral keystore
+        if: always()
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/catbird-dry-run.keystore"
+          if [[ -f "$KEYSTORE_PATH" ]]; then
+            shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
+          fi
