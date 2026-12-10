@@ -22,7 +22,6 @@ import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.posting.PostingService
 import io.mockk.every
 import io.mockk.mockk
-import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -34,13 +33,14 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.serialization.json.Json
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Shared E2E test harness for deterministic, opaque-box testing across all Tiers.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class E2ETestContext(
-    val testDispatcher: TestDispatcher = StandardTestDispatcher()
+    val testDispatcher: TestDispatcher = StandardTestDispatcher(),
 ) {
     val testScope = TestScope(testDispatcher)
     val context: Context = ApplicationProvider.getApplicationContext()
@@ -60,31 +60,34 @@ class E2ETestContext(
 
     // Auth & Session state
     val currentDidFlow = MutableStateFlow<String?>("did:plc:alice")
-    val accountManager: AccountManager = mockk(relaxed = true) {
-        every { currentDid } returns currentDidFlow
-    }
-
-    val sessionManager: SessionManager = mockk(relaxed = true) {
-        every { getSession() } answers {
-            val did = currentDidFlow.value ?: "did:plc:alice"
-            SessionData(
-                did = did,
-                accessToken = "test_access_token_$did",
-                refreshToken = "test_refresh_token_$did",
-                gatewaySessionId = "gw_$did",
-                email = "$did@example.com",
-                handle = if (did.contains("alice")) "alice.bsky.social" else "bob.bsky.social"
-            )
+    val accountManager: AccountManager =
+        mockk(relaxed = true) {
+            every { currentDid } returns currentDidFlow
         }
-    }
+
+    val sessionManager: SessionManager =
+        mockk(relaxed = true) {
+            every { getSession() } answers {
+                val did = currentDidFlow.value ?: "did:plc:alice"
+                SessionData(
+                    did = did,
+                    accessToken = "test_access_token_$did",
+                    refreshToken = "test_refresh_token_$did",
+                    gatewaySessionId = "gw_$did",
+                    email = "$did@example.com",
+                    handle = if (did.contains("alice")) "alice.bsky.social" else "bob.bsky.social",
+                )
+            }
+        }
 
     // Tenant-isolated storage & keystore bridges for clean-slate MLS + AppDatabase
     val databaseProvider = DatabaseProvider(context)
-    val keyStoreBridge: AndroidKeyStoreBridge = AndroidKeyStoreBridge.inMemoryForTesting(
-        wrappingKey = SecretKeySpec(ByteArray(32) { (it + 7).toByte() }, "AES"),
-    )
-    fun activeTenantDidHash(): String =
-        MlsSdkManager.accountDidHashHex(currentDidFlow.value ?: "anonymous")
+    val keyStoreBridge: AndroidKeyStoreBridge =
+        AndroidKeyStoreBridge.inMemoryForTesting(
+            wrappingKey = SecretKeySpec(ByteArray(32) { (it + 7).toByte() }, "AES"),
+        )
+
+    fun activeTenantDidHash(): String = MlsSdkManager.accountDidHashHex(currentDidFlow.value ?: "anonymous")
 
     // Service Mocks
     val postingService: PostingService = mockk(relaxed = true)
@@ -94,27 +97,29 @@ class E2ETestContext(
     val mlsClient: MLSClient = mockk(relaxed = true)
     val atProtoClient: ATProtoClient = mockk(relaxed = true)
 
-    val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        isLenient = true
-    }
+    val json =
+        Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            isLenient = true
+        }
 
     val appScope = CoroutineScope(SupervisorJob() + testDispatcher)
 
     // Outbox Manager
-    val outboxManager: OutboxManager = OutboxManagerImpl(
-        outboxDao = outboxDao,
-        networkMonitor = networkMonitor,
-        sessionManager = sessionManager,
-        postingService = { postingService },
-        postInteractionService = { postInteractionService },
-        mlsMessageProcessor = { mlsMessageProcessor },
-        blueskyRepository = { blueskyConversationRepository },
-        json = json,
-        ioDispatcher = testDispatcher,
-        applicationScope = appScope
-    )
+    val outboxManager: OutboxManager =
+        OutboxManagerImpl(
+            outboxDao = outboxDao,
+            networkMonitor = networkMonitor,
+            sessionManager = sessionManager,
+            postingService = { postingService },
+            postInteractionService = { postInteractionService },
+            mlsMessageProcessor = { mlsMessageProcessor },
+            blueskyRepository = { blueskyConversationRepository },
+            json = json,
+            ioDispatcher = testDispatcher,
+            applicationScope = appScope,
+        )
 
     fun switchAccount(newDid: String?) {
         currentDidFlow.value = newDid
@@ -140,7 +145,9 @@ class E2ETestContext(
         io.mockk.clearAllMocks()
     }
 
-    class FakeNetworkMonitor(initialOnline: Boolean = true) : NetworkMonitor {
+    class FakeNetworkMonitor(
+        initialOnline: Boolean = true,
+    ) : NetworkMonitor {
         private val _isOnline = MutableStateFlow(initialOnline)
         override val isOnline: Flow<Boolean> = _isOnline.asStateFlow()
         private var onlineState: Boolean = initialOnline

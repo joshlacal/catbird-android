@@ -8,17 +8,21 @@ import blue.catbird.data.local.entities.OutboxStatus
 import blue.catbird.data.outbox.MessageOutboxPayload
 import blue.catbird.e2e.infra.E2EMockData
 import blue.catbird.e2e.infra.E2ETestContext
-import blue.catbird.feature.thread.ThreadViewOption
 import blue.catbird.feature.thread.ThreadSortOption
+import blue.catbird.feature.thread.ThreadViewOption
 import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import org.junit.After
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,7 +41,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
 class Tier1Features09To12Test {
-
     private lateinit var testContext: E2ETestContext
 
     @Before
@@ -99,11 +102,12 @@ class Tier1Features09To12Test {
     @Test
     fun test9_5_LocallyHiddenRepliesFiltering() {
         val hiddenReplies = setOf("at://did:plc:alice/app.bsky.feed.post/hidden1")
-        val posts = listOf(
-            "at://did:plc:alice/app.bsky.feed.post/visible1",
-            "at://did:plc:alice/app.bsky.feed.post/hidden1",
-            "at://did:plc:alice/app.bsky.feed.post/visible2"
-        )
+        val posts =
+            listOf(
+                "at://did:plc:alice/app.bsky.feed.post/visible1",
+                "at://did:plc:alice/app.bsky.feed.post/hidden1",
+                "at://did:plc:alice/app.bsky.feed.post/visible2",
+            )
         val visible = posts.filter { it !in hiddenReplies }
         assertEquals(2, visible.size)
         assertEquals(listOf("at://did:plc:alice/app.bsky.feed.post/visible1", "at://did:plc:alice/app.bsky.feed.post/visible2"), visible)
@@ -151,13 +155,19 @@ class Tier1Features09To12Test {
     fun test10_5_GroupMemberSortingAdminsFirst() {
         val adminBob = E2EMockData.createMemberEntity(did = "did:plc:bob", displayName = "Bob", role = MemberEntity.ROLE_ADMIN)
         val memberAlice = E2EMockData.createMemberEntity(did = "did:plc:alice", displayName = "Alice", role = MemberEntity.ROLE_MEMBER)
-        val memberCharlie = E2EMockData.createMemberEntity(did = "did:plc:charlie", displayName = "Charlie", role = MemberEntity.ROLE_MEMBER)
+        val memberCharlie =
+            E2EMockData.createMemberEntity(
+                did = "did:plc:charlie",
+                displayName = "Charlie",
+                role = MemberEntity.ROLE_MEMBER,
+            )
 
         val unsorted = listOf(memberCharlie, memberAlice, adminBob)
-        val sorted = unsorted.sortedWith(
-            compareByDescending<MemberEntity> { it.role == MemberEntity.ROLE_ADMIN }
-                .thenBy { it.displayName }
-        )
+        val sorted =
+            unsorted.sortedWith(
+                compareByDescending<MemberEntity> { it.role == MemberEntity.ROLE_ADMIN }
+                    .thenBy { it.displayName },
+            )
 
         assertEquals(adminBob.did, sorted[0].did)
         assertEquals(memberAlice.did, sorted[1].did)
@@ -169,67 +179,72 @@ class Tier1Features09To12Test {
     // ==========================================
 
     @Test
-    fun test11_1_EnqueueChatMessageStoresInRoomDatabase() = runTest(testContext.testDispatcher) {
-        testContext.networkMonitor.setOnline(false)
-        val actionId = testContext.outboxManager.enqueueMessage(
-            conversationId = "conv_chat_1",
-            text = "Offline chat message",
-            replyToId = null,
-            ownerDid = "did:plc:alice"
-        )
-        advanceUntilIdle()
+    fun test11_1_EnqueueChatMessageStoresInRoomDatabase() =
+        runTest(testContext.testDispatcher) {
+            testContext.networkMonitor.setOnline(false)
+            val actionId =
+                testContext.outboxManager.enqueueMessage(
+                    conversationId = "conv_chat_1",
+                    text = "Offline chat message",
+                    replyToId = null,
+                    ownerDid = "did:plc:alice",
+                )
+            advanceUntilIdle()
 
-        val stored = testContext.outboxDao.getActionById(actionId)
-        assertNotNull(stored)
-        assertEquals(OutboxActionType.SEND_MLS_MESSAGE, stored!!.actionType)
-        assertEquals(OutboxStatus.PENDING, stored.status)
-    }
-
-    @Test
-    fun test11_2_ChatOutboxDrainWhenNetworkRestored() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any()) } returns mockk(relaxed = true)
-
-        testContext.networkMonitor.setOnline(false)
-        val actionId = testContext.outboxManager.enqueueMessage("conv_1", "Text while offline", null, "did:plc:alice")
-        advanceUntilIdle()
-
-        assertEquals(1, testContext.outboxDao.getPendingActions("did:plc:alice", System.currentTimeMillis() + 1000).size)
-
-        testContext.networkMonitor.setOnline(true)
-        val result = testContext.outboxManager.drainQueue("did:plc:alice")
-        advanceUntilIdle()
-
-        assertEquals(1, result.succeeded)
-        assertNull("Action should be deleted upon successful dispatch", testContext.outboxDao.getActionById(actionId))
-    }
+            val stored = testContext.outboxDao.getActionById(actionId)
+            assertNotNull(stored)
+            assertEquals(OutboxActionType.SEND_MLS_MESSAGE, stored!!.actionType)
+            assertEquals(OutboxStatus.PENDING, stored.status)
+        }
 
     @Test
-    fun test11_3_ChatOutboxRetryCountIncrementsOnTransientError() = runTest(testContext.testDispatcher) {
-        testContext.awaitStartupOutboxDrain()
-        coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any()) } throws java.io.IOException("Socket timeout")
+    fun test11_2_ChatOutboxDrainWhenNetworkRestored() =
+        runTest(testContext.testDispatcher) {
+            coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any()) } returns mockk(relaxed = true)
 
-        val action = OutboxEntity(
-            id = "chat_fail_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.SEND_MLS_MESSAGE,
-            payloadJson = testContext.json.encodeToString(MessageOutboxPayload("conv_1", "Will fail")),
-            createdAt = 100L,
-            scheduledAt = 100L,
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            lastAttemptAt = null,
-            idempotencyKey = "key_cf_1"
-        )
-        testContext.outboxDao.insertAction(action)
+            testContext.networkMonitor.setOnline(false)
+            val actionId = testContext.outboxManager.enqueueMessage("conv_1", "Text while offline", null, "did:plc:alice")
+            advanceUntilIdle()
 
-        testContext.outboxManager.drainQueue("did:plc:alice")
-        advanceUntilIdle()
+            assertEquals(1, testContext.outboxDao.getPendingActions("did:plc:alice", System.currentTimeMillis() + 1000).size)
 
-        val updated = testContext.outboxDao.getActionById("chat_fail_1")
-        assertNotNull(updated)
-        assertEquals(OutboxStatus.FAILED_RETRYABLE, updated!!.status)
-        assertEquals(1, updated.retryCount)
-    }
+            testContext.networkMonitor.setOnline(true)
+            val result = testContext.outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
+
+            assertEquals(1, result.succeeded)
+            assertNull("Action should be deleted upon successful dispatch", testContext.outboxDao.getActionById(actionId))
+        }
+
+    @Test
+    fun test11_3_ChatOutboxRetryCountIncrementsOnTransientError() =
+        runTest(testContext.testDispatcher) {
+            testContext.awaitStartupOutboxDrain()
+            coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any()) } throws java.io.IOException("Socket timeout")
+
+            val action =
+                OutboxEntity(
+                    id = "chat_fail_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.SEND_MLS_MESSAGE,
+                    payloadJson = testContext.json.encodeToString(MessageOutboxPayload("conv_1", "Will fail")),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    lastAttemptAt = null,
+                    idempotencyKey = "key_cf_1",
+                )
+            testContext.outboxDao.insertAction(action)
+
+            testContext.outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
+
+            val updated = testContext.outboxDao.getActionById("chat_fail_1")
+            assertNotNull(updated)
+            assertEquals(OutboxStatus.FAILED_RETRYABLE, updated!!.status)
+            assertEquals(1, updated.retryCount)
+        }
 
     @Test
     fun test11_4_ChatOutboxOptimisticMessageInsertion() {
@@ -240,27 +255,29 @@ class Tier1Features09To12Test {
     }
 
     @Test
-    fun test11_5_ChatOutboxManualRetry() = runTest(testContext.testDispatcher) {
-        testContext.networkMonitor.setOnline(false)
-        val action = OutboxEntity(
-            id = "manual_chat_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.SEND_MLS_MESSAGE,
-            payloadJson = testContext.json.encodeToString(MessageOutboxPayload("conv_1", "Retry message")),
-            createdAt = 100L,
-            scheduledAt = 100L,
-            status = OutboxStatus.FAILED_TERMINAL,
-            errorMessage = "Server down",
-            idempotencyKey = "k1"
-        )
-        testContext.outboxDao.insertAction(action)
-        testContext.outboxManager.retryAction("manual_chat_1")
-        advanceUntilIdle()
+    fun test11_5_ChatOutboxManualRetry() =
+        runTest(testContext.testDispatcher) {
+            testContext.networkMonitor.setOnline(false)
+            val action =
+                OutboxEntity(
+                    id = "manual_chat_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.SEND_MLS_MESSAGE,
+                    payloadJson = testContext.json.encodeToString(MessageOutboxPayload("conv_1", "Retry message")),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.FAILED_TERMINAL,
+                    errorMessage = "Server down",
+                    idempotencyKey = "k1",
+                )
+            testContext.outboxDao.insertAction(action)
+            testContext.outboxManager.retryAction("manual_chat_1")
+            advanceUntilIdle()
 
-        val reset = testContext.outboxDao.getActionById("manual_chat_1")
-        assertEquals(OutboxStatus.PENDING, reset!!.status)
-        assertNull(reset.errorMessage)
-    }
+            val reset = testContext.outboxDao.getActionById("manual_chat_1")
+            assertEquals(OutboxStatus.PENDING, reset!!.status)
+            assertNull(reset.errorMessage)
+        }
 
     // ==========================================
     // Feature 12: Direct Message Typing Indicators (>=5 Tests)
