@@ -295,4 +295,118 @@ class AndroidKeyStoreEncryptedStoreTest {
         assertEquals("Completed migration must never re-read legacy file", 0, legacyReadCount)
         assertTrue("Leftover legacy file must be opportunistically deleted", legacyDeleted)
     }
+
+    // -- Cached wrapping key (Stitch insight 3773cf44) --------------------------------
+
+    /**
+     * Stands in for an Android Keystore key handle that can go stale. When [invalid] is
+     * set, the JCE rejects it at Cipher.init with InvalidKeyException, which is what a
+     * KeyPermanentlyInvalidatedException (an InvalidKeyException subclass) looks like.
+     */
+    private class RevocableKey(private val delegate: SecretKey) : SecretKey {
+        @Volatile
+        var invalid = false
+
+        override fun getAlgorithm(): String = if (invalid) "DES" else delegate.algorithm
+        override fun getFormat(): String = delegate.format
+        override fun getEncoded(): ByteArray? = if (invalid) null else delegate.encoded
+    }
+
+    @Test
+    fun `wrapping key is resolved once across repeated reads and writes`() {
+        val key = testAes256Key()
+        var providerCalls = 0
+        val store = AndroidKeyStoreEncryptedStore(
+            storeName = "test_auth_store",
+            backing = AndroidKeyStoreEncryptedStore.InMemoryBacking(),
+            wrappingKeyProvider = {
+                providerCalls++
+                key
+            },
+        )
+        repeat(20) { i ->
+            store.putString("k$i", "v$i")
+            assertEquals("v$i", store.getString("k$i"))
+        }
+        store.putStrings(mapOf("a" to "1", "b" to null))
+        store.allKeys()
+        assertEquals(1, providerCalls)
+    }
+
+    @Test
+    fun `invalidated cached key is dropped and reloaded once, then the read succeeds`() {
+        val raw = testAes256Key()
+        val stale = RevocableKey(raw)
+        val handles = ArrayDeque(listOf<SecretKey>(stale, raw))
+        var providerCalls = 0
+        val store = AndroidKeyStoreEncryptedStore(
+            storeName = "test_auth_store",
+            backing = AndroidKeyStoreEncryptedStore.InMemoryBacking(),
+            wrappingKeyProvider = {
+                providerCalls++
+                handles.removeFirst()
+            },
+        )
+        store.putString("did", "did:plc:alice")
+        assertEquals(1, providerCalls)
+
+        stale.invalid = true
+        assertEquals("did:plc:alice", store.getString("did"))
+        assertEquals("Exactly one reload after the key error", 2, providerCalls)
+
+        store.putString("did", "did:plc:bob")
+        assertEquals("did:plc:bob", store.getString("did"))
+        assertEquals("Reloaded key is cached again", 2, providerCalls)
+    }
+
+    @Test
+    fun `a key that stays invalid after one reload surfaces EncryptedStoreException`() {
+        val raw = testAes256Key()
+        val first = RevocableKey(raw)
+        val reloaded = RevocableKey(raw).apply { invalid = true }
+        val handles = ArrayDeque(listOf<SecretKey>(first, reloaded, raw))
+        var providerCalls = 0
+        val store = AndroidKeyStoreEncryptedStore(
+            storeName = "test_auth_store",
+            backing = AndroidKeyStoreEncryptedStore.InMemoryBacking(),
+            wrappingKeyProvider = {
+                providerCalls++
+                handles.removeFirst()
+            },
+        )
+        store.putString("did", "did:plc:alice")
+        first.invalid = true
+
+        val err = runCatching { store.getString("did") }.exceptionOrNull()
+        assertTrue("Expected EncryptedStoreException, got $err", err is EncryptedStoreException)
+        assertEquals("One retry only", 2, providerCalls)
+
+        // The bad handle is not kept: the next call reloads and recovers.
+        assertEquals("did:plc:alice", store.getString("did"))
+        assertEquals(3, providerCalls)
+    }
+
+    @Test
+    fun `tampered ciphertext is not retried as a key error`() {
+        val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
+        val key = testAes256Key()
+        var providerCalls = 0
+        val store = AndroidKeyStoreEncryptedStore(
+            storeName = "test_auth_store",
+            backing = backing,
+            wrappingKeyProvider = {
+                providerCalls++
+                key
+            },
+        )
+        store.putString("did", "did:plc:alice")
+        val (storageKey, value) = backing.rawEntriesSnapshot().entries.single { it.key.startsWith("e:") }
+        val bytes = Base64.getDecoder().decode(value)
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 0x01).toByte()
+        backing.putString(storageKey, Base64.getEncoder().encodeToString(bytes))
+
+        val err = runCatching { store.getString("did") }.exceptionOrNull()
+        assertTrue(err is EncryptedStoreException)
+        assertEquals("Tamper must not trigger a key reload", 1, providerCalls)
+    }
 }
