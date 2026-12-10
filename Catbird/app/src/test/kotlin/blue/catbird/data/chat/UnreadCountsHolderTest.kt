@@ -1,14 +1,18 @@
 package blue.catbird.data.chat
 
+import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.FakeBlueskyConversationRepository
 import blue.catbird.domain.model.UnreadCounts
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -69,5 +73,55 @@ class UnreadCountsHolderTest {
     holder.optimisticConvoRead(status = "accepted")
     assertEquals(4, holder.counts.value.accepted)
     assertEquals(3, holder.counts.value.requests)
+  }
+
+  @Test
+  fun `switching accounts zeroes the badge, drops the chat cursor and refreshes for the new account`() = runTest {
+    val currentDid = MutableStateFlow<String?>("did:plc:alice")
+    val accountManager = mockk<AccountManager>(relaxed = true)
+    every { accountManager.currentDid } returns currentDid
+    val bus = ChatEventBus(
+      repo = fakeRepo,
+      sessionManager = sessionManager,
+      scope = backgroundScope,
+      dispatcher = StandardTestDispatcher(testScheduler),
+    )
+    fakeRepo.unreadCounts = UnreadCounts(accepted = 9, requests = 4)
+    val holder = UnreadCountsHolder(
+      repo = fakeRepo,
+      bus = bus,
+      scope = backgroundScope,
+      accountManager = accountManager,
+    )
+    runCurrent()
+    assertEquals(9, holder.counts.value.accepted)
+    bus.setLatestRevForTest("alice-rev-42")
+
+    // Bob's counts are not fetched yet when the DID flips: the badge must read zero, not Alice's.
+    fakeRepo.unreadCounts = UnreadCounts(accepted = 2, requests = 0)
+    currentDid.value = "did:plc:bob"
+    runCurrent()
+
+    assertNull("Alice's log cursor must not be reused for Bob", bus.latestRev)
+    assertEquals(UnreadCounts(accepted = 2, requests = 0), holder.counts.value)
+  }
+
+  @Test
+  fun `account change zeroes counts before the refresh lands`() = runTest {
+    val holder = createHolder(backgroundScope, testScheduler)
+    holder.setForTest(UnreadCounts(accepted = 9, requests = 4))
+    holder.onAccountChanged("did:plc:bob")
+    assertEquals(UnreadCounts(accepted = 0, requests = 0), holder.counts.value)
+  }
+
+  @Test
+  fun `sign-out clears counts and does not refresh`() = runTest {
+    val holder = createHolder(backgroundScope, testScheduler)
+    runCurrent()
+    holder.setForTest(UnreadCounts(accepted = 9, requests = 4))
+    fakeRepo.unreadCounts = UnreadCounts(accepted = 5, requests = 5)
+    holder.onAccountChanged(null)
+    runCurrent()
+    assertEquals(UnreadCounts(accepted = 0, requests = 0), holder.counts.value)
   }
 }

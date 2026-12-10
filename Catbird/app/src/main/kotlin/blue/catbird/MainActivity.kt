@@ -48,6 +48,7 @@ import blue.catbird.navigation.Routes
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.theme.CatbirdTheme
+import blue.catbird.ui.AccountScopedShell
 import blue.catbird.ui.CatbirdScaffold
 import blue.catbird.ui.security.AppLockOverlay
 import blue.catbird.ui.video.pip.LocalVideoPipManager
@@ -267,42 +268,49 @@ class MainActivity : AppCompatActivity() {
                     ),
                     LocalVideoPipManager provides videoPipManager,
                 ) {
-                    val controller = rememberNavController()
                     val authState by authRepository.authState.collectAsStateWithLifecycle()
                     val isAuthenticated = authState is AuthState.Authenticated
+                    val activeDid = (authState as? AuthState.Authenticated)?.did
                     val notificationBadgeLabel by unreadNotificationsManager.badgeLabel
                         .collectAsStateWithLifecycle(initialValue = "")
                     val unreadChatCounts by unreadCountsHolder.counts
                         .collectAsStateWithLifecycle()
                     val unreadChatCount = unreadChatCounts.accepted + unreadChatCounts.requests
 
-                    DisposableEffect(controller) {
-                        navController = controller
-                        onDispose { navController = null }
-                    }
+                    // Switching accounts rebuilds this whole subtree: a new NavHostController
+                    // (fresh tab back stacks, landing on Home) and fresh screen ViewModels,
+                    // so nothing from the previous account stays on screen.
+                    AccountScopedShell(activeDid = activeDid) {
+                        val controller = rememberNavController()
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .semantics { testTagsAsResourceId = true }
-                    ) {
-                        CatbirdScaffold(
-                            navController = controller,
-                            isAuthenticated = isAuthenticated,
-                            unreadChatCount = unreadChatCount,
-                            notificationBadgeLabel = notificationBadgeLabel,
-                        )
-
-                        if (isAppLocked) {
-                            AppLockOverlay(
-                                onUnlockClick = { triggerBiometricPrompt() }
-                            )
+                        DisposableEffect(controller) {
+                            navController = controller
+                            onDispose { if (navController === controller) navController = null }
                         }
-                    }
 
-                    // Process pending deep link once navController is ready, auth resolves, resumed, and unlocked
-                    LaunchedEffect(controller, authState, isAppLocked, isActivityResumed, pendingDeepLink) {
-                        tryExecutePendingDeepLink()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .semantics { testTagsAsResourceId = true }
+                        ) {
+                            CatbirdScaffold(
+                                navController = controller,
+                                isAuthenticated = isAuthenticated,
+                                unreadChatCount = unreadChatCount,
+                                notificationBadgeLabel = notificationBadgeLabel,
+                            )
+
+                            if (isAppLocked) {
+                                AppLockOverlay(
+                                    onUnlockClick = { triggerBiometricPrompt() }
+                                )
+                            }
+                        }
+
+                        // Process pending deep link once navController is ready, auth resolves, resumed, and unlocked
+                        LaunchedEffect(controller, authState, isAppLocked, isActivityResumed, pendingDeepLink) {
+                            tryExecutePendingDeepLink()
+                        }
                     }
                 }
             }

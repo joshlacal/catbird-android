@@ -157,6 +157,16 @@ class ChatEventBus @Inject constructor(
     _latestRev = null
   }
 
+  /**
+   * Drops the previous account's log cursor. If polling was running it restarts and
+   * re-seeds from the new account's log, so no stale cursor is sent to its server.
+   */
+  fun resetForAccountChange() {
+    val wasPolling = pollJob?.isActive == true
+    stop()
+    if (wasPolling) start()
+  }
+
   fun retry() {
     if (pollJob == null || pollJob?.isActive != true) {
       start()

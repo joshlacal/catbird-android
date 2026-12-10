@@ -2034,6 +2034,64 @@ class AuthRepositoryTest {
 
         assertEquals(AuthState.Unauthenticated, repo.authState.value)
     }
+
+  // -- Account switch failures (Stitch insight 6b67e133) ---------------------------
+
+  private fun realSessionManager(): SessionManager {
+    val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(SessionManager.PREFS_FILENAME_V2, key)
+    return SessionManager { store }
+  }
+
+  @Test
+  fun `switchAccount fails and rolls back when the target session restore returns null`() = runTest {
+    sessionManager = realSessionManager()
+    sessionManager.saveGatewaySession("did:plc:alice", "alice-session", "alice.test")
+    val (repo, client) = createRepository()
+    fakeCurrentDid = "did:plc:alice"
+    fakeSessions["did:plc:alice"] = "alice-session"
+    fakeSessions["did:plc:bob"] = "bob-session"
+    coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+    coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+    repo.restoreSession()
+    assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+
+    coEvery { client.gatewayRestoreSession("did:plc:bob") } returns null
+
+    val result = repo.switchAccount("did:plc:bob")
+
+    assertTrue("A null restore must fail the switch", result.isFailure)
+    assertTrue(result.exceptionOrNull() is AccountSwitchException)
+    assertEquals("Selection rolls back to Alice", "did:plc:alice", fakeCurrentDid)
+    coVerify { accountManager.setCurrent("did:plc:alice") }
+    assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+    assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
+  }
+
+  @Test
+  fun `switch failing after the target session was committed restores the previous session record`() = runTest {
+    sessionManager = realSessionManager()
+    sessionManager.saveGatewaySession("did:plc:alice", "alice-session", "alice.test")
+    val (repo, client) = createRepository()
+    fakeCurrentDid = "did:plc:alice"
+    fakeSessions["did:plc:alice"] = "alice-session"
+    fakeSessions["did:plc:bob"] = "bob-session"
+    coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session-2"
+    coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+    repo.restoreSession()
+
+    coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+    every { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<Context>()) } throws
+      RuntimeException("work manager down")
+
+    val result = repo.switchAccount("did:plc:bob")
+
+    assertTrue(result.isFailure)
+    assertEquals("did:plc:alice", fakeCurrentDid)
+    val record = sessionManager.getGatewaySession()
+    assertEquals("Session record must not keep naming Bob", "did:plc:alice", record?.did)
+    assertEquals("alice-session-2", record?.gatewaySessionId)
+  }
 }
 
 /**

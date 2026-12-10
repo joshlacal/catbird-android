@@ -101,6 +101,8 @@ class UnreadNotificationsManager @Inject constructor(
                     _badgeLabel.value = ""
                     _hasUnread.value = false
                 }
+                // Any notifications screen still observing must drop the previous account's list.
+                _feedInvalidations.tryEmit(Unit)
                 restartPolling(did != null)
                 if (did != null) {
                     checkUnread(invalidate = true)
