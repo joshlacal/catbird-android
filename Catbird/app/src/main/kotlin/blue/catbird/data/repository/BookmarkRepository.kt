@@ -2,6 +2,7 @@ package blue.catbird.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -116,7 +117,7 @@ class BookmarkRepositoryImpl @Inject constructor(
             return@runCatching 0
         }
         val rawJson = prefs.getString(KEY_BOOKMARKS, null) ?: run {
-            prefs.edit().putBoolean(KEY_MIGRATED, true).apply()
+            prefs.edit { putBoolean(KEY_MIGRATED, true) }
             return@runCatching 0
         }
 
@@ -142,10 +143,10 @@ class BookmarkRepositoryImpl @Inject constructor(
             }
         }
 
-        prefs.edit()
-            .remove(KEY_BOOKMARKS)
-            .putBoolean(KEY_MIGRATED, true)
-            .apply()
+        prefs.edit {
+            remove(KEY_BOOKMARKS)
+            putBoolean(KEY_MIGRATED, true)
+        }
 
         count
     }

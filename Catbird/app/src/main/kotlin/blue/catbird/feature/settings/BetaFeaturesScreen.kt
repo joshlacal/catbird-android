@@ -1,7 +1,6 @@
 package blue.catbird.feature.settings
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
@@ -165,7 +165,7 @@ fun BetaFeaturesScreen(
             item {
                 Button(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SupportLinks.REPORT_BUG))
+                        val intent = Intent(Intent.ACTION_VIEW, SupportLinks.REPORT_BUG.toUri())
                         runCatching { context.startActivity(intent) }
                     },
                     enabled = uiState.enabled && uiState.features.isNotEmpty(),

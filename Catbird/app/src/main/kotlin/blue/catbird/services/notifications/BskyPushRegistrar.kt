@@ -1,6 +1,7 @@
 package blue.catbird.services.notifications
 
 import android.content.Context
+import androidx.core.content.edit
 import blue.catbird.data.auth.sendAs
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.DID
@@ -76,7 +77,7 @@ class BskyPushRegistrar @Inject constructor(
                 }
             }
 
-            prefs.edit().putString("$KEY_LAST_TOKEN_PREFIX$did", token).apply()
+            prefs.edit { putString("$KEY_LAST_TOKEN_PREFIX$did", token) }
             Timber.i("Successfully registered Bsky push token for $did")
         }.onFailure {
             Timber.w(it, "Failed to register Bsky push token")
@@ -104,7 +105,7 @@ class BskyPushRegistrar @Inject constructor(
             }
         }
 
-        prefs.edit().remove("$KEY_LAST_TOKEN_PREFIX$did").apply()
+        prefs.edit { remove("$KEY_LAST_TOKEN_PREFIX$did") }
         Timber.i("Successfully unregistered Bsky push token for $did")
     }.onFailure {
         Timber.w(it, "Failed to unregister Bsky push token for $did")

@@ -2,6 +2,7 @@ package blue.catbird.data.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.local.dao.PreferencesCacheDao
@@ -150,9 +151,9 @@ class PreferencesRepository @Inject constructor(
             val rawJson = json.encodeToString(raw)
             dao.put(PreferencesCacheEntity(ownerDid = did, rawJson = rawJson, fetchedAtMs = System.currentTimeMillis()))
             // Persist subscribed labelers keyset for header injection (Task 4 seam)
-            prefs.edit()
-                .putStringSet("labelers_$did", parsed.moderationPrefs.labelers.toSet())
-                .apply()
+            prefs.edit {
+                putStringSet("labelers_$did", parsed.moderationPrefs.labelers.toSet())
+            }
         } catch (e: Exception) {
             Timber.w(e, "Failed to cache preferences entity for $did")
         }
@@ -194,7 +195,7 @@ class PreferencesRepository @Inject constructor(
         }
 
         if (hasServerContentPrefs) {
-            prefs.edit().putBoolean(migrationKey, true).apply()
+            prefs.edit { putBoolean(migrationKey, true) }
             return null
         }
 
@@ -233,7 +234,7 @@ class PreferencesRepository @Inject constructor(
             )
             if (resp.responseCode in 200..299) {
                 publish(did, updatedRaw, migrated)
-                prefs.edit().putBoolean(migrationKey, true).apply()
+                prefs.edit { putBoolean(migrationKey, true) }
                 migrated
             } else {
                 null
@@ -277,7 +278,7 @@ class PreferencesRepository @Inject constructor(
         if (treeViewEnabled != null) {
             val did = (authRepository.authState.value as? AuthState.Authenticated)?.did
                 ?: return Result.failure(IllegalStateException("User is not authenticated"))
-            prefs.edit().putBoolean(treeViewKey(did), treeViewEnabled).apply()
+            prefs.edit { putBoolean(treeViewKey(did), treeViewEnabled) }
             _preferences.value = withLocalThreadView(did, _preferences.value)
         }
         // Tree view is local-only; only a sort change needs a server write.

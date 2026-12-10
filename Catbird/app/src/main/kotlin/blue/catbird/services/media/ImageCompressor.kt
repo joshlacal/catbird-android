@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.graphics.scale
 import blue.catbird.di.DefaultDispatcher
 import blue.catbird.di.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -83,7 +84,7 @@ class ImageCompressor @Inject constructor(
         val targetHeight = (decoded.height / scale).toInt().coerceAtLeast(1)
 
         val scaled = if (decoded.width != targetWidth || decoded.height != targetHeight) {
-            Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true).also {
+            decoded.scale(targetWidth, targetHeight).also {
                 if (it != decoded) decoded.recycle()
             }
         } else {

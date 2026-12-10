@@ -1,6 +1,5 @@
 package blue.catbird.feature.video
 
-import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
@@ -53,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -284,7 +284,7 @@ private fun VideoFeedPageItem(
     val exoPlayer = remember(item.playlistUrl) {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = Player.REPEAT_MODE_ONE
-            val mediaItem = MediaItem.fromUri(Uri.parse(item.playlistUrl))
+            val mediaItem = MediaItem.fromUri(item.playlistUrl.toUri())
             setMediaItem(mediaItem)
             prepare()
         }

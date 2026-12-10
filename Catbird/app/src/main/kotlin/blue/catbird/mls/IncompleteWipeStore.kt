@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import android.content.Context
+import androidx.core.content.edit
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -43,7 +44,7 @@ class IncompleteWipeStore(context: Context) : IncompleteWipeMarkers {
         synchronized(lock) {
             val current = prefs.getStringSet(KEY_MARKERS, emptySet())?.toMutableSet() ?: mutableSetOf()
             if (current.add(accountHash)) {
-                prefs.edit().putStringSet(KEY_MARKERS, current).commit()
+                prefs.edit(commit = true) { putStringSet(KEY_MARKERS, current) }
             }
         }
     }
@@ -52,7 +53,7 @@ class IncompleteWipeStore(context: Context) : IncompleteWipeMarkers {
         synchronized(lock) {
             val current = prefs.getStringSet(KEY_MARKERS, emptySet())?.toMutableSet() ?: return
             if (current.remove(accountHash)) {
-                prefs.edit().putStringSet(KEY_MARKERS, current).commit()
+                prefs.edit(commit = true) { putStringSet(KEY_MARKERS, current) }
             }
         }
     }

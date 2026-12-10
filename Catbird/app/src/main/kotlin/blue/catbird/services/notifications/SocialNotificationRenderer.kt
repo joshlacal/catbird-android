@@ -3,9 +3,9 @@ package blue.catbird.services.notifications
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
 import blue.catbird.R
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.navigation.Routes
@@ -86,7 +86,7 @@ object SocialNotificationRenderer {
 
     private fun extractHost(uriString: String): String {
         return runCatching {
-            val parsed = Uri.parse(uriString)
+            val parsed = uriString.toUri()
             parsed.host?.takeIf { it.isNotBlank() }
                 ?: uriString.substringAfter("at://").substringBefore('/')
         }.getOrDefault("")

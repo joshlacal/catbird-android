@@ -1,6 +1,7 @@
 package blue.catbird.data.repository
 
 import android.content.Context
+import androidx.core.content.edit
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.di.ApplicationScope
 import blue.catbird.domain.model.NotificationReason
@@ -100,7 +101,7 @@ class NotificationPrefsRepositoryImpl @Inject constructor(
     override suspend fun setPriorityEnabled(enabled: Boolean): Result<Unit> {
         _isPriorityEnabled.value = enabled
         accountManager.currentDid.value?.let { did ->
-            prefsForDid(did).edit().putBoolean("priority_enabled", enabled).apply()
+            prefsForDid(did).edit { putBoolean("priority_enabled", enabled) }
         }
 
         return runCatching {
@@ -274,7 +275,7 @@ class NotificationPrefsRepositoryImpl @Inject constructor(
         try {
             val strMap = map.mapKeys { it.key.name }
             val raw = json.encodeToString(strMap)
-            prefsForDid(did).edit().putString("prefs_json", raw).apply()
+            prefsForDid(did).edit { putString("prefs_json", raw) }
         } catch (e: Exception) {
             Timber.w(e, "Failed to save notification prefs to disk")
         }

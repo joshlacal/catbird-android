@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.graphics.scale
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
@@ -258,7 +259,7 @@ class EditProfileViewModel @Inject constructor(
             }
 
             val scaled = if (width != original.width || height != original.height) {
-                Bitmap.createScaledBitmap(original, width, height, true)
+                original.scale(width, height)
             } else {
                 original
             }

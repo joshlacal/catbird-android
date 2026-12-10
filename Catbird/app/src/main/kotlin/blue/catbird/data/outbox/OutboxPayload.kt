@@ -1,6 +1,6 @@
 package blue.catbird.data.outbox
 
-import android.net.Uri
+import androidx.core.net.toUri
 import blue.catbird.domain.model.*
 import kotlinx.serialization.Serializable
 
@@ -47,7 +47,7 @@ data class PostOutboxPayload(
             val w = imageAspectWidths.getOrElse(index) { 0 }
             val h = imageAspectHeights.getOrElse(index) { 0 }
             PostImage(
-                uri = Uri.parse(uriStr),
+                uri = uriStr.toUri(),
                 altText = imageAltTexts.getOrElse(index) { "" },
                 aspectRatio = if (w > 0 && h > 0) AspectRatio(width = w, height = h) else null,
             )
@@ -55,7 +55,7 @@ data class PostOutboxPayload(
 
         val video = videoUri?.let {
             PostVideo(
-                uri = Uri.parse(it),
+                uri = it.toUri(),
                 durationMs = 0L,
                 width = 0,
                 height = 0,

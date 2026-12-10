@@ -4,8 +4,8 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.RemoteViews
+import androidx.core.net.toUri
 import blue.catbird.MainActivity
 import blue.catbird.R
 
@@ -23,7 +23,7 @@ object FeedGlanceWidget {
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            data = Uri.parse("https://bsky.app/feeds")
+            data = "https://bsky.app/feeds".toUri()
         }
         val pendingIntent = PendingIntent.getActivity(
             context,

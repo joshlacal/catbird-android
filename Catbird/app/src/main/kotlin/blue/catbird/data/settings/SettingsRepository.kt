@@ -201,11 +201,11 @@ class SettingsRepository(
 
     var themeMode: ThemeMode
         get() = ThemeMode.fromOrdinal(prefs.getInt(KEY_THEME, ThemeMode.SYSTEM.ordinal))
-        set(value) = prefs.edit().putInt(KEY_THEME, value.ordinal).apply()
+        set(value) = prefs.edit { putInt(KEY_THEME, value.ordinal) }
 
     var textSize: TextSize
         get() = TextSize.fromOrdinal(prefs.getInt(KEY_TEXT_SIZE, TextSize.DEFAULT.ordinal))
-        set(value) = prefs.edit().putInt(KEY_TEXT_SIZE, value.ordinal).apply()
+        set(value) = prefs.edit { putInt(KEY_TEXT_SIZE, value.ordinal) }
 
     fun observeTheme(): Flow<ThemeMode> = observeKey(KEY_THEME) { themeMode }
 
@@ -213,19 +213,19 @@ class SettingsRepository(
 
     var darkThemeStyle: DarkThemeStyle
         get() = DarkThemeStyle.fromOrdinal(prefs.getInt(KEY_DARK_THEME_STYLE, DarkThemeStyle.DIM.ordinal))
-        set(value) = prefs.edit().putInt(KEY_DARK_THEME_STYLE, value.ordinal).apply()
+        set(value) = prefs.edit { putInt(KEY_DARK_THEME_STYLE, value.ordinal) }
 
     fun observeDarkThemeStyle(): Flow<DarkThemeStyle> = observeKey(KEY_DARK_THEME_STYLE) { darkThemeStyle }
 
     var fontFamily: AppFontFamily
         get() = AppFontFamily.fromOrdinal(prefs.getInt(KEY_FONT_FAMILY, AppFontFamily.SYSTEM.ordinal))
-        set(value) = prefs.edit().putInt(KEY_FONT_FAMILY, value.ordinal).apply()
+        set(value) = prefs.edit { putInt(KEY_FONT_FAMILY, value.ordinal) }
 
     fun observeFontFamily(): Flow<AppFontFamily> = observeKey(KEY_FONT_FAMILY) { fontFamily }
 
     var accentColor: AccentChoice
         get() = AccentChoice.fromString(prefs.getString(KEY_ACCENT_COLOR, null))
-        set(value) = prefs.edit().putString(KEY_ACCENT_COLOR, AccentChoice.toString(value)).apply()
+        set(value) = prefs.edit { putString(KEY_ACCENT_COLOR, AccentChoice.toString(value)) }
 
     fun observeAccentColor(): Flow<AccentChoice> = observeKey(KEY_ACCENT_COLOR) { accentColor }
 
@@ -233,13 +233,13 @@ class SettingsRepository(
 
     var requireAltText: Boolean
         get() = prefs.getBoolean(KEY_REQUIRE_ALT_TEXT, false)
-        set(value) = prefs.edit().putBoolean(KEY_REQUIRE_ALT_TEXT, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_REQUIRE_ALT_TEXT, value) }
 
     fun observeRequireAltText(): Flow<Boolean> = observeKey(KEY_REQUIRE_ALT_TEXT) { requireAltText }
 
     var hapticsDisabled: Boolean
         get() = prefs.getBoolean(KEY_HAPTICS_DISABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_HAPTICS_DISABLED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_HAPTICS_DISABLED, value) }
 
     fun observeHapticsDisabled(): Flow<Boolean> = observeKey(KEY_HAPTICS_DISABLED) { hapticsDisabled }
 
@@ -294,13 +294,13 @@ class SettingsRepository(
 
     var adultContentEnabled: Boolean
         get() = prefs.getBoolean(KEY_ADULT_CONTENT, false)
-        set(value) = prefs.edit().putBoolean(KEY_ADULT_CONTENT, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_ADULT_CONTENT, value) }
 
     fun observeAdultContent(): Flow<Boolean> = observeKey(KEY_ADULT_CONTENT) { adultContentEnabled }
 
     var threadSort: ThreadSort
         get() = ThreadSort.fromOrdinal(prefs.getInt(KEY_THREAD_SORT, ThreadSort.OLDEST.ordinal))
-        set(value) = prefs.edit().putInt(KEY_THREAD_SORT, value.ordinal).apply()
+        set(value) = prefs.edit { putInt(KEY_THREAD_SORT, value.ordinal) }
 
     fun getContentLabelPref(label: String): ContentLabelPref =
         ContentLabelPref.fromOrdinal(
@@ -310,7 +310,7 @@ class SettingsRepository(
     fun setContentLabelPref(
         label: String,
         pref: ContentLabelPref,
-    ) = prefs.edit().putInt("$KEY_CONTENT_LABEL_PREFIX$label", pref.ordinal).apply()
+    ) = prefs.edit { putInt("$KEY_CONTENT_LABEL_PREFIX$label", pref.ordinal) }
 
     fun observeContentLabelPref(label: String): Flow<ContentLabelPref> =
         observeKey("$KEY_CONTENT_LABEL_PREFIX$label") { getContentLabelPref(label) }
@@ -319,31 +319,31 @@ class SettingsRepository(
 
     var notifyLikes: Boolean
         get() = prefs.getBoolean(KEY_NOTIFY_LIKES, true)
-        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_LIKES, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_LIKES, value) }
 
     var notifyReposts: Boolean
         get() = prefs.getBoolean(KEY_NOTIFY_REPOSTS, true)
-        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_REPOSTS, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_REPOSTS, value) }
 
     var notifyFollows: Boolean
         get() = prefs.getBoolean(KEY_NOTIFY_FOLLOWS, true)
-        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_FOLLOWS, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_FOLLOWS, value) }
 
     var notifyMentions: Boolean
         get() = prefs.getBoolean(KEY_NOTIFY_MENTIONS, true)
-        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_MENTIONS, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_MENTIONS, value) }
 
     var notifyReplies: Boolean
         get() = prefs.getBoolean(KEY_NOTIFY_REPLIES, true)
-        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_REPLIES, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_REPLIES, value) }
 
     var notifyQuotes: Boolean
         get() = prefs.getBoolean(KEY_NOTIFY_QUOTES, true)
-        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_QUOTES, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_QUOTES, value) }
 
     var notifyDirectMessages: Boolean
         get() = prefs.getBoolean(KEY_NOTIFY_DMS, true)
-        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_DMS, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_NOTIFY_DMS, value) }
 
     fun observeNotifyLikes(): Flow<Boolean> = observeKey(KEY_NOTIFY_LIKES) { notifyLikes }
 
@@ -383,27 +383,26 @@ class SettingsRepository(
         attempts: Int,
         occurredAtMs: Long = System.currentTimeMillis(),
     ) {
-        prefs
-            .edit()
-            .putBoolean(KEY_MLS_PUSH_TOKEN_FAILURE_PRESENT, true)
-            .putInt(KEY_MLS_PUSH_TOKEN_FAILURE_RESPONSE_CODE, responseCode ?: NO_RESPONSE_CODE)
-            .putString(
+        prefs.edit {
+            putBoolean(KEY_MLS_PUSH_TOKEN_FAILURE_PRESENT, true)
+            putInt(KEY_MLS_PUSH_TOKEN_FAILURE_RESPONSE_CODE, responseCode ?: NO_RESPONSE_CODE)
+            putString(
                 KEY_MLS_PUSH_TOKEN_FAILURE_REASON,
                 reason.trim().ifBlank { "Push token sync failed" },
-            ).putInt(KEY_MLS_PUSH_TOKEN_FAILURE_ATTEMPTS, attempts.coerceAtLeast(1))
-            .putLong(KEY_MLS_PUSH_TOKEN_FAILURE_OCCURRED_AT, occurredAtMs)
-            .apply()
+            )
+            putInt(KEY_MLS_PUSH_TOKEN_FAILURE_ATTEMPTS, attempts.coerceAtLeast(1))
+            putLong(KEY_MLS_PUSH_TOKEN_FAILURE_OCCURRED_AT, occurredAtMs)
+        }
     }
 
     fun clearMlsPushTokenTerminalFailure() {
-        prefs
-            .edit()
-            .remove(KEY_MLS_PUSH_TOKEN_FAILURE_PRESENT)
-            .remove(KEY_MLS_PUSH_TOKEN_FAILURE_RESPONSE_CODE)
-            .remove(KEY_MLS_PUSH_TOKEN_FAILURE_REASON)
-            .remove(KEY_MLS_PUSH_TOKEN_FAILURE_ATTEMPTS)
-            .remove(KEY_MLS_PUSH_TOKEN_FAILURE_OCCURRED_AT)
-            .apply()
+        prefs.edit {
+            remove(KEY_MLS_PUSH_TOKEN_FAILURE_PRESENT)
+            remove(KEY_MLS_PUSH_TOKEN_FAILURE_RESPONSE_CODE)
+            remove(KEY_MLS_PUSH_TOKEN_FAILURE_REASON)
+            remove(KEY_MLS_PUSH_TOKEN_FAILURE_ATTEMPTS)
+            remove(KEY_MLS_PUSH_TOKEN_FAILURE_OCCURRED_AT)
+        }
     }
 
     fun observeMlsPushTokenTerminalFailure(): Flow<MLSPushTokenTerminalFailureNotice?> =
@@ -413,15 +412,15 @@ class SettingsRepository(
 
     var feedHideReplies: Boolean
         get() = prefs.getBoolean(KEY_FEED_HIDE_REPLIES, false)
-        set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_REPLIES, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_FEED_HIDE_REPLIES, value) }
 
     var feedHideReposts: Boolean
         get() = prefs.getBoolean(KEY_FEED_HIDE_REPOSTS, false)
-        set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_REPOSTS, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_FEED_HIDE_REPOSTS, value) }
 
     var feedHideQuotePosts: Boolean
         get() = prefs.getBoolean(KEY_FEED_HIDE_QUOTE_POSTS, false)
-        set(value) = prefs.edit().putBoolean(KEY_FEED_HIDE_QUOTE_POSTS, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_FEED_HIDE_QUOTE_POSTS, value) }
 
     fun observeFeedHideReplies(): Flow<Boolean> = observeKey(KEY_FEED_HIDE_REPLIES) { feedHideReplies }
 
@@ -433,35 +432,35 @@ class SettingsRepository(
 
     var hideReadReceipts: Boolean
         get() = prefs.getBoolean(KEY_HIDE_READ_RECEIPTS, false)
-        set(value) = prefs.edit().putBoolean(KEY_HIDE_READ_RECEIPTS, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_HIDE_READ_RECEIPTS, value) }
 
     var isAppLockEnabled: Boolean
         get() = prefs.getBoolean(KEY_APP_LOCK_ENABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_APP_LOCK_ENABLED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_APP_LOCK_ENABLED, value) }
 
     fun observeIsAppLockEnabled(): Flow<Boolean> = observeKey(KEY_APP_LOCK_ENABLED) { isAppLockEnabled }
 
     var appLockTimeout: AppLockTimeout
         get() = AppLockTimeout.fromOrdinal(prefs.getInt(KEY_APP_LOCK_TIMEOUT, AppLockTimeout.IMMEDIATELY.ordinal))
-        set(value) = prefs.edit().putInt(KEY_APP_LOCK_TIMEOUT, value.ordinal).apply()
+        set(value) = prefs.edit { putInt(KEY_APP_LOCK_TIMEOUT, value.ordinal) }
 
     fun observeAppLockTimeout(): Flow<AppLockTimeout> = observeKey(KEY_APP_LOCK_TIMEOUT) { appLockTimeout }
 
     var lockScope: LockScope
         get() = LockScope.fromOrdinal(prefs.getInt(KEY_LOCK_SCOPE, LockScope.ENTIRE_APP.ordinal))
-        set(value) = prefs.edit().putInt(KEY_LOCK_SCOPE, value.ordinal).apply()
+        set(value) = prefs.edit { putInt(KEY_LOCK_SCOPE, value.ordinal) }
 
     fun observeLockScope(): Flow<LockScope> = observeKey(KEY_LOCK_SCOPE) { lockScope }
 
     var isMlsChatLockEnabled: Boolean
         get() = prefs.getBoolean(KEY_MLS_CHAT_LOCK_ENABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_MLS_CHAT_LOCK_ENABLED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_MLS_CHAT_LOCK_ENABLED, value) }
 
     fun observeIsMlsChatLockEnabled(): Flow<Boolean> = observeKey(KEY_MLS_CHAT_LOCK_ENABLED) { isMlsChatLockEnabled }
 
     var lockedConversationIds: Set<String>
         get() = prefs.getStringSet(KEY_LOCKED_CONVERSATIONS, emptySet()) ?: emptySet()
-        set(value) = prefs.edit().putStringSet(KEY_LOCKED_CONVERSATIONS, value).apply()
+        set(value) = prefs.edit { putStringSet(KEY_LOCKED_CONVERSATIONS, value) }
 
     fun observeLockedConversationIds(): Flow<Set<String>> = observeKey(KEY_LOCKED_CONVERSATIONS) { lockedConversationIds }
 
@@ -469,13 +468,13 @@ class SettingsRepository(
 
     var autoplayDisabled: Boolean
         get() = prefs.getBoolean(KEY_AUTOPLAY_DISABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_AUTOPLAY_DISABLED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_AUTOPLAY_DISABLED, value) }
 
     fun observeAutoplayDisabled(): Flow<Boolean> = observeKey(KEY_AUTOPLAY_DISABLED) { autoplayDisabled }
 
     var largeAltBadgeEnabled: Boolean
         get() = prefs.getBoolean(KEY_LARGE_ALT_BADGE, false)
-        set(value) = prefs.edit().putBoolean(KEY_LARGE_ALT_BADGE, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_LARGE_ALT_BADGE, value) }
 
     fun observeLargeAltBadgeEnabled(): Flow<Boolean> = observeKey(KEY_LARGE_ALT_BADGE) { largeAltBadgeEnabled }
 
@@ -490,15 +489,13 @@ class SettingsRepository(
         source: String,
         pref: ExternalEmbedPref,
     ) {
-        prefs
-            .edit()
-            .apply {
-                when (pref) {
-                    ExternalEmbedPref.SHOW -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "show")
-                    ExternalEmbedPref.HIDE -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "hide")
-                    ExternalEmbedPref.UNSET -> remove("$KEY_EXTERNAL_EMBED_PREFIX$source")
-                }
-            }.apply()
+        prefs.edit {
+            when (pref) {
+                ExternalEmbedPref.SHOW -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "show")
+                ExternalEmbedPref.HIDE -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "hide")
+                ExternalEmbedPref.UNSET -> remove("$KEY_EXTERNAL_EMBED_PREFIX$source")
+            }
+        }
     }
 
     fun observeExternalEmbedPref(source: String): Flow<ExternalEmbedPref> =
@@ -508,17 +505,15 @@ class SettingsRepository(
         sources: List<String>,
         pref: ExternalEmbedPref,
     ) {
-        prefs
-            .edit()
-            .apply {
-                for (source in sources) {
-                    when (pref) {
-                        ExternalEmbedPref.SHOW -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "show")
-                        ExternalEmbedPref.HIDE -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "hide")
-                        ExternalEmbedPref.UNSET -> remove("$KEY_EXTERNAL_EMBED_PREFIX$source")
-                    }
+        prefs.edit {
+            for (source in sources) {
+                when (pref) {
+                    ExternalEmbedPref.SHOW -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "show")
+                    ExternalEmbedPref.HIDE -> putString("$KEY_EXTERNAL_EMBED_PREFIX$source", "hide")
+                    ExternalEmbedPref.UNSET -> remove("$KEY_EXTERNAL_EMBED_PREFIX$source")
                 }
-            }.apply()
+            }
+        }
     }
 
     fun embedSourceAllowed(source: EmbedSource): Boolean {
@@ -553,19 +548,19 @@ class SettingsRepository(
 
     var useInAppBrowser: Boolean
         get() = prefs.getBoolean(KEY_USE_IN_APP_BROWSER, true)
-        set(value) = prefs.edit().putBoolean(KEY_USE_IN_APP_BROWSER, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_USE_IN_APP_BROWSER, value) }
 
     fun observeUseInAppBrowser(): Flow<Boolean> = observeKey(KEY_USE_IN_APP_BROWSER) { useInAppBrowser }
 
     var inAppBrowserConsentAsked: Boolean
         get() = prefs.getBoolean(KEY_IN_APP_BROWSER_CONSENT_ASKED, false)
-        set(value) = prefs.edit().putBoolean(KEY_IN_APP_BROWSER_CONSENT_ASKED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_IN_APP_BROWSER_CONSENT_ASKED, value) }
 
     fun observeInAppBrowserConsentAsked(): Flow<Boolean> = observeKey(KEY_IN_APP_BROWSER_CONSENT_ASKED) { inAppBrowserConsentAsked }
 
     var onboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
-        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_ONBOARDING_COMPLETED, value) }
 
     fun observeOnboardingCompleted(): Flow<Boolean> = observeKey(KEY_ONBOARDING_COMPLETED) { onboardingCompleted }
 
@@ -580,9 +575,9 @@ class SettingsRepository(
         }
         set(value) {
             if (value == null) {
-                prefs.edit().remove(KEY_PENDING_STARTER_PACK).apply()
+                prefs.edit { remove(KEY_PENDING_STARTER_PACK) }
             } else {
-                prefs.edit().putString(KEY_PENDING_STARTER_PACK, Json.encodeToString(value)).apply()
+                prefs.edit { putString(KEY_PENDING_STARTER_PACK, Json.encodeToString(value)) }
             }
         }
 
@@ -590,31 +585,31 @@ class SettingsRepository(
 
     var progressGuideDismissed: Boolean
         get() = prefs.getBoolean(KEY_PROGRESS_GUIDE_DISMISSED, false)
-        set(value) = prefs.edit().putBoolean(KEY_PROGRESS_GUIDE_DISMISSED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_PROGRESS_GUIDE_DISMISSED, value) }
 
     fun observeProgressGuideDismissed(): Flow<Boolean> = observeKey(KEY_PROGRESS_GUIDE_DISMISSED) { progressGuideDismissed }
 
     var progressGuideFollowCount: Int
         get() = prefs.getInt(KEY_PROGRESS_GUIDE_FOLLOW_COUNT, 0)
-        set(value) = prefs.edit().putInt(KEY_PROGRESS_GUIDE_FOLLOW_COUNT, value).apply()
+        set(value) = prefs.edit { putInt(KEY_PROGRESS_GUIDE_FOLLOW_COUNT, value) }
 
     fun observeProgressGuideFollowCount(): Flow<Int> = observeKey(KEY_PROGRESS_GUIDE_FOLLOW_COUNT) { progressGuideFollowCount }
 
     var completedNuxs: Set<String>
         get() = prefs.getStringSet(KEY_COMPLETED_NUXS, emptySet()) ?: emptySet()
-        set(value) = prefs.edit().putStringSet(KEY_COMPLETED_NUXS, value).apply()
+        set(value) = prefs.edit { putStringSet(KEY_COMPLETED_NUXS, value) }
 
     fun observeCompletedNuxs(): Flow<Set<String>> = observeKey(KEY_COMPLETED_NUXS) { completedNuxs }
 
     var nuxSnoozeUntil: Long
         get() = prefs.getLong(KEY_NUX_SNOOZE_UNTIL, 0L)
-        set(value) = prefs.edit().putLong(KEY_NUX_SNOOZE_UNTIL, value).apply()
+        set(value) = prefs.edit { putLong(KEY_NUX_SNOOZE_UNTIL, value) }
 
     fun observeNuxSnoozeUntil(): Flow<Long> = observeKey(KEY_NUX_SNOOZE_UNTIL) { nuxSnoozeUntil }
 
     var trendingVideosDisabled: Boolean
         get() = prefs.getBoolean(KEY_TRENDING_VIDEOS_DISABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_TRENDING_VIDEOS_DISABLED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_TRENDING_VIDEOS_DISABLED, value) }
 
     fun observeTrendingVideosDisabled(): Flow<Boolean> = observeKey(KEY_TRENDING_VIDEOS_DISABLED) { trendingVideosDisabled }
 
@@ -626,7 +621,7 @@ class SettingsRepository(
             val sanitized =
                 blue.catbird.util.AppLocales
                     .sanitizeAppLanguageTag(value)
-            prefs.edit().putString(KEY_APP_LANGUAGE, sanitized).apply()
+            prefs.edit { putString(KEY_APP_LANGUAGE, sanitized) }
         }
 
     fun observeAppLanguage(): Flow<String> = observeKey(KEY_APP_LANGUAGE) { appLanguage }
@@ -644,32 +639,32 @@ class SettingsRepository(
                     .getDefault()
                     .language
                     .ifBlank { "en" }
-        set(value) = prefs.edit().putString(KEY_PRIMARY_LANGUAGE, value).apply()
+        set(value) = prefs.edit { putString(KEY_PRIMARY_LANGUAGE, value) }
 
     fun observePrimaryLanguage(): Flow<String> = observeKey(KEY_PRIMARY_LANGUAGE) { primaryLanguage }
 
     var selectedAppIcon: String
         get() = prefs.getString(KEY_SELECTED_APP_ICON, "default") ?: "default"
-        set(value) = prefs.edit().putString(KEY_SELECTED_APP_ICON, value).apply()
+        set(value) = prefs.edit { putString(KEY_SELECTED_APP_ICON, value) }
 
     fun observeSelectedAppIcon(): Flow<String> = observeKey(KEY_SELECTED_APP_ICON) { selectedAppIcon }
 
     var betaFeaturesEnabled: Boolean
         get() = prefs.getBoolean(KEY_BETA_FEATURES_ENABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_BETA_FEATURES_ENABLED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_BETA_FEATURES_ENABLED, value) }
 
     fun observeBetaFeaturesEnabled(): Flow<Boolean> = observeKey(KEY_BETA_FEATURES_ENABLED) { betaFeaturesEnabled }
     // -- Search & Languages ---------------------------------------------------
 
     var contentLanguages: List<String>
         get() = prefs.getStringSet(KEY_CONTENT_LANGUAGES, emptySet())?.toList() ?: emptyList()
-        set(value) = prefs.edit().putStringSet(KEY_CONTENT_LANGUAGES, value.toSet()).apply()
+        set(value) = prefs.edit { putStringSet(KEY_CONTENT_LANGUAGES, value.toSet()) }
 
     fun observeContentLanguages(): Flow<List<String>> = observeKey(KEY_CONTENT_LANGUAGES) { contentLanguages }
 
     var trendingTopicsDisabled: Boolean
         get() = prefs.getBoolean(KEY_TRENDING_TOPICS_DISABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_TRENDING_TOPICS_DISABLED, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_TRENDING_TOPICS_DISABLED, value) }
 
     fun observeTrendingTopicsDisabled(): Flow<Boolean> = observeKey(KEY_TRENDING_TOPICS_DISABLED) { trendingTopicsDisabled }
 
@@ -688,7 +683,7 @@ class SettingsRepository(
                     .filter { it.isNotBlank() }
                     .take(MAX_POST_LANGUAGES)
                     .joinToString(",")
-            prefs.edit().putString(KEY_POST_LANGUAGE, capped.ifBlank { "en" }).apply()
+            prefs.edit { putString(KEY_POST_LANGUAGE, capped.ifBlank { "en" }) }
         }
 
     fun observePostLanguage(): Flow<String> = observeKey(KEY_POST_LANGUAGE) { postLanguage }
