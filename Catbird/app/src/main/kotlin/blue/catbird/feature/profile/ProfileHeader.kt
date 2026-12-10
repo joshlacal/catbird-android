@@ -65,7 +65,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.data.repository.BadgeState
 import blue.catbird.data.repository.badgeState
 import blue.catbird.domain.model.ProfileDetailed
@@ -149,6 +148,8 @@ fun ProfileHeader(
     onSuggestedProfileToggleFollow: (ProfileView) -> Unit,
     onWatchLiveStream: (String) -> Unit = {},
     onReportLiveStream: () -> Unit = {},
+    onMentionClick: (String) -> Unit = {},
+    onHashtagClick: (String) -> Unit = {},
     onBack: () -> Unit,
     menu: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -638,12 +639,11 @@ fun ProfileHeader(
                 // Bio with facet highlighting
                 if (!profile.description.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = rememberHighlightedPostText(profile.description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    ProfileBioText(
+                        text = profile.description,
+                        onMentionClick = onMentionClick,
+                        onHashtagClick = onHashtagClick,
                         maxLines = 15,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 

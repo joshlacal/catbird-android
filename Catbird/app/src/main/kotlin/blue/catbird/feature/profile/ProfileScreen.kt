@@ -88,6 +88,7 @@ fun ProfileScreen(
     onReplyToPost: (String) -> Unit,
     onQuotePost: (String) -> Unit,
     onSearchPosts: (String) -> Unit = {},
+    onHashtagClick: (String) -> Unit = {},
     onEditProfile: () -> Unit = {},
     onInviteFriends: () -> Unit = {},
     onNavigateToChat: ((String) -> Unit)? = null,
@@ -106,6 +107,7 @@ fun ProfileScreen(
     var showAddToListsSheet by rememberSaveable { mutableStateOf(false) }
     var showModerationDetailsSheet by rememberSaveable { mutableStateOf(false) }
     var showReportSheet by rememberSaveable { mutableStateOf(false) }
+    var showActivitySubscriptionSheet by rememberSaveable { mutableStateOf(false) }
     var showAddToStarterPacksSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -228,6 +230,8 @@ fun ProfileScreen(
                             onShowModerationDetails = { showModerationDetailsSheet = true },
                             onDismissSuggestedFollows = { viewModel.dismissSuggestedFollows() },
                             onSuggestedProfileClick = { onAuthorClick(it) },
+                            onMentionClick = { handle -> onAuthorClick(handle) },
+                            onHashtagClick = onHashtagClick,
                             onSuggestedProfileToggleFollow = { suggested ->
                                 if (!suggested.isFollowing) {
                                     feedback.play(FeedbackMoment.FOLLOW, view = view)
@@ -253,6 +257,8 @@ fun ProfileScreen(
                                     onToggleMute = { viewModel.toggleMute() },
                                     onBlock = { viewModel.toggleBlock() },
                                     onReport = { showReportSheet = true },
+                                    canSubscribeToActivity = uiState.canSubscribeToActivity,
+                                    onActivitySubscription = { showActivitySubscriptionSheet = true },
                                 )
                             },
                         )
@@ -425,6 +431,18 @@ fun ProfileScreen(
         ModerationDetailsSheet(
             causes = uiState.moderation.allCauses,
             onDismiss = { showModerationDetailsSheet = false },
+        )
+    }
+
+    if (showActivitySubscriptionSheet && profile != null) {
+        SubscribeActivitySheet(
+            handle = profile.handle,
+            currentSubscription = profile.viewer.activitySubscription,
+            onDismiss = { showActivitySubscriptionSheet = false },
+            onSave = { sub ->
+                viewModel.setActivitySubscription(sub)
+                showActivitySubscriptionSheet = false
+            },
         )
     }
 

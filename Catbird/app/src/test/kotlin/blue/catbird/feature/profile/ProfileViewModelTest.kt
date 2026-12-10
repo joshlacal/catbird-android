@@ -8,9 +8,11 @@ import blue.catbird.data.prefs.model.BskyPreferences
 import blue.catbird.data.prefs.model.FeedViewPrefs
 import blue.catbird.data.prefs.model.ModerationPrefs
 import blue.catbird.data.prefs.model.ThreadViewPrefs
+import blue.catbird.data.repository.ActivitySubscriptionRepository
 import blue.catbird.data.repository.LabelerRepository
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.FeedPost
@@ -59,6 +61,7 @@ class ProfileViewModelTest {
     private val postInteractionService: PostInteractionService = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val liveStatusResolver = LiveStatusResolver()
+    private val activitySubscriptionRepository: ActivitySubscriptionRepository = mockk()
 
     private fun mockPreferences() = BskyPreferences(
         moderationPrefs = ModerationPrefs(
@@ -153,6 +156,7 @@ class ProfileViewModelTest {
             postInteractionService = postInteractionService,
             sessionManager = sessionManager,
             liveStatusResolver = liveStatusResolver,
+            activitySubscriptionRepository = activitySubscriptionRepository,
         )
 
         backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
@@ -180,6 +184,7 @@ class ProfileViewModelTest {
         postInteractionService = postInteractionService,
         sessionManager = sessionManager,
         liveStatusResolver = liveStatusResolver,
+        activitySubscriptionRepository = activitySubscriptionRepository,
     )
 
     @Test
@@ -291,6 +296,69 @@ class ProfileViewModelTest {
         assertEquals(ProfileTab.LABELS, vm.uiState.value.selectedTab)
         assertEquals(null, vm.uiState.value.tabHasMore[ProfileTab.POSTS])
         assertEquals(false, vm.uiState.value.tabLoadStates[ProfileTab.POSTS])
+    }
+
+    // --- Stitch insight 5aa4e36d: activity subscriptions ---
+
+    @Test
+    fun `activity subscription eligibility follows the account declaration`() {
+        val following = makeProfile("did:plc:x").copy(viewer = ProfileViewerState(following = "at://f"))
+        val notFollowing = makeProfile("did:plc:x")
+        val mutual = following.copy(viewer = following.viewer.copy(followedBy = "at://fb"))
+        fun allow(p: ProfileDetailed, v: String?) = p.copy(associated = ProfileAssociated(allowSubscriptions = v))
+
+        assertTrue(canSubscribeToActivity(allow(following, null), isMe = false, hasSession = true))
+        assertTrue(canSubscribeToActivity(allow(following, "followers"), isMe = false, hasSession = true))
+        assertFalse(canSubscribeToActivity(allow(notFollowing, "followers"), isMe = false, hasSession = true))
+        assertFalse(canSubscribeToActivity(allow(following, "mutuals"), isMe = false, hasSession = true))
+        assertTrue(canSubscribeToActivity(allow(mutual, "mutuals"), isMe = false, hasSession = true))
+        assertFalse(canSubscribeToActivity(allow(mutual, "none"), isMe = false, hasSession = true))
+        assertFalse("own profile", canSubscribeToActivity(following, isMe = true, hasSession = true))
+        assertFalse("signed out", canSubscribeToActivity(following, isMe = false, hasSession = false))
+        assertFalse(
+            "blocked",
+            canSubscribeToActivity(following.copy(viewer = following.viewer.copy(blocking = "at://b")), isMe = false, hasSession = true),
+        )
+    }
+
+    private fun subscribableVm(did: String): ProfileViewModel {
+        every { sessionManager.getSession() } returns SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+        val profile = makeProfile(did).copy(viewer = ProfileViewerState(following = "at://f"))
+        coEvery { profileRepository.getProfile(did) } returns Result.success(profile)
+        coEvery { profileRepository.getAuthorFeed(did, any(), any(), any()) } returns Result.success(FeedPage(emptyList(), null, false))
+        return newVm(did)
+    }
+
+    @Test
+    fun `saving an activity subscription updates the profile viewer state`() = runTest {
+        val did = "did:plc:creator"
+        val sub = ActivitySubscription(post = true, reply = false)
+        coEvery { activitySubscriptionRepository.setSubscription(did, sub) } returns Result.success(sub)
+        val vm = subscribableVm(did)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canSubscribeToActivity)
+
+        vm.setActivitySubscription(sub)
+        advanceUntilIdle()
+
+        assertEquals(sub, vm.uiState.value.profile?.viewer?.activitySubscription)
+        coVerify(exactly = 1) { activitySubscriptionRepository.setSubscription(did, sub) }
+    }
+
+    @Test
+    fun `failed activity subscription save rolls back`() = runTest {
+        val did = "did:plc:creator2"
+        val sub = ActivitySubscription(post = true, reply = true)
+        coEvery { activitySubscriptionRepository.setSubscription(did, sub) } returns Result.failure(IllegalStateException("500"))
+        val vm = subscribableVm(did)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+        advanceUntilIdle()
+
+        vm.setActivitySubscription(sub)
+        advanceUntilIdle()
+
+        assertEquals(null, vm.uiState.value.profile?.viewer?.activitySubscription)
     }
 
     private fun makeProfile(did: String) = ProfileDetailed(

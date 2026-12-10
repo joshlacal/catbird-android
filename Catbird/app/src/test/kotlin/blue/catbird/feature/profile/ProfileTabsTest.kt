@@ -102,6 +102,7 @@ class ProfileTabsTest {
             postInteractionService = postInteractionService,
             sessionManager = sessionManager,
             liveStatusResolver = liveStatusResolver,
+            activitySubscriptionRepository = io.mockk.mockk(relaxed = true),
         )
     }
 
