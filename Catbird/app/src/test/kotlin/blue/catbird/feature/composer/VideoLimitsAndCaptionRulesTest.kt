@@ -11,7 +11,6 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 
 class VideoLimitsAndCaptionRulesTest {
-
     @Test
     fun `video limits accept exactly the cap and reject one past it`() {
         val okSize = 1_000_000L
@@ -46,27 +45,46 @@ class VideoLimitsAndCaptionRulesTest {
     @Test
     fun `caption validation table`() {
         val twenty = (1..20).map { VideoCaption(lang = "x$it".take(3).padEnd(2, 'a'), vttUri = "file:///$it.vtt") }
-        val cases = listOf(
-            Case("valid by extension", bytes = vtt, expected = null),
-            Case("valid by mime only", displayName = "subs", mime = "text/vtt", bytes = vtt, expected = null),
-            Case("valid with BOM", bytes = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + vtt, expected = null),
-            Case("valid header with description", bytes = "WEBVTT - title\n".toByteArray(), expected = null),
-            Case("valid region subtag", lang = "pt-BR", bytes = vtt, expected = null),
-            Case("valid script subtag", lang = "zh-Hant", bytes = vtt, expected = null),
-            Case("srt rejected", displayName = "subs.srt", mime = "application/x-subrip", bytes = vtt, expected = Reason.NOT_VTT),
-            Case("missing header", bytes = "1\n00:00:00,000 --> 00:00:01,000\nHi\n".toByteArray(), expected = Reason.MISSING_HEADER),
-            Case("header prefix only", bytes = "WEBVTTX\n".toByteArray(), expected = Reason.MISSING_HEADER),
-            Case("empty file", bytes = ByteArray(0), expected = Reason.EMPTY),
-            Case("exactly 20000 bytes", bytes = "WEBVTT\n".toByteArray() + ByteArray(20_000 - 7) { 'a'.code.toByte() }, expected = null),
-            Case("20001 bytes", bytes = "WEBVTT\n".toByteArray() + ByteArray(20_001 - 7) { 'a'.code.toByte() }, expected = Reason.TOO_LARGE),
-            Case("blank language", lang = " ", bytes = vtt, expected = Reason.INVALID_LANGUAGE),
-            Case("malformed language", lang = "english!", bytes = vtt, expected = Reason.INVALID_LANGUAGE),
-            Case("underscore language", lang = "en_US", bytes = vtt, expected = Reason.INVALID_LANGUAGE),
-            Case("duplicate language", existing = listOf(VideoCaption("en", "file:///en.vtt")), bytes = vtt, expected = Reason.DUPLICATE_LANGUAGE),
-            Case("duplicate language case-insensitive", existing = listOf(VideoCaption("EN", "file:///en.vtt")), bytes = vtt, expected = Reason.DUPLICATE_LANGUAGE),
-            Case("21st track", existing = twenty, lang = "de", bytes = vtt, expected = Reason.TOO_MANY),
-            Case("20th track", existing = twenty.take(19), lang = "de", bytes = vtt, expected = null),
-        )
+        val cases =
+            listOf(
+                Case("valid by extension", bytes = vtt, expected = null),
+                Case("valid by mime only", displayName = "subs", mime = "text/vtt", bytes = vtt, expected = null),
+                Case("valid with BOM", bytes = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + vtt, expected = null),
+                Case("valid header with description", bytes = "WEBVTT - title\n".toByteArray(), expected = null),
+                Case("valid region subtag", lang = "pt-BR", bytes = vtt, expected = null),
+                Case("valid script subtag", lang = "zh-Hant", bytes = vtt, expected = null),
+                Case("srt rejected", displayName = "subs.srt", mime = "application/x-subrip", bytes = vtt, expected = Reason.NOT_VTT),
+                Case("missing header", bytes = "1\n00:00:00,000 --> 00:00:01,000\nHi\n".toByteArray(), expected = Reason.MISSING_HEADER),
+                Case("header prefix only", bytes = "WEBVTTX\n".toByteArray(), expected = Reason.MISSING_HEADER),
+                Case("empty file", bytes = ByteArray(0), expected = Reason.EMPTY),
+                Case(
+                    "exactly 20000 bytes",
+                    bytes = "WEBVTT\n".toByteArray() + ByteArray(20_000 - 7) { 'a'.code.toByte() },
+                    expected = null,
+                ),
+                Case(
+                    "20001 bytes",
+                    bytes = "WEBVTT\n".toByteArray() + ByteArray(20_001 - 7) { 'a'.code.toByte() },
+                    expected = Reason.TOO_LARGE,
+                ),
+                Case("blank language", lang = " ", bytes = vtt, expected = Reason.INVALID_LANGUAGE),
+                Case("malformed language", lang = "english!", bytes = vtt, expected = Reason.INVALID_LANGUAGE),
+                Case("underscore language", lang = "en_US", bytes = vtt, expected = Reason.INVALID_LANGUAGE),
+                Case(
+                    "duplicate language",
+                    existing = listOf(VideoCaption("en", "file:///en.vtt")),
+                    bytes = vtt,
+                    expected = Reason.DUPLICATE_LANGUAGE,
+                ),
+                Case(
+                    "duplicate language case-insensitive",
+                    existing = listOf(VideoCaption("EN", "file:///en.vtt")),
+                    bytes = vtt,
+                    expected = Reason.DUPLICATE_LANGUAGE,
+                ),
+                Case("21st track", existing = twenty, lang = "de", bytes = vtt, expected = Reason.TOO_MANY),
+                Case("20th track", existing = twenty.take(19), lang = "de", bytes = vtt, expected = null),
+            )
         cases.forEach { c ->
             val result = VideoCaptionRules.validate(c.existing, c.lang, c.displayName, c.mime, c.bytes)
             val actual = (result as? VideoCaptionRules.Result.Invalid)?.reason

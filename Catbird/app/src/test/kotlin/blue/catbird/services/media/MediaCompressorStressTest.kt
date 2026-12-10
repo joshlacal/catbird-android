@@ -2,8 +2,6 @@ package blue.catbird.services.media
 
 import android.app.PictureInPictureParams
 import android.content.Context
-import android.util.Rational
-import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.feature.composer.VideoMetadataExtractor
@@ -29,7 +27,6 @@ import kotlin.math.abs
  */
 @RunWith(RobolectricTestRunner::class)
 class MediaCompressorStressTest {
-
     private lateinit var context: Context
     private lateinit var metadataExtractor: VideoMetadataExtractor
     private lateinit var compressor: MediaCompressor
@@ -39,11 +36,12 @@ class MediaCompressorStressTest {
     fun setup() {
         context = mockk(relaxed = true)
         metadataExtractor = mockk(relaxed = true)
-        compressor = MediaCompressor(
-            context = context,
-            metadataExtractor = metadataExtractor,
-            ioDispatcher = Dispatchers.Unconfined,
-        )
+        compressor =
+            MediaCompressor(
+                context = context,
+                metadataExtractor = metadataExtractor,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
         pipManager = VideoPipManager(context = context)
     }
 
@@ -86,29 +84,30 @@ class MediaCompressorStressTest {
 
     @Test
     fun `boundary resolution tests with odd, prime, and extreme aspect ratios`() {
-        val testCases = listOf(
-            // (srcW, srcH, expectedW, expectedH)
-            Triple(1, 1, Pair(16, 16)),
-            Triple(2, 2, Pair(16, 16)),
-            Triple(15, 15, Pair(16, 16)),
-            Triple(16, 16, Pair(16, 16)),
-            Triple(17, 17, Pair(16, 16)),
-            Triple(31, 31, Pair(30, 30)),
-            Triple(1079, 1079, Pair(1078, 1078)),
-            Triple(1080, 1080, Pair(1080, 1080)),
-            Triple(1081, 1081, Pair(1080, 1080)),
-            Triple(1920, 1080, Pair(1080, 608)),
-            Triple(1080, 1920, Pair(608, 1080)),
-            Triple(1921, 1081, Pair(1080, 608)),
-            Triple(3840, 2160, Pair(1080, 608)),
-            Triple(7680, 4320, Pair(1080, 608)),
-            Triple(10000, 100, Pair(1080, 16)),
-            Triple(100, 10000, Pair(16, 1080)),
-            Triple(5000, 5000, Pair(1080, 1080)),
-            Triple(0, 0, Pair(1280, 720)),
-            Triple(-1, -1, Pair(1280, 720)),
-            Triple(Int.MIN_VALUE, Int.MIN_VALUE, Pair(1280, 720)),
-        )
+        val testCases =
+            listOf(
+                // (srcW, srcH, expectedW, expectedH)
+                Triple(1, 1, Pair(16, 16)),
+                Triple(2, 2, Pair(16, 16)),
+                Triple(15, 15, Pair(16, 16)),
+                Triple(16, 16, Pair(16, 16)),
+                Triple(17, 17, Pair(16, 16)),
+                Triple(31, 31, Pair(30, 30)),
+                Triple(1079, 1079, Pair(1078, 1078)),
+                Triple(1080, 1080, Pair(1080, 1080)),
+                Triple(1081, 1081, Pair(1080, 1080)),
+                Triple(1920, 1080, Pair(1080, 608)),
+                Triple(1080, 1920, Pair(608, 1080)),
+                Triple(1921, 1081, Pair(1080, 608)),
+                Triple(3840, 2160, Pair(1080, 608)),
+                Triple(7680, 4320, Pair(1080, 608)),
+                Triple(10000, 100, Pair(1080, 16)),
+                Triple(100, 10000, Pair(16, 1080)),
+                Triple(5000, 5000, Pair(1080, 1080)),
+                Triple(0, 0, Pair(1280, 720)),
+                Triple(-1, -1, Pair(1280, 720)),
+                Triple(Int.MIN_VALUE, Int.MIN_VALUE, Pair(1280, 720)),
+            )
 
         for ((w, h, expected) in testCases) {
             val actual = compressor.calculateTargetResolution(w, h)
@@ -120,17 +119,18 @@ class MediaCompressorStressTest {
 
     @Test
     fun `aspect ratio accuracy within 1 percent for standard video formats`() {
-        val standardFormats = listOf(
-            Pair(3840, 2160), // 16:9 4K
-            Pair(2560, 1440), // 16:9 1440p
-            Pair(1920, 1080), // 16:9 1080p
-            Pair(2160, 3840), // 9:16 vertical 4K
-            Pair(1080, 1920), // 9:16 vertical 1080p
-            Pair(2048, 1536), // 4:3
-            Pair(1536, 2048), // 3:4
-            Pair(3440, 1440), // 21:9 Ultrawide
-            Pair(2000, 2000), // 1:1 Square
-        )
+        val standardFormats =
+            listOf(
+                Pair(3840, 2160), // 16:9 4K
+                Pair(2560, 1440), // 16:9 1440p
+                Pair(1920, 1080), // 16:9 1080p
+                Pair(2160, 3840), // 9:16 vertical 4K
+                Pair(1080, 1920), // 9:16 vertical 1080p
+                Pair(2048, 1536), // 4:3
+                Pair(1536, 2048), // 3:4
+                Pair(3440, 1440), // 21:9 Ultrawide
+                Pair(2000, 2000), // 1:1 Square
+            )
 
         for ((w, h) in standardFormats) {
             val (outW, outH) = compressor.calculateTargetResolution(w, h)
@@ -139,7 +139,7 @@ class MediaCompressorStressTest {
             val relativeDiff = abs(originalRatio - outputRatio) / originalRatio
             assertTrue(
                 "Aspect ratio distortion for ($w, $h) was $relativeDiff, expected < 0.01",
-                relativeDiff < 0.01
+                relativeDiff < 0.01,
             )
         }
     }
@@ -171,7 +171,7 @@ class MediaCompressorStressTest {
         // 3 min at 2.628 Mbps = ~59.1 MB (~41% under the 100 MB limit)
         assertTrue(
             "Fallback size $fallbackSizeBytes exceeds max allowed $maxAllowedBytes",
-            fallbackSizeBytes < maxAllowedBytes
+            fallbackSizeBytes < maxAllowedBytes,
         )
         val safetyMargin = (maxAllowedBytes - fallbackSizeBytes) / maxAllowedBytes
         assertTrue("Fallback safety margin should be at least 40%", safetyMargin > 0.40)
@@ -183,26 +183,27 @@ class MediaCompressorStressTest {
 
     @Test
     fun `pip aspect ratio clamping rigorously tested across 0_1 to 5_0 boundary points`() {
-        val testCases = listOf(
-            // (width, height, expectedRatioFloat, expectedClamped)
-            TestCase(100, 1000, 0.1f, expectedClamped = true, isMin = true),
-            TestCase(418, 1000, 0.418f, expectedClamped = true, isMin = true),
-            TestCase(4184, 10000, 0.4184f, expectedClamped = true, isMin = true),
-            TestCase(419, 1000, 0.419f, expectedClamped = false, isMin = false),
-            TestCase(500, 1000, 0.5f, expectedClamped = false, isMin = false),
-            TestCase(1000, 1000, 1.0f, expectedClamped = false, isMin = false),
-            TestCase(1333, 1000, 1.333f, expectedClamped = false, isMin = false),
-            TestCase(1777, 1000, 1.777f, expectedClamped = false, isMin = false),
-            TestCase(2389, 1000, 2.389f, expectedClamped = false, isMin = false),
-            TestCase(2390, 1000, 2.390f, expectedClamped = false, isMin = false),
-            TestCase(2391, 1000, 2.391f, expectedClamped = true, isMin = false),
-            TestCase(3000, 1000, 3.0f, expectedClamped = true, isMin = false),
-            TestCase(5000, 1000, 5.0f, expectedClamped = true, isMin = false),
-            TestCase(0, 1000, 0f, expectedClamped = false, isDefault = true),
-            TestCase(1000, 0, 0f, expectedClamped = false, isDefault = true),
-            TestCase(-100, 500, 0f, expectedClamped = false, isDefault = true),
-            TestCase(500, -100, 0f, expectedClamped = false, isDefault = true),
-        )
+        val testCases =
+            listOf(
+                // (width, height, expectedRatioFloat, expectedClamped)
+                TestCase(100, 1000, 0.1f, expectedClamped = true, isMin = true),
+                TestCase(418, 1000, 0.418f, expectedClamped = true, isMin = true),
+                TestCase(4184, 10000, 0.4184f, expectedClamped = true, isMin = true),
+                TestCase(419, 1000, 0.419f, expectedClamped = false, isMin = false),
+                TestCase(500, 1000, 0.5f, expectedClamped = false, isMin = false),
+                TestCase(1000, 1000, 1.0f, expectedClamped = false, isMin = false),
+                TestCase(1333, 1000, 1.333f, expectedClamped = false, isMin = false),
+                TestCase(1777, 1000, 1.777f, expectedClamped = false, isMin = false),
+                TestCase(2389, 1000, 2.389f, expectedClamped = false, isMin = false),
+                TestCase(2390, 1000, 2.390f, expectedClamped = false, isMin = false),
+                TestCase(2391, 1000, 2.391f, expectedClamped = true, isMin = false),
+                TestCase(3000, 1000, 3.0f, expectedClamped = true, isMin = false),
+                TestCase(5000, 1000, 5.0f, expectedClamped = true, isMin = false),
+                TestCase(0, 1000, 0f, expectedClamped = false, isDefault = true),
+                TestCase(1000, 0, 0f, expectedClamped = false, isDefault = true),
+                TestCase(-100, 500, 0f, expectedClamped = false, isDefault = true),
+                TestCase(500, -100, 0f, expectedClamped = false, isDefault = true),
+            )
 
         for (tc in testCases) {
             val clamped = pipManager.clampAspectRatio(tc.width, tc.height)
@@ -214,7 +215,7 @@ class MediaCompressorStressTest {
             // Invariant: The resulting aspect ratio MUST be within Android PiP allowed range [0.4184, 2.3900]
             assertTrue(
                 "Ratio $ratioVal out of Android bounds for input (${tc.width}, ${tc.height})",
-                ratioVal >= 0.4184f - 0.001f && ratioVal <= 2.3900f + 0.001f
+                ratioVal >= 0.4184f - 0.001f && ratioVal <= 2.3900f + 0.001f,
             )
 
             if (tc.isDefault) {

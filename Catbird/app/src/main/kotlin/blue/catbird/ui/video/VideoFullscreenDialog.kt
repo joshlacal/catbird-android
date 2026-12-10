@@ -117,10 +117,11 @@ fun VideoFullscreenDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+        properties =
+            DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
     ) {
         ConfigureDialogWindowForEdgeToEdge(hideSystemBars = true)
 
@@ -129,12 +130,13 @@ fun VideoFullscreenDialog(
         }
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .semantics {
-                    this.contentDescription = alt ?: "Video"
-                },
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .semantics {
+                        this.contentDescription = alt ?: "Video"
+                    },
         ) {
             TabletopContainer(
                 posture = posture,
@@ -152,11 +154,12 @@ fun VideoFullscreenDialog(
 
                         IconButton(
                             onClick = onDismiss,
-                            modifier = Modifier
-                                .statusBarsPadding()
-                                .displayCutoutPadding()
-                                .padding(8.dp)
-                                .align(Alignment.TopStart),
+                            modifier =
+                                Modifier
+                                    .statusBarsPadding()
+                                    .displayCutoutPadding()
+                                    .padding(8.dp)
+                                    .align(Alignment.TopStart),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
@@ -172,11 +175,12 @@ fun VideoFullscreenDialog(
                                         if (videoPipManager.requestPipHandoff(it)) onDismiss()
                                     }
                                 },
-                                modifier = Modifier
-                                    .statusBarsPadding()
-                                    .displayCutoutPadding()
-                                    .padding(8.dp)
-                                    .align(Alignment.TopEnd),
+                                modifier =
+                                    Modifier
+                                        .statusBarsPadding()
+                                        .displayCutoutPadding()
+                                        .padding(8.dp)
+                                        .align(Alignment.TopEnd),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.PictureInPictureAlt,
@@ -213,11 +217,12 @@ fun VideoFullscreenDialog(
 
                         IconButton(
                             onClick = onDismiss,
-                            modifier = Modifier
-                                .statusBarsPadding()
-                                .displayCutoutPadding()
-                                .padding(8.dp)
-                                .align(Alignment.TopStart),
+                            modifier =
+                                Modifier
+                                    .statusBarsPadding()
+                                    .displayCutoutPadding()
+                                    .padding(8.dp)
+                                    .align(Alignment.TopStart),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
@@ -233,11 +238,12 @@ fun VideoFullscreenDialog(
                                         if (videoPipManager.requestPipHandoff(it)) onDismiss()
                                     }
                                 },
-                                modifier = Modifier
-                                    .statusBarsPadding()
-                                    .displayCutoutPadding()
-                                    .padding(8.dp)
-                                    .align(Alignment.TopEnd),
+                                modifier =
+                                    Modifier
+                                        .statusBarsPadding()
+                                        .displayCutoutPadding()
+                                        .padding(8.dp)
+                                        .align(Alignment.TopEnd),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.PictureInPictureAlt,
@@ -267,17 +273,18 @@ fun TabletopVideoControls(
     var isMuted by remember { mutableStateOf(player.volume == 0f) }
 
     DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-            }
+        val listener =
+            object : Player.Listener {
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlaying = playing
+                }
 
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) {
-                    durationMs = player.duration.coerceAtLeast(0L)
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY) {
+                        durationMs = player.duration.coerceAtLeast(0L)
+                    }
                 }
             }
-        }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
@@ -297,11 +304,12 @@ fun TabletopVideoControls(
         modifier = modifier.fillMaxSize(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding()
-                .displayCutoutPadding()
-                .padding(24.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(24.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             // Header: Title / Alt description and window actions (PiP, Close)
@@ -351,14 +359,15 @@ fun TabletopVideoControls(
             Column {
                 val posSec = (currentPosMs / 1000).toInt()
                 val durSec = (durationMs / 1000).toInt()
-                val timeLabel = String.format(
-                    java.util.Locale.US,
-                    "%d:%02d / %d:%02d",
-                    posSec / 60,
-                    posSec % 60,
-                    durSec / 60,
-                    durSec % 60,
-                )
+                val timeLabel =
+                    String.format(
+                        java.util.Locale.US,
+                        "%d:%02d / %d:%02d",
+                        posSec / 60,
+                        posSec % 60,
+                        durSec / 60,
+                        durSec % 60,
+                    )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -393,10 +402,11 @@ fun TabletopVideoControls(
                     onClick = {
                         if (player.isPlaying) player.pause() else player.play()
                     },
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    modifier =
+                        Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

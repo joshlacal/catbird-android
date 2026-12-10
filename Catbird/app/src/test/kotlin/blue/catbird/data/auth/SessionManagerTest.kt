@@ -20,7 +20,6 @@ import javax.crypto.KeyGenerator
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class SessionManagerTest {
-
     private lateinit var appContext: Context
     private lateinit var backing: AndroidKeyStoreEncryptedStore.InMemoryBacking
     private lateinit var manager: SessionManager
@@ -30,11 +29,12 @@ class SessionManagerTest {
         appContext = RuntimeEnvironment.getApplication()
         backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
-            storeName = SessionManager.PREFS_FILENAME_V2,
-            wrappingKey = key,
-            backing = backing,
-        )
+        val store =
+            AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                storeName = SessionManager.PREFS_FILENAME_V2,
+                wrappingKey = key,
+                backing = backing,
+            )
         manager = SessionManager { store }
     }
 
@@ -96,9 +96,10 @@ class SessionManagerTest {
         appContext.deleteSharedPreferences(SessionManager.LEGACY_PREFS_FILENAME)
         val productionManager = SessionManager(appContext)
 
-        val err = runCatching {
-            productionManager.saveGatewaySession("did:plc:alice", "secret-session-id", "alice.test")
-        }.exceptionOrNull()
+        val err =
+            runCatching {
+                productionManager.saveGatewaySession("did:plc:alice", "secret-session-id", "alice.test")
+            }.exceptionOrNull()
         assertTrue(
             "Production SessionManager must fail closed with EncryptedStoreException when AndroidKeyStore is unavailable",
             err is EncryptedStoreException,
@@ -127,14 +128,17 @@ class SessionManagerTest {
             return delegate.getString(key)
         }
 
-        override fun putString(key: String, value: String): Boolean =
-            !failWrites && delegate.putString(key, value)
+        override fun putString(
+            key: String,
+            value: String,
+        ): Boolean = !failWrites && delegate.putString(key, value)
 
-        override fun applyChanges(puts: Map<String, String>, removes: Collection<String>): Boolean =
-            !failWrites && delegate.applyChanges(puts, removes)
+        override fun applyChanges(
+            puts: Map<String, String>,
+            removes: Collection<String>,
+        ): Boolean = !failWrites && delegate.applyChanges(puts, removes)
 
-        override fun removeAll(keys: Collection<String>): Boolean =
-            !failWrites && delegate.removeAll(keys)
+        override fun removeAll(keys: Collection<String>): Boolean = !failWrites && delegate.removeAll(keys)
     }
 
     private fun countingManager(
@@ -142,14 +146,15 @@ class SessionManagerTest {
         providerCalls: AtomicInteger = AtomicInteger(0),
     ): SessionManager {
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        val store = AndroidKeyStoreEncryptedStore(
-            storeName = SessionManager.PREFS_FILENAME_V2,
-            backing = backing,
-            wrappingKeyProvider = {
-                providerCalls.incrementAndGet()
-                key
-            },
-        )
+        val store =
+            AndroidKeyStoreEncryptedStore(
+                storeName = SessionManager.PREFS_FILENAME_V2,
+                backing = backing,
+                wrappingKeyProvider = {
+                    providerCalls.incrementAndGet()
+                    key
+                },
+            )
         return SessionManager { store }
     }
 
@@ -253,8 +258,9 @@ class SessionManagerTest {
         assertEquals("did:plc:alice", manager.getSession()?.did)
 
         backing.failWrites = true
-        val saveErr = runCatching { manager.saveGatewaySession("did:plc:bob", "bob-session", null) }
-            .exceptionOrNull()
+        val saveErr =
+            runCatching { manager.saveGatewaySession("did:plc:bob", "bob-session", null) }
+                .exceptionOrNull()
         assertTrue(saveErr is EncryptedStoreException)
         val clearErr = runCatching { manager.clearSession() }.exceptionOrNull()
         assertTrue(clearErr is EncryptedStoreException)
@@ -271,15 +277,16 @@ class SessionManagerTest {
         val providerCalls = AtomicInteger(0)
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         var keystoreUp = false
-        val store = AndroidKeyStoreEncryptedStore(
-            storeName = SessionManager.PREFS_FILENAME_V2,
-            backing = backing,
-            wrappingKeyProvider = {
-                providerCalls.incrementAndGet()
-                if (!keystoreUp) throw IllegalStateException("keystore down")
-                key
-            },
-        )
+        val store =
+            AndroidKeyStoreEncryptedStore(
+                storeName = SessionManager.PREFS_FILENAME_V2,
+                backing = backing,
+                wrappingKeyProvider = {
+                    providerCalls.incrementAndGet()
+                    if (!keystoreUp) throw IllegalStateException("keystore down")
+                    key
+                },
+            )
         val manager = SessionManager { store }
 
         val err = runCatching { manager.getSession() }.exceptionOrNull()
@@ -298,24 +305,26 @@ class SessionManagerTest {
         val stop = AtomicBoolean(false)
         val failures = AtomicInteger(0)
         val pool = Executors.newFixedThreadPool(6)
-        val readers = (1..4).map {
+        val readers =
+            (1..4).map {
+                pool.submit {
+                    while (!stop.get()) {
+                        val s = manager.getGatewaySession() ?: continue
+                        if (pairs[s.did] != s.gatewaySessionId) failures.incrementAndGet()
+                    }
+                }
+            }
+        val writer =
             pool.submit {
-                while (!stop.get()) {
-                    val s = manager.getGatewaySession() ?: continue
-                    if (pairs[s.did] != s.gatewaySessionId) failures.incrementAndGet()
+                repeat(300) { i ->
+                    if (i % 3 == 2) {
+                        manager.clearSession()
+                    } else {
+                        val did = if (i % 2 == 0) "did:plc:a" else "did:plc:b"
+                        manager.saveGatewaySession(did, pairs.getValue(did), null)
+                    }
                 }
             }
-        }
-        val writer = pool.submit {
-            repeat(300) { i ->
-                if (i % 3 == 2) {
-                    manager.clearSession()
-                } else {
-                    val did = if (i % 2 == 0) "did:plc:a" else "did:plc:b"
-                    manager.saveGatewaySession(did, pairs.getValue(did), null)
-                }
-            }
-        }
         writer.get(30, TimeUnit.SECONDS)
         stop.set(true)
         readers.forEach { it.get(30, TimeUnit.SECONDS) }

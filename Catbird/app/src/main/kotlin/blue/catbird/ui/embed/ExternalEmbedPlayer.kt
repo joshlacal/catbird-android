@@ -6,7 +6,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -43,6 +42,7 @@ import blue.catbird.util.embed.EmbedPlayerParser
 import blue.catbird.util.embed.EmbedPlayerSource
 import blue.catbird.util.embed.PlayerSize
 import coil3.compose.AsyncImage
+import java.util.Locale
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -55,34 +55,49 @@ fun ExternalEmbedPlayer(
     // Window container size in dp, so split-screen and freeform windows size the player correctly.
     val containerSize = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
-    val windowHeightDp = with(density) { containerSize.height.toDp().value.toInt() }
-    val windowWidthDp = with(density) { containerSize.width.toDp().value.toInt() }
+    val windowHeightDp =
+        with(density) {
+            containerSize.height
+                .toDp()
+                .value
+                .toInt()
+        }
+    val windowWidthDp =
+        with(density) {
+            containerSize.width
+                .toDp()
+                .value
+                .toInt()
+        }
     var isPlaying by remember { mutableStateOf(false) }
     var showConsentDialog by remember { mutableStateOf(false) }
     var isPageLoading by remember { mutableStateOf(true) }
 
-    val playerSize = remember(params.type, thumb, windowHeightDp, windowWidthDp) {
-        EmbedPlayerParser.playerSize(
-            type = params.type,
-            hasThumb = !thumb.isNullOrBlank(),
-            screenHeightDp = windowHeightDp,
-            widthDp = windowWidthDp,
-        )
-    }
+    val playerSize =
+        remember(params.type, thumb, windowHeightDp, windowWidthDp) {
+            EmbedPlayerParser.playerSize(
+                type = params.type,
+                hasThumb = !thumb.isNullOrBlank(),
+                screenHeightDp = windowHeightDp,
+                widthDp = windowWidthDp,
+            )
+        }
 
-    val sizeModifier = when (playerSize) {
-        is PlayerSize.Aspect -> Modifier.aspectRatio(playerSize.ratio)
-        is PlayerSize.FixedHeight -> Modifier.height(playerSize.dp.dp)
-    }
+    val sizeModifier =
+        when (playerSize) {
+            is PlayerSize.Aspect -> Modifier.aspectRatio(playerSize.ratio)
+            is PlayerSize.FixedHeight -> Modifier.height(playerSize.dp.dp)
+        }
 
     val shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(sizeModifier)
-            .clip(shape)
-            .background(Color.Black),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(sizeModifier)
+                .clip(shape)
+                .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         if (!isPlaying) {
@@ -95,25 +110,27 @@ fun ExternalEmbedPlayer(
                     modifier = Modifier.fillMaxSize(),
                 )
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.3f)),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.3f)),
                 )
             }
 
             Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable {
-                        val pref = settings.getExternalEmbedPref(params.source.key)
-                        if (pref == ExternalEmbedPref.UNSET) {
-                            showConsentDialog = true
-                        } else if (pref == ExternalEmbedPref.SHOW) {
-                            isPlaying = true
-                        }
-                    },
+                modifier =
+                    Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .clickable {
+                            val pref = settings.getExternalEmbedPref(params.source.key)
+                            if (pref == ExternalEmbedPref.UNSET) {
+                                showConsentDialog = true
+                            } else if (pref == ExternalEmbedPref.SHOW) {
+                                isPlaying = true
+                            }
+                        },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -137,18 +154,22 @@ fun ExternalEmbedPlayer(
                         this.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         this.keepScreenOn = true
 
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView,
-                                request: WebResourceRequest,
-                            ): Boolean {
-                                return !EmbedWebViewPolicy.shouldAllowNavigation(request.url, params)
-                            }
+                        webViewClient =
+                            object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                ): Boolean {
+                                    return !EmbedWebViewPolicy.shouldAllowNavigation(request.url, params)
+                                }
 
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                isPageLoading = false
+                                override fun onPageFinished(
+                                    view: WebView?,
+                                    url: String?,
+                                ) {
+                                    isPageLoading = false
+                                }
                             }
-                        }
                         if (EmbedWebViewPolicy.isAllowedPlayerUri(params.playerUri, params.source)) {
                             loadUrl(params.playerUri)
                         } else {
@@ -166,9 +187,10 @@ fun ExternalEmbedPlayer(
             if (isPageLoading) {
                 CircularProgressIndicator(
                     color = Color.White,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .align(Alignment.Center),
+                    modifier =
+                        Modifier
+                            .size(36.dp)
+                            .align(Alignment.Center),
                 )
             }
         }
@@ -203,7 +225,10 @@ internal object EmbedWebViewPolicy {
     private fun extractValidatedHttpsHost(uri: Uri): String? =
         UrlSecurityValidator.validatedWebHost(uri.toString(), uri, UrlSecurityValidator.EMBED_HTTPS)
 
-    fun isAllowedPlayerUri(playerUri: String, source: EmbedPlayerSource): Boolean {
+    fun isAllowedPlayerUri(
+        playerUri: String,
+        source: EmbedPlayerSource,
+    ): Boolean {
         val uri = UrlSecurityValidator.parseOrNull(playerUri) ?: return false
         val host =
             UrlSecurityValidator.validatedWebHost(playerUri, uri, UrlSecurityValidator.EMBED_HTTPS)
@@ -211,7 +236,10 @@ internal object EmbedWebViewPolicy {
         return isAllowedHostForSource(host, source)
     }
 
-    fun shouldAllowNavigation(requestUri: Uri?, params: EmbedPlayerParams): Boolean {
+    fun shouldAllowNavigation(
+        requestUri: Uri?,
+        params: EmbedPlayerParams,
+    ): Boolean {
         if (requestUri == null) return false
         if (!isAllowedPlayerUri(params.playerUri, params.source)) return false
         val host = extractValidatedHttpsHost(requestUri) ?: return false
@@ -233,18 +261,24 @@ internal object EmbedWebViewPolicy {
             lower.endsWith(".youtube-nocookie.com")
     }
 
-    private fun isAllowedHostForSource(host: String, source: EmbedPlayerSource): Boolean = when (source) {
-        EmbedPlayerSource.YOUTUBE,
-        EmbedPlayerSource.YOUTUBE_SHORTS -> host == "bsky.app" || isYoutubeHost(host)
-        EmbedPlayerSource.TWITCH -> host == "player.twitch.tv" || host == "clips.twitch.tv"
-        EmbedPlayerSource.SPOTIFY -> host == "open.spotify.com"
-        EmbedPlayerSource.SOUNDCLOUD -> host == "w.soundcloud.com"
-        EmbedPlayerSource.APPLE_MUSIC -> host == "embed.music.apple.com"
-        EmbedPlayerSource.VIMEO -> host == "player.vimeo.com"
-        EmbedPlayerSource.GIPHY -> host == "i.giphy.com"
-        EmbedPlayerSource.TENOR,
-        EmbedPlayerSource.KLIPY -> host == "t.gifs.bsky.app"
-        EmbedPlayerSource.FLICKR -> host == "embedr.flickr.com"
-        EmbedPlayerSource.BANDCAMP -> host == "bandcamp.com" || host.endsWith(".bandcamp.com")
-    }
+    private fun isAllowedHostForSource(
+        host: String,
+        source: EmbedPlayerSource,
+    ): Boolean =
+        when (source) {
+            EmbedPlayerSource.YOUTUBE,
+            EmbedPlayerSource.YOUTUBE_SHORTS,
+            -> host == "bsky.app" || isYoutubeHost(host)
+            EmbedPlayerSource.TWITCH -> host == "player.twitch.tv" || host == "clips.twitch.tv"
+            EmbedPlayerSource.SPOTIFY -> host == "open.spotify.com"
+            EmbedPlayerSource.SOUNDCLOUD -> host == "w.soundcloud.com"
+            EmbedPlayerSource.APPLE_MUSIC -> host == "embed.music.apple.com"
+            EmbedPlayerSource.VIMEO -> host == "player.vimeo.com"
+            EmbedPlayerSource.GIPHY -> host == "i.giphy.com"
+            EmbedPlayerSource.TENOR,
+            EmbedPlayerSource.KLIPY,
+            -> host == "t.gifs.bsky.app"
+            EmbedPlayerSource.FLICKR -> host == "embedr.flickr.com"
+            EmbedPlayerSource.BANDCAMP -> host == "bandcamp.com" || host.endsWith(".bandcamp.com")
+        }
 }

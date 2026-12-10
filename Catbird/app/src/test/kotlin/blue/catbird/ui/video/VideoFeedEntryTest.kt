@@ -16,9 +16,10 @@ class VideoFeedEntryTest {
             Routes.videoFeed(authorDid = "did:plc:abc123", filter = "posts_with_video", startPostUri = postUri),
             route,
         )
-        val query = route!!.substringAfter('?').split('&').associate {
-            it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
-        }
+        val query =
+            route!!.substringAfter('?').split('&').associate {
+                it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
+            }
         assertEquals("did:plc:abc123", query["authorDid"])
         assertEquals("posts_with_video", query["filter"])
         assertEquals(postUri, query["startPostUri"])

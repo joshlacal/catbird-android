@@ -1,8 +1,7 @@
 package blue.catbird.feature.composer
 
-import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
-import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +9,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,12 +17,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,15 +42,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -64,11 +56,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -80,12 +71,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -94,77 +85,81 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.composer.drafts.DraftsSheet
 import blue.catbird.feature.composer.state.ComposerAction
-import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerVideoState
-import blue.catbird.feature.composer.state.ComposerThreadState
-import blue.catbird.feature.composer.state.ThreadgateSetting
-import blue.catbird.services.posting.FacetDetector
 import blue.catbird.services.posting.PublishStage
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
 
 private sealed interface AltTextTarget {
     val postId: String
     val label: String
 
-    data class Image(override val postId: String, val imageId: String) : AltTextTarget {
+    data class Image(
+        override val postId: String,
+        val imageId: String,
+    ) : AltTextTarget {
         override val label: String = "Describe this image"
     }
 
-    data class Video(override val postId: String) : AltTextTarget {
+    data class Video(
+        override val postId: String,
+    ) : AltTextTarget {
         override val label: String = "Describe this video"
     }
 
-    data class Gif(override val postId: String) : AltTextTarget {
+    data class Gif(
+        override val postId: String,
+    ) : AltTextTarget {
         override val label: String = "Describe this GIF"
     }
 
     companion object {
-        val Saver = listSaver<AltTextTarget?, String>(
-            save = { target ->
-                when (target) {
-                    null -> emptyList()
-                    is Image -> listOf("image", target.postId, target.imageId)
-                    is Video -> listOf("video", target.postId)
-                    is Gif -> listOf("gif", target.postId)
-                }
-            },
-            restore = { list ->
-                when (list.firstOrNull()) {
-                    "image" -> if (list.size >= 3) Image(list[1], list[2]) else null
-                    "video" -> if (list.size >= 2) Video(list[1]) else null
-                    "gif" -> if (list.size >= 2) Gif(list[1]) else null
-                    else -> null
-                }
-            },
-        )
+        val Saver =
+            listSaver<AltTextTarget?, String>(
+                save = { target ->
+                    when (target) {
+                        null -> emptyList()
+                        is Image -> listOf("image", target.postId, target.imageId)
+                        is Video -> listOf("video", target.postId)
+                        is Gif -> listOf("gif", target.postId)
+                    }
+                },
+                restore = { list ->
+                    when (list.firstOrNull()) {
+                        "image" -> if (list.size >= 3) Image(list[1], list[2]) else null
+                        "video" -> if (list.size >= 2) Video(list[1]) else null
+                        "gif" -> if (list.size >= 2) Gif(list[1]) else null
+                        else -> null
+                    }
+                },
+            )
     }
 }
 
@@ -194,44 +189,48 @@ fun PostComposerScreen(
     var showCancelPrompt by rememberSaveable { mutableStateOf(false) }
     var postToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val cropLauncher = rememberLauncherForActivityResult(
-        contract = CropImageContract()
-    ) { croppedUri ->
-        val imgId = croppingImageId
-        if (croppedUri != null && imgId != null) {
-            viewModel.onImageCropped(imgId, croppedUri)
+    val cropLauncher =
+        rememberLauncherForActivityResult(
+            contract = CropImageContract(),
+        ) { croppedUri ->
+            val imgId = croppingImageId
+            if (croppedUri != null && imgId != null) {
+                viewModel.onImageCropped(imgId, croppedUri)
+            }
+            croppingImageId = null
         }
-        croppingImageId = null
-    }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(10)
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            viewModel.addImages(uris, context.contentResolver)
+    val photoPickerLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickMultipleVisualMedia(10),
+        ) { uris ->
+            if (uris.isNotEmpty()) {
+                viewModel.addImages(uris, context.contentResolver)
+            }
         }
-    }
 
     var captionSheetPostId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCaptionLang by rememberSaveable { mutableStateOf<String?>(null) }
-    val captionFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        val postId = captionSheetPostId
-        val lang = pendingCaptionLang
-        if (uri != null && postId != null && lang != null) {
-            viewModel.addVideoCaption(postId, uri, lang, context.contentResolver)
+    val captionFileLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            val postId = captionSheetPostId
+            val lang = pendingCaptionLang
+            if (uri != null && postId != null && lang != null) {
+                viewModel.addVideoCaption(postId, uri, lang, context.contentResolver)
+            }
+            pendingCaptionLang = null
         }
-        pendingCaptionLang = null
-    }
 
-    val videoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.addVideo(uri, context.contentResolver)
+    val videoPickerLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia(),
+        ) { uri ->
+            if (uri != null) {
+                viewModel.addVideo(uri, context.contentResolver)
+            }
         }
-    }
 
     LaunchedEffect(uiState.openGalleryOnStart) {
         if (uiState.openGalleryOnStart) {
@@ -287,41 +286,45 @@ fun PostComposerScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     val stage = uiState.publishStage
-    val postButtonText = when {
-        stage != null -> when (stage) {
-            PublishStage.PROCESSING -> "Processing..."
-            PublishStage.UPLOADING_IMAGES -> "Uploading..."
-            PublishStage.UPLOADING_THUMB -> "Uploading..."
-            PublishStage.POSTING -> "Posting..."
+    val postButtonText =
+        when {
+            stage != null ->
+                when (stage) {
+                    PublishStage.PROCESSING -> "Processing..."
+                    PublishStage.UPLOADING_IMAGES -> "Uploading..."
+                    PublishStage.UPLOADING_THUMB -> "Uploading..."
+                    PublishStage.POSTING -> "Posting..."
+                }
+            uiState.publishQueued -> "Queued..."
+            uiState.isPosting -> "Posting..."
+            uiState.isReplying -> "Reply"
+            uiState.threadState.isThread -> "Post All"
+            else -> "Post"
         }
-        uiState.publishQueued -> "Queued..."
-        uiState.isPosting -> "Posting..."
-        uiState.isReplying -> "Reply"
-        uiState.threadState.isThread -> "Post All"
-        else -> "Post"
-    }
 
     if (showCancelPrompt) {
         BackHandler { showCancelPrompt = false }
     }
 
     Scaffold(
-        modifier = Modifier.graphicsLayer {
-            val progress = predictiveProgress.value
-            val scale = 1f - progress * 0.08f
-            scaleX = scale
-            scaleY = scale
-            clip = progress > 0f
-            if (clip) shape = RoundedCornerShape(20.dp * progress)
-        },
+        modifier =
+            Modifier.graphicsLayer {
+                val progress = predictiveProgress.value
+                val scale = 1f - progress * 0.08f
+                scaleX = scale
+                scaleY = scale
+                clip = progress > 0f
+                if (clip) shape = RoundedCornerShape(20.dp * progress)
+            },
         topBar = {
             ComposerTopBar(
-                title = when {
-                    uiState.isReplying -> "Reply"
-                    uiState.isQuoting -> "Quote"
-                    uiState.threadState.isThread -> "Thread"
-                    else -> "New Post"
-                },
+                title =
+                    when {
+                        uiState.isReplying -> "Reply"
+                        uiState.isQuoting -> "Quote"
+                        uiState.threadState.isThread -> "Thread"
+                        else -> "New Post"
+                    },
                 postLabel = postButtonText,
                 canPost = uiState.canPost,
                 isPosting = uiState.isPosting,
@@ -334,30 +337,34 @@ fun PostComposerScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {},
-        contentWindowInsets = WindowInsets.safeDrawing.only(
-            WindowInsetsSides.Horizontal + WindowInsetsSides.Top
-        ),
+        contentWindowInsets =
+            WindowInsets.safeDrawing.only(
+                WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
+            ),
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
-                .imePadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding(),
         ) {
             uiState.error?.let { errorMessage ->
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .testTag("composer_error_banner"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag("composer_error_banner"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Text(
                             text = errorMessage,
@@ -417,15 +424,17 @@ fun PostComposerScreen(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("composer_target_error_card"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("composer_target_error_card"),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -472,14 +481,16 @@ fun PostComposerScreen(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -500,9 +511,10 @@ fun PostComposerScreen(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
@@ -527,9 +539,10 @@ fun PostComposerScreen(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
@@ -553,10 +566,11 @@ fun PostComposerScreen(
             }
 
             LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .imeNestedScroll(),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .imeNestedScroll(),
             ) {
                 itemsIndexed(uiState.threadState.posts, key = { _, post -> post.id }) { index, post ->
                     val isActive = index == uiState.threadState.activePostIndex
@@ -654,12 +668,16 @@ fun PostComposerScreen(
 
     captionSheetPostId?.let { postId ->
         // Rendered only while the post still has a video; removing the video hides the sheet.
-        val captionVideo = uiState.threadState.posts.firstOrNull { it.id == postId }?.video
+        val captionVideo =
+            uiState.threadState.posts
+                .firstOrNull { it.id == postId }
+                ?.video
         if (captionVideo != null) {
             VideoCaptionsSheet(
                 captions = captionVideo.captions,
-                defaultLanguage = uiState.threadState.languages.firstOrNull()
-                    ?: configuration.locales[0].language.ifBlank { "en" },
+                defaultLanguage =
+                    uiState.threadState.languages.firstOrNull()
+                        ?: configuration.locales[0].language.ifBlank { "en" },
                 error = uiState.captionError,
                 onPickFile = { lang ->
                     pendingCaptionLang = lang
@@ -753,7 +771,7 @@ fun PostComposerScreen(
                     onClick = {
                         viewModel.dispatch(ComposerAction.RemovePost(postId))
                         postToDeleteId = null
-                    }
+                    },
                 ) {
                     Text("Discard", color = MaterialTheme.colorScheme.error)
                 }
@@ -762,7 +780,7 @@ fun PostComposerScreen(
                 TextButton(onClick = { postToDeleteId = null }) {
                     Text("Keep editing")
                 }
-            }
+            },
         )
     }
 
@@ -877,10 +895,11 @@ internal fun ComposerTopBar(
                     FilledTonalIconButton(
                         onClick = onDrafts,
                         shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 7.dp, bottomEnd = 7.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = scheme.tertiaryContainer,
-                            contentColor = scheme.onTertiaryContainer,
-                        ),
+                        colors =
+                            IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = scheme.tertiaryContainer,
+                                contentColor = scheme.onTertiaryContainer,
+                            ),
                     ) {
                         Icon(Icons.Default.FolderOpen, contentDescription = "Drafts", modifier = Modifier.size(20.dp))
                     }
@@ -888,8 +907,12 @@ internal fun ComposerTopBar(
                 Button(
                     onClick = onPost,
                     enabled = canPost && !isPosting,
-                    shape = if (onDrafts == null) CircleShape else
-                        RoundedCornerShape(topStart = 7.dp, bottomStart = 7.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                    shape =
+                        if (onDrafts == null) {
+                            CircleShape
+                        } else {
+                            RoundedCornerShape(topStart = 7.dp, bottomStart = 7.dp, topEnd = 24.dp, bottomEnd = 24.dp)
+                        },
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     if (isPosting) {
@@ -940,11 +963,12 @@ private fun ComposerPostCard(
 ) {
     val avatarSize = if (isLandscape) 32.dp else 44.dp
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .alpha(if (isActive) 1f else 0.5f)
-            .clickable(enabled = !isActive, onClick = onFocus)
-            .padding(horizontal = if (isLandscape) 12.dp else 16.dp, vertical = if (isLandscape) 6.dp else 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .alpha(if (isActive) 1f else 0.5f)
+                .clickable(enabled = !isActive, onClick = onFocus)
+                .padding(horizontal = if (isLandscape) 12.dp else 16.dp, vertical = if (isLandscape) 6.dp else 12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -964,13 +988,14 @@ private fun ComposerPostCard(
                 if (isThread) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Box(
-                        modifier = Modifier
-                            .width(2.dp)
-                            .height(48.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = CircleShape,
-                            )
+                        modifier =
+                            Modifier
+                                .width(2.dp)
+                                .height(48.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    shape = CircleShape,
+                                ),
                     )
                 }
             }
@@ -985,10 +1010,11 @@ private fun ComposerPostCard(
                 LaunchedEffect(post.text, pendingCursorSelection) {
                     val requestedCursor = pendingCursorSelection?.cursorPosition?.coerceIn(0, post.text.length)
                     if (post.text != textFieldValue.text || requestedCursor != null) {
-                        textFieldValue = textFieldValue.copy(
-                            text = post.text,
-                            selection = TextRange(requestedCursor ?: post.text.length),
-                        )
+                        textFieldValue =
+                            textFieldValue.copy(
+                                text = post.text,
+                                selection = TextRange(requestedCursor ?: post.text.length),
+                            )
                         if (pendingCursorSelection != null) {
                             onConsumeCursorSelection(pendingCursorSelection.nonce)
                         }
@@ -1010,16 +1036,18 @@ private fun ComposerPostCard(
                         )
                     },
                     minLines = 3,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("composer_input"),
+                    colors =
+                        TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("composer_input"),
                 )
             }
 
@@ -1039,9 +1067,10 @@ private fun ComposerPostCard(
             ) {
                 items(post.images, key = { it.id }) { img ->
                     Box(
-                        modifier = Modifier
-                            .size(112.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                        modifier =
+                            Modifier
+                                .size(112.dp)
+                                .clip(RoundedCornerShape(16.dp)),
                     ) {
                         AsyncImage(
                             model = img.uri,
@@ -1050,17 +1079,19 @@ private fun ComposerPostCard(
                             modifier = Modifier.fillMaxSize(),
                         )
                         Row(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp),
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp),
                         ) {
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(26.dp)
-                                    .clickable(role = Role.Button, onClickLabel = "Crop image") { onCropImage(img.id, img.uri) },
+                                modifier =
+                                    Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(26.dp)
+                                        .clickable(role = Role.Button, onClickLabel = "Crop image") { onCropImage(img.id, img.uri) },
                             ) {
                                 Icon(
                                     Icons.Default.Crop,
@@ -1072,10 +1103,11 @@ private fun ComposerPostCard(
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(26.dp)
-                                    .clickable(role = Role.Button, onClickLabel = "Remove image") { onRemoveImage(img.id) },
+                                modifier =
+                                    Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(26.dp)
+                                        .clickable(role = Role.Button, onClickLabel = "Remove image") { onRemoveImage(img.id) },
                             ) {
                                 Icon(
                                     Icons.Default.Close,
@@ -1088,9 +1120,10 @@ private fun ComposerPostCard(
                             altText = img.altText,
                             requireAltText = requireAltText,
                             onClick = { onEditAlt(img.id, img.altText) },
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(6.dp),
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(6.dp),
                         )
                     }
                 }
@@ -1118,14 +1151,15 @@ private fun ComposerPostCard(
                             Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = when (vid) {
-                                    is ComposerVideoState.Idle -> "Video attached"
-                                    is ComposerVideoState.Transcoding -> "Transcoding (${(vid.progress * 100).toInt()}%)"
-                                    is ComposerVideoState.Uploading -> "Uploading (${(vid.progress * 100).toInt()}%)"
-                                    is ComposerVideoState.Processing -> "Processing..."
-                                    is ComposerVideoState.Done -> "Video ready"
-                                    is ComposerVideoState.Error -> "Video error: ${vid.message}"
-                                },
+                                text =
+                                    when (vid) {
+                                        is ComposerVideoState.Idle -> "Video attached"
+                                        is ComposerVideoState.Transcoding -> "Transcoding (${(vid.progress * 100).toInt()}%)"
+                                        is ComposerVideoState.Uploading -> "Uploading (${(vid.progress * 100).toInt()}%)"
+                                        is ComposerVideoState.Processing -> "Processing..."
+                                        is ComposerVideoState.Done -> "Video ready"
+                                        is ComposerVideoState.Error -> "Video error: ${vid.message}"
+                                    },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
@@ -1160,10 +1194,11 @@ private fun ComposerPostCard(
         post.gif?.let { gif ->
             Spacer(modifier = Modifier.height(8.dp))
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .clip(RoundedCornerShape(16.dp)),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(16.dp)),
             ) {
                 AsyncImage(
                     model = gif.previewUrl,
@@ -1173,9 +1208,10 @@ private fun ComposerPostCard(
                 )
                 IconButton(
                     onClick = onRemoveGif,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
                 ) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
                         Icon(Icons.Default.Close, contentDescription = "Remove GIF", modifier = Modifier.padding(4.dp))
@@ -1185,10 +1221,11 @@ private fun ComposerPostCard(
                     altText = gif.alt,
                     requireAltText = requireAltText,
                     onClick = { onEditGifAlt(gif.alt) },
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
-                        .testTag("gif_alt_badge"),
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .testTag("gif_alt_badge"),
                 )
             }
         }
@@ -1229,16 +1266,18 @@ internal fun MentionSuggestionsStrip(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 2.dp,
         shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("mention_suggestions_strip"),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("mention_suggestions_strip"),
     ) {
         when {
             isLoading && suggestions.isEmpty() -> {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -1258,18 +1297,20 @@ internal fun MentionSuggestionsStrip(
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     items(suggestions.take(6), key = { it.did }) { profile ->
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button) { onSelectMention(profile) },
+                            modifier =
+                                Modifier
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button) { onSelectMention(profile) },
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1296,17 +1337,19 @@ internal fun MentionSuggestionsStrip(
 
             else -> {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 168.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 168.dp),
                 ) {
                     items(suggestions.take(6), key = { it.did }) { profile ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .clickable(role = Role.Button) { onSelectMention(profile) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .clickable(role = Role.Button) { onSelectMention(profile) }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -1353,14 +1396,16 @@ internal fun ComposerQuotePreviewCard(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("composer_quote_preview"),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("composer_quote_preview"),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -1448,27 +1493,30 @@ internal fun AltBadgeChip(
     modifier: Modifier = Modifier,
 ) {
     val hasAlt = altText.isNotBlank()
-    val containerColor = when {
-        hasAlt -> MaterialTheme.colorScheme.primaryContainer
-        requireAltText -> MaterialTheme.colorScheme.errorContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val contentColor = when {
-        hasAlt -> MaterialTheme.colorScheme.onPrimaryContainer
-        requireAltText -> MaterialTheme.colorScheme.onErrorContainer
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val containerColor =
+        when {
+            hasAlt -> MaterialTheme.colorScheme.primaryContainer
+            requireAltText -> MaterialTheme.colorScheme.errorContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    val contentColor =
+        when {
+            hasAlt -> MaterialTheme.colorScheme.onPrimaryContainer
+            requireAltText -> MaterialTheme.colorScheme.onErrorContainer
+            else -> MaterialTheme.colorScheme.onSurface
+        }
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = containerColor,
         contentColor = contentColor,
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clickable(
-                role = Role.Button,
-                onClickLabel = if (hasAlt) "Edit alt text: $altText" else "Add alt text",
-                onClick = onClick,
-            ),
+        modifier =
+            modifier
+                .minimumInteractiveComponentSize()
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = if (hasAlt) "Edit alt text: $altText" else "Add alt text",
+                    onClick = onClick,
+                ),
     ) {
         Text(
             text = if (hasAlt) "ALT ✓" else "+ ALT",
@@ -1488,28 +1536,32 @@ internal fun ComposerLinkPreviewCard(
     onRemoveLink: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val displayHost = remember(url, resolvedLink) {
-        val raw = resolvedLink?.uri?.ifBlank { url } ?: url
-        runCatching { raw.toUri().host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { raw }
-    }
-    val hasRichMetadata = resolvedLink != null &&
-        (resolvedLink.title.isNotBlank() || resolvedLink.description.isNotBlank() || !resolvedLink.thumbUrl.isNullOrBlank())
+    val displayHost =
+        remember(url, resolvedLink) {
+            val raw = resolvedLink?.uri?.ifBlank { url } ?: url
+            runCatching { raw.toUri().host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { raw }
+        }
+    val hasRichMetadata =
+        resolvedLink != null &&
+            (resolvedLink.title.isNotBlank() || resolvedLink.description.isNotBlank() || !resolvedLink.thumbUrl.isNullOrBlank())
 
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("composer_link_preview"),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("composer_link_preview"),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             val thumbUrl = resolvedLink?.thumbUrl?.takeIf { it.isNotBlank() }
             if (thumbUrl != null) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(148.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(148.dp),
                 ) {
                     AsyncImage(
                         model = thumbUrl,
@@ -1519,9 +1571,10 @@ internal fun ComposerLinkPreviewCard(
                     )
                     IconButton(
                         onClick = onRemoveLink,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp),
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp),
                     ) {
                         Surface(
                             shape = CircleShape,
@@ -1538,9 +1591,10 @@ internal fun ComposerLinkPreviewCard(
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, top = 10.dp, bottom = 12.dp, end = 6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, top = 10.dp, bottom = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1618,6 +1672,3 @@ internal fun ComposerLinkPreviewCard(
         }
     }
 }
-
-
-

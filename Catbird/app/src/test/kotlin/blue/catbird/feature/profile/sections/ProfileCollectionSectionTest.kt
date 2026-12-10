@@ -1,10 +1,10 @@
 package blue.catbird.feature.profile.sections
 
 import android.os.Build
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import blue.catbird.domain.model.StarterPackView
@@ -20,11 +20,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
 class ProfileCollectionSectionTest {
-
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private fun pack(uri: String, name: String, count: Int) = StarterPackView(
+    private fun pack(
+        uri: String,
+        name: String,
+        count: Int,
+    ) = StarterPackView(
         uri = uri,
         cid = "cid-$uri",
         name = name,

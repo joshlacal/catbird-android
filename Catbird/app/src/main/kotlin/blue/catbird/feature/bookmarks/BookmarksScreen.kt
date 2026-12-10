@@ -23,9 +23,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -80,11 +80,12 @@ fun BookmarksScreen(
     LaunchedEffect(uiState.recentlyRemoved) {
         val removed = uiState.recentlyRemoved ?: return@LaunchedEffect
         viewModel.consumeRemoval()
-        val result = snackbarHostState.showSnackbar(
-            message = "Bookmark removed",
-            actionLabel = "Undo",
-            duration = SnackbarDuration.Short,
-        )
+        val result =
+            snackbarHostState.showSnackbar(
+                message = "Bookmark removed",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
         if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove(removed)
     }
 
@@ -92,7 +93,10 @@ fun BookmarksScreen(
     val shouldLoadMore by remember {
         derivedStateOf {
             val total = listState.layoutInfo.totalItemsCount
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val last =
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             total > 0 && last >= total - 5
         }
     }
@@ -138,9 +142,10 @@ fun BookmarksScreen(
         when {
             uiState.isLoading && uiState.posts.isEmpty() -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(padding),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator()
@@ -148,10 +153,11 @@ fun BookmarksScreen(
             }
             uiState.posts.isEmpty() -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     CatbirdEmptyState(
@@ -167,83 +173,88 @@ fun BookmarksScreen(
                     )
                 }
             }
-            else -> PullToRefreshBox(
-                isRefreshing = uiState.isRefreshing,
-                onRefresh = viewModel::refresh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
+            else ->
+                PullToRefreshBox(
+                    isRefreshing = uiState.isRefreshing,
+                    onRefresh = viewModel::refresh,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(padding),
                 ) {
-                    items(
-                        items = uiState.posts,
-                        key = { it.uri },
-                    ) { post ->
-                        val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
-                        val handleAuthorClick = remember(post.author.did) { { onAuthorClick(post.author.did) } }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(
+                            items = uiState.posts,
+                            key = { it.uri },
+                        ) { post ->
+                            val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
+                            val handleAuthorClick = remember(post.author.did) { { onAuthorClick(post.author.did) } }
 
-                        val dismissState = rememberSwipeToDismissBoxState()
+                            val dismissState = rememberSwipeToDismissBoxState()
 
-                        SwipeToDismissBox(
-                            state = dismissState,
-                            onDismiss = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart) {
-                                    viewModel.removeBookmark(post)
-                                }
-                            },
-                            enableDismissFromStartToEnd = false,
-                            enableDismissFromEndToStart = true,
-                            backgroundContent = {
-                                val color = when (dismissState.dismissDirection) {
-                                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer
-                                    else -> Color.Transparent
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(color)
-                                        .padding(horizontal = 20.dp),
-                                    contentAlignment = Alignment.CenterEnd,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "Remove Bookmark",
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    )
-                                }
-                            },
-                        ) {
-                            PostCard(
-                                post = post,
-                                onPostClick = handlePostClick,
-                                onAuthorClick = handleAuthorClick,
-                                onRepostClick = { viewModel.toggleRepost(post) },
-                                onLikeClick = { viewModel.toggleLike(post) },
-                                onBookmark = { viewModel.removeBookmark(post) },
-                                onReplyClick = { onReplyToPost(post.uri) },
-                                onQuoteClick = { onQuotePost(post.uri) },
-                                onQuotePostClick = onPostClick,
-                                modifier = Modifier.background(MaterialTheme.colorScheme.background),
-                            )
-                        }
-                    }
-                    if (uiState.isLoadingMore) {
-                        item(key = "bookmarks-loading-more") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center,
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                onDismiss = { value ->
+                                    if (value == SwipeToDismissBoxValue.EndToStart) {
+                                        viewModel.removeBookmark(post)
+                                    }
+                                },
+                                enableDismissFromStartToEnd = false,
+                                enableDismissFromEndToStart = true,
+                                backgroundContent = {
+                                    val color =
+                                        when (dismissState.dismissDirection) {
+                                            SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer
+                                            else -> Color.Transparent
+                                        }
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxSize()
+                                                .background(color)
+                                                .padding(horizontal = 20.dp),
+                                        contentAlignment = Alignment.CenterEnd,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Delete,
+                                            contentDescription = "Remove Bookmark",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                    }
+                                },
                             ) {
-                                CircularProgressIndicator()
+                                PostCard(
+                                    post = post,
+                                    onPostClick = handlePostClick,
+                                    onAuthorClick = handleAuthorClick,
+                                    onRepostClick = { viewModel.toggleRepost(post) },
+                                    onLikeClick = { viewModel.toggleLike(post) },
+                                    onBookmark = { viewModel.removeBookmark(post) },
+                                    onReplyClick = { onReplyToPost(post.uri) },
+                                    onQuoteClick = { onQuotePost(post.uri) },
+                                    onQuotePostClick = onPostClick,
+                                    modifier = Modifier.background(MaterialTheme.colorScheme.background),
+                                )
+                            }
+                        }
+                        if (uiState.isLoadingMore) {
+                            item(key = "bookmarks-loading-more") {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator()
+                                }
                             }
                         }
                     }
                 }
-            }
         }
     }
 }

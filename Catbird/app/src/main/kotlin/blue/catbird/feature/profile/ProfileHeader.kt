@@ -11,29 +11,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -45,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -55,17 +49,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import blue.catbird.data.repository.BadgeState
 import blue.catbird.data.repository.badgeState
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
@@ -91,22 +83,24 @@ private fun DefaultProfileBanner(modifier: Modifier) {
         modifier.clipToBounds().drawWithCache {
             val width = size.width
             val height = size.height
-            val ridge = Path().apply {
-                moveTo(0f, height * 0.65f)
-                cubicTo(width * 0.22f, height * 0.12f, width * 0.45f, height * 1.25f, width * 0.72f, height * 0.52f)
-                quadraticTo(width * 0.87f, height * 0.12f, width, height * 0.31f)
-                lineTo(width, height)
-                lineTo(0f, height)
-                close()
-            }
-            val foreground = Path().apply {
-                moveTo(0f, height * 0.84f)
-                cubicTo(width * 0.24f, height * 0.27f, width * 0.46f, height * 1.37f, width * 0.81f, height * 0.73f)
-                quadraticTo(width * 0.93f, height * 0.52f, width, height * 0.54f)
-                lineTo(width, height)
-                lineTo(0f, height)
-                close()
-            }
+            val ridge =
+                Path().apply {
+                    moveTo(0f, height * 0.65f)
+                    cubicTo(width * 0.22f, height * 0.12f, width * 0.45f, height * 1.25f, width * 0.72f, height * 0.52f)
+                    quadraticTo(width * 0.87f, height * 0.12f, width, height * 0.31f)
+                    lineTo(width, height)
+                    lineTo(0f, height)
+                    close()
+                }
+            val foreground =
+                Path().apply {
+                    moveTo(0f, height * 0.84f)
+                    cubicTo(width * 0.24f, height * 0.27f, width * 0.46f, height * 1.37f, width * 0.81f, height * 0.73f)
+                    quadraticTo(width * 0.93f, height * 0.52f, width, height * 0.54f)
+                    lineTo(width, height)
+                    lineTo(0f, height)
+                    close()
+                }
             onDrawBehind {
                 drawRect(scheme.primaryContainer)
                 drawCircle(scheme.secondaryContainer, height * 0.36f, Offset(width * 0.72f, height * 0.38f))
@@ -171,9 +165,10 @@ fun ProfileHeader(
     val isFollowedBy = profile.viewer.followedBy != null
     val isLabeler = profile.associated.isLabeler
 
-    val badgeState = remember(profile.verification, hideBadgesPref) {
-        badgeState(profile.verification, hideBadges = hideBadgesPref)
-    }
+    val badgeState =
+        remember(profile.verification, hideBadgesPref) {
+            badgeState(profile.verification, hideBadges = hideBadgesPref)
+        }
 
     if (showAvatarLightbox && profile.avatarUrl != null) {
         ImageLightbox(
@@ -231,9 +226,10 @@ fun ProfileHeader(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface),
     ) {
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bannerHeight = 150.dp + statusBarTop
@@ -241,27 +237,30 @@ fun ProfileHeader(
 
         // Banner + Avatar container
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(headerContainerHeight),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(headerContainerHeight),
         ) {
             // Banner (3:1 aspect approx, 150dp)
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(bannerHeight)
-                    .clickable(
-                        enabled = !(bannerUi.blur && bannerUi.noOverride) && profile.bannerUrl != null,
-                        onClick = { showBannerLightbox = true },
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(bannerHeight)
+                        .clickable(
+                            enabled = !(bannerUi.blur && bannerUi.noOverride) && profile.bannerUrl != null,
+                            onClick = { showBannerLightbox = true },
+                        ),
             ) {
                 if (profile.bannerUrl != null) {
                     AsyncImage(
                         model = profile.bannerUrl,
                         contentDescription = "Profile banner",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(if (bannerUi.blur) Modifier.blur(24.dp) else Modifier),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .then(if (bannerUi.blur) Modifier.blur(24.dp) else Modifier),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
@@ -271,12 +270,13 @@ fun ProfileHeader(
                 // Floating back button
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .displayCutoutPadding()
-                        .padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .statusBarsPadding()
+                            .displayCutoutPadding()
+                            .padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                     colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
                 ) {
                     Icon(
@@ -287,12 +287,13 @@ fun ProfileHeader(
 
                 // Overflow menu button in top right over banner
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .displayCutoutPadding()
-                        .padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .displayCutoutPadding()
+                            .padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), CircleShape),
                 ) {
                     CompositionLocalProvider(LocalContentColor provides Color.White) {
                         menu()
@@ -302,9 +303,10 @@ fun ProfileHeader(
 
             // Avatar overlapping banner bottom-left
             Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 16.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp),
             ) {
                 LiveAvatar(
                     avatarUrl = profile.avatarUrl,
@@ -312,8 +314,9 @@ fun ProfileHeader(
                     isLive = resolvedLiveStatus.isActive,
                     displayName = profile.displayName?.ifBlank { null } ?: profile.handle,
                     isLabeler = isLabeler,
-                    modifier = Modifier
-                        .then(if (avatarUi.blur) Modifier.blur(24.dp) else Modifier),
+                    modifier =
+                        Modifier
+                            .then(if (avatarUi.blur) Modifier.blur(24.dp) else Modifier),
                     onClick = {
                         if (resolvedLiveStatus.isActive) {
                             showLiveDialog = true
@@ -327,9 +330,10 @@ fun ProfileHeader(
 
         // Content beneath banner
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -341,10 +345,11 @@ fun ProfileHeader(
                         FilledTonalButton(
                             onClick = onEditProfile,
                             shape = CircleShape,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ),
+                            colors =
+                                ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text(
@@ -356,9 +361,10 @@ fun ProfileHeader(
 
                         IconButton(
                             onClick = onInviteFriends,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
@@ -434,9 +440,10 @@ fun ProfileHeader(
                         if (profile.associated.chatAllowIncoming != "none" && !isBlocked && !isBlockedByThem) {
                             IconButton(
                                 onClick = onMessage,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                                modifier =
+                                    Modifier
+                                        .size(48.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Email,
@@ -452,10 +459,11 @@ fun ProfileHeader(
                             FilledTonalButton(
                                 onClick = onUnfollow,
                                 shape = CircleShape,
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ),
+                                colors =
+                                    ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    ),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text("Following", style = MaterialTheme.typography.labelLarge)
@@ -504,9 +512,10 @@ fun ProfileHeader(
 
             // Handle row: Follows you chip + handle
             FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -687,9 +696,10 @@ fun ProfileHeader(
     }
 }
 
-private fun formatCount(count: Int): String = when {
-    count >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", count / 1_000_000.0)
-    count >= 10_000 -> String.format(java.util.Locale.US, "%.1fK", count / 1_000.0)
-    count >= 1_000 -> String.format(java.util.Locale.US, "%,d", count)
-    else -> count.toString()
-}
+private fun formatCount(count: Int): String =
+    when {
+        count >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", count / 1_000_000.0)
+        count >= 10_000 -> String.format(java.util.Locale.US, "%.1fK", count / 1_000.0)
+        count >= 1_000 -> String.format(java.util.Locale.US, "%,d", count)
+        else -> count.toString()
+    }

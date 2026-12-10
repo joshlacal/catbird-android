@@ -76,30 +76,41 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
     @Inject lateinit var authRepository: AuthRepository
+
     @Inject lateinit var mlsInitializer: MLSInitializer
+
     @Inject lateinit var settingsRepository: SettingsRepository
+
     @Inject lateinit var biometricAuthManager: BiometricAuthManager
+
     @Inject lateinit var unreadNotificationsManager: blue.catbird.data.notifications.UnreadNotificationsManager
+
     @Inject lateinit var unreadCountsHolder: blue.catbird.data.chat.UnreadCountsHolder
+
     @Inject lateinit var accountManager: blue.catbird.data.auth.AccountManager
+
     @Inject lateinit var videoPipManager: VideoPipManager
 
     private var navController: NavHostController? = null
     private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
     private var isActivityResumed by mutableStateOf(false)
 
-    private val pipActionReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                VideoPipManager.ACTION_PIP_PLAY_PAUSE -> {
-                    videoPipManager.togglePlayPause()
-                    updatePipParams()
+    private val pipActionReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context?,
+                intent: Intent?,
+            ) {
+                when (intent?.action) {
+                    VideoPipManager.ACTION_PIP_PLAY_PAUSE -> {
+                        videoPipManager.togglePlayPause()
+                        updatePipParams()
+                    }
+                    VideoPipManager.ACTION_PIP_REWIND -> videoPipManager.seekBy(-10_000L)
+                    VideoPipManager.ACTION_PIP_FORWARD -> videoPipManager.seekBy(10_000L)
                 }
-                VideoPipManager.ACTION_PIP_REWIND -> videoPipManager.seekBy(-10_000L)
-                VideoPipManager.ACTION_PIP_FORWARD -> videoPipManager.seekBy(10_000L)
             }
         }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // P0-5: install splash screen BEFORE super.onCreate so the system shows the
@@ -113,17 +124,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Process lifecycle observer for app lock
-        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) {
-                biometricAuthManager.onAppForegrounded()
-                if (biometricAuthManager.isAppLocked.value) {
-                    triggerBiometricPrompt()
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) {
+                    biometricAuthManager.onAppForegrounded()
+                    if (biometricAuthManager.isAppLocked.value) {
+                        triggerBiometricPrompt()
+                    }
                 }
-            }
-            override fun onStop(owner: LifecycleOwner) {
-                biometricAuthManager.onAppBackgrounded()
-            }
-        })
+
+                override fun onStop(owner: LifecycleOwner) {
+                    biometricAuthManager.onAppBackgrounded()
+                }
+            },
+        )
 
         // Hold the splash until the auth state resolves (anything other than Loading).
         // This avoids a flash of "logged-out" UI while AuthRepository hydrates.
@@ -138,41 +152,48 @@ class MainActivity : AppCompatActivity() {
 
         // Feature 11: Configure display cutout mode to shortEdges on API 28+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
+            window.attributes =
+                window.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
         }
 
-        val initialDark = when (settingsRepository.themeMode) {
-            ThemeMode.LIGHT -> false
-            ThemeMode.DARK -> true
-            ThemeMode.SYSTEM -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        }
+        val initialDark =
+            when (settingsRepository.themeMode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+                ThemeMode.SYSTEM -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            }
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(
-                Color.TRANSPARENT,
-                Color.TRANSPARENT,
-            ) { initialDark },
-            navigationBarStyle = SystemBarStyle.auto(
-                Color.TRANSPARENT,
-                Color.TRANSPARENT,
-            ) { initialDark },
+            statusBarStyle =
+                SystemBarStyle.auto(
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
+                ) { initialDark },
+            navigationBarStyle =
+                SystemBarStyle.auto(
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
+                ) { initialDark },
         )
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        val permissionLauncher = registerForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-        ) { isGranted ->
-            if (isGranted) {
-                blue.catbird.workers.BskyPushTokenSyncWorker.enqueueSync(this)
+        val permissionLauncher =
+            registerForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts
+                    .RequestPermission(),
+            ) { isGranted ->
+                if (isGranted) {
+                    blue.catbird.workers.BskyPushTokenSyncWorker
+                        .enqueueSync(this)
+                }
             }
-        }
         lifecycleScope.launch {
             authRepository.authState.collect { authState ->
                 if (authState is AuthState.Authenticated) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedThisSession) {
                         if (ContextCompat.checkSelfPermission(
                                 this@MainActivity,
-                                android.Manifest.permission.POST_NOTIFICATIONS
+                                android.Manifest.permission.POST_NOTIFICATIONS,
                             ) != android.content.pm.PackageManager.PERMISSION_GRANTED
                         ) {
                             askedThisSession = true
@@ -184,16 +205,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Register PiP action broadcast receiver
-        val filter = IntentFilter().apply {
-            addAction(VideoPipManager.ACTION_PIP_PLAY_PAUSE)
-            addAction(VideoPipManager.ACTION_PIP_REWIND)
-            addAction(VideoPipManager.ACTION_PIP_FORWARD)
-        }
+        val filter =
+            IntentFilter().apply {
+                addAction(VideoPipManager.ACTION_PIP_PLAY_PAUSE)
+                addAction(VideoPipManager.ACTION_PIP_REWIND)
+                addAction(VideoPipManager.ACTION_PIP_FORWARD)
+            }
         ContextCompat.registerReceiver(
             this,
             pipActionReceiver,
             filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 
         // Observe active playback to update auto-enter and PiP controls
@@ -211,43 +233,55 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContent {
-            val themeMode by settingsRepository.observeTheme()
+            val themeMode by settingsRepository
+                .observeTheme()
                 .collectAsStateWithLifecycle(initialValue = settingsRepository.themeMode)
-            val textSize by settingsRepository.observeTextSize()
+            val textSize by settingsRepository
+                .observeTextSize()
                 .collectAsStateWithLifecycle(initialValue = settingsRepository.textSize)
-            val darkThemeStyle by settingsRepository.observeDarkThemeStyle()
+            val darkThemeStyle by settingsRepository
+                .observeDarkThemeStyle()
                 .collectAsStateWithLifecycle(initialValue = settingsRepository.darkThemeStyle)
-            val accentChoice by settingsRepository.observeAccentColor()
+            val accentChoice by settingsRepository
+                .observeAccentColor()
                 .collectAsStateWithLifecycle(initialValue = settingsRepository.accentColor)
-            val fontFamily by settingsRepository.observeFontFamily()
+            val fontFamily by settingsRepository
+                .observeFontFamily()
                 .collectAsStateWithLifecycle(initialValue = settingsRepository.fontFamily)
 
-            val darkTheme = when (themeMode) {
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-            }
-            val darkModeVariant = when (darkThemeStyle) {
-                blue.catbird.data.settings.DarkThemeStyle.DIM -> blue.catbird.theme.DarkThemeMode.Dim
-                blue.catbird.data.settings.DarkThemeStyle.DARK -> blue.catbird.theme.DarkThemeMode.TrueBlack
-            }
+            val darkTheme =
+                when (themeMode) {
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                }
+            val darkModeVariant =
+                when (darkThemeStyle) {
+                    blue.catbird.data.settings.DarkThemeStyle.DIM -> blue.catbird.theme.DarkThemeMode.Dim
+                    blue.catbird.data.settings.DarkThemeStyle.DARK -> blue.catbird.theme.DarkThemeMode.TrueBlack
+                }
             val isDynamicColor = accentChoice is blue.catbird.data.settings.AccentChoice.Dynamic
-            val accentColor = when (val choice = accentChoice) {
-                is blue.catbird.data.settings.AccentChoice.Dynamic -> blue.catbird.theme.AccentColor.Catbird
-                is blue.catbird.data.settings.AccentChoice.Brand -> blue.catbird.theme.AccentColor.fromTokenKey(choice.tokenKey)
-            }
+            val accentColor =
+                when (val choice = accentChoice) {
+                    is blue.catbird.data.settings.AccentChoice.Dynamic -> blue.catbird.theme.AccentColor.Catbird
+                    is blue.catbird.data.settings.AccentChoice.Brand ->
+                        blue.catbird.theme.AccentColor
+                            .fromTokenKey(choice.tokenKey)
+                }
 
             // Feature 11: Dynamically synchronize system bar styles with theme changes
             DisposableEffect(darkTheme) {
                 enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(
-                        Color.TRANSPARENT,
-                        Color.TRANSPARENT,
-                    ) { darkTheme },
-                    navigationBarStyle = SystemBarStyle.auto(
-                        Color.TRANSPARENT,
-                        Color.TRANSPARENT,
-                    ) { darkTheme },
+                    statusBarStyle =
+                        SystemBarStyle.auto(
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
+                        ) { darkTheme },
+                    navigationBarStyle =
+                        SystemBarStyle.auto(
+                            Color.TRANSPARENT,
+                            Color.TRANSPARENT,
+                        ) { darkTheme },
                 )
                 onDispose {}
             }
@@ -263,10 +297,11 @@ class MainActivity : AppCompatActivity() {
             ) {
                 val baseDensity = LocalDensity.current
                 CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = baseDensity.density,
-                        fontScale = baseDensity.fontScale * textSize.scale,
-                    ),
+                    LocalDensity provides
+                        Density(
+                            density = baseDensity.density,
+                            fontScale = baseDensity.fontScale * textSize.scale,
+                        ),
                     LocalVideoPipManager provides videoPipManager,
                 ) {
                     val authState by authRepository.authState.collectAsStateWithLifecycle()
@@ -290,9 +325,10 @@ class MainActivity : AppCompatActivity() {
                         }
 
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .semantics { testTagsAsResourceId = true }
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .semantics { testTagsAsResourceId = true },
                         ) {
                             CatbirdScaffold(
                                 navController = controller,
@@ -305,7 +341,7 @@ class MainActivity : AppCompatActivity() {
 
                             if (isAppLocked) {
                                 AppLockOverlay(
-                                    onUnlockClick = { triggerBiometricPrompt() }
+                                    onUnlockClick = { triggerBiometricPrompt() },
                                 )
                             }
                         }
@@ -353,11 +389,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun triggerBiometricPrompt() {
         lifecycleScope.launch {
-            val result = BiometricPromptHelper.authenticate(
-                activity = this@MainActivity,
-                title = "Unlock Catbird",
-                subtitle = "Confirm biometric or device credential"
-            )
+            val result =
+                BiometricPromptHelper.authenticate(
+                    activity = this@MainActivity,
+                    title = "Unlock Catbird",
+                    subtitle = "Confirm biometric or device credential",
+                )
             if (result is BiometricPromptHelper.AuthResult.Success) {
                 biometricAuthManager.unlockApp()
                 tryExecutePendingDeepLink()
@@ -399,10 +436,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun tryExecutePendingDeepLink() {
         val result = pendingDeepLink ?: return
-        val route = result.route ?: run {
-            pendingDeepLink = null
-            return
-        }
+        val route =
+            result.route ?: run {
+                pendingDeepLink = null
+                return
+            }
         val controller = navController ?: return
         val currentAuthState = authRepository.authState.value
         if (!canExecuteDeepLinkNavigation(
@@ -439,12 +477,13 @@ class MainActivity : AppCompatActivity() {
                     pendingDeepLink = result
                     return@launch
                 }
-                val switched = try {
-                    authRepository.switchAccount(requiredDid).isSuccess
-                } catch (e: Exception) {
-                    Timber.e(e, "Failed to switch account for notification deep link")
-                    false
-                }
+                val switched =
+                    try {
+                        authRepository.switchAccount(requiredDid).isSuccess
+                    } catch (e: Exception) {
+                        Timber.e(e, "Failed to switch account for notification deep link")
+                        false
+                    }
                 if (!switched) {
                     Timber.w("Skipping notification navigation because account switch to %s failed", requiredDid)
                     return@launch
@@ -493,7 +532,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPictureInPictureModeChanged(
         isInPictureInPictureMode: Boolean,
-        newConfig: Configuration
+        newConfig: Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         videoPipManager.onPipModeChanged(isInPictureInPictureMode)
@@ -503,7 +542,8 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         try {
             unregisterReceiver(pipActionReceiver)
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+        }
     }
 
     companion object {
@@ -567,7 +607,15 @@ class MainActivity : AppCompatActivity() {
             }
             val did = Routes.decodeRouteParam(rawDid).trim()
             val rkey = Routes.decodeRouteParam(rawRkey).trim()
-            if (did.isEmpty() || rkey.isEmpty() || did == "." || did == ".." || rkey == "." || rkey == ".." || did.contains('/') || rkey.contains('/')) {
+            if (did.isEmpty() ||
+                rkey.isEmpty() ||
+                did == "." ||
+                did == ".." ||
+                rkey == "." ||
+                rkey == ".." ||
+                did.contains('/') ||
+                rkey.contains('/')
+            ) {
                 return null
             }
             val atUri = "at://$did/app.bsky.graph.starterpack/$rkey"

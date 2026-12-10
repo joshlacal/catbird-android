@@ -47,7 +47,6 @@ import java.nio.charset.StandardCharsets
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
 class Tier1Features01To04Test {
-
     private lateinit var testContext: E2ETestContext
 
     @Before
@@ -139,45 +138,46 @@ class Tier1Features01To04Test {
     }
 
     @Test
-    fun test2_3_DynamicDaoDelegationEvaluatesPerInvocation() = runTest(testContext.testDispatcher) {
-        val dao = testContext.blueskyConversationDao
-        dao.upsert(
-            BlueskyConversationEntity(
-                convoId = "shared-convo-id",
-                ownerDid = "did:plc:alice",
-                title = "Alice View",
-                lastMessagePreview = "hi alice",
-                lastActivityAt = 100L,
-                unreadCount = 1,
-                avatarUrl = null,
-                isMuted = false,
-                convoJson = "{}",
-                updatedAt = 100L,
+    fun test2_3_DynamicDaoDelegationEvaluatesPerInvocation() =
+        runTest(testContext.testDispatcher) {
+            val dao = testContext.blueskyConversationDao
+            dao.upsert(
+                BlueskyConversationEntity(
+                    convoId = "shared-convo-id",
+                    ownerDid = "did:plc:alice",
+                    title = "Alice View",
+                    lastMessagePreview = "hi alice",
+                    lastActivityAt = 100L,
+                    unreadCount = 1,
+                    avatarUrl = null,
+                    isMuted = false,
+                    convoJson = "{}",
+                    updatedAt = 100L,
+                ),
             )
-        )
-        dao.upsert(
-            BlueskyConversationEntity(
-                convoId = "shared-convo-id",
-                ownerDid = "did:plc:charlie",
-                title = "Charlie View",
-                lastMessagePreview = "hi charlie",
-                lastActivityAt = 200L,
-                unreadCount = 0,
-                avatarUrl = null,
-                isMuted = false,
-                convoJson = "{}",
-                updatedAt = 200L,
+            dao.upsert(
+                BlueskyConversationEntity(
+                    convoId = "shared-convo-id",
+                    ownerDid = "did:plc:charlie",
+                    title = "Charlie View",
+                    lastMessagePreview = "hi charlie",
+                    lastActivityAt = 200L,
+                    unreadCount = 0,
+                    avatarUrl = null,
+                    isMuted = false,
+                    convoJson = "{}",
+                    updatedAt = 200L,
+                ),
             )
-        )
 
-        testContext.switchAccount("did:plc:alice")
-        val aliceRow = dao.getByConvoId(testContext.currentDidFlow.value!!, "shared-convo-id")
-        testContext.switchAccount("did:plc:charlie")
-        val charlieRow = dao.getByConvoId(testContext.currentDidFlow.value!!, "shared-convo-id")
+            testContext.switchAccount("did:plc:alice")
+            val aliceRow = dao.getByConvoId(testContext.currentDidFlow.value!!, "shared-convo-id")
+            testContext.switchAccount("did:plc:charlie")
+            val charlieRow = dao.getByConvoId(testContext.currentDidFlow.value!!, "shared-convo-id")
 
-        assertEquals("Alice View", aliceRow?.title)
-        assertEquals("Charlie View", charlieRow?.title)
-    }
+            assertEquals("Alice View", aliceRow?.title)
+            assertEquals("Charlie View", charlieRow?.title)
+        }
 
     @Test
     fun test2_4_DatabaseProviderCachesPerTenantAndClearsOnLogout() {
@@ -195,25 +195,26 @@ class Tier1Features01To04Test {
     }
 
     @Test
-    fun test2_5_MultiTenantCrossTenantLeakagePrevention() = runTest(testContext.testDispatcher) {
-        // Inspect the per-account pending rows before the network can drain them.
-        testContext.networkMonitor.setOnline(false)
-        val draftAlice = E2EMockData.createDraftPost(text = "Alice private post")
-        val draftBob = E2EMockData.createDraftPost(text = "Bob private post")
+    fun test2_5_MultiTenantCrossTenantLeakagePrevention() =
+        runTest(testContext.testDispatcher) {
+            // Inspect the per-account pending rows before the network can drain them.
+            testContext.networkMonitor.setOnline(false)
+            val draftAlice = E2EMockData.createDraftPost(text = "Alice private post")
+            val draftBob = E2EMockData.createDraftPost(text = "Bob private post")
 
-        val actionAliceId = testContext.outboxManager.enqueuePost(draftAlice, "did:plc:alice")
-        val actionBobId = testContext.outboxManager.enqueuePost(draftBob, "did:plc:bob")
-        advanceUntilIdle()
+            val actionAliceId = testContext.outboxManager.enqueuePost(draftAlice, "did:plc:alice")
+            val actionBobId = testContext.outboxManager.enqueuePost(draftBob, "did:plc:bob")
+            advanceUntilIdle()
 
-        val aliceActions = testContext.outboxDao.getAllActions("did:plc:alice")
-        val bobActions = testContext.outboxDao.getAllActions("did:plc:bob")
+            val aliceActions = testContext.outboxDao.getAllActions("did:plc:alice")
+            val bobActions = testContext.outboxDao.getAllActions("did:plc:bob")
 
-        assertEquals(1, aliceActions.size)
-        assertEquals(1, bobActions.size)
-        assertEquals(actionAliceId, aliceActions[0].id)
-        assertEquals(actionBobId, bobActions[0].id)
-        assertFalse("Alice cannot see Bob actions", aliceActions.any { it.id == actionBobId })
-    }
+            assertEquals(1, aliceActions.size)
+            assertEquals(1, bobActions.size)
+            assertEquals(actionAliceId, aliceActions[0].id)
+            assertEquals(actionBobId, bobActions[0].id)
+            assertFalse("Alice cannot see Bob actions", aliceActions.any { it.id == actionBobId })
+        }
 
     // ==========================================
     // Feature 3: Outbox Dispatch Bug Fix (>=5 Tests)
@@ -221,11 +222,12 @@ class Tier1Features01To04Test {
 
     @Test
     fun test3_1_SendBskyDmPayloadDeserializationContract() {
-        val payload = MessageOutboxPayload(
-            conversationId = "convo_bsky_123",
-            text = "Hello via Bluesky DM",
-            replyToId = null
-        )
+        val payload =
+            MessageOutboxPayload(
+                conversationId = "convo_bsky_123",
+                text = "Hello via Bluesky DM",
+                replyToId = null,
+            )
         val jsonStr = testContext.json.encodeToString(payload)
         val decoded = testContext.json.decodeFromString<MessageOutboxPayload>(jsonStr)
         assertEquals("convo_bsky_123", decoded.conversationId)
@@ -233,139 +235,153 @@ class Tier1Features01To04Test {
     }
 
     @Test
-    fun test3_2_SendMlsMessageRoutesToMlsMessageProcessor() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any(), any()) } returns mockk(relaxed = true)
-        coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any()) } returns mockk(relaxed = true)
+    fun test3_2_SendMlsMessageRoutesToMlsMessageProcessor() =
+        runTest(testContext.testDispatcher) {
+            coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any(), any()) } returns mockk(relaxed = true)
+            coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any()) } returns mockk(relaxed = true)
 
-        val action = OutboxEntity(
-            id = "mls_msg_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.SEND_MLS_MESSAGE,
-            payloadJson = testContext.json.encodeToString(MessageOutboxPayload("conv_mls_99", "MLS secret text")),
-            createdAt = 100L,
-            scheduledAt = 100L,
-            status = OutboxStatus.PENDING,
-            idempotencyKey = "key_mls_1"
-        )
-        testContext.outboxDao.insertAction(action)
-        val result = testContext.outboxManager.drainQueue("did:plc:alice")
-        advanceUntilIdle()
+            val action =
+                OutboxEntity(
+                    id = "mls_msg_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.SEND_MLS_MESSAGE,
+                    payloadJson = testContext.json.encodeToString(MessageOutboxPayload("conv_mls_99", "MLS secret text")),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    idempotencyKey = "key_mls_1",
+                )
+            testContext.outboxDao.insertAction(action)
+            val result = testContext.outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
 
-        assertEquals(1, result.succeeded)
-        coVerify(exactly = 1) { testContext.mlsMessageProcessor.sendMessage("conv_mls_99", "MLS secret text") }
-    }
-
-    @Test
-    fun test3_3_CreatePostRoutesToPostingService() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/1")
-
-        val action = OutboxEntity(
-            id = "post_act_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.CREATE_POST,
-            payloadJson = testContext.json.encodeToString(PostOutboxPayload("Hello world from outbox")),
-            createdAt = 100L,
-            scheduledAt = 100L,
-            status = OutboxStatus.PENDING,
-            idempotencyKey = "key_post_1"
-        )
-        testContext.outboxDao.insertAction(action)
-        val result = testContext.outboxManager.drainQueue("did:plc:alice")
-        advanceUntilIdle()
-
-        assertEquals(1, result.succeeded)
-        coVerify(exactly = 1) { testContext.postingService.createPost(any(), any(), any(), any()) }
-    }
+            assertEquals(1, result.succeeded)
+            coVerify(exactly = 1) { testContext.mlsMessageProcessor.sendMessage("conv_mls_99", "MLS secret text") }
+        }
 
     @Test
-    fun test3_4_LikeAndRepostRouteToPostInteractionService() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.postInteractionService.like(any(), any()) } returns Result.success("at://like/1")
-        coEvery { testContext.postInteractionService.repost(any(), any()) } returns Result.success("at://repost/1")
+    fun test3_3_CreatePostRoutesToPostingService() =
+        runTest(testContext.testDispatcher) {
+            coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/1")
 
-        testContext.networkMonitor.setOnline(false)
-        val likeAction = OutboxEntity(
-            id = "like_act_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.LIKE_POST,
-            payloadJson = testContext.json.encodeToString(InteractionOutboxPayload(E2EMockData.POST_URI_1, E2EMockData.POST_CID_1)),
-            createdAt = 100L,
-            scheduledAt = 100L,
-            status = OutboxStatus.PENDING,
-            idempotencyKey = "key_like_1"
-        )
-        val repostAction = OutboxEntity(
-            id = "repost_act_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.REPOST,
-            payloadJson = testContext.json.encodeToString(InteractionOutboxPayload(E2EMockData.POST_URI_2, E2EMockData.POST_CID_2)),
-            createdAt = 200L,
-            scheduledAt = 200L,
-            status = OutboxStatus.PENDING,
-            idempotencyKey = "key_repost_1"
-        )
-        testContext.outboxDao.insertAction(likeAction)
-        testContext.outboxDao.insertAction(repostAction)
+            val action =
+                OutboxEntity(
+                    id = "post_act_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.CREATE_POST,
+                    payloadJson = testContext.json.encodeToString(PostOutboxPayload("Hello world from outbox")),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    idempotencyKey = "key_post_1",
+                )
+            testContext.outboxDao.insertAction(action)
+            val result = testContext.outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
 
-        testContext.networkMonitor.setOnline(true)
-        val result = testContext.outboxManager.drainQueue("did:plc:alice")
-        advanceUntilIdle()
-
-        assertEquals(2, result.succeeded)
-        coVerify(exactly = 1) { testContext.postInteractionService.like(E2EMockData.POST_URI_1, E2EMockData.POST_CID_1) }
-        coVerify(exactly = 1) { testContext.postInteractionService.repost(E2EMockData.POST_URI_2, E2EMockData.POST_CID_2) }
-    }
+            assertEquals(1, result.succeeded)
+            coVerify(exactly = 1) { testContext.postingService.createPost(any(), any(), any(), any()) }
+        }
 
     @Test
-    fun test3_5_UnlikeAndUnrepostRouteToPostInteractionService() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.postInteractionService.unlike(any()) } returns Result.success(Unit)
-        coEvery { testContext.postInteractionService.unrepost(any()) } returns Result.success(Unit)
+    fun test3_4_LikeAndRepostRouteToPostInteractionService() =
+        runTest(testContext.testDispatcher) {
+            coEvery { testContext.postInteractionService.like(any(), any()) } returns Result.success("at://like/1")
+            coEvery { testContext.postInteractionService.repost(any(), any()) } returns Result.success("at://repost/1")
 
-        testContext.networkMonitor.setOnline(false)
-        val unlikeAction = OutboxEntity(
-            id = "unlike_act_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.UNLIKE_POST,
-            payloadJson = testContext.json.encodeToString(InteractionOutboxPayload(postUri = "", recordUri = "at://alice/like/1")),
-            createdAt = 100L,
-            scheduledAt = 100L,
-            status = OutboxStatus.PENDING,
-            idempotencyKey = "key_unlike_1"
-        )
-        val unrepostAction = OutboxEntity(
-            id = "unrepost_act_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.UNREPOST,
-            payloadJson = testContext.json.encodeToString(InteractionOutboxPayload(postUri = "", recordUri = "at://alice/repost/1")),
-            createdAt = 200L,
-            scheduledAt = 200L,
-            status = OutboxStatus.PENDING,
-            idempotencyKey = "key_unrepost_1"
-        )
-        testContext.outboxDao.insertAction(unlikeAction)
-        testContext.outboxDao.insertAction(unrepostAction)
+            testContext.networkMonitor.setOnline(false)
+            val likeAction =
+                OutboxEntity(
+                    id = "like_act_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.LIKE_POST,
+                    payloadJson = testContext.json.encodeToString(InteractionOutboxPayload(E2EMockData.POST_URI_1, E2EMockData.POST_CID_1)),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    idempotencyKey = "key_like_1",
+                )
+            val repostAction =
+                OutboxEntity(
+                    id = "repost_act_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.REPOST,
+                    payloadJson = testContext.json.encodeToString(InteractionOutboxPayload(E2EMockData.POST_URI_2, E2EMockData.POST_CID_2)),
+                    createdAt = 200L,
+                    scheduledAt = 200L,
+                    status = OutboxStatus.PENDING,
+                    idempotencyKey = "key_repost_1",
+                )
+            testContext.outboxDao.insertAction(likeAction)
+            testContext.outboxDao.insertAction(repostAction)
 
-        testContext.networkMonitor.setOnline(true)
-        val result = testContext.outboxManager.drainQueue("did:plc:alice")
-        advanceUntilIdle()
+            testContext.networkMonitor.setOnline(true)
+            val result = testContext.outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
 
-        assertEquals(2, result.succeeded)
-        coVerify(exactly = 1) { testContext.postInteractionService.unlike("at://alice/like/1") }
-        coVerify(exactly = 1) { testContext.postInteractionService.unrepost("at://alice/repost/1") }
-    }
+            assertEquals(2, result.succeeded)
+            coVerify(exactly = 1) { testContext.postInteractionService.like(E2EMockData.POST_URI_1, E2EMockData.POST_CID_1) }
+            coVerify(exactly = 1) { testContext.postInteractionService.repost(E2EMockData.POST_URI_2, E2EMockData.POST_CID_2) }
+        }
+
+    @Test
+    fun test3_5_UnlikeAndUnrepostRouteToPostInteractionService() =
+        runTest(testContext.testDispatcher) {
+            coEvery { testContext.postInteractionService.unlike(any()) } returns Result.success(Unit)
+            coEvery { testContext.postInteractionService.unrepost(any()) } returns Result.success(Unit)
+
+            testContext.networkMonitor.setOnline(false)
+            val unlikeAction =
+                OutboxEntity(
+                    id = "unlike_act_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.UNLIKE_POST,
+                    payloadJson = testContext.json.encodeToString(InteractionOutboxPayload(postUri = "", recordUri = "at://alice/like/1")),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    idempotencyKey = "key_unlike_1",
+                )
+            val unrepostAction =
+                OutboxEntity(
+                    id = "unrepost_act_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.UNREPOST,
+                    payloadJson =
+                        testContext.json.encodeToString(
+                            InteractionOutboxPayload(postUri = "", recordUri = "at://alice/repost/1"),
+                        ),
+                    createdAt = 200L,
+                    scheduledAt = 200L,
+                    status = OutboxStatus.PENDING,
+                    idempotencyKey = "key_unrepost_1",
+                )
+            testContext.outboxDao.insertAction(unlikeAction)
+            testContext.outboxDao.insertAction(unrepostAction)
+
+            testContext.networkMonitor.setOnline(true)
+            val result = testContext.outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
+
+            assertEquals(2, result.succeeded)
+            coVerify(exactly = 1) { testContext.postInteractionService.unlike("at://alice/like/1") }
+            coVerify(exactly = 1) { testContext.postInteractionService.unrepost("at://alice/repost/1") }
+        }
 
     // ==========================================
     // Feature 4: Unit Test Suite Remediation (>=5 Tests)
     // ==========================================
 
     @Test
-    fun test4_1_ChatEventBusSubscriptionSafety() = runTest(testContext.testDispatcher) {
-        val eventFlow = MutableSharedFlow<String>(replay = 2)
-        eventFlow.emit("event_1")
-        eventFlow.emit("event_2")
+    fun test4_1_ChatEventBusSubscriptionSafety() =
+        runTest(testContext.testDispatcher) {
+            val eventFlow = MutableSharedFlow<String>(replay = 2)
+            eventFlow.emit("event_1")
+            eventFlow.emit("event_2")
 
-        val first = eventFlow.first()
-        assertEquals("event_1", first)
-    }
+            val first = eventFlow.first()
+            assertEquals("event_1", first)
+        }
 
     @Test
     fun test4_2_MockTypeCastingAndNullabilitySafety() {
@@ -376,48 +392,52 @@ class Tier1Features01To04Test {
     }
 
     @Test
-    fun test4_3_AppDatabaseInMemoryRoomTransactionIntegrity() = runTest(testContext.testDispatcher) {
-        val dao = testContext.outboxDao
-        val entity = OutboxEntity(
-            id = "tx_test_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.CREATE_POST,
-            payloadJson = "{}",
-            idempotencyKey = "tx_key_1"
-        )
-        dao.insertAction(entity)
-        val fetched = dao.getActionById("tx_test_1")
-        assertNotNull(fetched)
-        assertEquals("tx_test_1", fetched!!.id)
+    fun test4_3_AppDatabaseInMemoryRoomTransactionIntegrity() =
+        runTest(testContext.testDispatcher) {
+            val dao = testContext.outboxDao
+            val entity =
+                OutboxEntity(
+                    id = "tx_test_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.CREATE_POST,
+                    payloadJson = "{}",
+                    idempotencyKey = "tx_key_1",
+                )
+            dao.insertAction(entity)
+            val fetched = dao.getActionById("tx_test_1")
+            assertNotNull(fetched)
+            assertEquals("tx_test_1", fetched!!.id)
 
-        dao.deleteAction("tx_test_1")
-        assertNull(dao.getActionById("tx_test_1"))
-    }
-
-    @Test
-    fun test4_4_CoroutinesVirtualTimeStepping() = runTest(testContext.testDispatcher) {
-        var completed = false
-        testContext.testScope.launch {
-            kotlinx.coroutines.delay(5000)
-            completed = true
+            dao.deleteAction("tx_test_1")
+            assertNull(dao.getActionById("tx_test_1"))
         }
 
-        assertFalse("Should not be completed immediately", completed)
-        testContext.testScope.testScheduler.advanceTimeBy(5001)
-        assertTrue("Should be completed after advancing virtual time", completed)
-    }
+    @Test
+    fun test4_4_CoroutinesVirtualTimeStepping() =
+        runTest(testContext.testDispatcher) {
+            var completed = false
+            testContext.testScope.launch {
+                kotlinx.coroutines.delay(5000)
+                completed = true
+            }
+
+            assertFalse("Should not be completed immediately", completed)
+            testContext.testScope.testScheduler.advanceTimeBy(5001)
+            assertTrue("Should be completed after advancing virtual time", completed)
+        }
 
     @Test
-    fun test4_5_FakeNetworkMonitorStateTransitionSafety() = runTest(testContext.testDispatcher) {
-        val monitor = testContext.networkMonitor
-        assertTrue(monitor.isCurrentlyOnline())
+    fun test4_5_FakeNetworkMonitorStateTransitionSafety() =
+        runTest(testContext.testDispatcher) {
+            val monitor = testContext.networkMonitor
+            assertTrue(monitor.isCurrentlyOnline())
 
-        monitor.setOnline(false)
-        assertFalse(monitor.isCurrentlyOnline())
-        assertFalse(monitor.isOnline.first())
+            monitor.setOnline(false)
+            assertFalse(monitor.isCurrentlyOnline())
+            assertFalse(monitor.isOnline.first())
 
-        monitor.setOnline(true)
-        assertTrue(monitor.isCurrentlyOnline())
-        assertTrue(monitor.isOnline.first())
-    }
+            monitor.setOnline(true)
+            assertTrue(monitor.isCurrentlyOnline())
+            assertTrue(monitor.isOnline.first())
+        }
 }

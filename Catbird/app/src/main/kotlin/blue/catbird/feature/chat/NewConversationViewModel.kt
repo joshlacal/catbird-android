@@ -54,231 +54,240 @@ internal const val CHECK_DM_AVAILABILITY_FAILED_MESSAGE =
     "Couldn't check whether this person can receive messages. Check your connection and try again."
 
 @HiltViewModel
-class NewConversationViewModel @Inject constructor(
-    private val searchRepository: SearchRepository,
-    private val blueskyRepository: BlueskyConversationRepository,
-    private val mlsClient: MLSClient,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    private val mlsSdkManager: MlsSdkManager? = null,
-) : ViewModel() {
+class NewConversationViewModel
+    @Inject
+    constructor(
+        private val searchRepository: SearchRepository,
+        private val blueskyRepository: BlueskyConversationRepository,
+        private val mlsClient: MLSClient,
+        @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+        private val mlsSdkManager: MlsSdkManager? = null,
+    ) : ViewModel() {
+        private val _uiState = MutableStateFlow(NewConversationUiState())
+        val uiState: StateFlow<NewConversationUiState> = _uiState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(NewConversationUiState())
-    val uiState: StateFlow<NewConversationUiState> = _uiState.asStateFlow()
+        private var searchJob: Job? = null
 
-    private var searchJob: Job? = null
+        /**
+         * Set once the user picks a chat type, searches or selects someone. Until then the chat
+         * type follows encrypted-chat availability; after it, nothing changes the type under them.
+         */
+        private var userCommitted = false
 
-    /**
-     * Set once the user picks a chat type, searches or selects someone. Until then the chat
-     * type follows encrypted-chat availability; after it, nothing changes the type under them.
-     */
-    private var userCommitted = false
-
-    init {
-        mlsSdkManager?.let { manager ->
-            viewModelScope.launch {
-                combine(manager.mlsEnabledFlow, manager.spacesStatusFlow) { enabled, status ->
-                    when {
-                        !enabled -> false to ENCRYPTED_CHAT_OFF_MESSAGE
-                        !status.eligible -> false to EncryptedChatCopy.eligibilityMessage(status)
-                        else -> true to null
-                    }
-                }.collect { (available, message) -> applyEncryptedAvailability(available, message) }
+        init {
+            mlsSdkManager?.let { manager ->
+                viewModelScope.launch {
+                    combine(manager.mlsEnabledFlow, manager.spacesStatusFlow) { enabled, status ->
+                        when {
+                            !enabled -> false to ENCRYPTED_CHAT_OFF_MESSAGE
+                            !status.eligible -> false to EncryptedChatCopy.eligibilityMessage(status)
+                            else -> true to null
+                        }
+                    }.collect { (available, message) -> applyEncryptedAvailability(available, message) }
+                }
             }
         }
-    }
 
-    private fun applyEncryptedAvailability(available: Boolean, message: String?) {
-        _uiState.update {
-            it.copy(encryptedAvailable = available, encryptedUnavailableMessage = message)
-        }
-        if (!userCommitted) {
-            val defaultKind = if (available) ChatKind.MLS else ChatKind.BLUESKY
-            if (_uiState.value.kind != defaultKind) resetForKind(defaultKind)
-        }
-    }
-
-    fun setKind(kind: ChatKind) {
-        userCommitted = true
-        resetForKind(kind)
-    }
-
-    private fun resetForKind(kind: ChatKind) {
-        _uiState.update {
-            it.copy(
-                kind = kind,
-                query = "",
-                searchResults = emptyList(),
-                bskySearchResults = emptyList(),
-                selectedParticipants = emptyList(),
-                error = null,
-            )
-        }
-    }
-
-    fun updateQuery(query: String) {
-        if (query.isNotEmpty()) userCommitted = true
-        _uiState.update { it.copy(query = query) }
-        searchJob?.cancel()
-        if (query.length < 2) {
-            _uiState.update { it.copy(searchResults = emptyList(), bskySearchResults = emptyList(), isSearching = false) }
-            return
-        }
-        searchJob = viewModelScope.launch {
-            delay(300) // debounce
-            _uiState.update { it.copy(isSearching = true) }
-            if (_uiState.value.kind == ChatKind.BLUESKY) {
-                blueskyRepository.searchUsers(query, limit = 15)
-                    .onSuccess { results ->
-                        _uiState.update {
-                            it.copy(
-                                bskySearchResults = results,
-                                isSearching = false,
-                            )
-                        }
-                    }
-                    .onFailure {
-                        _uiState.update { it.copy(isSearching = false) }
-                    }
-            } else {
-                searchRepository.searchActorsTypeahead(query, limit = 10)
-                    .onSuccess { results ->
-                        val selectedDids = _uiState.value.selectedParticipants.map { it.did }.toSet()
-                        _uiState.update {
-                            it.copy(
-                                searchResults = results.filter { r -> r.did !in selectedDids },
-                                isSearching = false,
-                            )
-                        }
-                    }
-                    .onFailure {
-                        _uiState.update { it.copy(isSearching = false) }
-                    }
+        private fun applyEncryptedAvailability(
+            available: Boolean,
+            message: String?,
+        ) {
+            _uiState.update {
+                it.copy(encryptedAvailable = available, encryptedUnavailableMessage = message)
+            }
+            if (!userCommitted) {
+                val defaultKind = if (available) ChatKind.MLS else ChatKind.BLUESKY
+                if (_uiState.value.kind != defaultKind) resetForKind(defaultKind)
             }
         }
-    }
 
-    fun selectParticipant(profile: TypeaheadProfile) {
-        userCommitted = true
-        val current = _uiState.value
-        if (current.selectedParticipants.any { it.did == profile.did }) return
-        _uiState.update {
-            current.copy(
-                selectedParticipants = current.selectedParticipants + profile,
-                searchResults = current.searchResults.filter { it.did != profile.did },
-                query = "",
-            )
+        fun setKind(kind: ChatKind) {
+            userCommitted = true
+            resetForKind(kind)
         }
-    }
 
-    fun removeParticipant(did: String) {
-        val current = _uiState.value
-        _uiState.update {
-            current.copy(
-                selectedParticipants = current.selectedParticipants.filter { it.did != did },
-            )
+        private fun resetForKind(kind: ChatKind) {
+            _uiState.update {
+                it.copy(
+                    kind = kind,
+                    query = "",
+                    searchResults = emptyList(),
+                    bskySearchResults = emptyList(),
+                    selectedParticipants = emptyList(),
+                    error = null,
+                )
+            }
         }
-    }
 
-    fun updateGroupName(name: String) {
-        _uiState.update { it.copy(groupName = name) }
-    }
-
-    fun startBlueskyDm(did: String) {
-        if (_uiState.value.isCreating) return
-        _uiState.update { it.copy(isCreating = true, error = null) }
-
-        viewModelScope.launch {
-            blueskyRepository.getConvoAvailability(listOf(did)).fold(
-                onSuccess = { availability ->
-                    if (availability.existingConvo != null) {
-                        _uiState.update {
-                            it.copy(
-                                isCreating = false,
-                                createdBlueskyConvoId = availability.existingConvo.id,
-                            )
-                        }
-                    } else if (availability.canChat) {
-                        blueskyRepository.getOrCreateConversation(listOf(did)).fold(
-                            onSuccess = { convo ->
+        fun updateQuery(query: String) {
+            if (query.isNotEmpty()) userCommitted = true
+            _uiState.update { it.copy(query = query) }
+            searchJob?.cancel()
+            if (query.length < 2) {
+                _uiState.update { it.copy(searchResults = emptyList(), bskySearchResults = emptyList(), isSearching = false) }
+                return
+            }
+            searchJob =
+                viewModelScope.launch {
+                    delay(300) // debounce
+                    _uiState.update { it.copy(isSearching = true) }
+                    if (_uiState.value.kind == ChatKind.BLUESKY) {
+                        blueskyRepository
+                            .searchUsers(query, limit = 15)
+                            .onSuccess { results ->
                                 _uiState.update {
                                     it.copy(
-                                        isCreating = false,
-                                        createdBlueskyConvoId = convo.id,
+                                        bskySearchResults = results,
+                                        isSearching = false,
                                     )
                                 }
-                            },
-                            onFailure = { err ->
-                                Timber.e(err, "Failed to create conversation with $did")
-                                _uiState.update {
-                                    it.copy(
-                                        isCreating = false,
-                                        error = START_DM_FAILED_MESSAGE,
-                                    )
-                                }
+                            }.onFailure {
+                                _uiState.update { it.copy(isSearching = false) }
                             }
-                        )
                     } else {
+                        searchRepository
+                            .searchActorsTypeahead(query, limit = 10)
+                            .onSuccess { results ->
+                                val selectedDids =
+                                    _uiState.value.selectedParticipants
+                                        .map { it.did }
+                                        .toSet()
+                                _uiState.update {
+                                    it.copy(
+                                        searchResults = results.filter { r -> r.did !in selectedDids },
+                                        isSearching = false,
+                                    )
+                                }
+                            }.onFailure {
+                                _uiState.update { it.copy(isSearching = false) }
+                            }
+                    }
+                }
+        }
+
+        fun selectParticipant(profile: TypeaheadProfile) {
+            userCommitted = true
+            val current = _uiState.value
+            if (current.selectedParticipants.any { it.did == profile.did }) return
+            _uiState.update {
+                current.copy(
+                    selectedParticipants = current.selectedParticipants + profile,
+                    searchResults = current.searchResults.filter { it.did != profile.did },
+                    query = "",
+                )
+            }
+        }
+
+        fun removeParticipant(did: String) {
+            val current = _uiState.value
+            _uiState.update {
+                current.copy(
+                    selectedParticipants = current.selectedParticipants.filter { it.did != did },
+                )
+            }
+        }
+
+        fun updateGroupName(name: String) {
+            _uiState.update { it.copy(groupName = name) }
+        }
+
+        fun startBlueskyDm(did: String) {
+            if (_uiState.value.isCreating) return
+            _uiState.update { it.copy(isCreating = true, error = null) }
+
+            viewModelScope.launch {
+                blueskyRepository.getConvoAvailability(listOf(did)).fold(
+                    onSuccess = { availability ->
+                        if (availability.existingConvo != null) {
+                            _uiState.update {
+                                it.copy(
+                                    isCreating = false,
+                                    createdBlueskyConvoId = availability.existingConvo.id,
+                                )
+                            }
+                        } else if (availability.canChat) {
+                            blueskyRepository.getOrCreateConversation(listOf(did)).fold(
+                                onSuccess = { convo ->
+                                    _uiState.update {
+                                        it.copy(
+                                            isCreating = false,
+                                            createdBlueskyConvoId = convo.id,
+                                        )
+                                    }
+                                },
+                                onFailure = { err ->
+                                    Timber.e(err, "Failed to create conversation with $did")
+                                    _uiState.update {
+                                        it.copy(
+                                            isCreating = false,
+                                            error = START_DM_FAILED_MESSAGE,
+                                        )
+                                    }
+                                },
+                            )
+                        } else {
+                            _uiState.update {
+                                it.copy(
+                                    isCreating = false,
+                                    error = "This account can't receive your messages",
+                                )
+                            }
+                        }
+                    },
+                    onFailure = { err ->
+                        Timber.e(err, "Failed to check availability for $did")
                         _uiState.update {
                             it.copy(
                                 isCreating = false,
-                                error = "This account can't receive your messages",
+                                error = CHECK_DM_AVAILABILITY_FAILED_MESSAGE,
                             )
                         }
-                    }
-                },
-                onFailure = { err ->
-                    Timber.e(err, "Failed to check availability for $did")
+                    },
+                )
+            }
+        }
+
+        fun createConversation() {
+            val state = _uiState.value
+            if (state.selectedParticipants.isEmpty() || state.isCreating) return
+            if (!state.encryptedAvailable) {
+                _uiState.update {
+                    it.copy(error = state.encryptedUnavailableMessage ?: ENCRYPTED_CHAT_OFF_MESSAGE)
+                }
+                return
+            }
+
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.update { it.copy(isCreating = true, error = null) }
+                try {
+                    val name = state.groupName.takeIf { it.isNotBlank() }
+                    val participantDids = state.selectedParticipants.map { it.did }
+                    val conversation =
+                        guardFfi("MLSClient.createConversation") {
+                            mlsClient.createConversation(memberDids = participantDids, title = name)
+                        }
                     _uiState.update {
                         it.copy(
                             isCreating = false,
-                            error = CHECK_DM_AVAILABILITY_FAILED_MESSAGE,
+                            createdConversationId = conversation.conversationID,
+                        )
+                    }
+                } catch (e: MlsFfiPanicException) {
+                    _uiState.update {
+                        it.copy(
+                            isCreating = false,
+                            error = "Secure messaging engine error",
+                        )
+                    }
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to create encrypted conversation")
+                    _uiState.update {
+                        it.copy(
+                            isCreating = false,
+                            error = CREATE_ENCRYPTED_FAILED_MESSAGE,
                         )
                     }
                 }
-            )
-        }
-    }
-
-    fun createConversation() {
-        val state = _uiState.value
-        if (state.selectedParticipants.isEmpty() || state.isCreating) return
-        if (!state.encryptedAvailable) {
-            _uiState.update {
-                it.copy(error = state.encryptedUnavailableMessage ?: ENCRYPTED_CHAT_OFF_MESSAGE)
-            }
-            return
-        }
-
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.update { it.copy(isCreating = true, error = null) }
-            try {
-                val name = state.groupName.takeIf { it.isNotBlank() }
-                val participantDids = state.selectedParticipants.map { it.did }
-                val conversation = guardFfi("MLSClient.createConversation") {
-                    mlsClient.createConversation(memberDids = participantDids, title = name)
-                }
-                _uiState.update {
-                    it.copy(
-                        isCreating = false,
-                        createdConversationId = conversation.conversationID,
-                    )
-                }
-            } catch (e: MlsFfiPanicException) {
-                _uiState.update {
-                    it.copy(
-                        isCreating = false,
-                        error = "Secure messaging engine error",
-                    )
-                }
-            } catch (e: Exception) {
-                Timber.e(e, "Failed to create encrypted conversation")
-                _uiState.update {
-                    it.copy(
-                        isCreating = false,
-                        error = CREATE_ENCRYPTED_FAILED_MESSAGE,
-                    )
-                }
             }
         }
     }
-}

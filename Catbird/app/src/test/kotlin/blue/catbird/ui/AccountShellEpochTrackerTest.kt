@@ -5,7 +5,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class AccountShellEpochTrackerTest {
-
     @Test
     fun `first sign-in and repeated reads keep the shell`() {
         val tracker = AccountShellEpochTracker()

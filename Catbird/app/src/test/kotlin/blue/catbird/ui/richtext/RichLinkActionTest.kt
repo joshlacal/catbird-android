@@ -17,7 +17,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class RichLinkActionTest {
-
     @Test
     fun mentionFacetOpensProfileByDid() {
         assertEquals(
@@ -60,22 +59,24 @@ class RichLinkActionTest {
 
     @Test
     fun recordFacetsParseFromJsonAndSurviveTheCacheRoundTrip() {
-        val record: JsonElement = Json.parseToJsonElement(
-            """
-            {"text":"hi @a #t l","facets":[
-              {"index":{"byteStart":3,"byteEnd":5},"features":[{"${'$'}type":"app.bsky.richtext.facet#mention","did":"did:plc:a"}]},
-              {"index":{"byteStart":6,"byteEnd":8},"features":[{"${'$'}type":"app.bsky.richtext.facet#tag","tag":"t"}]},
-              {"index":{"byteStart":9,"byteEnd":10},"features":[{"${'$'}type":"app.bsky.richtext.facet#link","uri":"https://l.example"}]},
-              {"index":{"byteStart":0,"byteEnd":2},"features":[{"${'$'}type":"app.bsky.richtext.facet#unknown"}]},
-              {"features":[]}
-            ]}
-            """.trimIndent(),
-        )
-        val expected = listOf(
-            RichTextFacet(3, 5, FacetFeature.Mention("did:plc:a")),
-            RichTextFacet(6, 8, FacetFeature.Hashtag("t")),
-            RichTextFacet(9, 10, FacetFeature.Link("https://l.example")),
-        )
+        val record: JsonElement =
+            Json.parseToJsonElement(
+                """
+                {"text":"hi @a #t l","facets":[
+                  {"index":{"byteStart":3,"byteEnd":5},"features":[{"${'$'}type":"app.bsky.richtext.facet#mention","did":"did:plc:a"}]},
+                  {"index":{"byteStart":6,"byteEnd":8},"features":[{"${'$'}type":"app.bsky.richtext.facet#tag","tag":"t"}]},
+                  {"index":{"byteStart":9,"byteEnd":10},"features":[{"${'$'}type":"app.bsky.richtext.facet#link","uri":"https://l.example"}]},
+                  {"index":{"byteStart":0,"byteEnd":2},"features":[{"${'$'}type":"app.bsky.richtext.facet#unknown"}]},
+                  {"features":[]}
+                ]}
+                """.trimIndent(),
+            )
+        val expected =
+            listOf(
+                RichTextFacet(3, 5, FacetFeature.Mention("did:plc:a")),
+                RichTextFacet(6, 8, FacetFeature.Hashtag("t")),
+                RichTextFacet(9, 10, FacetFeature.Link("https://l.example")),
+            )
         assertEquals(expected, parseRecordFacets(record))
         assertEquals(expected, AppDatabaseConverters.decodeFacets(AppDatabaseConverters.encodeFacets(expected)))
         assertEquals(emptyList<RichTextFacet>(), AppDatabaseConverters.decodeFacets(null))

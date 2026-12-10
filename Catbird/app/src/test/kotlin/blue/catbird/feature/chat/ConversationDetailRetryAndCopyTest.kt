@@ -30,7 +30,6 @@ import java.util.Date
 /** Stitch insight 8ed547af: in-place retry and long-press menu parity for encrypted chats. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationDetailRetryAndCopyTest {
-
     private val testDispatcher = StandardTestDispatcher()
     private val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
@@ -40,9 +39,10 @@ class ConversationDetailRetryAndCopyTest {
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        every { sessionManager.getSession() } returns mockk(relaxed = true) {
-            every { did } returns "did:plc:me"
-        }
+        every { sessionManager.getSession() } returns
+            mockk(relaxed = true) {
+                every { did } returns "did:plc:me"
+            }
         every { mlsSdkManager.observeConversation(any()) } returns emptyFlow()
         every { mlsSdkManager.observeReactions(any()) } returns emptyFlow()
         every { mlsSdkManager.getConversationSnapshot(any()) } returns null
@@ -54,7 +54,12 @@ class ConversationDetailRetryAndCopyTest {
         Dispatchers.resetMain()
     }
 
-    private fun entity(id: String, text: String, own: Boolean, state: String = "delivered") = MessageEntity(
+    private fun entity(
+        id: String,
+        text: String,
+        own: Boolean,
+        state: String = "delivered",
+    ) = MessageEntity(
         messageID = id,
         currentUserDID = "did:plc:me",
         conversationID = "convo-1",
@@ -68,60 +73,80 @@ class ConversationDetailRetryAndCopyTest {
         processingState = state,
     )
 
-    private fun createViewModel() = ConversationDetailViewModel(
-        savedStateHandle = SavedStateHandle(mapOf("conversationId" to "convo-1")),
-        mlsSdkManager = mlsSdkManager,
-        sessionManager = sessionManager,
-        messageProcessor = messageProcessor,
-        mlsClient = mockk(relaxed = true),
-        mlsImageSender = mockk(relaxed = true),
-        mlsImageCache = mockk(relaxed = true),
-        blockCoordinator = mockk(relaxed = true),
-        moderationRepository = mockk(relaxed = true),
-        ioDispatcher = testDispatcher,
-        applicationScope = CoroutineScope(testDispatcher),
-    )
+    private fun createViewModel() =
+        ConversationDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("conversationId" to "convo-1")),
+            mlsSdkManager = mlsSdkManager,
+            sessionManager = sessionManager,
+            messageProcessor = messageProcessor,
+            mlsClient = mockk(relaxed = true),
+            mlsImageSender = mockk(relaxed = true),
+            mlsImageCache = mockk(relaxed = true),
+            blockCoordinator = mockk(relaxed = true),
+            moderationRepository = mockk(relaxed = true),
+            ioDispatcher = testDispatcher,
+            applicationScope = CoroutineScope(testDispatcher),
+        )
 
     @Test
-    fun `retrying a failed message hides the failed row and resends once`() = runTest {
-        // Rust store order: newest first.
-        entities.value = listOf(
-            entity("m2", "did you get this", own = true, state = "failed_retryable"),
-            entity("m1", "hi", own = false),
-        )
-        val vm = createViewModel()
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.messages.any { it.id == "m2" })
+    fun `retrying a failed message hides the failed row and resends once`() =
+        runTest {
+            // Rust store order: newest first.
+            entities.value =
+                listOf(
+                    entity("m2", "did you get this", own = true, state = "failed_retryable"),
+                    entity("m1", "hi", own = false),
+                )
+            val vm = createViewModel()
+            advanceUntilIdle()
+            assertTrue(
+                vm.uiState.value.messages
+                    .any { it.id == "m2" },
+            )
 
-        vm.retryMessage("m2")
-        vm.retryMessage("m2") // double tap
-        advanceUntilIdle()
+            vm.retryMessage("m2")
+            vm.retryMessage("m2") // double tap
+            advanceUntilIdle()
 
-        assertEquals(listOf("m1"), vm.uiState.value.messages.map { it.id })
-        coVerify(exactly = 1) { messageProcessor.sendMessage("convo-1", "did you get this", any()) }
+            assertEquals(
+                listOf("m1"),
+                vm.uiState.value.messages
+                    .map { it.id },
+            )
+            coVerify(exactly = 1) { messageProcessor.sendMessage("convo-1", "did you get this", any()) }
 
-        // The store re-emits (e.g. the resend lands as m3); the retried failure stays hidden.
-        entities.value = listOf(
-            entity("m3", "did you get this", own = true),
-            entity("m2", "did you get this", own = true, state = "failed_retryable"),
-            entity("m1", "hi", own = false),
-        )
-        advanceUntilIdle()
-        assertEquals(listOf("m1", "m3"), vm.uiState.value.messages.map { it.id })
-    }
+            // The store re-emits (e.g. the resend lands as m3); the retried failure stays hidden.
+            entities.value =
+                listOf(
+                    entity("m3", "did you get this", own = true),
+                    entity("m2", "did you get this", own = true, state = "failed_retryable"),
+                    entity("m1", "hi", own = false),
+                )
+            advanceUntilIdle()
+            assertEquals(
+                listOf("m1", "m3"),
+                vm.uiState.value.messages
+                    .map { it.id },
+            )
+        }
 
     @Test
-    fun `retry ignores messages that did not fail`() = runTest {
-        entities.value = listOf(entity("m1", "hi", own = true))
-        val vm = createViewModel()
-        advanceUntilIdle()
+    fun `retry ignores messages that did not fail`() =
+        runTest {
+            entities.value = listOf(entity("m1", "hi", own = true))
+            val vm = createViewModel()
+            advanceUntilIdle()
 
-        vm.retryMessage("m1")
-        advanceUntilIdle()
+            vm.retryMessage("m1")
+            advanceUntilIdle()
 
-        assertEquals(listOf("m1"), vm.uiState.value.messages.map { it.id })
-        coVerify(exactly = 0) { messageProcessor.sendMessage(any(), any(), any()) }
-    }
+            assertEquals(
+                listOf("m1"),
+                vm.uiState.value.messages
+                    .map { it.id },
+            )
+            coVerify(exactly = 0) { messageProcessor.sendMessage(any(), any(), any()) }
+        }
 
     @Test
     fun `quick reactions match the Bluesky DM sheet - seven, same order`() {

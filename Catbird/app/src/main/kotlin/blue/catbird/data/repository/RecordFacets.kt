@@ -18,8 +18,7 @@ private const val FACET_TAG = "app.bsky.richtext.facet#tag"
  * Keeps byte offsets as-is; range validation happens when spans are built against the text.
  * Malformed entries and unsupported features are skipped.
  */
-fun parseRecordFacets(record: JsonElement?): List<RichTextFacet> =
-    parseFacetArray((record as? JsonObject)?.get("facets"))
+fun parseRecordFacets(record: JsonElement?): List<RichTextFacet> = parseFacetArray((record as? JsonObject)?.get("facets"))
 
 fun parseFacetArray(facets: JsonElement?): List<RichTextFacet> {
     val array = facets as? JsonArray ?: return emptyList()
@@ -28,22 +27,22 @@ fun parseFacetArray(facets: JsonElement?): List<RichTextFacet> {
         val index = obj["index"] as? JsonObject ?: return@mapNotNull null
         val start = index.int("byteStart") ?: return@mapNotNull null
         val end = index.int("byteEnd") ?: return@mapNotNull null
-        val feature = (obj["features"] as? JsonArray)
-            ?.firstNotNullOfOrNull { (it as? JsonObject)?.toFeature() }
-            ?: return@mapNotNull null
+        val feature =
+            (obj["features"] as? JsonArray)
+                ?.firstNotNullOfOrNull { (it as? JsonObject)?.toFeature() }
+                ?: return@mapNotNull null
         RichTextFacet(byteStart = start, byteEnd = end, feature = feature)
     }
 }
 
-private fun JsonObject.toFeature(): FacetFeature? = when (string("\$type")) {
-    FACET_MENTION -> string("did")?.let { FacetFeature.Mention(it) }
-    FACET_LINK -> string("uri")?.let { FacetFeature.Link(it) }
-    FACET_TAG -> string("tag")?.let { FacetFeature.Hashtag(it) }
-    else -> null
-}
+private fun JsonObject.toFeature(): FacetFeature? =
+    when (string("\$type")) {
+        FACET_MENTION -> string("did")?.let { FacetFeature.Mention(it) }
+        FACET_LINK -> string("uri")?.let { FacetFeature.Link(it) }
+        FACET_TAG -> string("tag")?.let { FacetFeature.Hashtag(it) }
+        else -> null
+    }
 
-private fun JsonObject.string(key: String): String? =
-    runCatching { get(key)?.jsonPrimitive?.contentOrNull }.getOrNull()
+private fun JsonObject.string(key: String): String? = runCatching { get(key)?.jsonPrimitive?.contentOrNull }.getOrNull()
 
-private fun JsonObject.int(key: String): Int? =
-    runCatching { get(key)?.jsonPrimitive?.intOrNull }.getOrNull()
+private fun JsonObject.int(key: String): Int? = runCatching { get(key)?.jsonPrimitive?.intOrNull }.getOrNull()

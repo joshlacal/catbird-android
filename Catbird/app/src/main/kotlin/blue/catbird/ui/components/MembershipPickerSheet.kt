@@ -55,9 +55,10 @@ fun <T> MembershipPickerSheetContent(
     rowContent: @Composable (MembershipPickerRow<T>) -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(contentPadding),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(
@@ -90,26 +91,29 @@ fun <T> MembershipPickerSheetContent(
 
         if (uiState.isLoading && uiState.rows.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
         } else if (uiState.rows.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
                 contentAlignment = Alignment.Center,
                 content = emptyContent,
             )
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(300.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(300.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(uiState.rows, key = { rowKey(it.item) }) { row -> rowContent(row) }
@@ -133,15 +137,17 @@ fun MembershipPickerRowItem(
     Surface(
         shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(cornerRadius))
-            .clickable(onClick = onToggle),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(cornerRadius))
+                .clickable(onClick = onToggle),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             leading()

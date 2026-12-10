@@ -6,18 +6,19 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
@@ -26,70 +27,66 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.ClosedCaptionOff
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import blue.catbird.ui.components.AltBadge
-import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.ClosedCaptionOff
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.saveable.listSaver
-import androidx.media3.common.C
-import androidx.media3.common.Tracks
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import blue.catbird.data.settings.AppFontFamily
-import blue.catbird.domain.model.FeedPost
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.theme.DarkThemeMode
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.LocalUiPreferences
+import blue.catbird.ui.components.AltBadge
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
@@ -98,6 +95,7 @@ import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import kotlinx.coroutines.delay
 
 @kotlin.OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -112,9 +110,10 @@ fun VideoFeedScreen(
 
     if (uiState.isLoading) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator(color = Color.White)
@@ -158,10 +157,11 @@ fun VideoFeedScreen(
         return
     }
 
-    val pagerState = rememberPagerState(
-        initialPage = uiState.currentIndex.coerceIn(0, uiState.items.size - 1),
-        pageCount = { uiState.items.size },
-    )
+    val pagerState =
+        rememberPagerState(
+            initialPage = uiState.currentIndex.coerceIn(0, uiState.items.size - 1),
+            pageCount = { uiState.items.size },
+        )
 
     LaunchedEffect(pagerState.currentPage) {
         viewModel.onPageChanged(pagerState.currentPage)
@@ -172,9 +172,10 @@ fun VideoFeedScreen(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black),
     ) {
         VerticalPager(
             state = pagerState,
@@ -201,11 +202,12 @@ fun VideoFeedScreen(
         // Top bar
         IconButton(
             onClick = onBack,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .displayCutoutPadding()
-                .padding(start = 16.dp, top = 8.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(start = 16.dp, top = 8.dp),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -233,9 +235,10 @@ private fun VideoFeedDarkFallbackSurface(
         uiPreferences = uiPreferences,
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -245,11 +248,12 @@ private fun VideoFeedDarkFallbackSurface(
             }
             IconButton(
                 onClick = onBack,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .displayCutoutPadding()
-                    .padding(start = 16.dp, top = 8.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .displayCutoutPadding()
+                        .padding(start = 16.dp, top = 8.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -281,14 +285,15 @@ private fun VideoFeedPageItem(
     val feedback = rememberCatbirdFeedback()
     val lifecycleOwner = LocalLifecycleOwner.current
     // Keyed on the stream: a recycled pager slot must not keep playing the previous video.
-    val exoPlayer = remember(item.playlistUrl) {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_ONE
-            val mediaItem = MediaItem.fromUri(item.playlistUrl.toUri())
-            setMediaItem(mediaItem)
-            prepare()
+    val exoPlayer =
+        remember(item.playlistUrl) {
+            ExoPlayer.Builder(context).build().apply {
+                repeatMode = Player.REPEAT_MODE_ONE
+                val mediaItem = MediaItem.fromUri(item.playlistUrl.toUri())
+                setMediaItem(mediaItem)
+                prepare()
+            }
         }
-    }
     var playback by remember(item.playlistUrl) { mutableStateOf(VideoFeedPlaybackState()) }
 
     LaunchedEffect(isPlaying) {
@@ -304,16 +309,17 @@ private fun VideoFeedPageItem(
     }
 
     DisposableEffect(lifecycleOwner, exoPlayer) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
-                    playback = playback.onLifecyclePaused()
-                    exoPlayer.pause()
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                        playback = playback.onLifecyclePaused()
+                        exoPlayer.pause()
+                    }
+                    Lifecycle.Event.ON_RESUME -> playback = playback.onLifecycleResumed()
+                    else -> Unit
                 }
-                Lifecycle.Event.ON_RESUME -> playback = playback.onLifecycleResumed()
-                else -> Unit
             }
-        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -327,15 +333,16 @@ private fun VideoFeedPageItem(
     var scrubFraction by remember(exoPlayer) { mutableStateOf<Float?>(null) }
 
     DisposableEffect(exoPlayer) {
-        val listener = object : Player.Listener {
-            override fun onTracksChanged(newTracks: Tracks) {
-                tracks = newTracks
-            }
+        val listener =
+            object : Player.Listener {
+                override fun onTracksChanged(newTracks: Tracks) {
+                    tracks = newTracks
+                }
 
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                }
             }
-        }
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
     }
@@ -353,9 +360,11 @@ private fun VideoFeedPageItem(
     val showCaptions = captionsEnabled && captionsAvailable
     LaunchedEffect(exoPlayer, showCaptions, tracks) {
         val override = if (showCaptions) VideoFeedCaptions.override(tracks) else null
-        val builder = exoPlayer.trackSelectionParameters.buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, override == null)
+        val builder =
+            exoPlayer.trackSelectionParameters
+                .buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, override == null)
         override?.let { builder.setOverrideForType(it) }
         exoPlayer.trackSelectionParameters = builder.build()
     }
@@ -369,10 +378,11 @@ private fun VideoFeedPageItem(
                     player = exoPlayer
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
+                    layoutParams =
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
                 }
             },
             modifier = Modifier.fillMaxSize(),
@@ -380,23 +390,25 @@ private fun VideoFeedPageItem(
 
         // Tap anywhere on the video to pause or resume.
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClickLabel = if (playback.userPaused) "Play" else "Pause",
-                ) { playback = playback.onTogglePlayPause() }
-                .semantics { contentDescription = videoDescription },
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = if (playback.userPaused) "Play" else "Pause",
+                    ) { playback = playback.onTogglePlayPause() }
+                    .semantics { contentDescription = videoDescription },
         )
 
         if (playback.showsPausedIndicator) {
             Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.45f)),
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -411,21 +423,23 @@ private fun VideoFeedPageItem(
         if (!item.altText.isNullOrBlank()) {
             AltBadge(
                 text = item.altText,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .displayCutoutPadding()
-                    .padding(end = 16.dp, top = 8.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .displayCutoutPadding()
+                        .padding(end = 16.dp, top = 8.dp),
             )
         }
 
         // Overlay: Author info & text (bottom left)
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .navigationBarsPadding()
-                .displayCutoutPadding()
-                .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -466,11 +480,12 @@ private fun VideoFeedPageItem(
 
         // Overlay: Actions (bottom right)
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .displayCutoutPadding()
-                .padding(end = 16.dp, bottom = SCRUB_BAR_CLEARANCE),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(end = 16.dp, bottom = SCRUB_BAR_CLEARANCE),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -568,12 +583,13 @@ private fun VideoFeedPageItem(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .displayCutoutPadding()
-                .padding(horizontal = 16.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(horizontal = 16.dp),
         ) {
             Slider(
                 value = scrubFraction ?: VideoFeedSeek.fractionForPosition(positionMs, durationMs),
@@ -587,14 +603,16 @@ private fun VideoFeedPageItem(
                     scrubFraction = null
                 },
                 enabled = durationMs > 0L,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = "Seek video" },
+                colors =
+                    SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                    ),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "Seek video" },
             )
             val shownPosition = scrubFraction?.let { VideoFeedSeek.positionForFraction(it, durationMs) } ?: positionMs
             Text(
@@ -608,7 +626,8 @@ private fun VideoFeedPageItem(
 
 private val SCRUB_BAR_CLEARANCE = 64.dp
 
-private val VideoFeedControlsSaver = listSaver<VideoFeedControlsState, Boolean>(
-    save = { listOf(it.muted, it.captionsEnabled) },
-    restore = { VideoFeedControlsState(muted = it[0], captionsEnabled = it[1]) },
-)
+private val VideoFeedControlsSaver =
+    listSaver<VideoFeedControlsState, Boolean>(
+        save = { listOf(it.muted, it.captionsEnabled) },
+        restore = { VideoFeedControlsState(muted = it[0], captionsEnabled = it[1]) },
+    )

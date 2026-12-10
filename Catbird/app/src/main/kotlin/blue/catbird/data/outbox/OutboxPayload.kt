@@ -43,43 +43,53 @@ data class PostOutboxPayload(
         get() = !replyRootResolved && replyParentUri != null && replyRootUri == replyParentUri
 
     fun toDraftPost(): DraftPost {
-        val images = imageUris.mapIndexed { index, uriStr ->
-            val w = imageAspectWidths.getOrElse(index) { 0 }
-            val h = imageAspectHeights.getOrElse(index) { 0 }
-            PostImage(
-                uri = uriStr.toUri(),
-                altText = imageAltTexts.getOrElse(index) { "" },
-                aspectRatio = if (w > 0 && h > 0) AspectRatio(width = w, height = h) else null,
-            )
-        }
+        val images =
+            imageUris.mapIndexed { index, uriStr ->
+                val w = imageAspectWidths.getOrElse(index) { 0 }
+                val h = imageAspectHeights.getOrElse(index) { 0 }
+                PostImage(
+                    uri = uriStr.toUri(),
+                    altText = imageAltTexts.getOrElse(index) { "" },
+                    aspectRatio = if (w > 0 && h > 0) AspectRatio(width = w, height = h) else null,
+                )
+            }
 
-        val video = videoUri?.let {
-            PostVideo(
-                uri = it.toUri(),
-                durationMs = 0L,
-                width = 0,
-                height = 0,
-                altText = videoAltText,
-            )
-        }
+        val video =
+            videoUri?.let {
+                PostVideo(
+                    uri = it.toUri(),
+                    durationMs = 0L,
+                    width = 0,
+                    height = 0,
+                    altText = videoAltText,
+                )
+            }
 
-        val replyRef = if (replyParentUri != null && replyParentCid != null &&
-            replyRootUri != null && replyRootCid != null
-        ) {
-            ReplyRef(
-                parentUri = replyParentUri,
-                parentCid = replyParentCid,
-                rootUri = replyRootUri,
-                rootCid = replyRootCid
-            )
-        } else null
+        val replyRef =
+            if (replyParentUri != null &&
+                replyParentCid != null &&
+                replyRootUri != null &&
+                replyRootCid != null
+            ) {
+                ReplyRef(
+                    parentUri = replyParentUri,
+                    parentCid = replyParentCid,
+                    rootUri = replyRootUri,
+                    rootCid = replyRootCid,
+                )
+            } else {
+                null
+            }
 
-        val quoteRef = if (quoteUri != null && quoteCid != null) {
-            QuoteRef(
-                uri = quoteUri,
-                cid = quoteCid
-            )
-        } else null
+        val quoteRef =
+            if (quoteUri != null && quoteCid != null) {
+                QuoteRef(
+                    uri = quoteUri,
+                    cid = quoteCid,
+                )
+            } else {
+                null
+            }
 
         return DraftPost(
             text = text,
@@ -88,7 +98,7 @@ data class PostOutboxPayload(
             replyTo = replyRef,
             quoteTo = quoteRef,
             languages = languages,
-            labels = labels
+            labels = labels,
         )
     }
 

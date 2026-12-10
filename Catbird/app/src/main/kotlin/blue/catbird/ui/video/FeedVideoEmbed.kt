@@ -1,9 +1,7 @@
 package blue.catbird.ui.video
 
 import android.view.ViewGroup
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,8 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,8 +48,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.annotation.OptIn
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -77,7 +73,9 @@ fun FeedVideoEmbed(
 ) {
     val context = LocalContext.current
     // Window container (not whole-screen) height, so split-screen visibility is measured correctly.
-    val windowHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
+    val windowHeightPx =
+        LocalWindowInfo.current.containerSize.height
+            .toFloat()
 
     val key = remember(postUri, video.playlist) { "$postUri/${video.playlist}" }
     val activeKey by coordinator.activeKey.collectAsStateWithLifecycle()
@@ -104,29 +102,30 @@ fun FeedVideoEmbed(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(clampedRatio)
-            .clip(shape)
-            .background(Color.Black)
-            .onGloballyPositioned { coords ->
-                val bounds = coords.boundsInWindow()
-                val viewTop = bounds.top
-                val viewBottom = bounds.bottom
-                val viewHeight = bounds.height
-                if (viewHeight > 0f && windowHeightPx > 0f) {
-                    val visibleTop = viewTop.coerceIn(0f, windowHeightPx)
-                    val visibleBottom = viewBottom.coerceIn(0f, windowHeightPx)
-                    val visibleHeight = max(0f, visibleBottom - visibleTop)
-                    val visibleFraction = (visibleHeight / viewHeight).coerceIn(0f, 1f)
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .aspectRatio(clampedRatio)
+                .clip(shape)
+                .background(Color.Black)
+                .onGloballyPositioned { coords ->
+                    val bounds = coords.boundsInWindow()
+                    val viewTop = bounds.top
+                    val viewBottom = bounds.bottom
+                    val viewHeight = bounds.height
+                    if (viewHeight > 0f && windowHeightPx > 0f) {
+                        val visibleTop = viewTop.coerceIn(0f, windowHeightPx)
+                        val visibleBottom = viewBottom.coerceIn(0f, windowHeightPx)
+                        val visibleHeight = max(0f, visibleBottom - visibleTop)
+                        val visibleFraction = (visibleHeight / viewHeight).coerceIn(0f, 1f)
 
-                    val viewCenterY = (viewTop + viewBottom) / 2f
-                    val screenCenterY = windowHeightPx / 2f
-                    val centerDistance = abs(viewCenterY - screenCenterY)
+                        val viewCenterY = (viewTop + viewBottom) / 2f
+                        val screenCenterY = windowHeightPx / 2f
+                        val centerDistance = abs(viewCenterY - screenCenterY)
 
-                    coordinator.reportVisibility(key, visibleFraction, centerDistance)
-                }
-            },
+                        coordinator.reportVisibility(key, visibleFraction, centerDistance)
+                    }
+                },
         contentAlignment = Alignment.Center,
     ) {
         if (!isActive || hasError) {
@@ -144,9 +143,10 @@ fun FeedVideoEmbed(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.6f)),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.6f)),
                 ) {
                     Text(
                         text = "Couldn't play video",
@@ -157,7 +157,7 @@ fun FeedVideoEmbed(
                         onClick = {
                             hasError = false
                             coordinator.requestActivation(key)
-                        }
+                        },
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
@@ -169,13 +169,14 @@ fun FeedVideoEmbed(
             } else {
                 // Centered play button for inactive video
                 Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .clickable {
-                            coordinator.requestActivation(key)
-                        },
+                    modifier =
+                        Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .clickable {
+                                coordinator.requestActivation(key)
+                            },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -191,9 +192,10 @@ fun FeedVideoEmbed(
             if (!video.alt.isNullOrBlank()) {
                 AltBadge(
                     text = video.alt,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp),
                 )
             }
         } else {
@@ -201,22 +203,23 @@ fun FeedVideoEmbed(
             val player = remember(key) { coordinator.acquirePlayer(key, video.playlist) }
 
             DisposableEffect(player) {
-                val listener = object : Player.Listener {
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        isBuffering = playbackState == Player.STATE_BUFFERING
-                        if (playbackState == Player.STATE_READY) {
-                            hasError = false
+                val listener =
+                    object : Player.Listener {
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            isBuffering = playbackState == Player.STATE_BUFFERING
+                            if (playbackState == Player.STATE_READY) {
+                                hasError = false
+                            }
+                        }
+
+                        override fun onIsPlayingChanged(playing: Boolean) {
+                            isPlaying = playing
+                        }
+
+                        override fun onPlayerError(error: PlaybackException) {
+                            hasError = true
                         }
                     }
-
-                    override fun onIsPlayingChanged(playing: Boolean) {
-                        isPlaying = playing
-                    }
-
-                    override fun onPlayerError(error: PlaybackException) {
-                        hasError = true
-                    }
-                }
                 player.addListener(listener)
                 player.playWhenReady = true
 
@@ -240,18 +243,19 @@ fun FeedVideoEmbed(
             }
 
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        if (!video.isGifPresentation) {
-                            showFullscreen = true
-                        } else {
-                            if (player.isPlaying) player.pause() else player.play()
-                        }
-                    },
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            if (!video.isGifPresentation) {
+                                showFullscreen = true
+                            } else {
+                                if (player.isPlaying) player.pause() else player.play()
+                            }
+                        },
             ) {
                 AndroidView(
                     factory = { ctx ->
@@ -259,10 +263,11 @@ fun FeedVideoEmbed(
                             useController = false
                             this.player = player
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                            )
+                            layoutParams =
+                                ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
                             keepScreenOn = true
                         }
                     },
@@ -273,9 +278,10 @@ fun FeedVideoEmbed(
                 if (isBuffering) {
                     CircularProgressIndicator(
                         color = Color.White,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .align(Alignment.Center),
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .align(Alignment.Center),
                     )
                 }
 
@@ -284,11 +290,12 @@ fun FeedVideoEmbed(
                     // GIF presentation overlay: center play/pause indicator when paused, GIF badge + ALT badge bottom-right
                     if (!isPlaying) {
                         Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.5f))
-                                .align(Alignment.Center),
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .align(Alignment.Center),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -302,9 +309,10 @@ fun FeedVideoEmbed(
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp),
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp),
                     ) {
                         GifBadge()
                         if (!video.alt.isNullOrBlank()) {
@@ -317,18 +325,20 @@ fun FeedVideoEmbed(
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(8.dp),
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(8.dp),
                     ) {
                         Surface(
                             shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.6f),
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clickable {
-                                    if (player.isPlaying) player.pause() else player.play()
-                                },
+                            modifier =
+                                Modifier
+                                    .size(32.dp)
+                                    .clickable {
+                                        if (player.isPlaying) player.pause() else player.play()
+                                    },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -388,13 +398,14 @@ fun FeedVideoEmbed(
                     Surface(
                         shape = CircleShape,
                         color = Color.Black.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .size(32.dp)
-                            .clickable {
-                                coordinator.setMuted(!muted)
-                            },
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .size(32.dp)
+                                .clickable {
+                                    coordinator.setMuted(!muted)
+                                },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -410,9 +421,10 @@ fun FeedVideoEmbed(
                     if (!video.alt.isNullOrBlank()) {
                         AltBadge(
                             text = video.alt,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp),
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp),
                         )
                     }
                 }

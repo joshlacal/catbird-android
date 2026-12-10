@@ -13,7 +13,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object RepositoryModule {
-
     /**
      * Provides SearchRepository singleton
      */
@@ -22,12 +21,12 @@ object RepositoryModule {
     fun provideSearchRepository(
         atProtoClient: blue.catbird.petrel.client.ATProtoClient,
         preferencesRepository: blue.catbird.data.prefs.PreferencesRepository,
-        settingsRepository: blue.catbird.data.settings.SettingsRepository
+        settingsRepository: blue.catbird.data.settings.SettingsRepository,
     ): blue.catbird.data.repository.SearchRepository {
         return blue.catbird.data.repository.SearchRepositoryImpl(
             atProtoClient = atProtoClient,
             preferencesRepository = preferencesRepository,
-            settingsRepository = settingsRepository
+            settingsRepository = settingsRepository,
         )
     }
 
@@ -36,10 +35,9 @@ object RepositoryModule {
      */
     @Provides
     @Singleton
-    fun provideProfileRepository(
-        atProtoClient: blue.catbird.petrel.client.ATProtoClient
-    ): blue.catbird.data.repository.ProfileRepository {
-        return blue.catbird.data.repository.ProfileRepositoryImpl(atProtoClient)
+    fun provideProfileRepository(atProtoClient: blue.catbird.petrel.client.ATProtoClient): blue.catbird.data.repository.ProfileRepository {
+        return blue.catbird.data.repository
+            .ProfileRepositoryImpl(atProtoClient)
     }
 
     /**
@@ -48,10 +46,9 @@ object RepositoryModule {
      */
     @Provides
     @Singleton
-    fun provideThreadRepository(
-        atProtoClient: blue.catbird.petrel.client.ATProtoClient
-    ): blue.catbird.data.repository.ThreadRepository {
-        return blue.catbird.data.repository.ThreadRepositoryImpl(atProtoClient)
+    fun provideThreadRepository(atProtoClient: blue.catbird.petrel.client.ATProtoClient): blue.catbird.data.repository.ThreadRepository {
+        return blue.catbird.data.repository
+            .ThreadRepositoryImpl(atProtoClient)
     }
 
     @Provides
@@ -81,6 +78,7 @@ object RepositoryModule {
             preferencesRepository = preferencesRepository,
         )
     }
+
     @Provides
     @Singleton
     fun provideNotificationPrefsRepository(
@@ -96,6 +94,7 @@ object RepositoryModule {
             scope = scope,
         )
     }
+
     @Provides
     @Singleton
     fun provideActivitySubscriptionRepository(
@@ -107,6 +106,7 @@ object RepositoryModule {
             accountManager = accountManager,
         )
     }
+
     @Provides
     @Singleton
     fun provideFeedRepository(
@@ -129,10 +129,12 @@ object RepositoryModule {
     @Singleton
     fun provideListRepository(
         atProtoClient: blue.catbird.petrel.client.ATProtoClient,
-        sessionManager: blue.catbird.data.auth.SessionManager
+        sessionManager: blue.catbird.data.auth.SessionManager,
     ): blue.catbird.data.repository.ListRepository {
-        return blue.catbird.data.repository.ListRepositoryImpl(atProtoClient, sessionManager)
+        return blue.catbird.data.repository
+            .ListRepositoryImpl(atProtoClient, sessionManager)
     }
+
     @Provides
     @Singleton
     fun provideListSubscriptionRepository(
@@ -161,13 +163,13 @@ object RepositoryModule {
         )
     }
 
-
     @Provides
     @Singleton
     fun provideSessionManager(
-        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
     ): blue.catbird.data.auth.SessionManager {
-        return blue.catbird.data.auth.SessionManager(context)
+        return blue.catbird.data.auth
+            .SessionManager(context)
     }
 
     @Provides
@@ -209,7 +211,8 @@ object RepositoryModule {
     fun provideSettingsRepository(
         @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
     ): blue.catbird.data.settings.SettingsRepository {
-        return blue.catbird.data.settings.SettingsRepository(context)
+        return blue.catbird.data.settings
+            .SettingsRepository(context)
     }
 
     @Provides
@@ -220,7 +223,7 @@ object RepositoryModule {
         dao: blue.catbird.data.local.dao.PreferencesCacheDao,
         authRepository: blue.catbird.data.auth.AuthRepository,
         settingsRepository: blue.catbird.data.settings.SettingsRepository,
-        @blue.catbird.di.ApplicationScope scope: kotlinx.coroutines.CoroutineScope
+        @blue.catbird.di.ApplicationScope scope: kotlinx.coroutines.CoroutineScope,
     ): blue.catbird.data.prefs.PreferencesRepository {
         return blue.catbird.data.prefs.PreferencesRepository(
             context = context,
@@ -228,7 +231,7 @@ object RepositoryModule {
             dao = dao,
             authRepository = authRepository,
             settingsRepository = settingsRepository,
-            scope = scope
+            scope = scope,
         )
     }
 
@@ -261,24 +264,24 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideLanguageIdentifierProvider(
-        impl: blue.catbird.feature.composer.MlKitLanguageIdentifierProvider
+        impl: blue.catbird.feature.composer.MlKitLanguageIdentifierProvider,
     ): blue.catbird.feature.composer.LanguageIdentifierProvider {
         return impl
     }
+
     @Provides
     @Singleton
     fun provideBookmarkRepository(
-        impl: blue.catbird.data.repository.BookmarkRepositoryImpl
+        impl: blue.catbird.data.repository.BookmarkRepositoryImpl,
     ): blue.catbird.data.repository.BookmarkRepository {
         return impl
     }
 
     @Provides
     @Singleton
-    fun provideAccountRepository(
-        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
-    ): blue.catbird.data.account.AccountRepository {
-        return blue.catbird.data.account.AccountRepository(atProtoClient)
+    fun provideAccountRepository(atProtoClient: blue.catbird.petrel.client.ATProtoClient): blue.catbird.data.account.AccountRepository {
+        return blue.catbird.data.account
+            .AccountRepository(atProtoClient)
     }
 
     @Provides
@@ -286,21 +289,20 @@ object RepositoryModule {
     fun provideNotificationDeclarationRepository(
         atProtoClient: blue.catbird.petrel.client.ATProtoClient,
     ): blue.catbird.data.account.NotificationDeclarationRepository {
-        return blue.catbird.data.account.NotificationDeclarationRepository(atProtoClient)
+        return blue.catbird.data.account
+            .NotificationDeclarationRepository(atProtoClient)
     }
 
     @Provides
     @Singleton
-    fun provideLabelerRepository(
-        impl: blue.catbird.data.repository.LabelerRepositoryImpl
-    ): blue.catbird.data.repository.LabelerRepository {
+    fun provideLabelerRepository(impl: blue.catbird.data.repository.LabelerRepositoryImpl): blue.catbird.data.repository.LabelerRepository {
         return impl
     }
 
     @Provides
     @Singleton
     fun provideVerificationRepository(
-        impl: blue.catbird.data.repository.VerificationRepositoryImpl
+        impl: blue.catbird.data.repository.VerificationRepositoryImpl,
     ): blue.catbird.data.repository.VerificationRepository {
         return impl
     }

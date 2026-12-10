@@ -13,20 +13,19 @@ import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.data.prefs.model.MutedWord
 import blue.catbird.data.prefs.model.PreferencesMapper
 import blue.catbird.data.prefs.model.SavedFeed
-import blue.catbird.data.prefs.model.ThreadViewPrefs
 import blue.catbird.data.settings.ContentLabelPref
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.settings.ThreadSort
 import blue.catbird.di.ApplicationScope
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPref
+import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPrefPostgateEmbeddingRulesUnion
+import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion
 import blue.catbird.petrel.generated.AppBskyActorDefsPreferencesPreferencesUnion
 import blue.catbird.petrel.generated.AppBskyActorGetPreferencesParameters
 import blue.catbird.petrel.generated.AppBskyActorPutPreferencesInput
 import blue.catbird.petrel.generated.getPreferences
 import blue.catbird.petrel.generated.putPreferences
-import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPref
-import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion
-import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPrefPostgateEmbeddingRulesUnion
 import blue.catbird.util.Tid
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -45,332 +44,397 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class PreferencesRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val atProtoClient: ATProtoClient,
-    private val dao: PreferencesCacheDao,
-    private val authRepository: AuthRepository,
-    private val settingsRepository: SettingsRepository,
-    @ApplicationScope private val scope: CoroutineScope
-) {
-    private val _preferences = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
-    val preferences: StateFlow<BskyPreferences> = _preferences.asStateFlow()
+class PreferencesRepository
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val atProtoClient: ATProtoClient,
+        private val dao: PreferencesCacheDao,
+        private val authRepository: AuthRepository,
+        private val settingsRepository: SettingsRepository,
+        @ApplicationScope private val scope: CoroutineScope,
+    ) {
+        private val _preferences = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+        val preferences: StateFlow<BskyPreferences> = _preferences.asStateFlow()
 
-    private val writeMutex = Mutex()
-    private val prefs: SharedPreferences = context.getSharedPreferences("catbird_preferences_meta", Context.MODE_PRIVATE)
+        private val writeMutex = Mutex()
+        private val prefs: SharedPreferences = context.getSharedPreferences("catbird_preferences_meta", Context.MODE_PRIVATE)
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-        encodeDefaults = true
-    }
+        private val json =
+            Json {
+                ignoreUnknownKeys = true
+                isLenient = true
+                encodeDefaults = true
+            }
 
-    init {
-        scope.launch {
-            authRepository.authState.collect { authState ->
-                when (authState) {
-                    is AuthState.Authenticated -> {
-                        loadCachedPreferences(authState.did)
-                        refresh()
-                    }
-                    else -> {
-                        _preferences.value = PreferencesMapper.LOGGED_OUT_DEFAULTS
+        init {
+            scope.launch {
+                authRepository.authState.collect { authState ->
+                    when (authState) {
+                        is AuthState.Authenticated -> {
+                            loadCachedPreferences(authState.did)
+                            refresh()
+                        }
+                        else -> {
+                            _preferences.value = PreferencesMapper.LOGGED_OUT_DEFAULTS
+                        }
                     }
                 }
             }
         }
-    }
 
-    private suspend fun loadCachedPreferences(did: String) {
-        try {
-            val cached = dao.get(did)
-            if (cached != null) {
-                val raw = json.decodeFromString<List<AppBskyActorDefsPreferencesPreferencesUnion>>(cached.rawJson)
-                _preferences.value = withLocalThreadView(did, PreferencesMapper.fromUnion(raw))
-            }
-        } catch (e: Exception) {
-            Timber.w(e, "Failed to load cached preferences for $did")
-        }
-    }
-
-    suspend fun refresh(): Result<BskyPreferences> {
-        val currentDid = (authRepository.authState.value as? AuthState.Authenticated)?.did
-            ?: return Result.success(PreferencesMapper.LOGGED_OUT_DEFAULTS)
-
-        return runCatching {
-            val raw = fetchRemote().getOrThrow()
-            val parsed = PreferencesMapper.fromUnion(raw)
-
-            // Check and run one-shot legacy migration if needed
-            val migrated = checkAndMigrateLegacyPrefs(currentDid, raw, parsed)
-            val finalPrefs = if (migrated != null) {
-                // Legacy prefs were migrated and pushed
-                migrated
-            } else {
-                publish(currentDid, raw, parsed)
-                parsed
-            }
-            finalPrefs
-        }.onFailure { e ->
-            Timber.e(e, "Failed to refresh preferences from server")
-        }
-    }
-
-    private suspend fun fetchRemote(): Result<List<AppBskyActorDefsPreferencesPreferencesUnion>> {
-        return runCatching {
-            val resp = atProtoClient.app.bsky.actor.getPreferences(AppBskyActorGetPreferencesParameters())
-            val output = resp.data
-            if (resp.responseCode in 200..299 && output != null) {
-                output.preferences
-            } else {
-                throw IllegalStateException("getPreferences failed: ${resp.responseCode} ${resp.errorBody}")
-            }
-        }
-    }
-
-    /**
-     * `app.bsky.actor.defs#threadViewPref` has no tree-view field in the lexicon (the official
-     * app writes an unlexiconed `lab_treeViewEnabled`), so the mapper always decodes it as
-     * false. Tree view is therefore stored locally, keyed by account DID, and overlaid on
-     * every decode so refreshes, restarts and unrelated writes cannot reset it.
-     */
-    private fun withLocalThreadView(did: String, parsed: BskyPreferences): BskyPreferences {
-        val key = treeViewKey(did)
-        if (!prefs.contains(key)) return parsed
-        return parsed.copy(
-            threadViewPrefs = parsed.threadViewPrefs.copy(treeViewEnabled = prefs.getBoolean(key, false)),
-        )
-    }
-
-    private fun treeViewKey(did: String) = "thread_tree_view_$did"
-
-    private suspend fun publish(did: String, raw: List<AppBskyActorDefsPreferencesPreferencesUnion>, decoded: BskyPreferences) {
-        val parsed = withLocalThreadView(did, decoded)
-        _preferences.value = parsed
-        try {
-            val rawJson = json.encodeToString(raw)
-            dao.put(PreferencesCacheEntity(ownerDid = did, rawJson = rawJson, fetchedAtMs = System.currentTimeMillis()))
-            // Persist subscribed labelers keyset for header injection (Task 4 seam)
-            prefs.edit {
-                putStringSet("labelers_$did", parsed.moderationPrefs.labelers.toSet())
-            }
-        } catch (e: Exception) {
-            Timber.w(e, "Failed to cache preferences entity for $did")
-        }
-    }
-
-    private suspend fun mutate(transform: (BskyPreferences) -> BskyPreferences): Result<Unit> =
-        writeMutex.withLock {
-            val currentDid = (authRepository.authState.value as? AuthState.Authenticated)?.did
-                ?: return Result.failure(IllegalStateException("User is not authenticated"))
-
-            runCatching {
-                val freshRaw = fetchRemote().getOrThrow()
-                val freshDomain = PreferencesMapper.fromUnion(freshRaw)
-                val updated = transform(freshDomain)
-                val updatedRaw = PreferencesMapper.toUnion(updated)
-
-                val input = AppBskyActorPutPreferencesInput(
-                    preferences = updatedRaw
-                )
-                val resp = atProtoClient.app.bsky.actor.putPreferences(input)
-                check(resp.responseCode in 200..299) { "putPreferences failed: ${resp.responseCode} ${resp.errorBody}" }
-                publish(currentDid, updatedRaw, updated)
-            }.onFailure { e ->
-                Timber.e(e, "Preferences mutation failed")
+        private suspend fun loadCachedPreferences(did: String) {
+            try {
+                val cached = dao.get(did)
+                if (cached != null) {
+                    val raw = json.decodeFromString<List<AppBskyActorDefsPreferencesPreferencesUnion>>(cached.rawJson)
+                    _preferences.value = withLocalThreadView(did, PreferencesMapper.fromUnion(raw))
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to load cached preferences for $did")
             }
         }
 
-    private suspend fun checkAndMigrateLegacyPrefs(
-        did: String,
-        raw: List<AppBskyActorDefsPreferencesPreferencesUnion>,
-        current: BskyPreferences
-    ): BskyPreferences? {
-        val migrationKey = "prefs_migrated_$did"
-        if (prefs.getBoolean(migrationKey, false)) return null
+        suspend fun refresh(): Result<BskyPreferences> {
+            val currentDid =
+                (authRepository.authState.value as? AuthState.Authenticated)?.did
+                    ?: return Result.success(PreferencesMapper.LOGGED_OUT_DEFAULTS)
 
-        val hasServerContentPrefs = raw.any {
-            it is AppBskyActorDefsPreferencesPreferencesUnion.ContentLabelPref ||
-            it is AppBskyActorDefsPreferencesPreferencesUnion.FeedViewPref
-        }
+            return runCatching {
+                val raw = fetchRemote().getOrThrow()
+                val parsed = PreferencesMapper.fromUnion(raw)
 
-        if (hasServerContentPrefs) {
-            prefs.edit { putBoolean(migrationKey, true) }
-            return null
-        }
-
-        // Migrate local settings into server
-        return try {
-            val migrated = current.copy(
-                moderationPrefs = current.moderationPrefs.copy(
-                    adultContentEnabled = settingsRepository.adultContentEnabled,
-                    labels = current.moderationPrefs.labels + mapOf(
-                        "nsfw" to toDomainLabelPref(settingsRepository.getContentLabelPref("nsfw")),
-                        "nudity" to toDomainLabelPref(settingsRepository.getContentLabelPref("nudity")),
-                        "suggestive" to toDomainLabelPref(settingsRepository.getContentLabelPref("suggestive")),
-                        "gore" to toDomainLabelPref(settingsRepository.getContentLabelPref("gore")),
-                        "hate" to toDomainLabelPref(settingsRepository.getContentLabelPref("hate")),
-                        "spam" to toDomainLabelPref(settingsRepository.getContentLabelPref("spam")),
-                        "impersonation" to toDomainLabelPref(settingsRepository.getContentLabelPref("impersonation"))
-                    )
-                ),
-                feedViewPrefs = current.feedViewPrefs.copy(
-                    hideReplies = settingsRepository.feedHideReplies,
-                    hideReposts = settingsRepository.feedHideReposts,
-                    hideQuotePosts = settingsRepository.feedHideQuotePosts
-                ),
-                threadViewPrefs = current.threadViewPrefs.copy(
-                    sort = when (settingsRepository.threadSort) {
-                        ThreadSort.OLDEST -> "oldest"
-                        ThreadSort.NEWEST -> "newest"
-                        ThreadSort.MOST_LIKED -> "most-likes"
+                // Check and run one-shot legacy migration if needed
+                val migrated = checkAndMigrateLegacyPrefs(currentDid, raw, parsed)
+                val finalPrefs =
+                    if (migrated != null) {
+                        // Legacy prefs were migrated and pushed
+                        migrated
+                    } else {
+                        publish(currentDid, raw, parsed)
+                        parsed
                     }
-                )
-            )
+                finalPrefs
+            }.onFailure { e ->
+                Timber.e(e, "Failed to refresh preferences from server")
+            }
+        }
 
-            val updatedRaw = PreferencesMapper.toUnion(migrated)
-            val resp = atProtoClient.app.bsky.actor.putPreferences(
-                AppBskyActorPutPreferencesInput(preferences = updatedRaw)
+        private suspend fun fetchRemote(): Result<List<AppBskyActorDefsPreferencesPreferencesUnion>> {
+            return runCatching {
+                val resp =
+                    atProtoClient.app.bsky.actor
+                        .getPreferences(AppBskyActorGetPreferencesParameters())
+                val output = resp.data
+                if (resp.responseCode in 200..299 && output != null) {
+                    output.preferences
+                } else {
+                    throw IllegalStateException("getPreferences failed: ${resp.responseCode} ${resp.errorBody}")
+                }
+            }
+        }
+
+        /**
+         * `app.bsky.actor.defs#threadViewPref` has no tree-view field in the lexicon (the official
+         * app writes an unlexiconed `lab_treeViewEnabled`), so the mapper always decodes it as
+         * false. Tree view is therefore stored locally, keyed by account DID, and overlaid on
+         * every decode so refreshes, restarts and unrelated writes cannot reset it.
+         */
+        private fun withLocalThreadView(
+            did: String,
+            parsed: BskyPreferences,
+        ): BskyPreferences {
+            val key = treeViewKey(did)
+            if (!prefs.contains(key)) return parsed
+            return parsed.copy(
+                threadViewPrefs = parsed.threadViewPrefs.copy(treeViewEnabled = prefs.getBoolean(key, false)),
             )
-            if (resp.responseCode in 200..299) {
-                publish(did, updatedRaw, migrated)
+        }
+
+        private fun treeViewKey(did: String) = "thread_tree_view_$did"
+
+        private suspend fun publish(
+            did: String,
+            raw: List<AppBskyActorDefsPreferencesPreferencesUnion>,
+            decoded: BskyPreferences,
+        ) {
+            val parsed = withLocalThreadView(did, decoded)
+            _preferences.value = parsed
+            try {
+                val rawJson = json.encodeToString(raw)
+                dao.put(PreferencesCacheEntity(ownerDid = did, rawJson = rawJson, fetchedAtMs = System.currentTimeMillis()))
+                // Persist subscribed labelers keyset for header injection (Task 4 seam)
+                prefs.edit {
+                    putStringSet("labelers_$did", parsed.moderationPrefs.labelers.toSet())
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to cache preferences entity for $did")
+            }
+        }
+
+        private suspend fun mutate(transform: (BskyPreferences) -> BskyPreferences): Result<Unit> =
+            writeMutex.withLock {
+                val currentDid =
+                    (authRepository.authState.value as? AuthState.Authenticated)?.did
+                        ?: return Result.failure(IllegalStateException("User is not authenticated"))
+
+                runCatching {
+                    val freshRaw = fetchRemote().getOrThrow()
+                    val freshDomain = PreferencesMapper.fromUnion(freshRaw)
+                    val updated = transform(freshDomain)
+                    val updatedRaw = PreferencesMapper.toUnion(updated)
+
+                    val input =
+                        AppBskyActorPutPreferencesInput(
+                            preferences = updatedRaw,
+                        )
+                    val resp =
+                        atProtoClient.app.bsky.actor
+                            .putPreferences(input)
+                    check(resp.responseCode in 200..299) { "putPreferences failed: ${resp.responseCode} ${resp.errorBody}" }
+                    publish(currentDid, updatedRaw, updated)
+                }.onFailure { e ->
+                    Timber.e(e, "Preferences mutation failed")
+                }
+            }
+
+        private suspend fun checkAndMigrateLegacyPrefs(
+            did: String,
+            raw: List<AppBskyActorDefsPreferencesPreferencesUnion>,
+            current: BskyPreferences,
+        ): BskyPreferences? {
+            val migrationKey = "prefs_migrated_$did"
+            if (prefs.getBoolean(migrationKey, false)) return null
+
+            val hasServerContentPrefs =
+                raw.any {
+                    it is AppBskyActorDefsPreferencesPreferencesUnion.ContentLabelPref ||
+                        it is AppBskyActorDefsPreferencesPreferencesUnion.FeedViewPref
+                }
+
+            if (hasServerContentPrefs) {
                 prefs.edit { putBoolean(migrationKey, true) }
-                migrated
-            } else {
+                return null
+            }
+
+            // Migrate local settings into server
+            return try {
+                val migrated =
+                    current.copy(
+                        moderationPrefs =
+                            current.moderationPrefs.copy(
+                                adultContentEnabled = settingsRepository.adultContentEnabled,
+                                labels =
+                                    current.moderationPrefs.labels +
+                                        mapOf(
+                                            "nsfw" to toDomainLabelPref(settingsRepository.getContentLabelPref("nsfw")),
+                                            "nudity" to toDomainLabelPref(settingsRepository.getContentLabelPref("nudity")),
+                                            "suggestive" to toDomainLabelPref(settingsRepository.getContentLabelPref("suggestive")),
+                                            "gore" to toDomainLabelPref(settingsRepository.getContentLabelPref("gore")),
+                                            "hate" to toDomainLabelPref(settingsRepository.getContentLabelPref("hate")),
+                                            "spam" to toDomainLabelPref(settingsRepository.getContentLabelPref("spam")),
+                                            "impersonation" to toDomainLabelPref(settingsRepository.getContentLabelPref("impersonation")),
+                                        ),
+                            ),
+                        feedViewPrefs =
+                            current.feedViewPrefs.copy(
+                                hideReplies = settingsRepository.feedHideReplies,
+                                hideReposts = settingsRepository.feedHideReposts,
+                                hideQuotePosts = settingsRepository.feedHideQuotePosts,
+                            ),
+                        threadViewPrefs =
+                            current.threadViewPrefs.copy(
+                                sort =
+                                    when (settingsRepository.threadSort) {
+                                        ThreadSort.OLDEST -> "oldest"
+                                        ThreadSort.NEWEST -> "newest"
+                                        ThreadSort.MOST_LIKED -> "most-likes"
+                                    },
+                            ),
+                    )
+
+                val updatedRaw = PreferencesMapper.toUnion(migrated)
+                val resp =
+                    atProtoClient.app.bsky.actor.putPreferences(
+                        AppBskyActorPutPreferencesInput(preferences = updatedRaw),
+                    )
+                if (resp.responseCode in 200..299) {
+                    publish(did, updatedRaw, migrated)
+                    prefs.edit { putBoolean(migrationKey, true) }
+                    migrated
+                } else {
+                    null
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "Legacy preferences migration failed for $did")
                 null
             }
-        } catch (e: Exception) {
-            Timber.w(e, "Legacy preferences migration failed for $did")
-            null
         }
-    }
 
-    private fun toDomainLabelPref(pref: ContentLabelPref): LabelPreference = when (pref) {
-        ContentLabelPref.SHOW -> LabelPreference.IGNORE
-        ContentLabelPref.WARN -> LabelPreference.WARN
-        ContentLabelPref.HIDE -> LabelPreference.HIDE
-    }
+        private fun toDomainLabelPref(pref: ContentLabelPref): LabelPreference =
+            when (pref) {
+                ContentLabelPref.SHOW -> LabelPreference.IGNORE
+                ContentLabelPref.WARN -> LabelPreference.WARN
+                ContentLabelPref.HIDE -> LabelPreference.HIDE
+            }
 
-    suspend fun setAdultContentEnabled(enabled: Boolean): Result<Unit> = mutate { current ->
-        current.copy(
-            moderationPrefs = current.moderationPrefs.copy(adultContentEnabled = enabled)
-        )
-    }
+        suspend fun setAdultContentEnabled(enabled: Boolean): Result<Unit> =
+            mutate { current ->
+                current.copy(
+                    moderationPrefs = current.moderationPrefs.copy(adultContentEnabled = enabled),
+                )
+            }
 
-    suspend fun setContentLabelPref(label: String, pref: LabelPreference, labelerDid: String?): Result<Unit> = mutate { current ->
-        if (labelerDid == null) {
-            val updatedLabels = current.moderationPrefs.labels.toMutableMap()
-            updatedLabels[label] = pref
-            current.copy(moderationPrefs = current.moderationPrefs.copy(labels = updatedLabels))
-        } else {
-            val updatedLabelersPrefs = current.moderationPrefs.labelersPrefs.mapValues { it.value.toMutableMap() }.toMutableMap()
-            val labelerMap = updatedLabelersPrefs.getOrPut(labelerDid) { mutableMapOf() }
-            labelerMap[label] = pref
-            current.copy(moderationPrefs = current.moderationPrefs.copy(labelersPrefs = updatedLabelersPrefs))
+        suspend fun setContentLabelPref(
+            label: String,
+            pref: LabelPreference,
+            labelerDid: String?,
+        ): Result<Unit> =
+            mutate { current ->
+                if (labelerDid == null) {
+                    val updatedLabels = current.moderationPrefs.labels.toMutableMap()
+                    updatedLabels[label] = pref
+                    current.copy(moderationPrefs = current.moderationPrefs.copy(labels = updatedLabels))
+                } else {
+                    val updatedLabelersPrefs =
+                        current.moderationPrefs.labelersPrefs
+                            .mapValues { it.value.toMutableMap() }
+                            .toMutableMap()
+                    val labelerMap = updatedLabelersPrefs.getOrPut(labelerDid) { mutableMapOf() }
+                    labelerMap[label] = pref
+                    current.copy(moderationPrefs = current.moderationPrefs.copy(labelersPrefs = updatedLabelersPrefs))
+                }
+            }
+
+        suspend fun setFeedViewPrefs(transform: (FeedViewPrefs) -> FeedViewPrefs): Result<Unit> =
+            mutate { current ->
+                current.copy(feedViewPrefs = transform(current.feedViewPrefs))
+            }
+
+        suspend fun setThreadViewPrefs(
+            sort: String? = null,
+            treeViewEnabled: Boolean? = null,
+        ): Result<Unit> {
+            if (treeViewEnabled != null) {
+                val did =
+                    (authRepository.authState.value as? AuthState.Authenticated)?.did
+                        ?: return Result.failure(IllegalStateException("User is not authenticated"))
+                prefs.edit { putBoolean(treeViewKey(did), treeViewEnabled) }
+                _preferences.value = withLocalThreadView(did, _preferences.value)
+            }
+            // Tree view is local-only; only a sort change needs a server write.
+            if (sort == null) return Result.success(Unit)
+            return mutate { current ->
+                current.copy(threadViewPrefs = current.threadViewPrefs.copy(sort = sort))
+            }
         }
-    }
 
-    suspend fun setFeedViewPrefs(transform: (FeedViewPrefs) -> FeedViewPrefs): Result<Unit> = mutate { current ->
-        current.copy(feedViewPrefs = transform(current.feedViewPrefs))
-    }
+        suspend fun overwriteSavedFeeds(feeds: List<SavedFeed>): Result<Unit> =
+            mutate { current ->
+                current.copy(savedFeeds = feeds)
+            }
 
-    suspend fun setThreadViewPrefs(sort: String? = null, treeViewEnabled: Boolean? = null): Result<Unit> {
-        if (treeViewEnabled != null) {
-            val did = (authRepository.authState.value as? AuthState.Authenticated)?.did
-                ?: return Result.failure(IllegalStateException("User is not authenticated"))
-            prefs.edit { putBoolean(treeViewKey(did), treeViewEnabled) }
-            _preferences.value = withLocalThreadView(did, _preferences.value)
-        }
-        // Tree view is local-only; only a sort change needs a server write.
-        if (sort == null) return Result.success(Unit)
-        return mutate { current ->
-            current.copy(threadViewPrefs = current.threadViewPrefs.copy(sort = sort))
-        }
-    }
+        suspend fun addSavedFeeds(feeds: List<SavedFeed>): Result<Unit> =
+            mutate { current ->
+                val assigned = feeds.map { if (it.id.isBlank()) it.copy(id = Tid.next()) else it }
+                current.copy(savedFeeds = current.savedFeeds + assigned)
+            }
 
-    suspend fun overwriteSavedFeeds(feeds: List<SavedFeed>): Result<Unit> = mutate { current ->
-        current.copy(savedFeeds = feeds)
-    }
+        suspend fun updateSavedFeeds(feeds: List<SavedFeed>): Result<Unit> =
+            mutate { current ->
+                val updateMap = feeds.associateBy { it.id }
+                val updated = current.savedFeeds.map { updateMap[it.id] ?: it }
+                current.copy(savedFeeds = updated)
+            }
 
-    suspend fun addSavedFeeds(feeds: List<SavedFeed>): Result<Unit> = mutate { current ->
-        val assigned = feeds.map { if (it.id.isBlank()) it.copy(id = Tid.next()) else it }
-        current.copy(savedFeeds = current.savedFeeds + assigned)
-    }
+        suspend fun removeSavedFeeds(ids: List<String>): Result<Unit> =
+            mutate { current ->
+                val idSet = ids.toSet()
+                current.copy(savedFeeds = current.savedFeeds.filterNot { it.id in idSet })
+            }
 
-    suspend fun updateSavedFeeds(feeds: List<SavedFeed>): Result<Unit> = mutate { current ->
-        val updateMap = feeds.associateBy { it.id }
-        val updated = current.savedFeeds.map { updateMap[it.id] ?: it }
-        current.copy(savedFeeds = updated)
-    }
+        suspend fun upsertMutedWords(words: List<MutedWord>): Result<Unit> =
+            mutate { current ->
+                val assigned = words.map { if (it.id.isNullOrBlank()) it.copy(id = Tid.next()) else it }
+                val map =
+                    current.moderationPrefs.mutedWords
+                        .associateBy { it.id }
+                        .toMutableMap()
+                for (w in assigned) {
+                    map[w.id] = w
+                }
+                current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = map.values.toList()))
+            }
 
-    suspend fun removeSavedFeeds(ids: List<String>): Result<Unit> = mutate { current ->
-        val idSet = ids.toSet()
-        current.copy(savedFeeds = current.savedFeeds.filterNot { it.id in idSet })
-    }
+        suspend fun updateMutedWord(word: MutedWord): Result<Unit> =
+            mutate { current ->
+                val updated = current.moderationPrefs.mutedWords.map { if (it.id == word.id) word else it }
+                current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = updated))
+            }
 
-    suspend fun upsertMutedWords(words: List<MutedWord>): Result<Unit> = mutate { current ->
-        val assigned = words.map { if (it.id.isNullOrBlank()) it.copy(id = Tid.next()) else it }
-        val map = current.moderationPrefs.mutedWords.associateBy { it.id }.toMutableMap()
-        for (w in assigned) {
-            map[w.id] = w
-        }
-        current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = map.values.toList()))
-    }
+        suspend fun removeMutedWords(words: List<MutedWord>): Result<Unit> =
+            mutate { current ->
+                val removeIds = words.mapNotNull { it.id }.toSet()
+                val removeValues = words.filter { it.id == null }.map { it.value }.toSet()
+                val filtered =
+                    current.moderationPrefs.mutedWords.filterNot {
+                        (it.id != null && it.id in removeIds) || (it.id == null && it.value in removeValues)
+                    }
+                current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = filtered))
+            }
 
-    suspend fun updateMutedWord(word: MutedWord): Result<Unit> = mutate { current ->
-        val updated = current.moderationPrefs.mutedWords.map { if (it.id == word.id) word else it }
-        current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = updated))
-    }
+        suspend fun hidePost(uri: String): Result<Unit> =
+            mutate { current ->
+                current.copy(moderationPrefs = current.moderationPrefs.copy(hiddenPosts = current.moderationPrefs.hiddenPosts + uri))
+            }
 
-    suspend fun removeMutedWords(words: List<MutedWord>): Result<Unit> = mutate { current ->
-        val removeIds = words.mapNotNull { it.id }.toSet()
-        val removeValues = words.filter { it.id == null }.map { it.value }.toSet()
-        val filtered = current.moderationPrefs.mutedWords.filterNot {
-            (it.id != null && it.id in removeIds) || (it.id == null && it.value in removeValues)
-        }
-        current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = filtered))
-    }
+        suspend fun unhidePost(uri: String): Result<Unit> =
+            mutate { current ->
+                current.copy(moderationPrefs = current.moderationPrefs.copy(hiddenPosts = current.moderationPrefs.hiddenPosts - uri))
+            }
 
-    suspend fun hidePost(uri: String): Result<Unit> = mutate { current ->
-        current.copy(moderationPrefs = current.moderationPrefs.copy(hiddenPosts = current.moderationPrefs.hiddenPosts + uri))
-    }
+        suspend fun addLabeler(did: String): Result<Unit> =
+            mutate { current ->
+                if (current.moderationPrefs.labelers.size >= 20 && !current.moderationPrefs.labelers.contains(did)) {
+                    throw IllegalStateException("Maximum 20 labelers allowed")
+                }
+                if (current.moderationPrefs.labelers.contains(did)) {
+                    current
+                } else {
+                    current.copy(moderationPrefs = current.moderationPrefs.copy(labelers = current.moderationPrefs.labelers + did))
+                }
+            }
 
-    suspend fun unhidePost(uri: String): Result<Unit> = mutate { current ->
-        current.copy(moderationPrefs = current.moderationPrefs.copy(hiddenPosts = current.moderationPrefs.hiddenPosts - uri))
-    }
+        suspend fun removeLabeler(did: String): Result<Unit> =
+            mutate { current ->
+                current.copy(moderationPrefs = current.moderationPrefs.copy(labelers = current.moderationPrefs.labelers - did))
+            }
 
-    suspend fun addLabeler(did: String): Result<Unit> = mutate { current ->
-        if (current.moderationPrefs.labelers.size >= 20 && !current.moderationPrefs.labelers.contains(did)) {
-            throw IllegalStateException("Maximum 20 labelers allowed")
-        }
-        if (current.moderationPrefs.labelers.contains(did)) current
-        else current.copy(moderationPrefs = current.moderationPrefs.copy(labelers = current.moderationPrefs.labelers + did))
-    }
+        suspend fun setVerificationHideBadges(hide: Boolean): Result<Unit> =
+            mutate { current ->
+                current.copy(verificationHideBadges = hide)
+            }
 
-    suspend fun removeLabeler(did: String): Result<Unit> = mutate { current ->
-        current.copy(moderationPrefs = current.moderationPrefs.copy(labelers = current.moderationPrefs.labelers - did))
-    }
+        suspend fun setInterests(tags: List<String>): Result<Unit> =
+            mutate { current ->
+                current.copy(interests = tags)
+            }
 
-    suspend fun setVerificationHideBadges(hide: Boolean): Result<Unit> = mutate { current ->
-        current.copy(verificationHideBadges = hide)
-    }
+        suspend fun setBirthDate(date: LocalDate): Result<Unit> =
+            mutate { current ->
+                current.copy(birthDate = date.atStartOfDay(ZoneOffset.UTC).toInstant())
+            }
 
-    suspend fun setInterests(tags: List<String>): Result<Unit> = mutate { current ->
-        current.copy(interests = tags)
+        suspend fun setPostInteractionSettings(
+            threadgateAllowRules: List<AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion>?,
+            postgateEmbeddingRules: List<AppBskyActorDefsPostInteractionSettingsPrefPostgateEmbeddingRulesUnion>?,
+        ): Result<Unit> =
+            mutate { current ->
+                val newPref =
+                    AppBskyActorDefsPostInteractionSettingsPref(
+                        threadgateAllowRules = threadgateAllowRules,
+                        postgateEmbeddingRules = postgateEmbeddingRules,
+                    )
+                current.copy(postInteractionSettings = newPref)
+            }
     }
-
-    suspend fun setBirthDate(date: LocalDate): Result<Unit> = mutate { current ->
-        current.copy(birthDate = date.atStartOfDay(ZoneOffset.UTC).toInstant())
-    }
-
-    suspend fun setPostInteractionSettings(
-        threadgateAllowRules: List<AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion>?,
-        postgateEmbeddingRules: List<AppBskyActorDefsPostInteractionSettingsPrefPostgateEmbeddingRulesUnion>?
-    ): Result<Unit> = mutate { current ->
-        val newPref = AppBskyActorDefsPostInteractionSettingsPref(
-            threadgateAllowRules = threadgateAllowRules,
-            postgateEmbeddingRules = postgateEmbeddingRules
-        )
-        current.copy(postInteractionSettings = newPref)
-    }
-}

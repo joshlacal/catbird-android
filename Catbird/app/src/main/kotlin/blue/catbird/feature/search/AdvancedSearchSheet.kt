@@ -1,6 +1,5 @@
 package blue.catbird.feature.search
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,9 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,15 +65,18 @@ fun AdvancedSearchSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape =
+            androidx.compose.foundation.shape
+                .RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .verticalScroll(rememberScrollState()),
         ) {
             // Header
             Row(
@@ -120,7 +119,9 @@ fun AdvancedSearchSheet(
                 value = state.query,
                 onValueChange = { state = state.copy(query = it) },
                 label = { Text("All of these words") },
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                shape =
+                    androidx.compose.foundation.shape
+                        .RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -130,7 +131,9 @@ fun AdvancedSearchSheet(
                 value = state.exactPhrase,
                 onValueChange = { state = state.copy(exactPhrase = it) },
                 label = { Text("This exact phrase") },
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                shape =
+                    androidx.compose.foundation.shape
+                        .RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -140,7 +143,9 @@ fun AdvancedSearchSheet(
                 value = state.negatedWords,
                 onValueChange = { state = state.copy(negatedWords = it) },
                 label = { Text("None of these words") },
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                shape =
+                    androidx.compose.foundation.shape
+                        .RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -252,11 +257,12 @@ fun AdvancedSearchSheet(
             }
             state.dateRangeError?.let { error ->
                 Text(
-                    text = when (error) {
-                        DateRangeError.INVALID_SINCE -> "Since must be a date like 2024-01-31"
-                        DateRangeError.INVALID_UNTIL -> "Until must be a date like 2024-01-31"
-                        DateRangeError.SINCE_AFTER_UNTIL -> "Since must be on or before until"
-                    },
+                    text =
+                        when (error) {
+                            DateRangeError.INVALID_SINCE -> "Since must be a date like 2024-01-31"
+                            DateRangeError.INVALID_UNTIL -> "Until must be a date like 2024-01-31"
+                            DateRangeError.SINCE_AFTER_UNTIL -> "Since must be on or before until"
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 4.dp),
@@ -272,7 +278,9 @@ fun AdvancedSearchSheet(
                 value = state.language.orEmpty(),
                 onValueChange = { state = state.copy(language = it.trim().ifBlank { null }) },
                 label = { Text("e.g. en, ja, es") },
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                shape =
+                    androidx.compose.foundation.shape
+                        .RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -302,14 +310,17 @@ fun AdvancedSearchSheet(
             OutlinedButton(
                 onClick = {
                     val nextId = (state.filterRows.maxOfOrNull { it.id } ?: 0) + 1
-                    state = state.copy(
-                        filterRows = state.filterRows + FilterRow(
-                            id = nextId,
-                            field = FilterField.AUTHORS,
-                            mode = FilterMode.INCLUDE,
-                            value = "",
+                    state =
+                        state.copy(
+                            filterRows =
+                                state.filterRows +
+                                    FilterRow(
+                                        id = nextId,
+                                        field = FilterField.AUTHORS,
+                                        mode = FilterMode.INCLUDE,
+                                        value = "",
+                                    ),
                         )
-                    )
                 },
                 shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth(),
@@ -373,7 +384,9 @@ private fun DateInputField(
             }
         },
         singleLine = true,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        shape =
+            androidx.compose.foundation.shape
+                .RoundedCornerShape(16.dp),
         modifier = modifier,
     )
 }
@@ -405,7 +418,11 @@ private fun FilterRowItem(
                 onClick = { fieldMenuOpen = true },
                 shape = androidx.compose.foundation.shape.CircleShape,
             ) {
-                Text(row.field.name.lowercase().replaceFirstChar { it.uppercase() })
+                Text(
+                    row.field.name
+                        .lowercase()
+                        .replaceFirstChar { it.uppercase() },
+                )
             }
             DropdownMenu(
                 expanded = fieldMenuOpen,
@@ -442,11 +459,14 @@ private fun FilterRowItem(
                     onUpdate(row.copy(value = it))
                     if (isHandleField) typeaheadController.onQueryChange(it) else typeaheadController.clear()
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { valueFocused = it.isFocused },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { valueFocused = it.isFocused },
                 singleLine = true,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                shape =
+                    androidx.compose.foundation.shape
+                        .RoundedCornerShape(16.dp),
                 placeholder = { Text(if (isHandleField) "handle" else "value") },
             )
             DropdownMenu(

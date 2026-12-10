@@ -29,7 +29,9 @@ interface AppForegroundState {
 }
 
 /** In-memory implementation for JVM tests and as a safe default. */
-class MutableAppForegroundState(initial: Boolean = true) : AppForegroundState {
+class MutableAppForegroundState(
+    initial: Boolean = true,
+) : AppForegroundState {
     private val state = MutableStateFlow(initial)
     override val isForegrounded: StateFlow<Boolean> = state.asStateFlow()
 
@@ -49,7 +51,6 @@ class ProcessAppForegroundState internal constructor(
     mainDispatcher: CoroutineDispatcher,
     lifecycleProvider: () -> Lifecycle,
 ) : AppForegroundState {
-
     @Inject
     constructor(
         @ApplicationScope scope: CoroutineScope,

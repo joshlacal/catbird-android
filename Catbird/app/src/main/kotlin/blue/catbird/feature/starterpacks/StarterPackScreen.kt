@@ -158,11 +158,17 @@ fun StarterPackScreen(
                                     onClick = {
                                         showOverflowMenu = false
                                         val rkey = state.pack.uri.substringAfterLast("/")
-                                        val shareUrl = starterPackShareUrl(state.pack.creator.handle.ifBlank { state.pack.creator.did }, rkey)
-                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, shareUrl)
-                                        }
+                                        val shareUrl =
+                                            starterPackShareUrl(
+                                                state.pack.creator.handle
+                                                    .ifBlank { state.pack.creator.did },
+                                                rkey,
+                                            )
+                                        val intent =
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, shareUrl)
+                                            }
                                         context.startActivity(Intent.createChooser(intent, "Share Starter Pack"))
                                     },
                                 )
@@ -187,7 +193,13 @@ fun StarterPackScreen(
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Delete starter pack", color = MaterialTheme.colorScheme.error) },
-                                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
                                         onClick = {
                                             showOverflowMenu = false
                                             showDeleteDialog = true
@@ -211,9 +223,10 @@ fun StarterPackScreen(
         },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             when (val state = uiState) {
                 is StarterPackUiState.Loading -> {
@@ -226,9 +239,10 @@ fun StarterPackScreen(
                 }
                 is StarterPackUiState.Error -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -260,15 +274,16 @@ fun StarterPackScreen(
                         onLoadMorePosts = { viewModel.loadMorePosts() },
                         onLoadMoreMembers = { viewModel.loadMoreMembers() },
                         onNavigateToProfile = onNavigateToProfile,
-                        postActions = StarterPackPostActions(
-                            onLike = viewModel::toggleLike,
-                            onRepost = viewModel::toggleRepost,
-                            onBookmark = viewModel::toggleBookmark,
-                            onReply = { onReplyToPost(it.uri) },
-                            onQuote = { onQuotePost(it.uri) },
-                            onReport = { reportingPost = ReportSubject.Post(uri = it.uri, cid = it.cid) },
-                            onQuotePostClick = onQuotePostClick,
-                        ),
+                        postActions =
+                            StarterPackPostActions(
+                                onLike = viewModel::toggleLike,
+                                onRepost = viewModel::toggleRepost,
+                                onBookmark = viewModel::toggleBookmark,
+                                onReply = { onReplyToPost(it.uri) },
+                                onQuote = { onQuotePost(it.uri) },
+                                onReport = { reportingPost = ReportSubject.Post(uri = it.uri, cid = it.cid) },
+                                onQuotePostClick = onQuotePostClick,
+                            ),
                         onFeedClick = onFeedClick,
                         onToggleFollowMember = viewModel::toggleFollowMember,
                     )
@@ -347,7 +362,10 @@ private fun StarterPackContent(
     val shouldLoadMoreMembers by remember {
         derivedStateOf {
             val total = membersListState.layoutInfo.totalItemsCount
-            val last = membersListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val last =
+                membersListState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             total > 0 && last >= total - 5
         }
     }
@@ -358,7 +376,10 @@ private fun StarterPackContent(
     val shouldLoadMorePosts by remember {
         derivedStateOf {
             val total = postsListState.layoutInfo.totalItemsCount
-            val last = postsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val last =
+                postsListState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             total > 0 && last >= total - 5
         }
     }
@@ -380,29 +401,33 @@ private fun StarterPackContent(
         // M3 Expressive Pill Tabs
         if (state.tabs.size > 1) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 state.tabs.forEach { tab ->
                     val isSelected = state.selectedTab == tab
-                    val label = when (tab) {
-                        StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
-                        StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
-                        StarterPackTab.POSTS -> "Posts"
-                    }
+                    val label =
+                        when (tab) {
+                            StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
+                            StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
+                            StarterPackTab.POSTS -> "Posts"
+                        }
                     Surface(
                         shape = CircleShape,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .clickable { onSelectTab(tab) },
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .clickable { onSelectTab(tab) },
                     ) {
                         Box(
                             modifier = Modifier.padding(vertical = 10.dp, horizontal = 10.dp),
@@ -412,11 +437,12 @@ private fun StarterPackContent(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                color =
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -444,11 +470,12 @@ private fun StarterPackContent(
                                 member = member,
                                 onClick = { onNavigateToProfile(member.did) },
                                 // No follow control for yourself or accounts you block / are blocked by.
-                                onToggleFollow = if (member.did != state.viewerDid && !member.isBlocked) {
-                                    { onToggleFollowMember(member) }
-                                } else {
-                                    null
-                                },
+                                onToggleFollow =
+                                    if (member.did != state.viewerDid && !member.isBlocked) {
+                                        { onToggleFollowMember(member) }
+                                    } else {
+                                        null
+                                    },
                                 followPending = member.did in state.pendingFollowDids,
                             )
                         }
@@ -516,16 +543,18 @@ private fun StarterPackHeader(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -643,17 +672,19 @@ private fun MemberRow(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AvatarImage(
@@ -717,9 +748,10 @@ private fun FeedRow(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
@@ -757,9 +789,10 @@ private fun InvalidOwnPackContent(
     onBack: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(

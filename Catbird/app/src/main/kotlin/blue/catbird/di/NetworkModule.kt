@@ -1,5 +1,8 @@
 package blue.catbird.di
 
+import blue.catbird.network.RequestThrottle
+import blue.catbird.petrel.client.configureGateway
+import blue.catbird.petrel.network.NetworkService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -10,15 +13,11 @@ import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.plugins.logging.*
 import io.ktor.client.plugins.websocket.*
+import io.ktor.client.request.header
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
 import timber.log.Timber
-import io.ktor.client.request.header
 import javax.inject.Singleton
-import blue.catbird.petrel.client.AuthMode
-import blue.catbird.petrel.client.configureGateway
-import blue.catbird.network.RequestThrottle
-import blue.catbird.petrel.network.NetworkService
 
 /**
  * Hilt module providing network-related dependencies
@@ -55,13 +54,14 @@ object NetworkModule {
      */
     @Provides
     @Singleton
-    fun provideJson(): Json = Json {
-        ignoreUnknownKeys = true // Don't fail on unknown fields from server
-        isLenient = true // Be more forgiving with JSON parsing
-        encodeDefaults = true // Include default values in serialization
-        prettyPrint = false // Compact JSON for smaller payloads (set true for debugging)
-        coerceInputValues = true // Try to coerce invalid values instead of failing
-    }
+    fun provideJson(): Json =
+        Json {
+            ignoreUnknownKeys = true // Don't fail on unknown fields from server
+            isLenient = true // Be more forgiving with JSON parsing
+            encodeDefaults = true // Include default values in serialization
+            prettyPrint = false // Compact JSON for smaller payloads (set true for debugging)
+            coerceInputValues = true // Try to coerce invalid values instead of failing
+        }
 
     /**
      * Provides Ktor HttpClient configured for Android
@@ -84,16 +84,18 @@ object NetworkModule {
         return HttpClient(Android) {
             // Install logging plugin
             install(Logging) {
-                logger = object : Logger {
-                    override fun log(message: String) {
-                        Timber.tag("HTTP").d(message)
+                logger =
+                    object : Logger {
+                        override fun log(message: String) {
+                            Timber.tag("HTTP").d(message)
+                        }
                     }
-                }
-                level = if (blue.catbird.BuildConfig.DEBUG) {
-                    LogLevel.HEADERS // Log headers in debug builds
-                } else {
-                    LogLevel.NONE // Avoid per-request string allocation in production
-                }
+                level =
+                    if (blue.catbird.BuildConfig.DEBUG) {
+                        LogLevel.HEADERS // Log headers in debug builds
+                    } else {
+                        LogLevel.NONE // Avoid per-request string allocation in production
+                    }
             }
 
             // Install content negotiation for JSON
@@ -171,7 +173,9 @@ object NetworkModule {
         networkService: NetworkService,
         gatewayStore: blue.catbird.data.auth.AndroidGatewaySessionStore,
     ): blue.catbird.petrel.client.ATProtoClient {
-        val client = blue.catbird.petrel.client.ATProtoClient(networkService)
+        val client =
+            blue.catbird.petrel.client
+                .ATProtoClient(networkService)
         client.configureGateway(
             gatewayBaseUrl = blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL,
             callbackUrl = GATEWAY_OAUTH_CALLBACK_URL,
@@ -191,31 +195,28 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideGatewaySessionStore(
-        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
     ): blue.catbird.data.auth.AndroidGatewaySessionStore {
-        return blue.catbird.data.auth.AndroidGatewaySessionStore(context)
+        return blue.catbird.data.auth
+            .AndroidGatewaySessionStore(context)
     }
 
     @Provides
     @Singleton
-    fun provideNetworkMonitor(
-        networkMonitor: blue.catbird.network.NetworkMonitorImpl
-    ): blue.catbird.network.NetworkMonitor {
+    fun provideNetworkMonitor(networkMonitor: blue.catbird.network.NetworkMonitorImpl): blue.catbird.network.NetworkMonitor {
         return networkMonitor
     }
 
     @Provides
     @Singleton
-    fun provideOutboxManager(
-        outboxManager: blue.catbird.data.outbox.OutboxManagerImpl
-    ): blue.catbird.data.outbox.OutboxManager {
+    fun provideOutboxManager(outboxManager: blue.catbird.data.outbox.OutboxManagerImpl): blue.catbird.data.outbox.OutboxManager {
         return outboxManager
     }
 
     @Provides
     @Singleton
     fun provideOutboxRetryScheduler(
-        scheduler: blue.catbird.data.outbox.WorkManagerOutboxRetryScheduler
+        scheduler: blue.catbird.data.outbox.WorkManagerOutboxRetryScheduler,
     ): blue.catbird.data.outbox.OutboxRetryScheduler {
         return scheduler
     }
@@ -223,7 +224,8 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(): okhttp3.OkHttpClient {
-        return okhttp3.OkHttpClient.Builder()
+        return okhttp3.OkHttpClient
+            .Builder()
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .build()
@@ -239,20 +241,21 @@ object NetworkModule {
      * validation and the OAuth code exchange (sign-in) on devices.
      * Deliberately no Logging plugin — these requests carry the session bearer.
      */
-    private fun createGatewayAuthHttpClient(): HttpClient = HttpClient(Android) {
-        engine {
-            connectTimeout = 15_000
-            socketTimeout = 15_000
+    private fun createGatewayAuthHttpClient(): HttpClient =
+        HttpClient(Android) {
+            engine {
+                connectTimeout = 15_000
+                socketTimeout = 15_000
+            }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 30_000
+                connectTimeoutMillis = 15_000
+                socketTimeoutMillis = 15_000
+            }
+            install(DefaultRequest) {
+                header("User-Agent", "Catbird/${blue.catbird.BuildConfig.VERSION_NAME} (Android)")
+            }
+            followRedirects = false
+            expectSuccess = false
         }
-        install(HttpTimeout) {
-            requestTimeoutMillis = 30_000
-            connectTimeoutMillis = 15_000
-            socketTimeoutMillis = 15_000
-        }
-        install(DefaultRequest) {
-            header("User-Agent", "Catbird/${blue.catbird.BuildConfig.VERSION_NAME} (Android)")
-        }
-        followRedirects = false
-        expectSuccess = false
-    }
 }

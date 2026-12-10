@@ -25,26 +25,32 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class DeviceIdProvider @Inject constructor(
-    @ApplicationContext private val context: Context,
-) {
-    private val prefs = context.getSharedPreferences("catbird_device", Context.MODE_PRIVATE)
+class DeviceIdProvider
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+    ) {
+        private val prefs = context.getSharedPreferences("catbird_device", Context.MODE_PRIVATE)
 
-    fun getDeviceId(): String {
-        var id = prefs.getString("device_id", null)
-        if (id == null) {
-            id = UUID.randomUUID().toString()
-            prefs.edit().putString("device_id", id).apply()
+        fun getDeviceId(): String {
+            var id = prefs.getString("device_id", null)
+            if (id == null) {
+                id = UUID.randomUUID().toString()
+                prefs.edit().putString("device_id", id).apply()
+            }
+            return id
         }
-        return id
-    }
 
-    fun getDeviceName(): String {
-        val manufacturer = android.os.Build.MANUFACTURER.orEmpty()
-        val model = android.os.Build.MODEL.orEmpty()
-        return "$manufacturer $model".trim().ifBlank { "Android Device" }
+        fun getDeviceName(): String {
+            val manufacturer =
+                android.os.Build.MANUFACTURER
+                    .orEmpty()
+            val model =
+                android.os.Build.MODEL
+                    .orEmpty()
+            return "$manufacturer $model".trim().ifBlank { "Android Device" }
+        }
     }
-}
 
 data class DraftSummary(
     val id: String,
@@ -60,152 +66,182 @@ data class DraftSummary(
 )
 
 @Singleton
-class DraftRepository @Inject constructor(
-    private val atProtoClient: ATProtoClient,
-    private val mediaStore: DraftMediaStore,
-    private val deviceIdProvider: DeviceIdProvider,
-) {
-    class DraftLimitReachedException : Exception("You've reached the maximum number of drafts")
-    class DraftTextTooLongException : Exception("One or more posts are too long to save as a draft.")
+class DraftRepository
+    @Inject
+    constructor(
+        private val atProtoClient: ATProtoClient,
+        private val mediaStore: DraftMediaStore,
+        private val deviceIdProvider: DeviceIdProvider,
+    ) {
+        class DraftLimitReachedException : Exception("You've reached the maximum number of drafts")
 
-    data class DraftPage(val drafts: List<DraftSummary>, val cursor: String?)
+        class DraftTextTooLongException : Exception("One or more posts are too long to save as a draft.")
 
-    suspend fun list(cursor: String? = null): Result<DraftPage> = withContext(Dispatchers.IO) {
-        runCatching {
-            val resp = atProtoClient.app.bsky.draft.getDrafts(
-                AppBskyDraftGetDraftsParameters(cursor = cursor, limit = 50)
-            )
-            val data = resp.data ?: throw Exception("Failed to load drafts: HTTP ${resp.responseCode}")
+        data class DraftPage(
+            val drafts: List<DraftSummary>,
+            val cursor: String?,
+        )
 
-            val currentDeviceId = deviceIdProvider.getDeviceId()
+        suspend fun list(cursor: String? = null): Result<DraftPage> =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val resp =
+                        atProtoClient.app.bsky.draft.getDrafts(
+                            AppBskyDraftGetDraftsParameters(cursor = cursor, limit = 50),
+                        )
+                    val data = resp.data ?: throw Exception("Failed to load drafts: HTTP ${resp.responseCode}")
 
-            val summaries = data.drafts.map { view ->
-                val draft = view.draft
-                val postCount = draft.posts.size
-                var mediaCount = 0
-                var missingCount = 0
-                val refs = mutableSetOf<String>()
+                    val currentDeviceId = deviceIdProvider.getDeviceId()
 
-                draft.posts.forEach { post ->
-                    post.embedGallery?.items?.forEach { item ->
-                        if (item is AppBskyDraftDefsDraftEmbedGalleryItemsDraftEmbedGalleryItemsUnion.DraftEmbedImage) {
-                            val path = item.value.localRef.path
-                            refs.add(path)
-                            mediaCount++
-                            if (!mediaStore.exists(path)) missingCount++
+                    val summaries =
+                        data.drafts.map { view ->
+                            val draft = view.draft
+                            val postCount = draft.posts.size
+                            var mediaCount = 0
+                            var missingCount = 0
+                            val refs = mutableSetOf<String>()
+
+                            draft.posts.forEach { post ->
+                                post.embedGallery?.items?.forEach { item ->
+                                    if (item is AppBskyDraftDefsDraftEmbedGalleryItemsDraftEmbedGalleryItemsUnion.DraftEmbedImage) {
+                                        val path = item.value.localRef.path
+                                        refs.add(path)
+                                        mediaCount++
+                                        if (!mediaStore.exists(path)) missingCount++
+                                    }
+                                }
+                                post.embedImages?.forEach { img ->
+                                    val path = img.localRef.path
+                                    refs.add(path)
+                                    mediaCount++
+                                    if (!mediaStore.exists(path)) missingCount++
+                                }
+                                post.embedVideos?.forEach { vid ->
+                                    val path = vid.localRef.path
+                                    refs.add(path)
+                                    mediaCount++
+                                    if (!mediaStore.exists(path)) missingCount++
+                                    vid.captions?.forEach { cap ->
+                                        refs.add(DraftMapper.captionRefPath(path, cap.lang.toString()))
+                                    }
+                                }
+                            }
+
+                            val previewText =
+                                draft.posts
+                                    .firstOrNull()
+                                    ?.text
+                                    .orEmpty()
+                            val isOriginatingDevice = draft.deviceId == currentDeviceId
+
+                            DraftSummary(
+                                id = view.id,
+                                createdAt = view.createdAt.toString(),
+                                updatedAt = view.updatedAt.toString(),
+                                draft = draft,
+                                postCount = postCount,
+                                mediaCount = mediaCount,
+                                hasMissingMedia = missingCount > 0,
+                                isOriginatingDevice = isOriginatingDevice,
+                                previewText = previewText,
+                                localRefs = refs,
+                            )
+                        }
+
+                    DraftPage(drafts = summaries, cursor = data.cursor)
+                }
+            }
+
+        suspend fun save(
+            state: ComposerThreadState,
+            existingId: String? = null,
+        ): Result<String> =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    if (state.posts.any { it.text.length > 1000 }) {
+                        throw DraftTextTooLongException()
+                    }
+
+                    val deviceId = deviceIdProvider.getDeviceId()
+                    val deviceName = deviceIdProvider.getDeviceName()
+                    val (draft, mediaMap) = DraftMapper.toServerDraft(state, deviceId, deviceName)
+
+                    val draftId =
+                        if (existingId != null) {
+                            val input =
+                                AppBskyDraftUpdateDraftInput(
+                                    draft = AppBskyDraftDefsDraftWithId(id = existingId, draft = draft),
+                                )
+                            val resp =
+                                atProtoClient.app.bsky.draft
+                                    .updateDraft(input)
+                            if (resp.responseCode !in 200..299) {
+                                throw Exception("Failed to update draft: HTTP ${resp.responseCode}")
+                            }
+                            existingId
+                        } else {
+                            val input = AppBskyDraftCreateDraftInput(draft = draft)
+                            val resp =
+                                atProtoClient.app.bsky.draft
+                                    .createDraft(input)
+                            if (resp.responseCode == 400 && resp.errorBody?.contains("DraftLimitReached") == true) {
+                                throw DraftLimitReachedException()
+                            }
+                            val output =
+                                resp.data ?: throw Exception("Failed to create draft: HTTP ${resp.responseCode} ${resp.errorBody ?: ""}")
+                            output.id
+                        }
+
+                    // Save local media files
+                    mediaMap.forEach { (refPath, sourceUri) ->
+                        // Caption keys are per video + language, not per file, so always rewrite them.
+                        if (!mediaStore.exists(refPath) || DraftMapper.isCaptionRefPath(refPath)) {
+                            mediaStore.save(refPath, sourceUri)
                         }
                     }
-                    post.embedImages?.forEach { img ->
-                        val path = img.localRef.path
-                        refs.add(path)
-                        mediaCount++
-                        if (!mediaStore.exists(path)) missingCount++
-                    }
+
+                    draftId
+                }
+            }
+
+        suspend fun loadDraftState(summary: DraftSummary): ComposerThreadState =
+            withContext(Dispatchers.IO) {
+                // Captions carried inline (drafts from another client, or an evicted local copy) are
+                // written back to the media store so the composer has a file to upload.
+                summary.draft.posts.forEach { post ->
                     post.embedVideos?.forEach { vid ->
-                        val path = vid.localRef.path
-                        refs.add(path)
-                        mediaCount++
-                        if (!mediaStore.exists(path)) missingCount++
                         vid.captions?.forEach { cap ->
-                            refs.add(DraftMapper.captionRefPath(path, cap.lang.toString()))
+                            val ref = DraftMapper.captionRefPath(vid.localRef.path, cap.lang.toString())
+                            if (cap.content.isNotBlank() && !mediaStore.exists(ref)) {
+                                mediaStore.saveText(ref, cap.content)
+                            }
                         }
                     }
                 }
-
-                val previewText = draft.posts.firstOrNull()?.text.orEmpty()
-                val isOriginatingDevice = draft.deviceId == currentDeviceId
-
-                DraftSummary(
-                    id = view.id,
-                    createdAt = view.createdAt.toString(),
-                    updatedAt = view.updatedAt.toString(),
-                    draft = draft,
-                    postCount = postCount,
-                    mediaCount = mediaCount,
-                    hasMissingMedia = missingCount > 0,
-                    isOriginatingDevice = isOriginatingDevice,
-                    previewText = previewText,
-                    localRefs = refs,
-                )
-            }
-
-            DraftPage(drafts = summaries, cursor = data.cursor)
-        }
-    }
-
-    suspend fun save(state: ComposerThreadState, existingId: String? = null): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (state.posts.any { it.text.length > 1000 }) {
-                throw DraftTextTooLongException()
-            }
-
-            val deviceId = deviceIdProvider.getDeviceId()
-            val deviceName = deviceIdProvider.getDeviceName()
-            val (draft, mediaMap) = DraftMapper.toServerDraft(state, deviceId, deviceName)
-
-            val draftId = if (existingId != null) {
-                val input = AppBskyDraftUpdateDraftInput(
-                    draft = AppBskyDraftDefsDraftWithId(id = existingId, draft = draft)
-                )
-                val resp = atProtoClient.app.bsky.draft.updateDraft(input)
-                if (resp.responseCode !in 200..299) {
-                    throw Exception("Failed to update draft: HTTP ${resp.responseCode}")
+                val loadedMedia = mutableMapOf<String, File>()
+                summary.localRefs.forEach { refPath ->
+                    mediaStore.load(refPath)?.let { loadedMedia[refPath] = it }
                 }
-                existingId
-            } else {
-                val input = AppBskyDraftCreateDraftInput(draft = draft)
-                val resp = atProtoClient.app.bsky.draft.createDraft(input)
-                if (resp.responseCode == 400 && resp.errorBody?.contains("DraftLimitReached") == true) {
-                    throw DraftLimitReachedException()
-                }
-                val output = resp.data ?: throw Exception("Failed to create draft: HTTP ${resp.responseCode} ${resp.errorBody ?: ""}")
-                output.id
+                val state = DraftMapper.fromServerDraft(summary.draft, loadedMedia)
+                state.copy(draftId = summary.id, isDirty = false)
             }
 
-            // Save local media files
-            mediaMap.forEach { (refPath, sourceUri) ->
-                // Caption keys are per video + language, not per file, so always rewrite them.
-                if (!mediaStore.exists(refPath) || DraftMapper.isCaptionRefPath(refPath)) {
-                    mediaStore.save(refPath, sourceUri)
-                }
-            }
-
-            draftId
-        }
-    }
-
-    suspend fun loadDraftState(summary: DraftSummary): ComposerThreadState = withContext(Dispatchers.IO) {
-        // Captions carried inline (drafts from another client, or an evicted local copy) are
-        // written back to the media store so the composer has a file to upload.
-        summary.draft.posts.forEach { post ->
-            post.embedVideos?.forEach { vid ->
-                vid.captions?.forEach { cap ->
-                    val ref = DraftMapper.captionRefPath(vid.localRef.path, cap.lang.toString())
-                    if (cap.content.isNotBlank() && !mediaStore.exists(ref)) {
-                        mediaStore.saveText(ref, cap.content)
+        suspend fun delete(
+            id: String,
+            localRefs: Set<String>,
+        ): Result<Unit> =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val resp =
+                        atProtoClient.app.bsky.draft.deleteDraft(
+                            AppBskyDraftDeleteDraftInput(id = id),
+                        )
+                    if (resp.responseCode !in 200..299) {
+                        Timber.w("Failed to delete draft $id from server: HTTP ${resp.responseCode}")
+                    }
+                    localRefs.forEach { refPath ->
+                        mediaStore.delete(refPath)
                     }
                 }
             }
-        }
-        val loadedMedia = mutableMapOf<String, File>()
-        summary.localRefs.forEach { refPath ->
-            mediaStore.load(refPath)?.let { loadedMedia[refPath] = it }
-        }
-        val state = DraftMapper.fromServerDraft(summary.draft, loadedMedia)
-        state.copy(draftId = summary.id, isDirty = false)
     }
-
-    suspend fun delete(id: String, localRefs: Set<String>): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val resp = atProtoClient.app.bsky.draft.deleteDraft(
-                AppBskyDraftDeleteDraftInput(id = id)
-            )
-            if (resp.responseCode !in 200..299) {
-                Timber.w("Failed to delete draft $id from server: HTTP ${resp.responseCode}")
-            }
-            localRefs.forEach { refPath ->
-                mediaStore.delete(refPath)
-            }
-        }
-    }
-}

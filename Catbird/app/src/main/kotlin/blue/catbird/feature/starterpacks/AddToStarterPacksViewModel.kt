@@ -10,38 +10,40 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
 @HiltViewModel
-class AddToStarterPacksViewModel @Inject constructor(
-    private val starterPackRepository: StarterPackRepository,
-    listRepository: ListRepository,
-    savedStateHandle: SavedStateHandle,
-) : MembershipPickerViewModel<StarterPack>(
-    listRepository = listRepository,
-    savedStateHandle = savedStateHandle,
-    messages = MembershipPickerMessages(
-        loadLog = "Failed to load starter packs with membership",
-        loadError = "Failed to load starter packs",
-        addLog = "Failed to add member to starter pack",
-        removeLog = "Failed to remove member from starter pack",
-        updateError = "Failed to update starter pack",
-    ),
-) {
-
-    init {
-        loadPacks()
-    }
-
-    fun loadPacks() = load()
-
-    /** Packs without a backing list cannot take members; the tap is ignored. */
-    fun toggle(pack: StarterPack) {
-        val listUri = pack.listUri ?: return
-        toggleRow(key = pack.uri, listUri = listUri)
-    }
-
-    override fun keyOf(item: StarterPack): String = item.uri
-
-    override suspend fun fetchMembership(targetDid: String) =
-        starterPackRepository.getStarterPacksWithMembership(targetDid, null).map { (items, cursor) ->
-            items.map { it.pack to it.membershipItemUri } to cursor
+class AddToStarterPacksViewModel
+    @Inject
+    constructor(
+        private val starterPackRepository: StarterPackRepository,
+        listRepository: ListRepository,
+        savedStateHandle: SavedStateHandle,
+    ) : MembershipPickerViewModel<StarterPack>(
+            listRepository = listRepository,
+            savedStateHandle = savedStateHandle,
+            messages =
+                MembershipPickerMessages(
+                    loadLog = "Failed to load starter packs with membership",
+                    loadError = "Failed to load starter packs",
+                    addLog = "Failed to add member to starter pack",
+                    removeLog = "Failed to remove member from starter pack",
+                    updateError = "Failed to update starter pack",
+                ),
+        ) {
+        init {
+            loadPacks()
         }
-}
+
+        fun loadPacks() = load()
+
+        /** Packs without a backing list cannot take members; the tap is ignored. */
+        fun toggle(pack: StarterPack) {
+            val listUri = pack.listUri ?: return
+            toggleRow(key = pack.uri, listUri = listUri)
+        }
+
+        override fun keyOf(item: StarterPack): String = item.uri
+
+        override suspend fun fetchMembership(targetDid: String) =
+            starterPackRepository.getStarterPacksWithMembership(targetDid, null).map { (items, cursor) ->
+                items.map { it.pack to it.membershipItemUri } to cursor
+            }
+    }

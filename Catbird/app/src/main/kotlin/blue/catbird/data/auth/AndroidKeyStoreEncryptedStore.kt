@@ -59,11 +59,23 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
 
     internal interface KeyValueBacking {
         fun getString(key: String): String?
-        fun putString(key: String, value: String): Boolean
+
+        fun putString(
+            key: String,
+            value: String,
+        ): Boolean
+
         fun putAll(entries: Map<String, String>): Boolean
+
         fun remove(key: String): Boolean
+
         fun removeAll(keys: Collection<String>): Boolean
-        fun applyChanges(puts: Map<String, String>, removes: Collection<String>): Boolean
+
+        fun applyChanges(
+            puts: Map<String, String>,
+            removes: Collection<String>,
+        ): Boolean
+
         fun allKeys(): Set<String>
     }
 
@@ -75,8 +87,10 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
     ) : KeyValueBacking {
         override fun getString(key: String): String? = prefs.getString(key, null)
 
-        override fun putString(key: String, value: String): Boolean =
-            prefs.edit().putString(key, value).commit()
+        override fun putString(
+            key: String,
+            value: String,
+        ): Boolean = prefs.edit().putString(key, value).commit()
 
         override fun putAll(entries: Map<String, String>): Boolean {
             val editor = prefs.edit()
@@ -86,8 +100,7 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
             return editor.commit()
         }
 
-        override fun remove(key: String): Boolean =
-            prefs.edit().remove(key).commit()
+        override fun remove(key: String): Boolean = prefs.edit().remove(key).commit()
 
         override fun removeAll(keys: Collection<String>): Boolean {
             val editor = prefs.edit()
@@ -97,7 +110,10 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
             return editor.commit()
         }
 
-        override fun applyChanges(puts: Map<String, String>, removes: Collection<String>): Boolean {
+        override fun applyChanges(
+            puts: Map<String, String>,
+            removes: Collection<String>,
+        ): Boolean {
             val editor = prefs.edit()
             for (k in removes) {
                 editor.remove(k)
@@ -116,7 +132,10 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
 
         override fun getString(key: String): String? = map[key]
 
-        override fun putString(key: String, value: String): Boolean {
+        override fun putString(
+            key: String,
+            value: String,
+        ): Boolean {
             map[key] = value
             return true
         }
@@ -136,7 +155,10 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
             return true
         }
 
-        override fun applyChanges(puts: Map<String, String>, removes: Collection<String>): Boolean {
+        override fun applyChanges(
+            puts: Map<String, String>,
+            removes: Collection<String>,
+        ): Boolean {
             removes.forEach { map.remove(it) }
             map.putAll(puts)
             return true
@@ -148,6 +170,7 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
     }
 
     private val lock = Any()
+
     @Volatile
     private var migrationChecked = false
 
@@ -162,13 +185,14 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
     private fun ensureReadyLocked(): SecretKey {
         // Always acquire the Android Keystore key first so unavailability fails closed
         // before reading or touching any legacy file.
-        val wrappingKey = cachedKey ?: try {
-            wrappingKeyProvider()
-        } catch (e: EncryptedStoreException) {
-            throw e
-        } catch (e: Throwable) {
-            throw EncryptedStoreException("Android Keystore unavailable for store $storeName", e)
-        }
+        val wrappingKey =
+            cachedKey ?: try {
+                wrappingKeyProvider()
+            } catch (e: EncryptedStoreException) {
+                throw e
+            } catch (e: Throwable) {
+                throw EncryptedStoreException("Android Keystore unavailable for store $storeName", e)
+            }
 
         if (!migrationChecked) {
             runOneShotMigrationLocked(wrappingKey)
@@ -220,23 +244,24 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
             return
         }
 
-        val legacyEntries = try {
-            spec.readLegacyEntries()
-        } catch (e: Exception) {
-            if (LegacyEncryptedPrefsMigrator.isCorruptedLegacyPrefsError(e)) {
-                Timber.w(
-                    e,
-                    "Legacy EncryptedSharedPreferences %s is unreadable; wiping legacy file and starting clean",
-                    spec.legacyFileName,
-                )
-                runCatching { spec.deleteLegacyFile() }
-                if (!backing.putString(MIGRATION_DONE_KEY, MIGRATION_DONE_VALUE)) {
-                    throw EncryptedStoreException("Failed to commit migration marker after legacy cleanup for $storeName")
+        val legacyEntries =
+            try {
+                spec.readLegacyEntries()
+            } catch (e: Exception) {
+                if (LegacyEncryptedPrefsMigrator.isCorruptedLegacyPrefsError(e)) {
+                    Timber.w(
+                        e,
+                        "Legacy EncryptedSharedPreferences %s is unreadable; wiping legacy file and starting clean",
+                        spec.legacyFileName,
+                    )
+                    runCatching { spec.deleteLegacyFile() }
+                    if (!backing.putString(MIGRATION_DONE_KEY, MIGRATION_DONE_VALUE)) {
+                        throw EncryptedStoreException("Failed to commit migration marker after legacy cleanup for $storeName")
+                    }
+                    return
                 }
-                return
+                throw EncryptedStoreException("Failed to read legacy store ${spec.legacyFileName}", e)
             }
-            throw EncryptedStoreException("Failed to read legacy store ${spec.legacyFileName}", e)
-        }
 
         val batch = LinkedHashMap<String, String>(legacyEntries.size + 1)
         for ((logicalKey, value) in legacyEntries) {
@@ -252,19 +277,23 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
             .onFailure { Timber.w(it, "Failed to delete migrated legacy prefs %s", spec.legacyFileName) }
     }
 
-    fun getString(key: String): String? = synchronized(lock) {
-        // Resolve the key (and run any pending legacy migration) before reading the entry.
-        ensureReadyLocked()
-        val keyHash = hashKey(key)
-        val encoded = backing.getString("$ENTRY_PREFIX$keyHash") ?: return@synchronized null
-        val (decodedKey, decodedValue) = withKeyLocked { decryptEntry(it, encoded, keyHash) }
-        if (decodedKey != key) {
-            throw EncryptedStoreException("Decrypted key mismatch in store $storeName")
+    fun getString(key: String): String? =
+        synchronized(lock) {
+            // Resolve the key (and run any pending legacy migration) before reading the entry.
+            ensureReadyLocked()
+            val keyHash = hashKey(key)
+            val encoded = backing.getString("$ENTRY_PREFIX$keyHash") ?: return@synchronized null
+            val (decodedKey, decodedValue) = withKeyLocked { decryptEntry(it, encoded, keyHash) }
+            if (decodedKey != key) {
+                throw EncryptedStoreException("Decrypted key mismatch in store $storeName")
+            }
+            decodedValue
         }
-        decodedValue
-    }
 
-    fun putString(key: String, value: String) = synchronized(lock) {
+    fun putString(
+        key: String,
+        value: String,
+    ) = synchronized(lock) {
         val keyHash = hashKey(key)
         val wrapped = withKeyLocked { encryptEntry(it, key, value, keyHash) }
         if (!backing.putString("$ENTRY_PREFIX$keyHash", wrapped)) {
@@ -272,59 +301,64 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
         }
     }
 
-    fun putStrings(entries: Map<String, String?>) = synchronized(lock) {
-        val toPut = LinkedHashMap<String, String>()
-        val toRemove = ArrayList<String>()
-        withKeyLocked { wrappingKey ->
-            toPut.clear()
-            toRemove.clear()
-            for ((logicalKey, value) in entries) {
-                val keyHash = hashKey(logicalKey)
-                val storageKey = "$ENTRY_PREFIX$keyHash"
-                if (value == null) {
-                    toRemove.add(storageKey)
-                } else {
-                    toPut[storageKey] = encryptEntry(wrappingKey, logicalKey, value, keyHash)
+    fun putStrings(entries: Map<String, String?>) =
+        synchronized(lock) {
+            val toPut = LinkedHashMap<String, String>()
+            val toRemove = ArrayList<String>()
+            withKeyLocked { wrappingKey ->
+                toPut.clear()
+                toRemove.clear()
+                for ((logicalKey, value) in entries) {
+                    val keyHash = hashKey(logicalKey)
+                    val storageKey = "$ENTRY_PREFIX$keyHash"
+                    if (value == null) {
+                        toRemove.add(storageKey)
+                    } else {
+                        toPut[storageKey] = encryptEntry(wrappingKey, logicalKey, value, keyHash)
+                    }
                 }
             }
-        }
-        if ((toPut.isNotEmpty() || toRemove.isNotEmpty()) && !backing.applyChanges(toPut, toRemove)) {
-            throw EncryptedStoreException("Failed to persist encrypted batch in store $storeName")
-        }
-    }
-
-    fun remove(key: String) = synchronized(lock) {
-        ensureReadyLocked()
-        val storageKey = "$ENTRY_PREFIX${hashKey(key)}"
-        if (!backing.remove(storageKey)) {
-            throw EncryptedStoreException("Failed to remove encrypted entry in store $storeName")
-        }
-    }
-
-    fun removeAllExcept(preservedLogicalKeys: Set<String>) = synchronized(lock) {
-        ensureReadyLocked()
-        val keepStorageKeys = preservedLogicalKeys.map { "$ENTRY_PREFIX${hashKey(it)}" }.toSet()
-        val toDelete = backing.allKeys().filter { storageKey ->
-            storageKey.startsWith(ENTRY_PREFIX) && storageKey !in keepStorageKeys
-        }
-        if (toDelete.isNotEmpty() && !backing.removeAll(toDelete)) {
-            throw EncryptedStoreException("Failed to clear entries in store $storeName")
-        }
-    }
-
-    fun allKeys(): Set<String> = synchronized(lock) {
-        withKeyLocked { wrappingKey ->
-            val keys = LinkedHashSet<String>()
-            for (storageKey in backing.allKeys()) {
-                if (!storageKey.startsWith(ENTRY_PREFIX)) continue
-                val keyHash = storageKey.removePrefix(ENTRY_PREFIX)
-                val encoded = backing.getString(storageKey) ?: continue
-                val (decodedKey, _) = decryptEntry(wrappingKey, encoded, keyHash)
-                keys.add(decodedKey)
+            if ((toPut.isNotEmpty() || toRemove.isNotEmpty()) && !backing.applyChanges(toPut, toRemove)) {
+                throw EncryptedStoreException("Failed to persist encrypted batch in store $storeName")
             }
-            keys
         }
-    }
+
+    fun remove(key: String) =
+        synchronized(lock) {
+            ensureReadyLocked()
+            val storageKey = "$ENTRY_PREFIX${hashKey(key)}"
+            if (!backing.remove(storageKey)) {
+                throw EncryptedStoreException("Failed to remove encrypted entry in store $storeName")
+            }
+        }
+
+    fun removeAllExcept(preservedLogicalKeys: Set<String>) =
+        synchronized(lock) {
+            ensureReadyLocked()
+            val keepStorageKeys = preservedLogicalKeys.map { "$ENTRY_PREFIX${hashKey(it)}" }.toSet()
+            val toDelete =
+                backing.allKeys().filter { storageKey ->
+                    storageKey.startsWith(ENTRY_PREFIX) && storageKey !in keepStorageKeys
+                }
+            if (toDelete.isNotEmpty() && !backing.removeAll(toDelete)) {
+                throw EncryptedStoreException("Failed to clear entries in store $storeName")
+            }
+        }
+
+    fun allKeys(): Set<String> =
+        synchronized(lock) {
+            withKeyLocked { wrappingKey ->
+                val keys = LinkedHashSet<String>()
+                for (storageKey in backing.allKeys()) {
+                    if (!storageKey.startsWith(ENTRY_PREFIX)) continue
+                    val keyHash = storageKey.removePrefix(ENTRY_PREFIX)
+                    val encoded = backing.getString(storageKey) ?: continue
+                    val (decodedKey, _) = decryptEntry(wrappingKey, encoded, keyHash)
+                    keys.add(decodedKey)
+                }
+                keys
+            }
+        }
 
     private fun encryptEntry(
         wrappingKey: SecretKey,
@@ -334,27 +368,32 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
     ): String {
         val keyBytes = logicalKey.toByteArray(Charsets.UTF_8)
         val valBytes = value.toByteArray(Charsets.UTF_8)
-        val plaintext = ByteBuffer.allocate(4 + keyBytes.size + valBytes.size)
-            .putInt(keyBytes.size)
-            .put(keyBytes)
-            .put(valBytes)
-            .array()
+        val plaintext =
+            ByteBuffer
+                .allocate(4 + keyBytes.size + valBytes.size)
+                .putInt(keyBytes.size)
+                .put(keyBytes)
+                .put(valBytes)
+                .array()
         try {
             val aad = "$storeName:$keyHash".toByteArray(Charsets.UTF_8)
             val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, wrappingKey)
-            val iv = cipher.iv
-                ?: throw EncryptedStoreException("Cipher did not generate randomized GCM IV for $storeName")
+            val iv =
+                cipher.iv
+                    ?: throw EncryptedStoreException("Cipher did not generate randomized GCM IV for $storeName")
             if (iv.isEmpty() || iv.size > MAX_IV_LEN) {
                 throw EncryptedStoreException("Unexpected GCM IV length: ${iv.size}")
             }
             cipher.updateAAD(aad)
             val ciphertext = cipher.doFinal(plaintext)
-            val combined = ByteBuffer.allocate(1 + iv.size + ciphertext.size)
-                .put(iv.size.toByte())
-                .put(iv)
-                .put(ciphertext)
-                .array()
+            val combined =
+                ByteBuffer
+                    .allocate(1 + iv.size + ciphertext.size)
+                    .put(iv.size.toByte())
+                    .put(iv)
+                    .put(ciphertext)
+                    .array()
             return Base64.getEncoder().encodeToString(combined)
         } finally {
             plaintext.fill(0)
@@ -367,11 +406,12 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
         encoded: String,
         keyHash: String,
     ): Pair<String, String> {
-        val combined = try {
-            Base64.getDecoder().decode(encoded)
-        } catch (e: IllegalArgumentException) {
-            throw EncryptedStoreException("Corrupt base64 entry in store $storeName", e)
-        }
+        val combined =
+            try {
+                Base64.getDecoder().decode(encoded)
+            } catch (e: IllegalArgumentException) {
+                throw EncryptedStoreException("Corrupt base64 entry in store $storeName", e)
+            }
         if (combined.size <= 1) {
             throw EncryptedStoreException("Truncated encrypted entry in store $storeName")
         }
@@ -382,14 +422,15 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
         val iv = combined.copyOfRange(1, 1 + ivLen)
         val ciphertext = combined.copyOfRange(1 + ivLen, combined.size)
         val aad = "$storeName:$keyHash".toByteArray(Charsets.UTF_8)
-        val plaintext = try {
-            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, wrappingKey, GCMParameterSpec(GCM_TAG_BITS, iv))
-            cipher.updateAAD(aad)
-            cipher.doFinal(ciphertext)
-        } catch (e: Throwable) {
-            throw EncryptedStoreException("AES-GCM authentication failed in store $storeName", e)
-        }
+        val plaintext =
+            try {
+                val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, wrappingKey, GCMParameterSpec(GCM_TAG_BITS, iv))
+                cipher.updateAAD(aad)
+                cipher.doFinal(ciphertext)
+            } catch (e: Throwable) {
+                throw EncryptedStoreException("AES-GCM authentication failed in store $storeName", e)
+            }
         try {
             if (plaintext.size < 4) {
                 throw EncryptedStoreException("Corrupt decrypted payload header in store $storeName")
@@ -422,17 +463,19 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
             legacyEncryptedPrefsName: String? = null,
         ): AndroidKeyStoreEncryptedStore {
             val appContext = context.applicationContext
-            val backing = SharedPrefsBacking(
-                appContext.getSharedPreferences(storeName, Context.MODE_PRIVATE),
-            )
-            val migrator = legacyEncryptedPrefsName?.let { legacyName ->
-                LegacyMigrationSpec(
-                    legacyFileName = legacyName,
-                    legacyExists = { LegacyEncryptedPrefsMigrator.legacyPrefsFileExists(appContext, legacyName) },
-                    readLegacyEntries = { LegacyEncryptedPrefsMigrator.readAllStringEntries(appContext, legacyName) },
-                    deleteLegacyFile = { appContext.deleteSharedPreferences(legacyName) },
+            val backing =
+                SharedPrefsBacking(
+                    appContext.getSharedPreferences(storeName, Context.MODE_PRIVATE),
                 )
-            }
+            val migrator =
+                legacyEncryptedPrefsName?.let { legacyName ->
+                    LegacyMigrationSpec(
+                        legacyFileName = legacyName,
+                        legacyExists = { LegacyEncryptedPrefsMigrator.legacyPrefsFileExists(appContext, legacyName) },
+                        readLegacyEntries = { LegacyEncryptedPrefsMigrator.readAllStringEntries(appContext, legacyName) },
+                        deleteLegacyFile = { appContext.deleteSharedPreferences(legacyName) },
+                    )
+                }
             return AndroidKeyStoreEncryptedStore(
                 storeName = storeName,
                 backing = backing,
@@ -446,12 +489,13 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
             wrappingKey: SecretKey,
             backing: KeyValueBacking = InMemoryBacking(),
             legacyMigrator: LegacyMigrationSpec? = null,
-        ): AndroidKeyStoreEncryptedStore = AndroidKeyStoreEncryptedStore(
-            storeName = storeName,
-            backing = backing,
-            wrappingKeyProvider = { wrappingKey },
-            legacyMigrator = legacyMigrator,
-        )
+        ): AndroidKeyStoreEncryptedStore =
+            AndroidKeyStoreEncryptedStore(
+                storeName = storeName,
+                backing = backing,
+                wrappingKeyProvider = { wrappingKey },
+                legacyMigrator = legacyMigrator,
+            )
 
         /**
          * True when [error] (or a cause) means the wrapping key itself is unusable:
@@ -477,27 +521,31 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
         }
 
         internal fun hashKey(logicalKey: String): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(logicalKey.toByteArray(Charsets.UTF_8))
+            val digest =
+                MessageDigest
+                    .getInstance("SHA-256")
+                    .digest(logicalKey.toByteArray(Charsets.UTF_8))
             return digest.joinToString("") { "%02x".format(it) }
         }
 
         private fun getOrCreateAndroidKeyStoreKey(alias: String): SecretKey {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
             (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-            val keyGenerator = KeyGenerator.getInstance(
-                KeyProperties.KEY_ALGORITHM_AES,
-                ANDROID_KEYSTORE_PROVIDER,
-            )
-            val spec = KeyGenParameterSpec.Builder(
-                alias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .setRandomizedEncryptionRequired(true)
-                .build()
+            val keyGenerator =
+                KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES,
+                    ANDROID_KEYSTORE_PROVIDER,
+                )
+            val spec =
+                KeyGenParameterSpec
+                    .Builder(
+                        alias,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                    ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .setRandomizedEncryptionRequired(true)
+                    .build()
             keyGenerator.init(spec)
             return keyGenerator.generateKey()
         }

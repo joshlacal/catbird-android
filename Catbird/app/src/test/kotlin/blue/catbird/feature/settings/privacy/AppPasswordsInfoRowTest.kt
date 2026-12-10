@@ -26,18 +26,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class AppPasswordsInfoRowTest {
-
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private class RecordingContext(base: Context) : ContextWrapper(base) {
+    private class RecordingContext(
+        base: Context,
+    ) : ContextWrapper(base) {
         val launchedIntents = mutableListOf<Intent>()
 
         override fun startActivity(intent: Intent) {
             launchedIntents += intent
         }
 
-        override fun startActivity(intent: Intent, options: Bundle?) {
+        override fun startActivity(
+            intent: Intent,
+            options: Bundle?,
+        ) {
             launchedIntents += intent
         }
     }

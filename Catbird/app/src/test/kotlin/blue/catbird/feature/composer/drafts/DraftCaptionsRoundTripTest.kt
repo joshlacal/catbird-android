@@ -31,7 +31,6 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class DraftCaptionsRoundTripTest {
-
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -40,29 +39,34 @@ class DraftCaptionsRoundTripTest {
     private fun stateWith(captions: List<VideoCaption>): ComposerThreadState {
         val video = tmp.newFile("clip.mp4")
         return ComposerThreadState(
-            posts = listOf(
-                ComposerPostDraft(
-                    id = "p1",
-                    video = ComposerVideoState.Idle(uri = Uri.fromFile(video).toString(), captions = captions),
-                    videoLocalRefPath = "video:abc",
+            posts =
+                listOf(
+                    ComposerPostDraft(
+                        id = "p1",
+                        video = ComposerVideoState.Idle(uri = Uri.fromFile(video).toString(), captions = captions),
+                        videoLocalRefPath = "video:abc",
+                    ),
                 ),
-            ),
         )
     }
 
-    private fun captionFile(name: String, text: String): File = tmp.newFile(name).apply { writeText(text) }
+    private fun captionFile(
+        name: String,
+        text: String,
+    ): File = tmp.newFile(name).apply { writeText(text) }
 
     @Test
     fun `captions survive draft save and restore with their files`() {
         val en = captionFile("en.vtt", enText)
         val longText = "WEBVTT\n\n" + "a".repeat(12_000)
         val ja = captionFile("ja.vtt", longText)
-        val state = stateWith(
-            listOf(
-                VideoCaption("en", Uri.fromFile(en).toString()),
-                VideoCaption("ja", Uri.fromFile(ja).toString()),
-            ),
-        )
+        val state =
+            stateWith(
+                listOf(
+                    VideoCaption("en", Uri.fromFile(en).toString()),
+                    VideoCaption("ja", Uri.fromFile(ja).toString()),
+                ),
+            )
 
         val (draft, mediaMap) = DraftMapper.toServerDraft(state, "dev-1", "Pixel")
 
@@ -78,11 +82,12 @@ class DraftCaptionsRoundTripTest {
 
         // Simulate the DraftMediaStore copies.
         val stored = tmp.newFolder("store")
-        val loaded = mapOf(
-            "video:abc" to tmp.newFile("stored-video.mp4"),
-            enRef to File(stored, "en").apply { writeText(enText) },
-            jaRef to File(stored, "ja").apply { writeText(longText) },
-        )
+        val loaded =
+            mapOf(
+                "video:abc" to tmp.newFile("stored-video.mp4"),
+                enRef to File(stored, "en").apply { writeText(enText) },
+                jaRef to File(stored, "ja").apply { writeText(longText) },
+            )
         val restored = DraftMapper.fromServerDraft(draft, loaded).posts[0].video!!
         assertEquals(listOf("en", "ja"), restored.captions.map { it.lang })
         assertEquals(enText, File(Uri.parse(restored.captions[0].vttUri).path!!).readText())
@@ -94,49 +99,65 @@ class DraftCaptionsRoundTripTest {
         val state = stateWith(listOf(VideoCaption("en", Uri.fromFile(captionFile("en.vtt", enText)).toString())))
         val (draft, _) = DraftMapper.toServerDraft(state, "dev-1", "Pixel")
         val restored = DraftMapper.fromServerDraft(draft, mapOf("video:abc" to tmp.newFile("v.mp4")))
-        assertTrue(restored.posts[0].video!!.captions.isEmpty())
+        assertTrue(
+            restored.posts[0]
+                .video!!
+                .captions
+                .isEmpty(),
+        )
     }
 
     @Test
-    fun `repository restores inline caption content into the media store`() = runTest {
-        val app = RuntimeEnvironment.getApplication()
-        val mediaStore = DraftMediaStore(app)
-        val videoSource = captionFile("source.mp4", "video-bytes")
-        mediaStore.save("video:xyz", Uri.fromFile(videoSource))
-        val draft = AppBskyDraftDefsDraft(
-            posts = listOf(
-                AppBskyDraftDefsDraftPost(
-                    text = "",
-                    embedVideos = listOf(
-                        AppBskyDraftDefsDraftEmbedVideo(
-                            localRef = AppBskyDraftDefsDraftEmbedLocalRef(path = "video:xyz"),
-                            captions = listOf(AppBskyDraftDefsDraftEmbedCaption(lang = Language("fr"), content = enText)),
+    fun `repository restores inline caption content into the media store`() =
+        runTest {
+            val app = RuntimeEnvironment.getApplication()
+            val mediaStore = DraftMediaStore(app)
+            val videoSource = captionFile("source.mp4", "video-bytes")
+            mediaStore.save("video:xyz", Uri.fromFile(videoSource))
+            val draft =
+                AppBskyDraftDefsDraft(
+                    posts =
+                        listOf(
+                            AppBskyDraftDefsDraftPost(
+                                text = "",
+                                embedVideos =
+                                    listOf(
+                                        AppBskyDraftDefsDraftEmbedVideo(
+                                            localRef = AppBskyDraftDefsDraftEmbedLocalRef(path = "video:xyz"),
+                                            captions = listOf(AppBskyDraftDefsDraftEmbedCaption(lang = Language("fr"), content = enText)),
+                                        ),
+                                    ),
+                            ),
                         ),
-                    ),
-                ),
-            ),
-        )
-        val frRef = DraftMapper.captionRefPath("video:xyz", "fr")
-        val summary = DraftSummary(
-            id = "d1",
-            createdAt = "",
-            updatedAt = "",
-            draft = draft,
-            postCount = 1,
-            mediaCount = 1,
-            hasMissingMedia = false,
-            isOriginatingDevice = true,
-            previewText = "",
-            localRefs = setOf("video:xyz", frRef),
-        )
-        val repo = DraftRepository(mockk(relaxed = true), mediaStore, mockk<DeviceIdProvider>(relaxed = true))
+                )
+            val frRef = DraftMapper.captionRefPath("video:xyz", "fr")
+            val summary =
+                DraftSummary(
+                    id = "d1",
+                    createdAt = "",
+                    updatedAt = "",
+                    draft = draft,
+                    postCount = 1,
+                    mediaCount = 1,
+                    hasMissingMedia = false,
+                    isOriginatingDevice = true,
+                    previewText = "",
+                    localRefs = setOf("video:xyz", frRef),
+                )
+            val repo = DraftRepository(mockk(relaxed = true), mediaStore, mockk<DeviceIdProvider>(relaxed = true))
 
-        val caption = repo.loadDraftState(summary).posts[0].video!!.captions.single()
+            val caption =
+                repo
+                    .loadDraftState(summary)
+                    .posts[0]
+                    .video!!
+                    .captions
+                    .single()
 
-        assertEquals("fr", caption.lang)
-        assertEquals(enText, File(Uri.parse(caption.vttUri).path!!).readText())
-        // Re-saving a restored draft must not truncate the stored copy onto itself.
-        mediaStore.save(frRef, Uri.parse(caption.vttUri))
-        assertEquals(enText, mediaStore.load(frRef)!!.readText())
-    }
+            assertEquals("fr", caption.lang)
+            assertEquals(enText, File(Uri.parse(caption.vttUri).path!!).readText())
+            // Re-saving a restored draft must not truncate the stored copy onto itself.
+            mediaStore.save(frRef, Uri.parse(caption.vttUri))
+            assertEquals(enText, mediaStore.load(frRef)!!.readText())
+        }
 }

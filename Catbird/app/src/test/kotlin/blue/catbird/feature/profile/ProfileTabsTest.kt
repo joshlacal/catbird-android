@@ -45,7 +45,6 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileTabsTest {
-
     private val testDispatcher = StandardTestDispatcher()
     private val profileRepository: ProfileRepository = mockk(relaxed = true)
     private val labelerRepository: LabelerRepository = mockk(relaxed = true)
@@ -58,30 +57,34 @@ class ProfileTabsTest {
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val liveStatusResolver = LiveStatusResolver()
 
-    private fun mockPreferences() = BskyPreferences(
-        moderationPrefs = ModerationPrefs(
-            adultContentEnabled = false,
-            labels = emptyMap(),
-            labelersPrefs = emptyMap(),
-            labelers = emptyList(),
-            mutedWords = emptyList(),
-            hiddenPosts = emptySet(),
-        ),
-        savedFeeds = emptyList(),
-        feedViewPrefs = FeedViewPrefs(),
-        threadViewPrefs = ThreadViewPrefs(),
-        interests = emptyList(),
-        birthDate = null,
-        verificationHideBadges = false,
-        postInteractionSettings = null,
-        passthrough = emptyList(),
-    )
+    private fun mockPreferences() =
+        BskyPreferences(
+            moderationPrefs =
+                ModerationPrefs(
+                    adultContentEnabled = false,
+                    labels = emptyMap(),
+                    labelersPrefs = emptyMap(),
+                    labelers = emptyList(),
+                    mutedWords = emptyList(),
+                    hiddenPosts = emptySet(),
+                ),
+            savedFeeds = emptyList(),
+            feedViewPrefs = FeedViewPrefs(),
+            threadViewPrefs = ThreadViewPrefs(),
+            interests = emptyList(),
+            birthDate = null,
+            verificationHideBadges = false,
+            postInteractionSettings = null,
+            passthrough = emptyList(),
+        )
 
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         every { preferencesRepository.preferences } returns MutableStateFlow(mockPreferences())
-        every { moderationEngine.moderateProfile(any()) } returns blue.catbird.services.moderation.ModerationDecision(emptyList(), false)
+        every { moderationEngine.moderateProfile(any()) } returns
+            blue.catbird.services.moderation
+                .ModerationDecision(emptyList(), false)
     }
 
     @After
@@ -107,118 +110,134 @@ class ProfileTabsTest {
     }
 
     @Test
-    fun `selecting a tab triggers load and switches selected tab`() = runTest {
-        val did = "did:plc:alice"
-        val profile = makeProfile(did)
-        val mockSession = SessionData(
-            did = did,
-            email = "alice@example.com",
-            handle = "alice.bsky.social"
-        )
+    fun `selecting a tab triggers load and switches selected tab`() =
+        runTest {
+            val did = "did:plc:alice"
+            val profile = makeProfile(did)
+            val mockSession =
+                SessionData(
+                    did = did,
+                    email = "alice@example.com",
+                    handle = "alice.bsky.social",
+                )
 
-        every { sessionManager.getSession() } returns mockSession
-        coEvery { profileRepository.getProfile(did) } returns Result.success(profile)
+            every { sessionManager.getSession() } returns mockSession
+            coEvery { profileRepository.getProfile(did) } returns Result.success(profile)
 
-        val postsPage = FeedPage(
-            posts = listOf(makeFeedPost("at://did:plc:alice/app.bsky.feed.post/1")),
-            cursor = "cursor1",
-            hasMore = true
-        )
-        val repliesPage = FeedPage(
-            posts = listOf(makeFeedPost("at://did:plc:alice/app.bsky.feed.post/2")),
-            cursor = "cursor2",
-            hasMore = true
-        )
+            val postsPage =
+                FeedPage(
+                    posts = listOf(makeFeedPost("at://did:plc:alice/app.bsky.feed.post/1")),
+                    cursor = "cursor1",
+                    hasMore = true,
+                )
+            val repliesPage =
+                FeedPage(
+                    posts = listOf(makeFeedPost("at://did:plc:alice/app.bsky.feed.post/2")),
+                    cursor = "cursor2",
+                    hasMore = true,
+                )
 
-        coEvery { profileRepository.getAuthorFeed(did, "posts_and_author_threads", null, true) } returns Result.success(postsPage)
-        coEvery { profileRepository.getAuthorFeed(did, "posts_with_replies", null, false) } returns Result.success(repliesPage)
+            coEvery { profileRepository.getAuthorFeed(did, "posts_and_author_threads", null, true) } returns Result.success(postsPage)
+            coEvery { profileRepository.getAuthorFeed(did, "posts_with_replies", null, false) } returns Result.success(repliesPage)
 
-        val viewModel = createViewModel(did)
-        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+            val viewModel = createViewModel(did)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
 
-        // Run initial load (POSTS)
-        advanceUntilIdle()
+            // Run initial load (POSTS)
+            advanceUntilIdle()
 
-        // Verify POSTS load triggered once
-        coVerify(exactly = 1) { profileRepository.getAuthorFeed(did, "posts_and_author_threads", null, true) }
-        assertEquals(1, viewModel.uiState.value.currentPosts.size)
+            // Verify POSTS load triggered once
+            coVerify(exactly = 1) { profileRepository.getAuthorFeed(did, "posts_and_author_threads", null, true) }
+            assertEquals(1, viewModel.uiState.value.currentPosts.size)
 
-        // Select REPLIES
-        viewModel.selectTab(ProfileTab.REPLIES)
-        advanceUntilIdle()
+            // Select REPLIES
+            viewModel.selectTab(ProfileTab.REPLIES)
+            advanceUntilIdle()
 
-        // Verify REPLIES load triggered once
-        coVerify(exactly = 1) { profileRepository.getAuthorFeed(did, "posts_with_replies", null, false) }
-        assertEquals(1, viewModel.uiState.value.currentPosts.size)
-    }
+            // Verify REPLIES load triggered once
+            coVerify(exactly = 1) { profileRepository.getAuthorFeed(did, "posts_with_replies", null, false) }
+            assertEquals(1, viewModel.uiState.value.currentPosts.size)
+        }
 
     @Test
-    fun `likes tab is hidden for other users profiles but shown for own profile`() = runTest {
-        val myDid = "did:plc:alice"
-        val otherDid = "did:plc:bob"
+    fun `likes tab is hidden for other users profiles but shown for own profile`() =
+        runTest {
+            val myDid = "did:plc:alice"
+            val otherDid = "did:plc:bob"
 
-        val ownProfile = makeProfile(myDid)
-        val otherProfile = makeProfile(otherDid)
+            val ownProfile = makeProfile(myDid)
+            val otherProfile = makeProfile(otherDid)
 
-        val mockSession = SessionData(
-            did = myDid,
-            email = "alice@example.com",
-            handle = "alice.bsky.social"
-        )
+            val mockSession =
+                SessionData(
+                    did = myDid,
+                    email = "alice@example.com",
+                    handle = "alice.bsky.social",
+                )
 
-        every { sessionManager.getSession() } returns mockSession
-        coEvery { profileRepository.getProfile(myDid) } returns Result.success(ownProfile)
-        coEvery { profileRepository.getProfile(otherDid) } returns Result.success(otherProfile)
-        coEvery { profileRepository.getAuthorFeed(any(), any(), any(), any()) } returns Result.success(FeedPage(emptyList(), null, false))
+            every { sessionManager.getSession() } returns mockSession
+            coEvery { profileRepository.getProfile(myDid) } returns Result.success(ownProfile)
+            coEvery { profileRepository.getProfile(otherDid) } returns Result.success(otherProfile)
+            coEvery { profileRepository.getAuthorFeed(any(), any(), any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
 
-        val ownViewModel = createViewModel(myDid)
-        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { ownViewModel.uiState.collect() }
-        advanceUntilIdle()
-        assertTrue(ownViewModel.uiState.value.visibleTabs.contains(ProfileTab.LIKES))
+            val ownViewModel = createViewModel(myDid)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { ownViewModel.uiState.collect() }
+            advanceUntilIdle()
+            assertTrue(
+                ownViewModel.uiState.value.visibleTabs
+                    .contains(ProfileTab.LIKES),
+            )
 
-        val otherViewModel = createViewModel(otherDid)
-        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { otherViewModel.uiState.collect() }
-        advanceUntilIdle()
-        assertFalse(otherViewModel.uiState.value.visibleTabs.contains(ProfileTab.LIKES))
-    }
+            val otherViewModel = createViewModel(otherDid)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { otherViewModel.uiState.collect() }
+            advanceUntilIdle()
+            assertFalse(
+                otherViewModel.uiState.value.visibleTabs
+                    .contains(ProfileTab.LIKES),
+            )
+        }
 
-    private fun makeProfile(did: String) = ProfileDetailed(
-        did = did,
-        handle = "alice.bsky.social",
-        displayName = "Alice",
-        description = "Hello world",
-        avatarUrl = null,
-        bannerUrl = null,
-        followersCount = 42,
-        followsCount = 10,
-        postsCount = 100,
-        viewer = ProfileViewerState(),
-        associated = ProfileAssociated(),
-    )
-
-    private fun makeFeedPost(uri: String) = FeedPost(
-        uri = uri,
-        cid = "cid",
-        author = FeedAuthor(
-            did = "did:plc:alice",
+    private fun makeProfile(did: String) =
+        ProfileDetailed(
+            did = did,
             handle = "alice.bsky.social",
             displayName = "Alice",
+            description = "Hello world",
             avatarUrl = null,
-        ),
-        text = "Post text",
-        indexedAt = "2024-01-01T00:00:00Z",
-        replyCount = 0,
-        repostCount = 0,
-        likeCount = 0,
-        quoteCount = 0,
-        isLiked = false,
-        isReposted = false,
-        isBookmarked = false,
-        likeUri = null,
-        repostUri = null,
-        embed = null,
-        labels = emptyList(),
-        reason = null,
-        reply = null,
-    )
+            bannerUrl = null,
+            followersCount = 42,
+            followsCount = 10,
+            postsCount = 100,
+            viewer = ProfileViewerState(),
+            associated = ProfileAssociated(),
+        )
+
+    private fun makeFeedPost(uri: String) =
+        FeedPost(
+            uri = uri,
+            cid = "cid",
+            author =
+                FeedAuthor(
+                    did = "did:plc:alice",
+                    handle = "alice.bsky.social",
+                    displayName = "Alice",
+                    avatarUrl = null,
+                ),
+            text = "Post text",
+            indexedAt = "2024-01-01T00:00:00Z",
+            replyCount = 0,
+            repostCount = 0,
+            likeCount = 0,
+            quoteCount = 0,
+            isLiked = false,
+            isReposted = false,
+            isBookmarked = false,
+            likeUri = null,
+            repostUri = null,
+            embed = null,
+            labels = emptyList(),
+            reason = null,
+            reply = null,
+        )
 }

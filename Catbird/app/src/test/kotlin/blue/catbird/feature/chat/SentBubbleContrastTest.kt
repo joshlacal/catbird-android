@@ -20,11 +20,13 @@ import org.junit.Test
  * darkTheme true (the screens derive it from surface luminance).
  */
 class SentBubbleContrastTest {
-
     private val themes: List<Pair<String, Boolean>> =
         listOf("Light" to false) + DarkThemeMode.entries.map { it.name to true }
 
-    private fun contrast(a: Color, b: Color): Float {
+    private fun contrast(
+        a: Color,
+        b: Color,
+    ): Float {
         val hi = maxOf(a.luminance(), b.luminance())
         val lo = minOf(a.luminance(), b.luminance())
         return (hi + 0.05f) / (lo + 0.05f)

@@ -12,7 +12,6 @@ import java.io.ByteArrayOutputStream
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PostingServiceThumbnailDecodeTest {
-
     @Test
     fun `real png passes the bounds decode gate`() {
         val bitmap = Bitmap.createBitmap(8, 4, Bitmap.Config.ARGB_8888)
@@ -25,6 +24,8 @@ class PostingServiceThumbnailDecodeTest {
     fun `html or truncated bytes labelled image are not uploaded`() {
         assertFalse(PostingService.hasDecodableImageBounds("<html>internal admin</html>".toByteArray()))
         assertFalse(PostingService.hasDecodableImageBounds(ByteArray(0)))
-        assertFalse(PostingService.hasDecodableImageBounds(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())))
+        assertFalse(
+            PostingService.hasDecodableImageBounds(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())),
+        )
     }
 }

@@ -119,13 +119,14 @@ data class ComposerPostDraft(
     val quotePreview: ComposerQuotePreview? = null,
 ) {
     val isEmpty: Boolean
-        get() = text.isBlank() &&
-            images.isEmpty() &&
-            video == null &&
-            gif == null &&
-            linkUrl == null &&
-            quoteUri == null &&
-            quotePreview == null
+        get() =
+            text.isBlank() &&
+                images.isEmpty() &&
+                video == null &&
+                gif == null &&
+                linkUrl == null &&
+                quoteUri == null &&
+                quotePreview == null
 
     val hasMedia: Boolean
         get() = images.isNotEmpty() || video != null || gif != null
@@ -137,11 +138,18 @@ data class ComposerPostDraft(
 @Serializable
 sealed interface ThreadgateSetting {
     @Serializable data object Everybody : ThreadgateSetting
+
     @Serializable data object Nobody : ThreadgateSetting
+
     @Serializable data object Mention : ThreadgateSetting
+
     @Serializable data object Following : ThreadgateSetting
+
     @Serializable data object Followers : ThreadgateSetting
-    @Serializable data class ListRule(val listUri: String) : ThreadgateSetting
+
+    @Serializable data class ListRule(
+        val listUri: String,
+    ) : ThreadgateSetting
 }
 
 @Serializable
@@ -150,7 +158,13 @@ data class ComposerThreadState(
     val activePostIndex: Int = 0,
     val threadgate: List<ThreadgateSetting> = listOf(ThreadgateSetting.Everybody),
     val quotesDisabled: Boolean = false,
-    val languages: List<String> = listOf(java.util.Locale.getDefault().language.ifBlank { "en" }),
+    val languages: List<String> =
+        listOf(
+            java.util.Locale
+                .getDefault()
+                .language
+                .ifBlank { "en" },
+        ),
     val draftId: String? = null,
     val isDirty: Boolean = false,
 ) {
@@ -163,35 +177,131 @@ data class ComposerThreadState(
 
 sealed interface ComposerAction {
     data object AddPost : ComposerAction
-    data class RemovePost(val postId: String) : ComposerAction
-    data class FocusPost(val postId: String) : ComposerAction
-    data class UpdateText(val postId: String, val text: String) : ComposerAction
-    data class AddImages(val postId: String, val images: List<ComposerImageRef>) : ComposerAction
-    data class RemoveImage(val postId: String, val imageId: String) : ComposerAction
-    data class SetAlt(val postId: String, val imageId: String, val altText: String) : ComposerAction
-    data class SetImageCrop(val postId: String, val imageId: String, val newUri: String, val width: Int, val height: Int) : ComposerAction
-    data class SetVideo(val postId: String, val video: ComposerVideoState) : ComposerAction
-    data class SetVideoState(val postId: String, val videoState: ComposerVideoState) : ComposerAction
-    data class RemoveVideo(val postId: String) : ComposerAction
-    data class SetVideoAlt(val postId: String, val altText: String) : ComposerAction
-    data class SetVideoCaptions(val postId: String, val captions: List<VideoCaption>) : ComposerAction
-    data class SetGif(val postId: String, val gif: ComposerGif) : ComposerAction
-    data class SetGifAlt(val postId: String, val altText: String) : ComposerAction
-    data class RemoveGif(val postId: String) : ComposerAction
-    data class AttachLink(val postId: String, val url: String) : ComposerAction
-    data class DismissLink(val postId: String, val url: String) : ComposerAction
+
+    data class RemovePost(
+        val postId: String,
+    ) : ComposerAction
+
+    data class FocusPost(
+        val postId: String,
+    ) : ComposerAction
+
+    data class UpdateText(
+        val postId: String,
+        val text: String,
+    ) : ComposerAction
+
+    data class AddImages(
+        val postId: String,
+        val images: List<ComposerImageRef>,
+    ) : ComposerAction
+
+    data class RemoveImage(
+        val postId: String,
+        val imageId: String,
+    ) : ComposerAction
+
+    data class SetAlt(
+        val postId: String,
+        val imageId: String,
+        val altText: String,
+    ) : ComposerAction
+
+    data class SetImageCrop(
+        val postId: String,
+        val imageId: String,
+        val newUri: String,
+        val width: Int,
+        val height: Int,
+    ) : ComposerAction
+
+    data class SetVideo(
+        val postId: String,
+        val video: ComposerVideoState,
+    ) : ComposerAction
+
+    data class SetVideoState(
+        val postId: String,
+        val videoState: ComposerVideoState,
+    ) : ComposerAction
+
+    data class RemoveVideo(
+        val postId: String,
+    ) : ComposerAction
+
+    data class SetVideoAlt(
+        val postId: String,
+        val altText: String,
+    ) : ComposerAction
+
+    data class SetVideoCaptions(
+        val postId: String,
+        val captions: List<VideoCaption>,
+    ) : ComposerAction
+
+    data class SetGif(
+        val postId: String,
+        val gif: ComposerGif,
+    ) : ComposerAction
+
+    data class SetGifAlt(
+        val postId: String,
+        val altText: String,
+    ) : ComposerAction
+
+    data class RemoveGif(
+        val postId: String,
+    ) : ComposerAction
+
+    data class AttachLink(
+        val postId: String,
+        val url: String,
+    ) : ComposerAction
+
+    data class DismissLink(
+        val postId: String,
+        val url: String,
+    ) : ComposerAction
+
     data class SetQuote(
         val postId: String,
         val uri: String,
         val preview: ComposerQuotePreview? = null,
     ) : ComposerAction
-    data class UpdateQuotePreview(val postId: String, val preview: ComposerQuotePreview) : ComposerAction
-    data class RemoveQuote(val postId: String) : ComposerAction
-    data class SetLabels(val postId: String, val labels: List<String>) : ComposerAction
-    data class SetThreadgate(val threadgate: List<ThreadgateSetting>) : ComposerAction
-    data class SetQuotesDisabled(val quotesDisabled: Boolean) : ComposerAction
-    data class SetLanguages(val languages: List<String>) : ComposerAction
-    data class RestoreFromDraft(val state: ComposerThreadState) : ComposerAction
-    data class MarkSaved(val draftId: String) : ComposerAction
+
+    data class UpdateQuotePreview(
+        val postId: String,
+        val preview: ComposerQuotePreview,
+    ) : ComposerAction
+
+    data class RemoveQuote(
+        val postId: String,
+    ) : ComposerAction
+
+    data class SetLabels(
+        val postId: String,
+        val labels: List<String>,
+    ) : ComposerAction
+
+    data class SetThreadgate(
+        val threadgate: List<ThreadgateSetting>,
+    ) : ComposerAction
+
+    data class SetQuotesDisabled(
+        val quotesDisabled: Boolean,
+    ) : ComposerAction
+
+    data class SetLanguages(
+        val languages: List<String>,
+    ) : ComposerAction
+
+    data class RestoreFromDraft(
+        val state: ComposerThreadState,
+    ) : ComposerAction
+
+    data class MarkSaved(
+        val draftId: String,
+    ) : ComposerAction
+
     data object Clear : ComposerAction
 }

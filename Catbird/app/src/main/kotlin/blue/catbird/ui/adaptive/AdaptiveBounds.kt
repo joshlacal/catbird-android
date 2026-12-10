@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-
 /**
  * Standard Material 3 adaptive dimension bounds for Catbird.
  */
@@ -55,7 +54,11 @@ fun rememberResponsiveSingleImageMaxHeight(
     maxFractionOfScreenHeight: Float = 0.65f,
 ): Dp {
     // Window container height (not whole-screen), so split-screen windows get their own bound.
-    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val windowHeight =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.height
+                .toDp()
+        }
     return remember(windowHeight, maxHeight, maxFractionOfScreenHeight) {
         // Before the first layout the container is unmeasured (0); do not collapse images then.
         if (windowHeight <= 0.dp) maxHeight else minOf(maxHeight, windowHeight * maxFractionOfScreenHeight)
@@ -65,11 +68,10 @@ fun rememberResponsiveSingleImageMaxHeight(
 /**
  * Constrains a single image embed to a responsive maximum height and fills available width.
  */
-fun Modifier.adaptiveSingleImageBounds(
-    maxHeight: Dp = AdaptiveDimensions.MaxSingleImageHeight,
-): Modifier = this
-    .fillMaxWidth()
-    .heightIn(max = maxHeight)
+fun Modifier.adaptiveSingleImageBounds(maxHeight: Dp = AdaptiveDimensions.MaxSingleImageHeight): Modifier =
+    this
+        .fillMaxWidth()
+        .heightIn(max = maxHeight)
 
 /**
  * Constrains a modal bottom sheet container or its content to [maxWidth] (default 640dp)
@@ -78,10 +80,11 @@ fun Modifier.adaptiveSingleImageBounds(
 fun Modifier.adaptiveSheetWidth(
     maxWidth: Dp = AdaptiveDimensions.MaxSheetWidth,
     alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
-): Modifier = this
-    .fillMaxWidth()
-    .wrapContentWidth(alignment)
-    .widthIn(max = maxWidth)
+): Modifier =
+    this
+        .fillMaxWidth()
+        .wrapContentWidth(alignment)
+        .widthIn(max = maxWidth)
 
 /**
  * Constrains a modal dialog container or content to [maxWidth] (default 560dp)
@@ -90,10 +93,11 @@ fun Modifier.adaptiveSheetWidth(
 fun Modifier.adaptiveDialogWidth(
     maxWidth: Dp = AdaptiveDimensions.MaxDialogWidth,
     alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
-): Modifier = this
-    .fillMaxWidth()
-    .wrapContentWidth(alignment)
-    .widthIn(max = maxWidth)
+): Modifier =
+    this
+        .fillMaxWidth()
+        .wrapContentWidth(alignment)
+        .widthIn(max = maxWidth)
 
 /**
  * Constrains a content container to a maximum width of [maxWidth] (default 680dp)
@@ -102,10 +106,11 @@ fun Modifier.adaptiveDialogWidth(
 fun Modifier.adaptiveContentWidth(
     maxWidth: Dp = AdaptiveDimensions.MaxContentWidth,
     alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
-): Modifier = this
-    .fillMaxSize()
-    .wrapContentWidth(alignment)
-    .widthIn(max = maxWidth)
+): Modifier =
+    this
+        .fillMaxSize()
+        .wrapContentWidth(alignment)
+        .widthIn(max = maxWidth)
 
 /**
  * Centers and clamps non-full-height containers (e.g. headers, tab bars) to [maxWidth].
@@ -113,7 +118,7 @@ fun Modifier.adaptiveContentWidth(
 fun Modifier.adaptiveContainerWidth(
     maxWidth: Dp = AdaptiveDimensions.MaxContentWidth,
     alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
-): Modifier = this
-    .wrapContentWidth(alignment)
-    .widthIn(max = maxWidth)
-
+): Modifier =
+    this
+        .wrapContentWidth(alignment)
+        .widthIn(max = maxWidth)

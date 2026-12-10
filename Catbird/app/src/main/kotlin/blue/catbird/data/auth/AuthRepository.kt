@@ -47,9 +47,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import timber.log.Timber
 import java.net.URI
 import java.util.concurrent.atomic.AtomicLong
-import timber.log.Timber
 
 /**
  * Repository for handling Authentication and initializing the MLS Core stack.
@@ -1634,4 +1634,6 @@ sealed class AuthState {
 }
 
 /** An account switch could not activate the selected account; the previous account stays active. */
-class AccountSwitchException(message: String) : IllegalStateException(message)
+class AccountSwitchException(
+    message: String,
+) : IllegalStateException(message)

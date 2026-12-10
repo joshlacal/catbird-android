@@ -1,6 +1,5 @@
 package blue.catbird.feature.thread
 
-import blue.catbird.util.recordFixtureCid
 import android.os.Build
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.auth.SessionData
@@ -13,10 +12,6 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.ThreadMuteRepository
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.data.repository.ThreadgateRepository
-import blue.catbird.services.feed.PostShadowManager
-import blue.catbird.services.feed.ProfileShadowManager
-import blue.catbird.services.translation.TranslationService
-import blue.catbird.ui.components.PostActionFeedback
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.domain.model.ThreadV2
 import blue.catbird.petrel.core.types.ATProtocolDate
@@ -27,7 +22,12 @@ import blue.catbird.petrel.core.types.Handle
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedDefsViewerState
+import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.services.translation.TranslationService
+import blue.catbird.ui.components.PostActionFeedback
+import blue.catbird.util.recordFixtureCid
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -50,7 +50,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -63,7 +62,6 @@ import java.net.URLEncoder
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.TIRAMISU], application = android.app.Application::class)
 class ThreadViewModelActionsTest {
-
     private val testDispatcher = StandardTestDispatcher()
     private val rawUri = "at://did:plc:test/app.bsky.feed.post/123"
     private val encodedUri = URLEncoder.encode(rawUri, "UTF-8")
@@ -88,43 +86,50 @@ class ThreadViewModelActionsTest {
         Dispatchers.setMain(testDispatcher)
 
         threadRepository = mockk(relaxed = true)
-        coEvery { threadRepository.getThreadV2(any(), any(), any(), any(), any()) } returns Result.success(
-            ThreadV2(items = emptyList(), hasOtherReplies = false)
-        )
+        coEvery { threadRepository.getThreadV2(any(), any(), any(), any(), any()) } returns
+            Result.success(
+                ThreadV2(items = emptyList(), hasOtherReplies = false),
+            )
         postInteractionRepository = mockk(relaxed = true)
         postInteractionService = mockk(relaxed = true)
         postShadowManager = PostShadowManager()
         profileShadowManager = ProfileShadowManager()
         profileRepository = mockk(relaxed = true)
         prefsFlow = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
-        preferencesRepository = mockk(relaxed = true) {
-            every { preferences } returns prefsFlow
-        }
+        preferencesRepository =
+            mockk(relaxed = true) {
+                every { preferences } returns prefsFlow
+            }
         coEvery { preferencesRepository.setThreadViewPrefs(any(), any()) } answers {
             val newSort = firstArg<String?>()
             val newTree = secondArg<Boolean?>()
             val cur = prefsFlow.value.threadViewPrefs
-            prefsFlow.value = prefsFlow.value.copy(
-                threadViewPrefs = cur.copy(
-                    sort = newSort ?: cur.sort,
-                    treeViewEnabled = newTree ?: cur.treeViewEnabled,
+            prefsFlow.value =
+                prefsFlow.value.copy(
+                    threadViewPrefs =
+                        cur.copy(
+                            sort = newSort ?: cur.sort,
+                            treeViewEnabled = newTree ?: cur.treeViewEnabled,
+                        ),
                 )
-            )
             Result.success(Unit)
         }
         threadMuteRepository = mockk(relaxed = true)
-        threadgateRepository = mockk(relaxed = true) {
-            every { locallyHiddenReplies } returns MutableStateFlow(emptyMap())
-            every { locallyUnhiddenReplies } returns MutableStateFlow(emptyMap())
-        }
+        threadgateRepository =
+            mockk(relaxed = true) {
+                every { locallyHiddenReplies } returns MutableStateFlow(emptyMap())
+                every { locallyUnhiddenReplies } returns MutableStateFlow(emptyMap())
+            }
         postgateRepository = mockk(relaxed = true)
-        sessionManager = mockk(relaxed = true) {
-            every { getSession() } returns SessionData(
-                did = "did:plc:viewer",
-                handle = "viewer.bsky.social",
-                email = null,
-            )
-        }
+        sessionManager =
+            mockk(relaxed = true) {
+                every { getSession() } returns
+                    SessionData(
+                        did = "did:plc:viewer",
+                        handle = "viewer.bsky.social",
+                        email = null,
+                    )
+            }
         translationService = mockk(relaxed = true)
         appScope = CoroutineScope(SupervisorJob() + testDispatcher)
     }
@@ -135,26 +140,33 @@ class ThreadViewModelActionsTest {
         Dispatchers.resetMain()
     }
 
-    private fun createPostView(uri: String, cid: String, isBookmarked: Boolean = false): AppBskyFeedDefsPostView {
-        val recordJson = JsonObject(
-            mapOf(
-                "\$type" to JsonPrimitive("app.bsky.feed.post"),
-                "text" to JsonPrimitive("Thread post content"),
-                "createdAt" to JsonPrimitive("2026-08-23T12:00:00.000Z")
+    private fun createPostView(
+        uri: String,
+        cid: String,
+        isBookmarked: Boolean = false,
+    ): AppBskyFeedDefsPostView {
+        val recordJson =
+            JsonObject(
+                mapOf(
+                    "\$type" to JsonPrimitive("app.bsky.feed.post"),
+                    "text" to JsonPrimitive("Thread post content"),
+                    "createdAt" to JsonPrimitive("2026-08-23T12:00:00.000Z"),
+                ),
             )
-        )
         return AppBskyFeedDefsPostView(
             uri = ATProtocolURI(uri),
             cid = CID(cid),
-            author = AppBskyActorDefsProfileViewBasic(
-                did = DID.parse("did:plc:author1"),
-                handle = Handle("author.bsky.social"),
-            ),
+            author =
+                AppBskyActorDefsProfileViewBasic(
+                    did = DID.parse("did:plc:author1"),
+                    handle = Handle("author.bsky.social"),
+                ),
             record = recordJson,
             indexedAt = ATProtocolDate("2026-08-23T12:00:00.000Z"),
-            viewer = AppBskyFeedDefsViewerState(
-                bookmarked = isBookmarked
-            )
+            viewer =
+                AppBskyFeedDefsViewerState(
+                    bookmarked = isBookmarked,
+                ),
         )
     }
 
@@ -179,237 +191,262 @@ class ThreadViewModelActionsTest {
     }
 
     @Test
-    fun `toggleBookmark adds then removes bookmark in thread state`() = runTest(testDispatcher) {
-        val post = createPostView(rawUri, recordFixtureCid("post"), isBookmarked = false)
-        val thread = ThreadV2(
-            items = listOf(ThreadItemV2(uri = rawUri, depth = 0, post = post)),
-            hasOtherReplies = false
-        )
-        coEvery { threadRepository.getThreadV2(rawUri, any(), any(), any(), any()) } returns Result.success(thread)
+    fun `toggleBookmark adds then removes bookmark in thread state`() =
+        runTest(testDispatcher) {
+            val post = createPostView(rawUri, recordFixtureCid("post"), isBookmarked = false)
+            val thread =
+                ThreadV2(
+                    items = listOf(ThreadItemV2(uri = rawUri, depth = 0, post = post)),
+                    hasOtherReplies = false,
+                )
+            coEvery { threadRepository.getThreadV2(rawUri, any(), any(), any(), any()) } returns Result.success(thread)
 
-        val viewModel = createViewModel()
-        advanceUntilIdle()
+            val viewModel = createViewModel()
+            advanceUntilIdle()
 
-        viewModel.toggleBookmark(post)
-        advanceUntilIdle()
-        coVerify(exactly = 1) { postInteractionService.toggleBookmark(any()) }
-    }
-
-    @Test
-    fun `muteAuthor calls profileRepository muteUser and emits confirmed feedback`() = runTest(testDispatcher) {
-        coEvery { profileRepository.muteUser("did:plc:test") } returns Result.success(Unit)
-        val viewModel = createViewModel()
-        val feedback = mutableListOf<PostActionFeedback>()
-        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.actionFeedback.collect { feedback.add(it) }
+            viewModel.toggleBookmark(post)
+            advanceUntilIdle()
+            coVerify(exactly = 1) { postInteractionService.toggleBookmark(any()) }
         }
-        advanceUntilIdle()
-
-        viewModel.muteAuthor("did:plc:test")
-        advanceUntilIdle()
-        coVerify(exactly = 1) { profileRepository.muteUser("did:plc:test") }
-        assertTrue(feedback.any { it is PostActionFeedback.Success })
-        assertEquals(true, profileShadowManager.shadow("did:plc:test")?.muted)
-        job.cancel()
-    }
 
     @Test
-    fun `blockAuthor calls profileRepository blockUser and emits Error feedback on failure`() = runTest(testDispatcher) {
-        coEvery { profileRepository.blockUser("did:plc:test") } returns Result.failure(RuntimeException("Blocked failed"))
-        val viewModel = createViewModel()
-        val feedback = mutableListOf<PostActionFeedback>()
-        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.actionFeedback.collect { feedback.add(it) }
+    fun `muteAuthor calls profileRepository muteUser and emits confirmed feedback`() =
+        runTest(testDispatcher) {
+            coEvery { profileRepository.muteUser("did:plc:test") } returns Result.success(Unit)
+            val viewModel = createViewModel()
+            val feedback = mutableListOf<PostActionFeedback>()
+            val job =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.actionFeedback.collect { feedback.add(it) }
+                }
+            advanceUntilIdle()
+
+            viewModel.muteAuthor("did:plc:test")
+            advanceUntilIdle()
+            coVerify(exactly = 1) { profileRepository.muteUser("did:plc:test") }
+            assertTrue(feedback.any { it is PostActionFeedback.Success })
+            assertEquals(true, profileShadowManager.shadow("did:plc:test")?.muted)
+            job.cancel()
         }
-        advanceUntilIdle()
-
-        viewModel.blockAuthor("did:plc:test")
-        advanceUntilIdle()
-        coVerify(exactly = 1) { profileRepository.blockUser("did:plc:test") }
-        val error = feedback.filterIsInstance<PostActionFeedback.Error>().firstOrNull()
-        assertEquals("Blocked failed", error?.message)
-        job.cancel()
-    }
 
     @Test
-    fun `setSort and setView immediately pass new parameters to getThreadV2 and persist both without delay`() = runTest(testDispatcher) {
-        val viewModel = createViewModel()
-        advanceUntilIdle()
+    fun `blockAuthor calls profileRepository blockUser and emits Error feedback on failure`() =
+        runTest(testDispatcher) {
+            coEvery { profileRepository.blockUser("did:plc:test") } returns Result.failure(RuntimeException("Blocked failed"))
+            val viewModel = createViewModel()
+            val feedback = mutableListOf<PostActionFeedback>()
+            val job =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.actionFeedback.collect { feedback.add(it) }
+                }
+            advanceUntilIdle()
 
-        // Toggle both view and sort rapidly without waiting 2000ms
-        viewModel.setView(ThreadViewOption.TREE)
-        viewModel.setSort(ThreadSortOption.NEWEST)
-        advanceUntilIdle()
+            viewModel.blockAuthor("did:plc:test")
+            advanceUntilIdle()
+            coVerify(exactly = 1) { profileRepository.blockUser("did:plc:test") }
+            val error = feedback.filterIsInstance<PostActionFeedback.Error>().firstOrNull()
+            assertEquals("Blocked failed", error?.message)
+            job.cancel()
+        }
 
-        assertEquals(ThreadViewOption.TREE, viewModel.view.value)
-        assertEquals(ThreadSortOption.NEWEST, viewModel.sort.value)
+    @Test
+    fun `setSort and setView immediately pass new parameters to getThreadV2 and persist both without delay`() =
+        runTest(testDispatcher) {
+            val viewModel = createViewModel()
+            advanceUntilIdle()
 
-        // Both preference writes must execute immediately without cancelling each other
-        coVerify(exactly = 1) { preferencesRepository.setThreadViewPrefs(sort = null, treeViewEnabled = true) }
-        coVerify(exactly = 1) { preferencesRepository.setThreadViewPrefs(sort = "newest", treeViewEnabled = null) }
+            // Toggle both view and sort rapidly without waiting 2000ms
+            viewModel.setView(ThreadViewOption.TREE)
+            viewModel.setSort(ThreadSortOption.NEWEST)
+            advanceUntilIdle()
 
-        // Latest thread fetch must use BOTH tree (below=4, branchingFactor=null) AND sort="newest"
-        coVerify(atLeast = 1) {
-            threadRepository.getThreadV2(
-                anchor = rawUri,
-                above = true,
-                below = 4,
-                branchingFactor = null,
-                sort = "newest",
+            assertEquals(ThreadViewOption.TREE, viewModel.view.value)
+            assertEquals(ThreadSortOption.NEWEST, viewModel.sort.value)
+
+            // Both preference writes must execute immediately without cancelling each other
+            coVerify(exactly = 1) { preferencesRepository.setThreadViewPrefs(sort = null, treeViewEnabled = true) }
+            coVerify(exactly = 1) { preferencesRepository.setThreadViewPrefs(sort = "newest", treeViewEnabled = null) }
+
+            // Latest thread fetch must use BOTH tree (below=4, branchingFactor=null) AND sort="newest"
+            coVerify(atLeast = 1) {
+                threadRepository.getThreadV2(
+                    anchor = rawUri,
+                    above = true,
+                    below = 4,
+                    branchingFactor = null,
+                    sort = "newest",
+                )
+            }
+        }
+
+    @Test
+    fun `stale in-flight thread load is cancelled when sort changes`() =
+        runTest(testDispatcher) {
+            val slowGate = CompletableDeferred<Unit>()
+            val stalePost = createPostView("at://did:plc:stale/app.bsky.feed.post/1", recordFixtureCid("stale"))
+            val freshPost = createPostView("at://did:plc:fresh/app.bsky.feed.post/2", recordFixtureCid("fresh"))
+
+            coEvery { threadRepository.getThreadV2(rawUri, true, 10, 1, "top") } coAnswers {
+                slowGate.await()
+                Result.success(ThreadV2(items = listOf(ThreadItemV2(stalePost.uri.value, 0, stalePost)), hasOtherReplies = false))
+            }
+            coEvery { threadRepository.getThreadV2(rawUri, true, 10, 1, "oldest") } returns
+                Result.success(
+                    ThreadV2(items = listOf(ThreadItemV2(freshPost.uri.value, 0, freshPost)), hasOtherReplies = false),
+                )
+
+            val viewModel = createViewModel()
+            val uiCollector = backgroundScope.launch { viewModel.uiState.collect {} }
+            testScheduler.runCurrent()
+
+            // Switch sort while initial "top" fetch is suspended
+            viewModel.setSort(ThreadSortOption.OLDEST)
+            testScheduler.runCurrent()
+
+            // Complete the old slow gate; stale response must not overwrite fresh oldest items
+            slowGate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(freshPost.uri.value),
+                viewModel.uiState.value.rawItems
+                    .map { it.uri },
+            )
+            assertEquals("did:plc:viewer", viewModel.uiState.value.viewerDid)
+            uiCollector.cancel()
+        }
+
+    @Test
+    fun `preference persistence completes on applicationScope even after viewModel clears`() =
+        runTest(testDispatcher) {
+            val persistGate = CompletableDeferred<Unit>()
+            var persistedSort: String? = null
+            coEvery { preferencesRepository.setThreadViewPrefs(any(), any()) } coAnswers {
+                persistGate.await()
+                persistedSort = firstArg<String?>()
+                Result.success(Unit)
+            }
+
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.setSort(ThreadSortOption.OLDEST)
+            testScheduler.runCurrent()
+
+            // Simulate navigating away (clears viewModelScope via reflective clear())
+            val clearMethod = androidx.lifecycle.ViewModel::class.java.getDeclaredMethod("clear\$lifecycle_viewmodel")
+            clearMethod.isAccessible = true
+            clearMethod.invoke(viewModel)
+
+            persistGate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals("oldest", persistedSort)
+        }
+
+    @Test
+    fun `offline preference save failure keeps optimistic local sort active for current session`() =
+        runTest(testDispatcher) {
+            coEvery { preferencesRepository.setThreadViewPrefs(any(), any()) } returns Result.failure(RuntimeException("Offline"))
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.setSort(ThreadSortOption.NEWEST)
+            advanceUntilIdle()
+
+            assertEquals(
+                "Local optimistic sort override must stay active if persistence fails offline",
+                ThreadSortOption.NEWEST,
+                viewModel.sort.value,
             )
         }
-    }
 
     @Test
-    fun `stale in-flight thread load is cancelled when sort changes`() = runTest(testDispatcher) {
-        val slowGate = CompletableDeferred<Unit>()
-        val stalePost = createPostView("at://did:plc:stale/app.bsky.feed.post/1", recordFixtureCid("stale"))
-        val freshPost = createPostView("at://did:plc:fresh/app.bsky.feed.post/2", recordFixtureCid("fresh"))
+    fun `reply-anchored thread resolves true thread root URI for hidden replies and toggleReplyVisibility`() =
+        runTest(testDispatcher) {
+            val trueRootUri = "at://did:plc:viewer/app.bsky.feed.post/root1"
+            val replyAnchorUri = "at://did:plc:other/app.bsky.feed.post/reply1"
+            val childReplyUri = "at://did:plc:third/app.bsky.feed.post/reply2"
 
-        coEvery { threadRepository.getThreadV2(rawUri, true, 10, 1, "top") } coAnswers {
-            slowGate.await()
-            Result.success(ThreadV2(items = listOf(ThreadItemV2(stalePost.uri.value, 0, stalePost)), hasOtherReplies = false))
-        }
-        coEvery { threadRepository.getThreadV2(rawUri, true, 10, 1, "oldest") } returns Result.success(
-            ThreadV2(items = listOf(ThreadItemV2(freshPost.uri.value, 0, freshPost)), hasOtherReplies = false)
-        )
-
-        val viewModel = createViewModel()
-        val uiCollector = backgroundScope.launch { viewModel.uiState.collect {} }
-        testScheduler.runCurrent()
-
-        // Switch sort while initial "top" fetch is suspended
-        viewModel.setSort(ThreadSortOption.OLDEST)
-        testScheduler.runCurrent()
-
-        // Complete the old slow gate; stale response must not overwrite fresh oldest items
-        slowGate.complete(Unit)
-        advanceUntilIdle()
-
-        assertEquals(listOf(freshPost.uri.value), viewModel.uiState.value.rawItems.map { it.uri })
-        assertEquals("did:plc:viewer", viewModel.uiState.value.viewerDid)
-        uiCollector.cancel()
-    }
-
-    @Test
-    fun `preference persistence completes on applicationScope even after viewModel clears`() = runTest(testDispatcher) {
-        val persistGate = CompletableDeferred<Unit>()
-        var persistedSort: String? = null
-        coEvery { preferencesRepository.setThreadViewPrefs(any(), any()) } coAnswers {
-            persistGate.await()
-            persistedSort = firstArg<String?>()
-            Result.success(Unit)
-        }
-
-        val viewModel = createViewModel()
-        advanceUntilIdle()
-
-        viewModel.setSort(ThreadSortOption.OLDEST)
-        testScheduler.runCurrent()
-
-        // Simulate navigating away (clears viewModelScope via reflective clear())
-        val clearMethod = androidx.lifecycle.ViewModel::class.java.getDeclaredMethod("clear\$lifecycle_viewmodel")
-        clearMethod.isAccessible = true
-        clearMethod.invoke(viewModel)
-
-        persistGate.complete(Unit)
-        advanceUntilIdle()
-
-        assertEquals("oldest", persistedSort)
-    }
-
-    @Test
-    fun `offline preference save failure keeps optimistic local sort active for current session`() = runTest(testDispatcher) {
-        coEvery { preferencesRepository.setThreadViewPrefs(any(), any()) } returns Result.failure(RuntimeException("Offline"))
-        val viewModel = createViewModel()
-        advanceUntilIdle()
-
-        viewModel.setSort(ThreadSortOption.NEWEST)
-        advanceUntilIdle()
-
-        assertEquals(
-            "Local optimistic sort override must stay active if persistence fails offline",
-            ThreadSortOption.NEWEST,
-            viewModel.sort.value,
-        )
-    }
-
-    @Test
-    fun `reply-anchored thread resolves true thread root URI for hidden replies and toggleReplyVisibility`() = runTest(testDispatcher) {
-        val trueRootUri = "at://did:plc:viewer/app.bsky.feed.post/root1"
-        val replyAnchorUri = "at://did:plc:other/app.bsky.feed.post/reply1"
-        val childReplyUri = "at://did:plc:third/app.bsky.feed.post/reply2"
-
-        val replyRecordJson = JsonObject(
-            mapOf(
-                "\$type" to JsonPrimitive("app.bsky.feed.post"),
-                "text" to JsonPrimitive("Reply anchor"),
-                "createdAt" to JsonPrimitive("2026-08-23T12:00:00.000Z"),
-                "reply" to JsonObject(
+            val replyRecordJson =
+                JsonObject(
                     mapOf(
-                        "root" to JsonObject(
-                            mapOf(
-                                "uri" to JsonPrimitive(trueRootUri),
-                                "cid" to JsonPrimitive(recordFixtureCid("root1")),
-                            )
+                        "\$type" to JsonPrimitive("app.bsky.feed.post"),
+                        "text" to JsonPrimitive("Reply anchor"),
+                        "createdAt" to JsonPrimitive("2026-08-23T12:00:00.000Z"),
+                        "reply" to
+                            JsonObject(
+                                mapOf(
+                                    "root" to
+                                        JsonObject(
+                                            mapOf(
+                                                "uri" to JsonPrimitive(trueRootUri),
+                                                "cid" to JsonPrimitive(recordFixtureCid("root1")),
+                                            ),
+                                        ),
+                                    "parent" to
+                                        JsonObject(
+                                            mapOf(
+                                                "uri" to JsonPrimitive(trueRootUri),
+                                                "cid" to JsonPrimitive(recordFixtureCid("root1")),
+                                            ),
+                                        ),
+                                ),
+                            ),
+                    ),
+                )
+            val anchorPostView =
+                AppBskyFeedDefsPostView(
+                    uri = ATProtocolURI(replyAnchorUri),
+                    cid = CID(recordFixtureCid("reply1")),
+                    author =
+                        AppBskyActorDefsProfileViewBasic(
+                            did = DID.parse("did:plc:other"),
+                            handle = Handle("other.bsky.social"),
                         ),
-                        "parent" to JsonObject(
-                            mapOf(
-                                "uri" to JsonPrimitive(trueRootUri),
-                                "cid" to JsonPrimitive(recordFixtureCid("root1")),
-                            )
-                        ),
-                    )
-                ),
-            )
-        )
-        val anchorPostView = AppBskyFeedDefsPostView(
-            uri = ATProtocolURI(replyAnchorUri),
-            cid = CID(recordFixtureCid("reply1")),
-            author = AppBskyActorDefsProfileViewBasic(
-                did = DID.parse("did:plc:other"),
-                handle = Handle("other.bsky.social"),
-            ),
-            record = replyRecordJson,
-            indexedAt = ATProtocolDate("2026-08-23T12:00:00.000Z"),
-        )
-        every { threadgateRepository.locallyHiddenReplies } returns MutableStateFlow(
-            mapOf(trueRootUri to setOf(childReplyUri))
-        )
-        coEvery { threadRepository.getThreadV2(replyAnchorUri, any(), any(), any(), any()) } returns Result.success(
-            ThreadV2(
-                items = listOf(ThreadItemV2(uri = replyAnchorUri, depth = 0, post = anchorPostView, isAnchor = true)),
-                hasOtherReplies = false,
-            )
-        )
-        coEvery { threadgateRepository.setReplyVisibility(trueRootUri, childReplyUri, true) } returns Result.success(Unit)
+                    record = replyRecordJson,
+                    indexedAt = ATProtocolDate("2026-08-23T12:00:00.000Z"),
+                )
+            every { threadgateRepository.locallyHiddenReplies } returns
+                MutableStateFlow(
+                    mapOf(trueRootUri to setOf(childReplyUri)),
+                )
+            coEvery { threadRepository.getThreadV2(replyAnchorUri, any(), any(), any(), any()) } returns
+                Result.success(
+                    ThreadV2(
+                        items = listOf(ThreadItemV2(uri = replyAnchorUri, depth = 0, post = anchorPostView, isAnchor = true)),
+                        hasOtherReplies = false,
+                    ),
+                )
+            coEvery { threadgateRepository.setReplyVisibility(trueRootUri, childReplyUri, true) } returns Result.success(Unit)
 
-        val savedStateHandle = SavedStateHandle(mapOf("postUri" to URLEncoder.encode(replyAnchorUri, "UTF-8")))
-        val viewModel = ThreadViewModel(
-            savedStateHandle = savedStateHandle,
-            threadRepository = threadRepository,
-            postInteractionRepository = postInteractionRepository,
-            postInteractionService = postInteractionService,
-            postShadowManager = postShadowManager,
-            profileShadowManager = profileShadowManager,
-            profileRepository = profileRepository,
-            preferencesRepository = preferencesRepository,
-            threadMuteRepository = threadMuteRepository,
-            threadgateRepository = threadgateRepository,
-            postgateRepository = postgateRepository,
-            sessionManager = sessionManager,
-            translationService = translationService,
-            applicationScope = appScope,
-        )
-        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
-        advanceUntilIdle()
+            val savedStateHandle = SavedStateHandle(mapOf("postUri" to URLEncoder.encode(replyAnchorUri, "UTF-8")))
+            val viewModel =
+                ThreadViewModel(
+                    savedStateHandle = savedStateHandle,
+                    threadRepository = threadRepository,
+                    postInteractionRepository = postInteractionRepository,
+                    postInteractionService = postInteractionService,
+                    postShadowManager = postShadowManager,
+                    profileShadowManager = profileShadowManager,
+                    profileRepository = profileRepository,
+                    preferencesRepository = preferencesRepository,
+                    threadMuteRepository = threadMuteRepository,
+                    threadgateRepository = threadgateRepository,
+                    postgateRepository = postgateRepository,
+                    sessionManager = sessionManager,
+                    translationService = translationService,
+                    applicationScope = appScope,
+                )
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
 
-        assertEquals(trueRootUri, viewModel.uiState.value.threadRootUri)
-        assertEquals(setOf(childReplyUri), viewModel.uiState.value.threadgateHiddenReplies)
+            assertEquals(trueRootUri, viewModel.uiState.value.threadRootUri)
+            assertEquals(setOf(childReplyUri), viewModel.uiState.value.threadgateHiddenReplies)
 
-        viewModel.toggleReplyVisibility(childReplyUri, hide = true)
-        advanceUntilIdle()
-        coVerify(exactly = 1) { threadgateRepository.setReplyVisibility(trueRootUri, childReplyUri, true) }
-        collector.cancel()
-    }
+            viewModel.toggleReplyVisibility(childReplyUri, hide = true)
+            advanceUntilIdle()
+            coVerify(exactly = 1) { threadgateRepository.setReplyVisibility(trueRootUri, childReplyUri, true) }
+            collector.cancel()
+        }
 }

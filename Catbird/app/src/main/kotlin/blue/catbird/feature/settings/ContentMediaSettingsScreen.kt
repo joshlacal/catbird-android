@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
@@ -73,9 +71,10 @@ fun ContentMediaSettingsScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
         ) {
             // Preferences links
             item {
@@ -184,18 +183,20 @@ fun ContentMediaSettingsScreen(
 
             // No trending-videos surface renders yet (FeedPageList draws no interstitial for
             // TRENDING_VIDEOS), so the switch would control nothing. Shown once one exists.
-            if (TRENDING_VIDEOS_SURFACE_AVAILABLE) item {
-                ListItem(
-                    headlineContent = { Text("Enable trending videos") },
-                    supportingContent = { Text("Show popular videos in your Discover feed") },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.trendingVideosEnabled,
-                            onCheckedChange = { viewModel.setTrendingVideosEnabled(it) },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
-                )
+            if (TRENDING_VIDEOS_SURFACE_AVAILABLE) {
+                item {
+                    ListItem(
+                        headlineContent = { Text("Enable trending videos") },
+                        supportingContent = { Text("Show popular videos in your Discover feed") },
+                        trailingContent = {
+                            Switch(
+                                checked = uiState.trendingVideosEnabled,
+                                onCheckedChange = { viewModel.setTrendingVideosEnabled(it) },
+                                modifier = Modifier.semantics { role = Role.Switch },
+                            )
+                        },
+                    )
+                }
             }
 
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
@@ -213,11 +214,12 @@ fun ContentMediaSettingsScreen(
                     headlineContent = { Text("Enable Adult Content") },
                     supportingContent = {
                         Text(
-                            text = if (uiState.adultContentEnabled) {
-                                "Adult content is visible. Individual categories can be configured below."
-                            } else {
-                                "All adult content categories are hidden."
-                            },
+                            text =
+                                if (uiState.adultContentEnabled) {
+                                    "Adult content is visible. Individual categories can be configured below."
+                                } else {
+                                    "All adult content categories are hidden."
+                                },
                         )
                     },
                     trailingContent = {
@@ -247,15 +249,23 @@ fun ContentMediaSettingsScreen(
                 val isCategoryEnabled = !item.isAdultContent || uiState.adultContentEnabled
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Text(
                         text = item.label,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isCategoryEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                        color =
+                            if (isCategoryEnabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(
+                                    alpha = 0.38f,
+                                )
+                            },
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -280,43 +290,57 @@ private fun SegmentedControl(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val labels = mapOf(
-        LabelPreference.IGNORE to "Show",
-        LabelPreference.WARN to "Warn",
-        LabelPreference.HIDE to "Hide",
-    )
+    val labels =
+        mapOf(
+            LabelPreference.IGNORE to "Show",
+            LabelPreference.WARN to "Warn",
+            LabelPreference.HIDE to "Hide",
+        )
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(4.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { option ->
             val isSelected = selectedOption == option
-            val backgroundColor = if (isSelected) {
-                if (enabled) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant
-            } else {
-                Color.Transparent
-            }
-            val contentColor = if (isSelected) {
-                if (enabled) MaterialTheme.colorScheme.onSecondaryContainer
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            } else {
-                if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            }
+            val backgroundColor =
+                if (isSelected) {
+                    if (enabled) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    }
+                } else {
+                    Color.Transparent
+                }
+            val contentColor =
+                if (isSelected) {
+                    if (enabled) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    }
+                } else {
+                    if (enabled) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    }
+                }
 
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(CircleShape)
-                    .background(backgroundColor)
-                    .clickable(enabled = enabled) { onOptionSelected(option) }
-                    .padding(vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(backgroundColor)
+                        .clickable(enabled = enabled) { onOptionSelected(option) }
+                        .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

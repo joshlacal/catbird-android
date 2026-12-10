@@ -20,7 +20,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -60,7 +60,9 @@ fun GifEmbedPlayer(
 ) {
     val context = LocalContext.current
     // Window container (not whole-screen) height, so split-screen visibility is measured correctly.
-    val windowHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
+    val windowHeightPx =
+        LocalWindowInfo.current.containerSize.height
+            .toFloat()
 
     val autoplayEnabled by coordinator.autoplayEnabled.collectAsStateWithLifecycle()
 
@@ -72,30 +74,32 @@ fun GifEmbedPlayer(
     var isBuffering by remember { mutableStateOf(true) }
     var hasFirstFrame by remember { mutableStateOf(false) }
 
-    val player = remember(params.playerUri) {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_ONE
-            volume = 0f
-            setMediaItem(MediaItem.fromUri(params.playerUri))
-            prepare()
+    val player =
+        remember(params.playerUri) {
+            ExoPlayer.Builder(context).build().apply {
+                repeatMode = Player.REPEAT_MODE_ONE
+                volume = 0f
+                setMediaItem(MediaItem.fromUri(params.playerUri))
+                prepare()
+            }
         }
-    }
 
     DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                isBuffering = playbackState == Player.STATE_BUFFERING
-            }
+        val listener =
+            object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    isBuffering = playbackState == Player.STATE_BUFFERING
+                }
 
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-            }
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlaying = playing
+                }
 
-            override fun onRenderedFirstFrame() {
-                hasFirstFrame = true
-                isBuffering = false
+                override fun onRenderedFirstFrame() {
+                    hasFirstFrame = true
+                    isBuffering = false
+                }
             }
-        }
         player.addListener(listener)
         onDispose {
             player.removeListener(listener)
@@ -111,35 +115,34 @@ fun GifEmbedPlayer(
     val shape = RoundedCornerShape(12.dp)
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(clampedRatio)
-            .clip(shape)
-            .background(Color.Black)
-            .semantics {
-                this.contentDescription = a11yLabel
-                this.stateDescription = if (isPlaying) "Playing" else "Paused"
-            }
-            .onGloballyPositioned { coords ->
-                val bounds = coords.boundsInWindow()
-                val viewTop = bounds.top
-                val viewBottom = bounds.bottom
-                val viewHeight = bounds.height
-                if (viewHeight > 0f && windowHeightPx > 0f) {
-                    val visibleTop = viewTop.coerceIn(0f, windowHeightPx)
-                    val visibleBottom = viewBottom.coerceIn(0f, windowHeightPx)
-                    val visibleHeight = max(0f, visibleBottom - visibleTop)
-                    val visibleFraction = (visibleHeight / viewHeight).coerceIn(0f, 1f)
-                    isVisible = visibleFraction > 0.2f
-                    player.playWhenReady = autoplayEnabled && isVisible
-                }
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                if (player.isPlaying) player.pause() else player.play()
-            },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .aspectRatio(clampedRatio)
+                .clip(shape)
+                .background(Color.Black)
+                .semantics {
+                    this.contentDescription = a11yLabel
+                    this.stateDescription = if (isPlaying) "Playing" else "Paused"
+                }.onGloballyPositioned { coords ->
+                    val bounds = coords.boundsInWindow()
+                    val viewTop = bounds.top
+                    val viewBottom = bounds.bottom
+                    val viewHeight = bounds.height
+                    if (viewHeight > 0f && windowHeightPx > 0f) {
+                        val visibleTop = viewTop.coerceIn(0f, windowHeightPx)
+                        val visibleBottom = viewBottom.coerceIn(0f, windowHeightPx)
+                        val visibleHeight = max(0f, visibleBottom - visibleTop)
+                        val visibleFraction = (visibleHeight / viewHeight).coerceIn(0f, 1f)
+                        isVisible = visibleFraction > 0.2f
+                        player.playWhenReady = autoplayEnabled && isVisible
+                    }
+                }.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    if (player.isPlaying) player.pause() else player.play()
+                },
         contentAlignment = Alignment.Center,
     ) {
         AndroidView(
@@ -147,10 +150,11 @@ fun GifEmbedPlayer(
                 PlayerView(ctx).apply {
                     useController = false
                     this.player = player
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
+                    layoutParams =
+                        ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
                 }
             },
             modifier = Modifier.fillMaxSize(),
@@ -170,25 +174,28 @@ fun GifEmbedPlayer(
         if (isBuffering && !hasFirstFrame) {
             CircularProgressIndicator(
                 color = Color.White,
-                modifier = Modifier
-                    .size(36.dp)
-                    .align(Alignment.Center),
+                modifier =
+                    Modifier
+                        .size(36.dp)
+                        .align(Alignment.Center),
             )
         }
 
         // Paused state scrim and play button
         if (!isPlaying) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.2f)),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.2f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f)),
+                    modifier =
+                        Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.6f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -204,9 +211,10 @@ fun GifEmbedPlayer(
         // GIF badge and Alt badge bottom-right
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(8.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp),
         ) {
             GifBadge()
             if (!altText.isNullOrBlank()) {

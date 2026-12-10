@@ -14,14 +14,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -79,6 +79,7 @@ import kotlinx.coroutines.launch
 @InstallIn(SingletonComponent::class)
 internal interface CatbirdScaffoldShellEntryPoint {
     fun settingsRepository(): SettingsRepository
+
     fun nuxManager(): NuxManager
 }
 
@@ -126,7 +127,10 @@ fun calculateAdaptiveNavigationSuiteType(adaptiveInfo: WindowAdaptiveInfo): Navi
  * Determines whether a destination route or active overlay is full-screen,
  * requiring suppression of the navigation suite (bottom bar / rail).
  */
-fun isFullScreenDestination(route: String?, isLightboxActive: Boolean = false): Boolean {
+fun isFullScreenDestination(
+    route: String?,
+    isLightboxActive: Boolean = false,
+): Boolean {
     if (isLightboxActive) return true
     val base = route?.substringBefore('?') ?: return false
     return base == Routes.LOGIN ||
@@ -204,37 +208,41 @@ fun CatbirdScaffold(
     val isLightboxActive = currentLightboxRequest != null
 
     val adaptiveInfo = currentWindowAdaptiveInfo()
-    val layoutType = calculateEffectiveNavigationSuiteType(
-        adaptiveInfo = adaptiveInfo,
-        isAuthenticated = isAuthenticated,
-        route = currentRoute,
-        isLightboxActive = isLightboxActive,
-    )
+    val layoutType =
+        calculateEffectiveNavigationSuiteType(
+            adaptiveInfo = adaptiveInfo,
+            isAuthenticated = isAuthenticated,
+            route = currentRoute,
+            isLightboxActive = isLightboxActive,
+        )
 
     val appContext = LocalContext.current.applicationContext
-    val shellEntryPoint = remember(appContext) {
-        runCatching {
-            EntryPointAccessors.fromApplication(
-                appContext,
-                CatbirdScaffoldShellEntryPoint::class.java,
-            )
-        }.getOrNull()
-    }
+    val shellEntryPoint =
+        remember(appContext) {
+            runCatching {
+                EntryPointAccessors.fromApplication(
+                    appContext,
+                    CatbirdScaffoldShellEntryPoint::class.java,
+                )
+            }.getOrNull()
+        }
 
     LaunchedEffect(isAuthenticated, currentRoute, navBackStackEntry) {
         val routeBase = currentRoute?.substringBefore('?')
-        val isUnauthenticatedAllowed = routeBase == Routes.LOGIN ||
-            routeBase == Routes.ADD_ACCOUNT ||
-            routeBase == Routes.STARTER_PACK_LANDING.substringBefore('?')
+        val isUnauthenticatedAllowed =
+            routeBase == Routes.LOGIN ||
+                routeBase == Routes.ADD_ACCOUNT ||
+                routeBase == Routes.STARTER_PACK_LANDING.substringBefore('?')
         if (!isAuthenticated && currentRoute != null && !isUnauthenticatedAllowed) {
             if (currentRoute == Routes.STARTER_PACK) {
                 val did = navBackStackEntry?.arguments?.getString("did").orEmpty()
                 val rkey = navBackStackEntry?.arguments?.getString("rkey").orEmpty()
-                val atUri = when {
-                    did.startsWith("at://") -> did
-                    did.isNotBlank() && rkey.isNotBlank() -> "at://$did/app.bsky.graph.starterpack/$rkey"
-                    else -> null
-                }
+                val atUri =
+                    when {
+                        did.startsWith("at://") -> did
+                        did.isNotBlank() && rkey.isNotBlank() -> "at://$did/app.bsky.graph.starterpack/$rkey"
+                        else -> null
+                    }
                 if (atUri != null) {
                     shellEntryPoint?.settingsRepository()?.pendingStarterPack =
                         PendingStarterPackContext(uri = atUri)
@@ -299,9 +307,10 @@ fun CatbirdScaffold(
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         FeedPickerDrawerContent(
-                            savedFeeds = remember(pinnedFeeds, homeUiState.savedFeeds) {
-                                (pinnedFeeds + homeUiState.savedFeeds).mapNotNull { it.savedFeed }
-                            },
+                            savedFeeds =
+                                remember(pinnedFeeds, homeUiState.savedFeeds) {
+                                    (pinnedFeeds + homeUiState.savedFeeds).mapNotNull { it.savedFeed }
+                                },
                             currentFeedUri = pinnedFeeds.getOrNull(homeUiState.selectedIndex)?.uri,
                             pinnedFeedInfos = pinnedFeeds,
                             unpinnedFeedInfos = homeUiState.savedFeeds,
@@ -405,19 +414,22 @@ fun CatbirdScaffold(
                     }
                 },
             ) {
-                val contentModifier = if (layoutType == NavigationSuiteType.NavigationBar) {
-                    Modifier.consumeWindowInsets(WindowInsets.navigationBars)
-                } else {
-                    Modifier
-                }
-                val showOutboxBar = isAuthenticated &&
-                    !isFullScreenDestination(currentRoute, isLightboxActive) &&
-                    outboxUiState.shouldShowBar
-                val navHostModifier = if (showOutboxBar) {
-                    contentModifier.consumeWindowInsets(WindowInsets.statusBars)
-                } else {
-                    contentModifier
-                }
+                val contentModifier =
+                    if (layoutType == NavigationSuiteType.NavigationBar) {
+                        Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+                    } else {
+                        Modifier
+                    }
+                val showOutboxBar =
+                    isAuthenticated &&
+                        !isFullScreenDestination(currentRoute, isLightboxActive) &&
+                        outboxUiState.shouldShowBar
+                val navHostModifier =
+                    if (showOutboxBar) {
+                        contentModifier.consumeWindowInsets(WindowInsets.statusBars)
+                    } else {
+                        contentModifier
+                    }
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (showOutboxBar) {
                         OutboxStatusBar(
@@ -483,42 +495,49 @@ internal fun CatbirdDestinationScaffold(
     content: @Composable () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val items = NavigationSuiteDefaults.itemColors(
-        navigationBarItemColors = NavigationBarItemDefaults.colors(
-            indicatorColor = scheme.primary,
-            selectedIconColor = scheme.onPrimary,
-            selectedTextColor = scheme.onSurface,
-        ),
-        navigationRailItemColors = NavigationRailItemDefaults.colors(
-            indicatorColor = scheme.primary,
-            selectedIconColor = scheme.onPrimary,
-            selectedTextColor = scheme.onSurface,
-        ),
-        navigationDrawerItemColors = NavigationDrawerItemDefaults.colors(
-            selectedContainerColor = scheme.primary,
-            selectedIconColor = scheme.onPrimary,
-            selectedTextColor = scheme.onPrimary,
-        ),
-    )
+    val items =
+        NavigationSuiteDefaults.itemColors(
+            navigationBarItemColors =
+                NavigationBarItemDefaults.colors(
+                    indicatorColor = scheme.primary,
+                    selectedIconColor = scheme.onPrimary,
+                    selectedTextColor = scheme.onSurface,
+                ),
+            navigationRailItemColors =
+                NavigationRailItemDefaults.colors(
+                    indicatorColor = scheme.primary,
+                    selectedIconColor = scheme.onPrimary,
+                    selectedTextColor = scheme.onSurface,
+                ),
+            navigationDrawerItemColors =
+                NavigationDrawerItemDefaults.colors(
+                    selectedContainerColor = scheme.primary,
+                    selectedIconColor = scheme.onPrimary,
+                    selectedTextColor = scheme.onPrimary,
+                ),
+        )
     NavigationSuiteScaffold(
         layoutType = layoutType,
-        navigationSuiteColors = NavigationSuiteDefaults.colors(
-            navigationBarContainerColor = scheme.surfaceContainerLow,
-            navigationRailContainerColor = scheme.surfaceContainerLow,
-            navigationDrawerContainerColor = scheme.surfaceContainerLow,
-        ),
+        navigationSuiteColors =
+            NavigationSuiteDefaults.colors(
+                navigationBarContainerColor = scheme.surfaceContainerLow,
+                navigationRailContainerColor = scheme.surfaceContainerLow,
+                navigationDrawerContainerColor = scheme.surfaceContainerLow,
+            ),
         navigationSuiteItems = {
             TopLevelDestination.entries.forEach { destination ->
                 val selected = destination.route == currentTab
-                val count = when (destination) {
-                    TopLevelDestination.Chats -> when {
-                        unreadChatCount >= 100 -> "99+"
-                        unreadChatCount > 0 -> unreadChatCount.toString()
+                val count =
+                    when (destination) {
+                        TopLevelDestination.Chats ->
+                            when {
+                                unreadChatCount >= 100 -> "99+"
+                                unreadChatCount > 0 -> unreadChatCount.toString()
+                                else -> ""
+                            }
+                        TopLevelDestination.Notifications -> notificationBadgeLabel
                         else -> ""
                     }
-                    TopLevelDestination.Notifications -> notificationBadgeLabel
-                    else -> ""
-                }
                 item(
                     selected = selected,
                     onClick = { onSelect(destination) },
@@ -534,19 +553,33 @@ internal fun CatbirdDestinationScaffold(
                         }
                     },
                     label = {
-                        val compactNotifications = layoutType == NavigationSuiteType.NavigationBar &&
-                            destination == TopLevelDestination.Notifications
-                        val useShortLabel = compactNotifications &&
-                            (isNarrowWindow(LocalWindowInfo.current.containerSize.width, LocalDensity.current) || LocalDensity.current.fontScale > 1.1f)
+                        val compactNotifications =
+                            layoutType == NavigationSuiteType.NavigationBar &&
+                                destination == TopLevelDestination.Notifications
+                        val useShortLabel =
+                            compactNotifications &&
+                                (
+                                    isNarrowWindow(LocalWindowInfo.current.containerSize.width, LocalDensity.current) ||
+                                        LocalDensity.current.fontScale > 1.1f
+                                )
                         val resolvedLabel = stringResource(destination.labelRes)
                         val shortAlertsLabel = stringResource(R.string.nav_alerts_short)
                         Text(
                             text = if (useShortLabel) shortAlertsLabel else resolvedLabel,
-                            modifier = if (useShortLabel) Modifier.clearAndSetSemantics {
-                                text = AnnotatedString(resolvedLabel)
-                            } else Modifier,
-                            style = if (compactNotifications && !useShortLabel) MaterialTheme.typography.labelSmall
-                                else MaterialTheme.typography.labelMedium,
+                            modifier =
+                                if (useShortLabel) {
+                                    Modifier.clearAndSetSemantics {
+                                        text = AnnotatedString(resolvedLabel)
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            style =
+                                if (compactNotifications && !useShortLabel) {
+                                    MaterialTheme.typography.labelSmall
+                                } else {
+                                    MaterialTheme.typography.labelMedium
+                                },
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -563,5 +596,7 @@ internal fun CatbirdDestinationScaffold(
  * True when the app window (not the whole screen) is narrower than 360dp, e.g. a phone in
  * split-screen. An unmeasured (0) container counts as wide until the first layout.
  */
-private fun isNarrowWindow(containerWidthPx: Int, density: Density): Boolean =
-    containerWidthPx > 0 && with(density) { containerWidthPx.toDp() } < 360.dp
+private fun isNarrowWindow(
+    containerWidthPx: Int,
+    density: Density,
+): Boolean = containerWidthPx > 0 && with(density) { containerWidthPx.toDp() } < 360.dp

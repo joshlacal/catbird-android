@@ -1,7 +1,6 @@
 package blue.catbird.data.local.dao
 
 import androidx.room.*
-import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.local.entities.OutboxEntity
 import blue.catbird.data.local.entities.OutboxStatus
 import kotlinx.coroutines.flow.Flow
@@ -11,7 +10,6 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface OutboxDao {
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAction(action: OutboxEntity)
 
@@ -21,23 +19,33 @@ interface OutboxDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertActions(actions: List<OutboxEntity>)
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM outbox_actions 
         WHERE ownerDid = :ownerDid 
           AND status IN ('PENDING', 'FAILED_RETRYABLE') 
           AND scheduledAt <= :now 
         ORDER BY createdAt ASC
-    """)
-    suspend fun getPendingActions(ownerDid: String, now: Long = System.currentTimeMillis()): List<OutboxEntity>
+    """,
+    )
+    suspend fun getPendingActions(
+        ownerDid: String,
+        now: Long = System.currentTimeMillis(),
+    ): List<OutboxEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT * FROM outbox_actions 
         WHERE ownerDid = :ownerDid 
           AND status IN ('PENDING', 'FAILED_RETRYABLE') 
           AND scheduledAt <= :now 
         ORDER BY createdAt ASC
-    """)
-    suspend fun getReadyActions(ownerDid: String, now: Long = System.currentTimeMillis()): List<OutboxEntity>
+    """,
+    )
+    suspend fun getReadyActions(
+        ownerDid: String,
+        now: Long = System.currentTimeMillis(),
+    ): List<OutboxEntity>
 
     @Query("SELECT * FROM outbox_actions WHERE ownerDid = :ownerDid ORDER BY createdAt ASC")
     suspend fun getAllActions(ownerDid: String): List<OutboxEntity>
@@ -45,25 +53,31 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox_actions WHERE ownerDid = :ownerDid ORDER BY createdAt DESC")
     fun observeOutbox(ownerDid: String): Flow<List<OutboxEntity>>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) FROM outbox_actions 
         WHERE ownerDid = :ownerDid 
           AND status IN ('PENDING', 'IN_FLIGHT', 'FAILED_RETRYABLE')
-    """)
+    """,
+    )
     fun getPendingCountFlow(ownerDid: String): Flow<Int>
 
-    @Query("""
+    @Query(
+        """
         SELECT COUNT(*) FROM outbox_actions 
         WHERE ownerDid = :ownerDid 
           AND status IN ('PENDING', 'IN_FLIGHT', 'FAILED_RETRYABLE')
-    """)
+    """,
+    )
     fun observePendingCount(ownerDid: String): Flow<Int>
 
-    @Query("""
+    @Query(
+        """
         UPDATE outbox_actions 
         SET status = :status, errorMessage = :errorMessage, lastAttemptAt = :lastAttemptAt 
         WHERE id = :id
-    """)
+    """,
+    )
     suspend fun updateStatus(
         id: String,
         status: OutboxStatus,
@@ -71,7 +85,8 @@ interface OutboxDao {
         lastAttemptAt: Long? = System.currentTimeMillis(),
     )
 
-    @Query("""
+    @Query(
+        """
         UPDATE outbox_actions 
         SET status = :status, 
             retryCount = :retryCount, 
@@ -79,7 +94,8 @@ interface OutboxDao {
             errorMessage = :errorMessage, 
             lastAttemptAt = :lastAttemptAt 
         WHERE id = :id
-    """)
+    """,
+    )
     suspend fun updateRetry(
         id: String,
         status: OutboxStatus,
@@ -95,21 +111,28 @@ interface OutboxDao {
      * so an IN_FLIGHT row was stranded by a drain that died with its process (it keeps its
      * lastAttemptAt so the sender knows the earlier attempt may have landed).
      */
-    @Query("""
+    @Query(
+        """
         SELECT * FROM outbox_actions
         WHERE ownerDid = :ownerDid
           AND ((status IN ('PENDING', 'FAILED_RETRYABLE') AND scheduledAt <= :now)
                OR status = 'IN_FLIGHT')
         ORDER BY createdAt ASC
-    """)
-    suspend fun getDrainableActions(ownerDid: String, now: Long): List<OutboxEntity>
+    """,
+    )
+    suspend fun getDrainableActions(
+        ownerDid: String,
+        now: Long,
+    ): List<OutboxEntity>
 
     /** Earliest due time of any action still waiting to send, or null when nothing waits. */
-    @Query("""
+    @Query(
+        """
         SELECT MIN(scheduledAt) FROM outbox_actions
         WHERE ownerDid = :ownerDid
           AND status IN ('PENDING', 'IN_FLIGHT', 'FAILED_RETRYABLE')
-    """)
+    """,
+    )
     suspend fun getEarliestScheduledAt(ownerDid: String): Long?
 
     @Query("DELETE FROM outbox_actions WHERE id = :id")

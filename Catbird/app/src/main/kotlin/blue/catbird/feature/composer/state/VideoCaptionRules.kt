@@ -18,11 +18,18 @@ object VideoCaptionRules {
 
     sealed interface Result {
         /** Accepted; [lang] is the trimmed tag to store. */
-        data class Valid(val lang: String) : Result
-        data class Invalid(val reason: Reason) : Result
+        data class Valid(
+            val lang: String,
+        ) : Result
+
+        data class Invalid(
+            val reason: Reason,
+        ) : Result
     }
 
-    enum class Reason(val message: String) {
+    enum class Reason(
+        val message: String,
+    ) {
         NOT_VTT("Only WebVTT (.vtt) caption files are supported."),
         TOO_LARGE("Caption files must be 20 KB or smaller."),
         EMPTY("The caption file is empty."),
@@ -46,19 +53,25 @@ object VideoCaptionRules {
         return out.toByteArray()
     }
 
-    fun isVttFile(displayName: String?, mimeType: String?): Boolean =
+    fun isVttFile(
+        displayName: String?,
+        mimeType: String?,
+    ): Boolean =
         mimeType.equals(VTT_MIME_TYPE, ignoreCase = true) ||
             displayName?.endsWith(".vtt", ignoreCase = true) == true
 
     fun hasVttHeader(bytes: ByteArray): Boolean {
         // Optional UTF-8 BOM, then "WEBVTT" followed by end of input, a space, tab or line break.
-        val start = if (bytes.size >= 3 &&
-            bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
-        ) {
-            3
-        } else {
-            0
-        }
+        val start =
+            if (bytes.size >= 3 &&
+                bytes[0] == 0xEF.toByte() &&
+                bytes[1] == 0xBB.toByte() &&
+                bytes[2] == 0xBF.toByte()
+            ) {
+                3
+            } else {
+                0
+            }
         val header = "WEBVTT".toByteArray(Charsets.US_ASCII)
         if (bytes.size < start + header.size) return false
         for (i in header.indices) {
@@ -78,16 +91,17 @@ object VideoCaptionRules {
         bytes: ByteArray,
     ): Result {
         val tag = lang.trim()
-        val reason = when {
-            !isVttFile(displayName, mimeType) -> Reason.NOT_VTT
-            bytes.size > MAX_CAPTION_BYTES -> Reason.TOO_LARGE
-            bytes.isEmpty() -> Reason.EMPTY
-            !hasVttHeader(bytes) -> Reason.MISSING_HEADER
-            tag.isEmpty() || !Language.isValid(tag) -> Reason.INVALID_LANGUAGE
-            existing.size >= MAX_CAPTIONS -> Reason.TOO_MANY
-            existing.any { it.lang.equals(tag, ignoreCase = true) } -> Reason.DUPLICATE_LANGUAGE
-            else -> null
-        }
+        val reason =
+            when {
+                !isVttFile(displayName, mimeType) -> Reason.NOT_VTT
+                bytes.size > MAX_CAPTION_BYTES -> Reason.TOO_LARGE
+                bytes.isEmpty() -> Reason.EMPTY
+                !hasVttHeader(bytes) -> Reason.MISSING_HEADER
+                tag.isEmpty() || !Language.isValid(tag) -> Reason.INVALID_LANGUAGE
+                existing.size >= MAX_CAPTIONS -> Reason.TOO_MANY
+                existing.any { it.lang.equals(tag, ignoreCase = true) } -> Reason.DUPLICATE_LANGUAGE
+                else -> null
+            }
         return if (reason == null) Result.Valid(tag) else Result.Invalid(reason)
     }
 }

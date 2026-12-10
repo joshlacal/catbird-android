@@ -9,17 +9,20 @@ import java.io.IOException
 import java.io.InputStream
 
 /** The video is over the shared size cap; thrown before (known length) or while (unknown) reading. */
-class VideoTooLargeException(val sizeBytes: Long?) : Exception(
-    if (sizeBytes != null) {
-        "Video size exceeds ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit ($sizeBytes bytes)"
-    } else {
-        "Video size exceeds ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit"
-    },
-)
+class VideoTooLargeException(
+    val sizeBytes: Long?,
+) : Exception(
+        if (sizeBytes != null) {
+            "Video size exceeds ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit ($sizeBytes bytes)"
+        } else {
+            "Video size exceeds ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit"
+        },
+    )
 
 /** The heap could not hold the video; reported to the user instead of crashing the app. */
-class VideoTooLargeForDeviceException(cause: Throwable) :
-    Exception("This video is too large to upload on this device. Try a shorter or smaller clip.", cause)
+class VideoTooLargeForDeviceException(
+    cause: Throwable,
+) : Exception("This video is too large to upload on this device. Try a shorter or smaller clip.", cause)
 
 /**
  * Reads a video fully into memory for `app.bsky.video.uploadVideo` (Petrel takes a ByteArray).
@@ -27,7 +30,6 @@ class VideoTooLargeForDeviceException(cause: Throwable) :
  * doubling growth). Unknown length: chunked read that aborts once past [maxBytes].
  */
 internal object VideoBytesReader {
-
     fun read(
         resolver: ContentResolver,
         uri: Uri,
@@ -46,19 +48,26 @@ internal object VideoBytesReader {
     }
 
     /** Byte length when the provider reports one; null (unknown) for 0, negative or failures. */
-    internal fun knownLength(resolver: ContentResolver, uri: Uri): Long? {
-        val length = runCatching {
-            val path = uri.path
-            if (uri.scheme == "file" && path != null) {
-                File(path).takeIf { it.isFile }?.length()
-            } else {
-                resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
-            }
-        }.getOrNull()
+    internal fun knownLength(
+        resolver: ContentResolver,
+        uri: Uri,
+    ): Long? {
+        val length =
+            runCatching {
+                val path = uri.path
+                if (uri.scheme == "file" && path != null) {
+                    File(path).takeIf { it.isFile }?.length()
+                } else {
+                    resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                }
+            }.getOrNull()
         return length?.takeIf { it > 0 }
     }
 
-    internal fun readExact(input: InputStream, length: Int): ByteArray {
+    internal fun readExact(
+        input: InputStream,
+        length: Int,
+    ): ByteArray {
         val bytes = ByteArray(length)
         var offset = 0
         while (offset < length) {
@@ -71,7 +80,10 @@ internal object VideoBytesReader {
         return bytes
     }
 
-    internal fun readBounded(input: InputStream, maxBytes: Long): ByteArray {
+    internal fun readBounded(
+        input: InputStream,
+        maxBytes: Long,
+    ): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(64 * 1024)
         var total = 0L

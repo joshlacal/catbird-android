@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 internal data class AccountMetadata(
     val did: String,
     val handle: String? = null,
-    val avatarUrl: String? = null
+    val avatarUrl: String? = null,
 )
 
 /**
@@ -84,25 +84,28 @@ class SessionManager internal constructor(
     @Volatile
     private var snapshot: Snapshot? = null
 
-    private fun current(): Snapshot =
-        snapshot ?: synchronized(lock) { snapshot ?: loadLocked().also { snapshot = it } }
+    private fun current(): Snapshot = snapshot ?: synchronized(lock) { snapshot ?: loadLocked().also { snapshot = it } }
 
-    private fun loadLocked(): Snapshot = Snapshot(
-        did = store.getString(KEY_USER_DID),
-        accessToken = store.getString(KEY_ACCESS_TOKEN),
-        refreshToken = store.getString(KEY_REFRESH_TOKEN),
-        gatewaySessionId = store.getString(KEY_GATEWAY_SESSION_ID),
-        email = store.getString(KEY_EMAIL),
-        handle = store.getString(KEY_HANDLE),
-        accounts = decodeAccounts(store.getString(KEY_ACCOUNTS_V2)),
-    )
+    private fun loadLocked(): Snapshot =
+        Snapshot(
+            did = store.getString(KEY_USER_DID),
+            accessToken = store.getString(KEY_ACCESS_TOKEN),
+            refreshToken = store.getString(KEY_REFRESH_TOKEN),
+            gatewaySessionId = store.getString(KEY_GATEWAY_SESSION_ID),
+            email = store.getString(KEY_EMAIL),
+            handle = store.getString(KEY_HANDLE),
+            accounts = decodeAccounts(store.getString(KEY_ACCOUNTS_V2)),
+        )
 
     /**
      * Runs [write] against the store, then publishes [update] applied to the previous
      * snapshot. If the snapshot was never loaded it stays unloaded and the next read
      * loads it from disk. Any failure drops the snapshot so no stale value survives.
      */
-    private inline fun mutate(write: () -> Unit, update: (Snapshot) -> Snapshot) {
+    private inline fun mutate(
+        write: () -> Unit,
+        update: (Snapshot) -> Snapshot,
+    ) {
         synchronized(lock) {
             try {
                 write()
@@ -125,7 +128,7 @@ class SessionManager internal constructor(
         refreshToken: String? = null,
         email: String? = null,
         handle: String? = null,
-        gatewaySessionId: String? = null
+        gatewaySessionId: String? = null,
     ) {
         mutate(
             write = {
@@ -149,12 +152,12 @@ class SessionManager internal constructor(
     fun saveGatewaySession(
         did: String,
         gatewaySessionId: String,
-        handle: String?
+        handle: String?,
     ) {
         saveSession(
             did = did,
             handle = handle,
-            gatewaySessionId = gatewaySessionId
+            gatewaySessionId = gatewaySessionId,
         )
     }
 
@@ -164,7 +167,7 @@ class SessionManager internal constructor(
      */
     fun saveOAuthSession(
         did: String,
-        handle: String?
+        handle: String?,
     ) {
         mutate(
             write = {
@@ -186,7 +189,7 @@ class SessionManager internal constructor(
         return GatewaySessionData(
             did = did,
             gatewaySessionId = gatewaySessionId,
-            handle = snap.handle
+            handle = snap.handle,
         )
     }
 
@@ -207,7 +210,7 @@ class SessionManager internal constructor(
             refreshToken = snap.refreshToken,
             gatewaySessionId = snap.gatewaySessionId,
             email = snap.email,
-            handle = snap.handle
+            handle = snap.handle,
         )
     }
 
@@ -237,7 +240,11 @@ class SessionManager internal constructor(
 
     fun getAccountsMetadata(): Map<String, Pair<String?, String?>> = current().accountsMap
 
-    fun setAccountMetadata(did: String, handle: String?, avatarUrl: String?) {
+    fun setAccountMetadata(
+        did: String,
+        handle: String?,
+        avatarUrl: String?,
+    ) {
         updateAccounts { map -> map[did] = AccountMetadata(did = did, handle = handle, avatarUrl = avatarUrl) }
     }
 
@@ -264,11 +271,11 @@ data class SessionData(
     val refreshToken: String? = null,
     val gatewaySessionId: String? = null,
     val email: String?,
-    val handle: String?
+    val handle: String?,
 )
 
 data class GatewaySessionData(
     val did: String,
     val gatewaySessionId: String,
-    val handle: String?
+    val handle: String?,
 )

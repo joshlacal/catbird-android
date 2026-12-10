@@ -2,30 +2,35 @@ package blue.catbird.feature.composer.state
 
 import java.util.UUID
 
-private val BSKY_POST_URL_REGEX = Regex(
-    "^https?://(?:staging\\.)?bsky\\.app/profile/([^/]+)/post/([^/?#]+)",
-    RegexOption.IGNORE_CASE
-)
+private val BSKY_POST_URL_REGEX =
+    Regex(
+        "^https?://(?:staging\\.)?bsky\\.app/profile/([^/]+)/post/([^/?#]+)",
+        RegexOption.IGNORE_CASE,
+    )
 
-private val AT_POST_URI_REGEX = Regex(
-    "^at://([^/]+)/app\\.bsky\\.feed\\.post/([^/?#]+)$",
-    RegexOption.IGNORE_CASE
-)
+private val AT_POST_URI_REGEX =
+    Regex(
+        "^at://([^/]+)/app\\.bsky\\.feed\\.post/([^/?#]+)$",
+        RegexOption.IGNORE_CASE,
+    )
 
-fun isBskyPostUrl(url: String): Boolean =
-    BSKY_POST_URL_REGEX.containsMatchIn(url) || AT_POST_URI_REGEX.matches(url.trim())
+fun isBskyPostUrl(url: String): Boolean = BSKY_POST_URL_REGEX.containsMatchIn(url) || AT_POST_URI_REGEX.matches(url.trim())
 
 const val MAX_GALLERY_IMAGES = 10
 const val MAX_POST_LANGUAGES = 3
 
-fun composerReduce(state: ComposerThreadState, action: ComposerAction): ComposerThreadState {
+fun composerReduce(
+    state: ComposerThreadState,
+    action: ComposerAction,
+): ComposerThreadState {
     return when (action) {
         is ComposerAction.AddPost -> {
             val newPost = ComposerPostDraft(id = UUID.randomUUID().toString())
             val insertIndex = (state.activePostIndex + 1).coerceIn(0, state.posts.size)
-            val newPosts = state.posts.toMutableList().apply {
-                add(insertIndex, newPost)
-            }
+            val newPosts =
+                state.posts.toMutableList().apply {
+                    add(insertIndex, newPost)
+                }
             state.copy(
                 posts = newPosts,
                 activePostIndex = insertIndex,
@@ -38,11 +43,12 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
             val removeIndex = state.posts.indexOfFirst { it.id == action.postId }
             if (removeIndex == -1) return state
             val newPosts = state.posts.filterNot { it.id == action.postId }
-            val newActiveIndex = if (removeIndex <= state.activePostIndex) {
-                maxOf(0, state.activePostIndex - 1)
-            } else {
-                state.activePostIndex.coerceIn(0, newPosts.size - 1)
-            }
+            val newActiveIndex =
+                if (removeIndex <= state.activePostIndex) {
+                    maxOf(0, state.activePostIndex - 1)
+                } else {
+                    state.activePostIndex.coerceIn(0, newPosts.size - 1)
+                }
             state.copy(
                 posts = newPosts,
                 activePostIndex = newActiveIndex,
@@ -60,67 +66,76 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
         }
 
         is ComposerAction.UpdateText -> {
-            state.updatePost(action.postId) { post ->
-                post.copy(text = action.text)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    post.copy(text = action.text)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.AddImages -> {
-            state.updatePost(action.postId) { post ->
-                val availableSlots = (MAX_GALLERY_IMAGES - post.images.size).coerceAtLeast(0)
-                val imagesToAdd = action.images.take(availableSlots)
-                post.copy(
-                    images = post.images + imagesToAdd,
-                    video = null,
-                    gif = null,
-                )
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val availableSlots = (MAX_GALLERY_IMAGES - post.images.size).coerceAtLeast(0)
+                    val imagesToAdd = action.images.take(availableSlots)
+                    post.copy(
+                        images = post.images + imagesToAdd,
+                        video = null,
+                        gif = null,
+                    )
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.RemoveImage -> {
-            state.updatePost(action.postId) { post ->
-                val remainingImages = post.images.filterNot { it.id == action.imageId }
-                val newLabels = if (remainingImages.isEmpty() && post.video == null && post.gif == null && post.linkUrl == null) {
-                    emptyList()
-                } else {
-                    post.labels
-                }
-                post.copy(images = remainingImages, labels = newLabels)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val remainingImages = post.images.filterNot { it.id == action.imageId }
+                    val newLabels =
+                        if (remainingImages.isEmpty() && post.video == null && post.gif == null && post.linkUrl == null) {
+                            emptyList()
+                        } else {
+                            post.labels
+                        }
+                    post.copy(images = remainingImages, labels = newLabels)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetAlt -> {
-            state.updatePost(action.postId) { post ->
-                val updatedImages = post.images.map { img ->
-                    if (img.id == action.imageId) img.copy(altText = action.altText) else img
-                }
-                post.copy(images = updatedImages)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val updatedImages =
+                        post.images.map { img ->
+                            if (img.id == action.imageId) img.copy(altText = action.altText) else img
+                        }
+                    post.copy(images = updatedImages)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetImageCrop -> {
-            state.updatePost(action.postId) { post ->
-                val updatedImages = post.images.map { img ->
-                    if (img.id == action.imageId) {
-                        // New bytes: drop the draft media key so the next save stores the crop.
-                        img.copy(uri = action.newUri, width = action.width, height = action.height, localRefPath = null)
-                    } else {
-                        img
-                    }
-                }
-                post.copy(images = updatedImages)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val updatedImages =
+                        post.images.map { img ->
+                            if (img.id == action.imageId) {
+                                // New bytes: drop the draft media key so the next save stores the crop.
+                                img.copy(uri = action.newUri, width = action.width, height = action.height, localRefPath = null)
+                            } else {
+                                img
+                            }
+                        }
+                    post.copy(images = updatedImages)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetVideo -> {
-            state.updatePost(action.postId) { post ->
-                post.copy(
-                    video = action.video,
-                    videoLocalRefPath = null,
-                    images = emptyList(),
-                    gif = null,
-                )
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    post.copy(
+                        video = action.video,
+                        videoLocalRefPath = null,
+                        images = emptyList(),
+                        gif = null,
+                    )
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetVideoState -> {
@@ -128,131 +143,146 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
                 val existing = post.video
                 val mergedAlt = action.videoState.altText.ifBlank { existing?.altText ?: "" }
                 val mergedCaptions = action.videoState.captions.ifEmpty { existing?.captions ?: emptyList() }
-                val mergedVideo = when (val next = action.videoState) {
-                    is ComposerVideoState.Idle -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                    is ComposerVideoState.Transcoding -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                    is ComposerVideoState.Uploading -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                    is ComposerVideoState.Processing -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                    is ComposerVideoState.Done -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                    is ComposerVideoState.Error -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                }
+                val mergedVideo =
+                    when (val next = action.videoState) {
+                        is ComposerVideoState.Idle -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                        is ComposerVideoState.Transcoding -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                        is ComposerVideoState.Uploading -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                        is ComposerVideoState.Processing -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                        is ComposerVideoState.Done -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                        is ComposerVideoState.Error -> next.copy(altText = mergedAlt, captions = mergedCaptions)
+                    }
                 post.copy(video = mergedVideo)
             }
         }
 
         is ComposerAction.RemoveVideo -> {
-            state.updatePost(action.postId) { post ->
-                val newLabels = if (post.images.isEmpty() && post.gif == null && post.linkUrl == null) {
-                    emptyList()
-                } else {
-                    post.labels
-                }
-                post.copy(video = null, videoLocalRefPath = null, labels = newLabels)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val newLabels =
+                        if (post.images.isEmpty() && post.gif == null && post.linkUrl == null) {
+                            emptyList()
+                        } else {
+                            post.labels
+                        }
+                    post.copy(video = null, videoLocalRefPath = null, labels = newLabels)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetVideoAlt -> {
-            state.updatePost(action.postId) { post ->
-                val currentVideo = post.video ?: return@updatePost post
-                val updated = when (currentVideo) {
-                    is ComposerVideoState.Idle -> currentVideo.copy(altText = action.altText)
-                    is ComposerVideoState.Transcoding -> currentVideo.copy(altText = action.altText)
-                    is ComposerVideoState.Uploading -> currentVideo.copy(altText = action.altText)
-                    is ComposerVideoState.Processing -> currentVideo.copy(altText = action.altText)
-                    is ComposerVideoState.Done -> currentVideo.copy(altText = action.altText)
-                    is ComposerVideoState.Error -> currentVideo.copy(altText = action.altText)
-                }
-                post.copy(video = updated)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val currentVideo = post.video ?: return@updatePost post
+                    val updated =
+                        when (currentVideo) {
+                            is ComposerVideoState.Idle -> currentVideo.copy(altText = action.altText)
+                            is ComposerVideoState.Transcoding -> currentVideo.copy(altText = action.altText)
+                            is ComposerVideoState.Uploading -> currentVideo.copy(altText = action.altText)
+                            is ComposerVideoState.Processing -> currentVideo.copy(altText = action.altText)
+                            is ComposerVideoState.Done -> currentVideo.copy(altText = action.altText)
+                            is ComposerVideoState.Error -> currentVideo.copy(altText = action.altText)
+                        }
+                    post.copy(video = updated)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetVideoCaptions -> {
-            state.updatePost(action.postId) { post ->
-                val currentVideo = post.video ?: return@updatePost post
-                val updated = when (currentVideo) {
-                    is ComposerVideoState.Idle -> currentVideo.copy(captions = action.captions)
-                    is ComposerVideoState.Transcoding -> currentVideo.copy(captions = action.captions)
-                    is ComposerVideoState.Uploading -> currentVideo.copy(captions = action.captions)
-                    is ComposerVideoState.Processing -> currentVideo.copy(captions = action.captions)
-                    is ComposerVideoState.Done -> currentVideo.copy(captions = action.captions)
-                    is ComposerVideoState.Error -> currentVideo.copy(captions = action.captions)
-                }
-                post.copy(video = updated)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val currentVideo = post.video ?: return@updatePost post
+                    val updated =
+                        when (currentVideo) {
+                            is ComposerVideoState.Idle -> currentVideo.copy(captions = action.captions)
+                            is ComposerVideoState.Transcoding -> currentVideo.copy(captions = action.captions)
+                            is ComposerVideoState.Uploading -> currentVideo.copy(captions = action.captions)
+                            is ComposerVideoState.Processing -> currentVideo.copy(captions = action.captions)
+                            is ComposerVideoState.Done -> currentVideo.copy(captions = action.captions)
+                            is ComposerVideoState.Error -> currentVideo.copy(captions = action.captions)
+                        }
+                    post.copy(video = updated)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetGif -> {
-            state.updatePost(action.postId) { post ->
-                post.copy(
-                    gif = action.gif,
-                    images = emptyList(),
-                    video = null,
-                )
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    post.copy(
+                        gif = action.gif,
+                        images = emptyList(),
+                        video = null,
+                    )
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetGifAlt -> {
-            state.updatePost(action.postId) { post ->
-                val currentGif = post.gif ?: return@updatePost post
-                post.copy(gif = currentGif.copy(alt = action.altText))
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val currentGif = post.gif ?: return@updatePost post
+                    post.copy(gif = currentGif.copy(alt = action.altText))
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.RemoveGif -> {
-            state.updatePost(action.postId) { post ->
-                val newLabels = if (post.images.isEmpty() && post.video == null && post.linkUrl == null) {
-                    emptyList()
-                } else {
-                    post.labels
-                }
-                post.copy(gif = null, labels = newLabels)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val newLabels =
+                        if (post.images.isEmpty() && post.video == null && post.linkUrl == null) {
+                            emptyList()
+                        } else {
+                            post.labels
+                        }
+                    post.copy(gif = null, labels = newLabels)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.AttachLink -> {
-            state.updatePost(action.postId) { post ->
-                if (isBskyPostUrl(action.url)) {
-                    if (post.quoteUri == null) {
-                        post.copy(quoteUri = action.url)
-                    } else if (post.linkUrl == null) {
-                        post.copy(linkUrl = action.url)
+            state
+                .updatePost(action.postId) { post ->
+                    if (isBskyPostUrl(action.url)) {
+                        if (post.quoteUri == null) {
+                            post.copy(quoteUri = action.url)
+                        } else if (post.linkUrl == null) {
+                            post.copy(linkUrl = action.url)
+                        } else {
+                            post
+                        }
                     } else {
-                        post
+                        if (post.linkUrl == null) {
+                            post.copy(linkUrl = action.url)
+                        } else {
+                            post
+                        }
                     }
-                } else {
-                    if (post.linkUrl == null) {
-                        post.copy(linkUrl = action.url)
-                    } else {
-                        post
-                    }
-                }
-            }.copy(isDirty = true)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.DismissLink -> {
-            state.updatePost(action.postId) { post ->
-                val newDismissed = post.dismissedLinkUrls + action.url
-                val newLinkUrl = if (post.linkUrl == action.url) null else post.linkUrl
-                val newLabels = if (newLinkUrl == null && !post.hasMedia) {
-                    emptyList()
-                } else {
-                    post.labels
-                }
-                post.copy(
-                    linkUrl = newLinkUrl,
-                    dismissedLinkUrls = newDismissed,
-                    labels = newLabels,
-                )
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    val newDismissed = post.dismissedLinkUrls + action.url
+                    val newLinkUrl = if (post.linkUrl == action.url) null else post.linkUrl
+                    val newLabels =
+                        if (newLinkUrl == null && !post.hasMedia) {
+                            emptyList()
+                        } else {
+                            post.labels
+                        }
+                    post.copy(
+                        linkUrl = newLinkUrl,
+                        dismissedLinkUrls = newDismissed,
+                        labels = newLabels,
+                    )
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetQuote -> {
-            state.updatePost(action.postId) { post ->
-                post.copy(
-                    quoteUri = action.uri,
-                    quotePreview = action.preview,
-                )
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    post.copy(
+                        quoteUri = action.uri,
+                        quotePreview = action.preview,
+                    )
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.UpdateQuotePreview -> {
@@ -266,15 +296,17 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
         }
 
         is ComposerAction.RemoveQuote -> {
-            state.updatePost(action.postId) { post ->
-                post.copy(quoteUri = null, quotePreview = null)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    post.copy(quoteUri = null, quotePreview = null)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetLabels -> {
-            state.updatePost(action.postId) { post ->
-                post.copy(labels = action.labels)
-            }.copy(isDirty = true)
+            state
+                .updatePost(action.postId) { post ->
+                    post.copy(labels = action.labels)
+                }.copy(isDirty = true)
         }
 
         is ComposerAction.SetThreadgate -> {
@@ -307,8 +339,9 @@ private inline fun ComposerThreadState.updatePost(
     postId: String,
     transform: (ComposerPostDraft) -> ComposerPostDraft,
 ): ComposerThreadState {
-    val newPosts = posts.map { post ->
-        if (post.id == postId) transform(post) else post
-    }
+    val newPosts =
+        posts.map { post ->
+            if (post.id == postId) transform(post) else post
+        }
     return copy(posts = newPosts)
 }

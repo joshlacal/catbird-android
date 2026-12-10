@@ -36,7 +36,6 @@ import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotificationsPriorityFilterStressTest {
-
     private val context = mockk<Context>(relaxed = true)
     private val repository = mockk<NotificationRepository>(relaxed = true)
     private val notificationPrefsRepository = mockk<NotificationPrefsRepository>(relaxed = true)
@@ -47,23 +46,29 @@ class NotificationsPriorityFilterStressTest {
 
     private fun mockPage(unreadCount: Int): NotificationFeedPage {
         val now = Instant.parse("2026-08-24T12:00:00Z")
-        val items = if (unreadCount == 0) emptyList() else (1..unreadCount).map { i ->
-            NotificationItem(
-                key = "item_$i",
-                type = NotificationType.POST_LIKE,
-                primary = AppNotification(
-                    uri = "at://did:plc:user$i/like/$i",
-                    cid = "cid-$i",
-                    author = NotificationAuthor("did:plc:user$i", "user$i", "User $i", null),
-                    reason = NotificationReason.LIKE,
-                    reasonSubject = "at://did:plc:me/post/1",
-                    record = null,
-                    isRead = false,
-                    indexedAt = now.toString(),
-                ),
-                additional = emptyList(),
-            )
-        }
+        val items =
+            if (unreadCount == 0) {
+                emptyList()
+            } else {
+                (1..unreadCount).map { i ->
+                    NotificationItem(
+                        key = "item_$i",
+                        type = NotificationType.POST_LIKE,
+                        primary =
+                            AppNotification(
+                                uri = "at://did:plc:user$i/like/$i",
+                                cid = "cid-$i",
+                                author = NotificationAuthor("did:plc:user$i", "user$i", "User $i", null),
+                                reason = NotificationReason.LIKE,
+                                reasonSubject = "at://did:plc:me/post/1",
+                                record = null,
+                                isRead = false,
+                                indexedAt = now.toString(),
+                            ),
+                        additional = emptyList(),
+                    )
+                }
+            }
 
         return NotificationFeedPage(
             items = items,
@@ -80,7 +85,9 @@ class NotificationsPriorityFilterStressTest {
             notificationPrefsRepository = notificationPrefsRepository,
             accountManager = accountManager,
             scope = scope,
-            appForegroundState = blue.catbird.data.lifecycle.MutableAppForegroundState(),
+            appForegroundState =
+                blue.catbird.data.lifecycle
+                    .MutableAppForegroundState(),
         )
     }
 
@@ -98,118 +105,137 @@ class NotificationsPriorityFilterStressTest {
     }
 
     @Test
-    fun `unread badge calculation formats counts from 0 to 100 correctly under priority filter`() = runTest(testDispatcher) {
-        val manager = createUnreadManager(backgroundScope)
-        runCurrent()
+    fun `unread badge calculation formats counts from 0 to 100 correctly under priority filter`() =
+        runTest(testDispatcher) {
+            val manager = createUnreadManager(backgroundScope)
+            runCurrent()
 
-        // Case 1: 0 unread
-        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(mockPage(0))
-        manager.checkUnread(invalidate = true)
-        runCurrent()
-        assertEquals("", manager.badgeLabel.value)
-        assertFalse(manager.hasUnread.value)
+            // Case 1: 0 unread
+            coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(mockPage(0))
+            manager.checkUnread(invalidate = true)
+            runCurrent()
+            assertEquals("", manager.badgeLabel.value)
+            assertFalse(manager.hasUnread.value)
 
-        // Case 2: 1 unread with priority = false (passes priority = null)
-        isPriorityEnabledFlow.value = false
-        coEvery {
-            repository.getFeedPage(
-                filter = NotificationFilter.ALL,
-                cursor = null,
-                limit = 40,
-                hydrateSubjects = true,
-                priority = null
-            )
-        } returns Result.success(mockPage(1))
+            // Case 2: 1 unread with priority = false (passes priority = null)
+            isPriorityEnabledFlow.value = false
+            coEvery {
+                repository.getFeedPage(
+                    filter = NotificationFilter.ALL,
+                    cursor = null,
+                    limit = 40,
+                    hydrateSubjects = true,
+                    priority = null,
+                )
+            } returns Result.success(mockPage(1))
 
-        manager.checkUnread(invalidate = true)
-        runCurrent()
-        assertEquals("1", manager.badgeLabel.value)
-        assertTrue(manager.hasUnread.value)
-        coVerify {
-            repository.getFeedPage(
-                filter = NotificationFilter.ALL,
-                cursor = null,
-                limit = 40,
-                hydrateSubjects = true,
-                priority = null
-            )
+            manager.checkUnread(invalidate = true)
+            runCurrent()
+            assertEquals("1", manager.badgeLabel.value)
+            assertTrue(manager.hasUnread.value)
+            coVerify {
+                repository.getFeedPage(
+                    filter = NotificationFilter.ALL,
+                    cursor = null,
+                    limit = 40,
+                    hydrateSubjects = true,
+                    priority = null,
+                )
+            }
+
+            // Case 3: 29 unread with priority = true (passes priority = true)
+            isPriorityEnabledFlow.value = true
+            coEvery {
+                repository.getFeedPage(
+                    filter = NotificationFilter.ALL,
+                    cursor = null,
+                    limit = 40,
+                    hydrateSubjects = true,
+                    priority = true,
+                )
+            } returns Result.success(mockPage(29))
+
+            manager.checkUnread(invalidate = true)
+            runCurrent()
+            assertEquals("29", manager.badgeLabel.value)
+            assertTrue(manager.hasUnread.value)
+            coVerify {
+                repository.getFeedPage(
+                    filter = NotificationFilter.ALL,
+                    cursor = null,
+                    limit = 40,
+                    hydrateSubjects = true,
+                    priority = true,
+                )
+            }
+
+            // Case 4: 30 unread -> displays "30+"
+            coEvery {
+                repository.getFeedPage(
+                    NotificationFilter.ALL,
+                    cursor = null,
+                    limit = 40,
+                    hydrateSubjects = true,
+                    priority = any(),
+                )
+            } returns
+                Result.success(mockPage(30))
+            manager.checkUnread(invalidate = true)
+            runCurrent()
+            assertEquals("30+", manager.badgeLabel.value)
+            assertTrue(manager.hasUnread.value)
+
+            // Case 5: 100 unread -> displays "30+"
+            coEvery {
+                repository.getFeedPage(
+                    NotificationFilter.ALL,
+                    cursor = null,
+                    limit = 40,
+                    hydrateSubjects = true,
+                    priority = any(),
+                )
+            } returns
+                Result.success(mockPage(100))
+            manager.checkUnread(invalidate = true)
+            runCurrent()
+            assertEquals("30+", manager.badgeLabel.value)
+            assertTrue(manager.hasUnread.value)
         }
 
-        // Case 3: 29 unread with priority = true (passes priority = true)
-        isPriorityEnabledFlow.value = true
-        coEvery {
-            repository.getFeedPage(
-                filter = NotificationFilter.ALL,
-                cursor = null,
-                limit = 40,
-                hydrateSubjects = true,
-                priority = true
-            )
-        } returns Result.success(mockPage(29))
+    @Test
+    fun `markAllRead clears badge and unread state completely`() =
+        runTest(testDispatcher) {
+            val manager = createUnreadManager(backgroundScope)
+            runCurrent()
 
-        manager.checkUnread(invalidate = true)
-        runCurrent()
-        assertEquals("29", manager.badgeLabel.value)
-        assertTrue(manager.hasUnread.value)
-        coVerify {
-            repository.getFeedPage(
-                filter = NotificationFilter.ALL,
-                cursor = null,
-                limit = 40,
-                hydrateSubjects = true,
-                priority = true
-            )
+            coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(mockPage(15))
+            manager.checkUnread(invalidate = true)
+            runCurrent()
+            assertEquals("15", manager.badgeLabel.value)
+            assertTrue(manager.hasUnread.value)
+
+            manager.markAllRead()
+            runCurrent()
+            assertEquals("", manager.badgeLabel.value)
+            assertFalse(manager.hasUnread.value)
+            coVerify { repository.markAllSeen(any()) }
         }
 
-        // Case 4: 30 unread -> displays "30+"
-        coEvery { repository.getFeedPage(NotificationFilter.ALL, cursor = null, limit = 40, hydrateSubjects = true, priority = any()) } returns
-            Result.success(mockPage(30))
-        manager.checkUnread(invalidate = true)
-        runCurrent()
-        assertEquals("30+", manager.badgeLabel.value)
-        assertTrue(manager.hasUnread.value)
-
-        // Case 5: 100 unread -> displays "30+"
-        coEvery { repository.getFeedPage(NotificationFilter.ALL, cursor = null, limit = 40, hydrateSubjects = true, priority = any()) } returns
-            Result.success(mockPage(100))
-        manager.checkUnread(invalidate = true)
-        runCurrent()
-        assertEquals("30+", manager.badgeLabel.value)
-        assertTrue(manager.hasUnread.value)
-    }
-
     @Test
-    fun `markAllRead clears badge and unread state completely`() = runTest(testDispatcher) {
-        val manager = createUnreadManager(backgroundScope)
-        runCurrent()
+    fun `cached first page consumption is single use`() =
+        runTest(testDispatcher) {
+            val manager = createUnreadManager(backgroundScope)
+            runCurrent()
 
-        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(mockPage(15))
-        manager.checkUnread(invalidate = true)
-        runCurrent()
-        assertEquals("15", manager.badgeLabel.value)
-        assertTrue(manager.hasUnread.value)
+            val sample = mockPage(5)
+            coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(sample)
+            manager.checkUnread(invalidate = true)
+            runCurrent()
 
-        manager.markAllRead()
-        runCurrent()
-        assertEquals("", manager.badgeLabel.value)
-        assertFalse(manager.hasUnread.value)
-        coVerify { repository.markAllSeen(any()) }
-    }
+            val consumedFirst = manager.consumeCachedFirstPage()
+            assertEquals(sample.items.size, consumedFirst?.items?.size)
 
-    @Test
-    fun `cached first page consumption is single use`() = runTest(testDispatcher) {
-        val manager = createUnreadManager(backgroundScope)
-        runCurrent()
-
-        val sample = mockPage(5)
-        coEvery { repository.getFeedPage(any(), any(), any(), any(), any()) } returns Result.success(sample)
-        manager.checkUnread(invalidate = true)
-        runCurrent()
-
-        val consumedFirst = manager.consumeCachedFirstPage()
-        assertEquals(sample.items.size, consumedFirst?.items?.size)
-
-        val consumedSecond = manager.consumeCachedFirstPage()
-        assertNull(consumedSecond)
-    }
+            val consumedSecond = manager.consumeCachedFirstPage()
+            assertNull(consumedSecond)
+        }
 }

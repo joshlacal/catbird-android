@@ -14,7 +14,9 @@ import java.util.concurrent.ConcurrentHashMap
  */
 interface IncompleteWipeMarkers {
     fun add(accountHash: String)
+
     fun remove(accountHash: String)
+
     fun all(): Set<String>
 }
 
@@ -34,9 +36,12 @@ class InMemoryIncompleteWipeMarkers : IncompleteWipeMarkers {
     override fun all(): Set<String> = markers.toSet()
 }
 
-class IncompleteWipeStore(context: Context) : IncompleteWipeMarkers {
-    private val prefs = (context.applicationContext ?: context)
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+class IncompleteWipeStore(
+    context: Context,
+) : IncompleteWipeMarkers {
+    private val prefs =
+        (context.applicationContext ?: context)
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val lock = Any()
 
     override fun add(accountHash: String) {
@@ -58,9 +63,10 @@ class IncompleteWipeStore(context: Context) : IncompleteWipeMarkers {
         }
     }
 
-    override fun all(): Set<String> = synchronized(lock) {
-        prefs.getStringSet(KEY_MARKERS, emptySet())?.toSet().orEmpty()
-    }
+    override fun all(): Set<String> =
+        synchronized(lock) {
+            prefs.getStringSet(KEY_MARKERS, emptySet())?.toSet().orEmpty()
+        }
 
     companion object {
         private const val PREFS_NAME = "mls_incomplete_wipes"

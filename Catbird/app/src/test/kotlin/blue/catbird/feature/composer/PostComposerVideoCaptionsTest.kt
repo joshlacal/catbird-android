@@ -36,7 +36,6 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class PostComposerVideoCaptionsTest {
-
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -55,23 +54,24 @@ class PostComposerVideoCaptionsTest {
         every { context.filesDir } returns tmp.root
         every { contentResolver.query(any(), any(), any(), any(), any()) } returns null
         every { videoUploadManager.processAndUploadVideo(any(), any()) } returns emptyFlow()
-        viewModel = PostComposerViewModel(
-            savedStateHandle = SavedStateHandle(),
-            postingService = mockk(relaxed = true),
-            searchRepository = mockk(relaxed = true),
-            linkResolver = mockk(relaxed = true),
-            gifRepository = mockk(relaxed = true),
-            draftRepository = mockk(relaxed = true),
-            settingsRepository = mockk(relaxed = true),
-            preferencesRepository = mockk(relaxed = true),
-            languageSuggester = mockk(relaxed = true),
-            atProtoClient = mockk(relaxed = true),
-            sessionManager = mockk(relaxed = true),
-            context = context,
-            ioDispatcher = testDispatcher,
-            videoMetadataExtractor = mockk(relaxed = true),
-            videoUploadManager = videoUploadManager,
-        )
+        viewModel =
+            PostComposerViewModel(
+                savedStateHandle = SavedStateHandle(),
+                postingService = mockk(relaxed = true),
+                searchRepository = mockk(relaxed = true),
+                linkResolver = mockk(relaxed = true),
+                gifRepository = mockk(relaxed = true),
+                draftRepository = mockk(relaxed = true),
+                settingsRepository = mockk(relaxed = true),
+                preferencesRepository = mockk(relaxed = true),
+                languageSuggester = mockk(relaxed = true),
+                atProtoClient = mockk(relaxed = true),
+                sessionManager = mockk(relaxed = true),
+                context = context,
+                ioDispatcher = testDispatcher,
+                videoMetadataExtractor = mockk(relaxed = true),
+                videoUploadManager = videoUploadManager,
+            )
         postId = viewModel.uiState.value.activePost.id
         viewModel.dispatch(
             ComposerAction.SetVideo(postId, ComposerVideoState.Done("content://v", "", "{}", 1080, 1920)),
@@ -83,57 +83,66 @@ class PostComposerVideoCaptionsTest {
         Dispatchers.resetMain()
     }
 
-    private fun pick(name: String, body: String, mime: String? = "text/vtt"): Uri {
+    private fun pick(
+        name: String,
+        body: String,
+        mime: String? = "text/vtt",
+    ): Uri {
         val uri = Uri.parse("content://docs/$name")
         every { contentResolver.getType(uri) } returns mime
         every { contentResolver.openInputStream(uri) } answers { ByteArrayInputStream(body.toByteArray()) }
         return uri
     }
 
-    private fun captions() = viewModel.uiState.value.activePost.video!!.captions
+    private fun captions() =
+        viewModel.uiState.value.activePost.video!!
+            .captions
 
     @Test
-    fun `attaching a valid vtt stages a local copy and adds the track`() = runTest {
-        viewModel.addVideoCaption(postId, pick("en.vtt", vtt), "en", contentResolver)
-        advanceUntilIdle()
+    fun `attaching a valid vtt stages a local copy and adds the track`() =
+        runTest {
+            viewModel.addVideoCaption(postId, pick("en.vtt", vtt), "en", contentResolver)
+            advanceUntilIdle()
 
-        val caption = captions().single()
-        assertEquals("en", caption.lang)
-        val staged = File(Uri.parse(caption.vttUri).path!!)
-        assertTrue(staged.path.startsWith(File(tmp.root, "composer-captions").path))
-        assertEquals(vtt, staged.readText())
-        assertNull(viewModel.uiState.value.captionError)
-    }
-
-    @Test
-    fun `invalid or duplicate captions surface an inline error and leave state untouched`() = runTest {
-        viewModel.addVideoCaption(postId, pick("en.vtt", vtt), "en", contentResolver)
-        advanceUntilIdle()
-
-        viewModel.addVideoCaption(postId, pick("en2.vtt", vtt), "en", contentResolver)
-        advanceUntilIdle()
-        assertEquals(VideoCaptionRules.Reason.DUPLICATE_LANGUAGE.message, viewModel.uiState.value.captionError)
-
-        viewModel.addVideoCaption(postId, pick("fr.vtt", "not webvtt"), "fr", contentResolver)
-        advanceUntilIdle()
-        assertEquals(VideoCaptionRules.Reason.MISSING_HEADER.message, viewModel.uiState.value.captionError)
-
-        viewModel.addVideoCaption(postId, pick("de.srt", vtt, mime = "application/x-subrip"), "de", contentResolver)
-        advanceUntilIdle()
-        assertEquals(VideoCaptionRules.Reason.NOT_VTT.message, viewModel.uiState.value.captionError)
-
-        assertEquals(listOf("en"), captions().map { it.lang })
-    }
+            val caption = captions().single()
+            assertEquals("en", caption.lang)
+            val staged = File(Uri.parse(caption.vttUri).path!!)
+            assertTrue(staged.path.startsWith(File(tmp.root, "composer-captions").path))
+            assertEquals(vtt, staged.readText())
+            assertNull(viewModel.uiState.value.captionError)
+        }
 
     @Test
-    fun `removing a caption drops only that language`() = runTest {
-        viewModel.addVideoCaption(postId, pick("en.vtt", vtt), "en", contentResolver)
-        advanceUntilIdle()
-        viewModel.addVideoCaption(postId, pick("es.vtt", vtt), "es", contentResolver)
-        advanceUntilIdle()
+    fun `invalid or duplicate captions surface an inline error and leave state untouched`() =
+        runTest {
+            viewModel.addVideoCaption(postId, pick("en.vtt", vtt), "en", contentResolver)
+            advanceUntilIdle()
 
-        viewModel.removeVideoCaption(postId, "en")
+            viewModel.addVideoCaption(postId, pick("en2.vtt", vtt), "en", contentResolver)
+            advanceUntilIdle()
+            assertEquals(VideoCaptionRules.Reason.DUPLICATE_LANGUAGE.message, viewModel.uiState.value.captionError)
 
-        assertEquals(listOf("es"), captions().map { it.lang })
-    }
+            viewModel.addVideoCaption(postId, pick("fr.vtt", "not webvtt"), "fr", contentResolver)
+            advanceUntilIdle()
+            assertEquals(VideoCaptionRules.Reason.MISSING_HEADER.message, viewModel.uiState.value.captionError)
+
+            viewModel.addVideoCaption(postId, pick("de.srt", vtt, mime = "application/x-subrip"), "de", contentResolver)
+            advanceUntilIdle()
+            assertEquals(VideoCaptionRules.Reason.NOT_VTT.message, viewModel.uiState.value.captionError)
+
+            assertEquals(listOf("en"), captions().map { it.lang })
+        }
+
+    @Test
+    fun `removing a caption drops only that language`() =
+        runTest {
+            viewModel.addVideoCaption(postId, pick("en.vtt", vtt), "en", contentResolver)
+            advanceUntilIdle()
+            viewModel.addVideoCaption(postId, pick("es.vtt", vtt), "es", contentResolver)
+            advanceUntilIdle()
+
+            viewModel.removeVideoCaption(postId, "en")
+
+            assertEquals(listOf("es"), captions().map { it.lang })
+        }
 }

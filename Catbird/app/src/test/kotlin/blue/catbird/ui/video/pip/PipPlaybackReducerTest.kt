@@ -7,7 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PipPlaybackReducerTest {
-    private fun run(vararg events: PipEvent, from: PipPlaybackState = PipPlaybackState()): Pair<PipPlaybackState, List<Set<PipEffect>>> {
+    private fun run(
+        vararg events: PipEvent,
+        from: PipPlaybackState = PipPlaybackState(),
+    ): Pair<PipPlaybackState, List<Set<PipEffect>>> {
         var state = from
         val effects = mutableListOf<Set<PipEffect>>()
         events.forEach {

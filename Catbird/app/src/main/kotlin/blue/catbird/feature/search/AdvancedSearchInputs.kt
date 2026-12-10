@@ -35,7 +35,10 @@ object SearchDates {
     }
 
     /** Blank fields are allowed; a non-blank field must parse, and since must not be after until. */
-    fun validate(since: String?, until: String?): DateRangeError? {
+    fun validate(
+        since: String?,
+        until: String?,
+    ): DateRangeError? {
         val sinceDate = parse(since)
         val untilDate = parse(until)
         return when {
@@ -47,10 +50,13 @@ object SearchDates {
     }
 
     fun fromPickerMillis(millis: Long): String =
-        Instant.ofEpochMilli(millis).atOffset(ZoneOffset.UTC).toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        Instant
+            .ofEpochMilli(millis)
+            .atOffset(ZoneOffset.UTC)
+            .toLocalDate()
+            .format(DateTimeFormatter.ISO_LOCAL_DATE)
 
-    fun toPickerMillis(value: String?): Long? =
-        parse(value)?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+    fun toPickerMillis(value: String?): Long? = parse(value)?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
 }
 
 /**
@@ -74,18 +80,20 @@ class HandleTypeaheadController(
             _suggestions.value = emptyList()
             return
         }
-        job = scope.launch {
-            delay(debounceMillis)
-            // Network failure degrades to manual entry: no suggestions, no error.
-            val result = try {
-                fetch(query)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
+        job =
+            scope.launch {
+                delay(debounceMillis)
+                // Network failure degrades to manual entry: no suggestions, no error.
+                val result =
+                    try {
+                        fetch(query)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                _suggestions.value = result
             }
-            _suggestions.value = result
-        }
     }
 
     fun clear() {

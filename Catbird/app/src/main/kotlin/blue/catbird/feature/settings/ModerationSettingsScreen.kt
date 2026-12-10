@@ -20,11 +20,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,7 +47,7 @@ import blue.catbird.ui.components.AvatarImage
 fun MutedAccountsScreen(
     onBack: () -> Unit,
     onNavigateToProfile: (String) -> Unit = {},
-    viewModel: ModerationSettingsViewModel = hiltViewModel()
+    viewModel: ModerationSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -71,21 +71,22 @@ fun MutedAccountsScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             Text(
                 text = "Muted accounts have their posts removed from your feed and from your notifications. Mutes are completely private.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             HorizontalDivider()
 
@@ -96,7 +97,7 @@ fun MutedAccountsScreen(
                 onLoadMore = viewModel::loadMoreMuted,
                 onUnmute = viewModel::unmute,
                 onNavigateToProfile = onNavigateToProfile,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
@@ -107,7 +108,7 @@ fun MutedAccountsScreen(
 fun BlockedAccountsScreen(
     onBack: () -> Unit,
     onNavigateToProfile: (String) -> Unit = {},
-    viewModel: ModerationSettingsViewModel = hiltViewModel()
+    viewModel: ModerationSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -131,21 +132,22 @@ fun BlockedAccountsScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             Text(
                 text = "Blocked accounts cannot reply in your threads, mention you, or otherwise interact with you. Blocks are public.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             HorizontalDivider()
 
@@ -156,7 +158,7 @@ fun BlockedAccountsScreen(
                 onLoadMore = viewModel::loadMoreBlocked,
                 onUnblock = viewModel::unblock,
                 onNavigateToProfile = onNavigateToProfile,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
@@ -167,7 +169,7 @@ fun BlockedAccountsScreen(
 fun ModerationSettingsScreen(
     onBack: () -> Unit,
     viewModel: ModerationSettingsViewModel = hiltViewModel(),
-    onNavigateToProfile: (String) -> Unit = {}
+    onNavigateToProfile: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -187,29 +189,30 @@ fun ModerationSettingsScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = "Back",
                         )
                     }
-                }
+                },
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             PrimaryTabRow(selectedTabIndex = uiState.selectedTab.ordinal) {
                 Tab(
                     selected = uiState.selectedTab == ModerationTab.MUTED,
                     onClick = { viewModel.onTabSelected(ModerationTab.MUTED) },
-                    text = { Text("Muted") }
+                    text = { Text("Muted") },
                 )
                 Tab(
                     selected = uiState.selectedTab == ModerationTab.BLOCKED,
                     onClick = { viewModel.onTabSelected(ModerationTab.BLOCKED) },
-                    text = { Text("Blocked") }
+                    text = { Text("Blocked") },
                 )
             }
 
@@ -222,7 +225,7 @@ fun ModerationSettingsScreen(
                         onLoadMore = viewModel::loadMoreMuted,
                         onUnmute = viewModel::unmute,
                         onNavigateToProfile = onNavigateToProfile,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
                 ModerationTab.BLOCKED -> {
@@ -233,7 +236,7 @@ fun ModerationSettingsScreen(
                         onLoadMore = viewModel::loadMoreBlocked,
                         onUnblock = viewModel::unblock,
                         onNavigateToProfile = onNavigateToProfile,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -249,7 +252,7 @@ private fun MutedList(
     onLoadMore: () -> Unit,
     onUnmute: (ModerationProfile) -> Unit,
     onNavigateToProfile: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     if (isLoading && profiles.isEmpty()) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -263,7 +266,7 @@ private fun MutedList(
             Text(
                 text = "No muted accounts",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         return
@@ -287,14 +290,14 @@ private fun MutedList(
     LazyColumn(
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(vertical = 8.dp)
+        contentPadding = PaddingValues(vertical = 8.dp),
     ) {
         items(profiles, key = { it.did }) { profile ->
             ModerationProfileRow(
                 profile = profile,
                 actionText = "Unmute",
                 onActionClick = { onUnmute(profile) },
-                onRowClick = { onNavigateToProfile(profile.did) }
+                onRowClick = { onNavigateToProfile(profile.did) },
             )
             HorizontalDivider()
         }
@@ -302,10 +305,11 @@ private fun MutedList(
         if (isLoadingMore) {
             item {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
                 }
@@ -322,7 +326,7 @@ private fun BlockedList(
     onLoadMore: () -> Unit,
     onUnblock: (ModerationProfile) -> Unit,
     onNavigateToProfile: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     if (isLoading && profiles.isEmpty()) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -336,7 +340,7 @@ private fun BlockedList(
             Text(
                 text = "No blocked accounts",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         return
@@ -360,14 +364,14 @@ private fun BlockedList(
     LazyColumn(
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(vertical = 8.dp)
+        contentPadding = PaddingValues(vertical = 8.dp),
     ) {
         items(profiles, key = { it.did }) { profile ->
             ModerationProfileRow(
                 profile = profile,
                 actionText = "Unblock",
                 onActionClick = { onUnblock(profile) },
-                onRowClick = { onNavigateToProfile(profile.did) }
+                onRowClick = { onNavigateToProfile(profile.did) },
             )
             HorizontalDivider()
         }
@@ -375,10 +379,11 @@ private fun BlockedList(
         if (isLoadingMore) {
             item {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
                 }
@@ -392,32 +397,34 @@ private fun ModerationProfileRow(
     profile: ModerationProfile,
     actionText: String,
     onActionClick: () -> Unit,
-    onRowClick: () -> Unit = {}
+    onRowClick: () -> Unit = {},
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onRowClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onRowClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         AvatarImage(
             avatarUrl = profile.avatarUrl,
             displayName = profile.displayName ?: profile.handle,
-            size = 40.dp
+            size = 40.dp,
         )
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp)
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
         ) {
             profile.displayName?.let { displayName ->
                 Text(
                     text = displayName,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(
@@ -425,7 +432,7 @@ private fun ModerationProfileRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
 

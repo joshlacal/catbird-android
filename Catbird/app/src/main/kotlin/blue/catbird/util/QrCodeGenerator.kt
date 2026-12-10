@@ -15,10 +15,11 @@ object QrCodeGenerator {
         foreground: Int = Color.BLACK,
         background: Int = Color.WHITE,
     ): Bitmap {
-        val hints = mapOf(
-            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-            EncodeHintType.MARGIN to 1,
-        )
+        val hints =
+            mapOf(
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                EncodeHintType.MARGIN to 1,
+            )
         val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
         val width = matrix.width
         val height = matrix.height
@@ -35,5 +36,7 @@ object QrCodeGenerator {
     }
 }
 
-fun starterPackShareUrl(didOrHandle: String, rkey: String): String =
-    "https://bsky.app/starter-pack/$didOrHandle/$rkey"
+fun starterPackShareUrl(
+    didOrHandle: String,
+    rkey: String,
+): String = "https://bsky.app/starter-pack/$didOrHandle/$rkey"

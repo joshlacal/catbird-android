@@ -23,13 +23,19 @@ data class VideoFeedControlsState(
 
 object VideoFeedSeek {
     /** Position for a scrub-bar fraction, clamped to the stream; unknown duration seeks to 0. */
-    fun positionForFraction(fraction: Float, durationMs: Long): Long {
+    fun positionForFraction(
+        fraction: Float,
+        durationMs: Long,
+    ): Long {
         if (durationMs <= 0L || fraction.isNaN()) return 0L
         return (fraction.coerceIn(0f, 1f) * durationMs).toLong().coerceIn(0L, durationMs)
     }
 
     /** Scrub-bar fraction for a playback position; 0 while the duration is unknown. */
-    fun fractionForPosition(positionMs: Long, durationMs: Long): Float {
+    fun fractionForPosition(
+        positionMs: Long,
+        durationMs: Long,
+    ): Float {
         if (durationMs <= 0L) return 0f
         return (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
     }
@@ -45,12 +51,14 @@ object VideoFeedCaptions {
     fun available(tracks: Tracks): Boolean = firstTextGroup(tracks) != null
 
     /** Override that selects the first playable caption track, or null when there is none. */
-    fun override(tracks: Tracks): TrackSelectionOverride? = firstTextGroup(tracks)?.let { group ->
-        val index = (0 until group.length).firstOrNull { group.isTrackSupported(it) } ?: return null
-        TrackSelectionOverride(group.mediaTrackGroup, index)
-    }
+    fun override(tracks: Tracks): TrackSelectionOverride? =
+        firstTextGroup(tracks)?.let { group ->
+            val index = (0 until group.length).firstOrNull { group.isTrackSupported(it) } ?: return null
+            TrackSelectionOverride(group.mediaTrackGroup, index)
+        }
 
-    private fun firstTextGroup(tracks: Tracks): Tracks.Group? = tracks.groups.firstOrNull { group ->
-        group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { group.isTrackSupported(it) }
-    }
+    private fun firstTextGroup(tracks: Tracks): Tracks.Group? =
+        tracks.groups.firstOrNull { group ->
+            group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { group.isTrackSupported(it) }
+        }
 }

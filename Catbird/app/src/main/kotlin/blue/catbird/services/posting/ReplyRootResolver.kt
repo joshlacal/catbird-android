@@ -11,11 +11,11 @@ import kotlinx.serialization.json.JsonPrimitive
  * record already names the root (`record.reply.root`); otherwise the parent is the root.
  */
 object ReplyRootResolver {
-
     /** Returns `(uri, cid)` of `record.reply.root`, or null when absent or malformed. */
     fun rootFromRecord(record: JsonElement?): Pair<String, String>? {
-        val root = ((record as? JsonObject)?.get("reply") as? JsonObject)?.get("root") as? JsonObject
-            ?: return null
+        val root =
+            ((record as? JsonObject)?.get("reply") as? JsonObject)?.get("root") as? JsonObject
+                ?: return null
         val uri = (root["uri"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         val cid = (root["cid"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         if (uri.isNullOrBlank() || cid.isNullOrBlank()) return null

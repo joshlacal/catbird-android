@@ -10,7 +10,9 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-internal class RemoteThumbnailRejectedException(message: String) : IOException(message)
+internal class RemoteThumbnailRejectedException(
+    message: String,
+) : IOException(message)
 
 /**
  * Fetches link-card / GIF preview thumbnails that came from untrusted metadata
@@ -32,30 +34,39 @@ internal class RemoteThumbnailFetcher(
     private val maxBytes: Long = MAX_THUMBNAIL_BYTES,
     private val maxRedirects: Int = MAX_REDIRECTS,
 ) {
-    private val client: OkHttpClient = baseClient.newBuilder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .dns(AndroidPlatformTransport.PublicIpOnlyDns(baseClient.dns))
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient =
+        baseClient
+            .newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .dns(AndroidPlatformTransport.PublicIpOnlyDns(baseClient.dns))
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
 
     /** Returns the image bytes, or throws [RemoteThumbnailRejectedException] / [IOException]. */
     fun fetch(rawUrl: String): ByteArray {
         var url = validate(rawUrl)
         var hops = 0
         while (true) {
-            val request = Request.Builder().url(url).get().build()
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .get()
+                    .build()
             client.newCall(request).execute().use { response ->
                 if (response.isRedirect) {
                     if (hops >= maxRedirects) {
                         throw RemoteThumbnailRejectedException("Too many redirects")
                     }
-                    val location = response.header("Location")
-                        ?: throw RemoteThumbnailRejectedException("Redirect without Location")
-                    val next = url.resolve(location)
-                        ?: throw RemoteThumbnailRejectedException("Unparseable redirect target")
+                    val location =
+                        response.header("Location")
+                            ?: throw RemoteThumbnailRejectedException("Redirect without Location")
+                    val next =
+                        url.resolve(location)
+                            ?: throw RemoteThumbnailRejectedException("Unparseable redirect target")
                     url = validate(next.toString())
                     hops++
                     return@use
@@ -63,10 +74,12 @@ internal class RemoteThumbnailFetcher(
                 if (!response.isSuccessful) {
                     throw RemoteThumbnailRejectedException("HTTP ${response.code}")
                 }
-                val contentType = response.header("Content-Type")
-                    ?.substringBefore(';')
-                    ?.trim()
-                    ?.lowercase(Locale.ROOT)
+                val contentType =
+                    response
+                        .header("Content-Type")
+                        ?.substringBefore(';')
+                        ?.trim()
+                        ?.lowercase(Locale.ROOT)
                 if (contentType == null || !contentType.startsWith("image/")) {
                     throw RemoteThumbnailRejectedException("Non-image content type: $contentType")
                 }
@@ -89,11 +102,12 @@ internal class RemoteThumbnailFetcher(
 
         /** https + public DNS hostname; throws [RemoteThumbnailRejectedException] otherwise. */
         fun validate(rawUrl: String): HttpUrl {
-            val parsed = try {
-                MediaTransferSecurity.validateHttpsMediaUrl(rawUrl)
-            } catch (e: IllegalArgumentException) {
-                throw RemoteThumbnailRejectedException(e.message ?: "Invalid URL")
-            }
+            val parsed =
+                try {
+                    MediaTransferSecurity.validateHttpsMediaUrl(rawUrl)
+                } catch (e: IllegalArgumentException) {
+                    throw RemoteThumbnailRejectedException(e.message ?: "Invalid URL")
+                }
             if (!AndroidPlatformTransport.isValidPublicDomainHostname(parsed.host)) {
                 throw RemoteThumbnailRejectedException("Non-public host: ${parsed.host}")
             }
@@ -103,7 +117,6 @@ internal class RemoteThumbnailFetcher(
             return parsed
         }
 
-        fun isAcceptableUrl(rawUrl: String?): Boolean =
-            rawUrl != null && runCatching { validate(rawUrl) }.isSuccess
+        fun isAcceptableUrl(rawUrl: String?): Boolean = rawUrl != null && runCatching { validate(rawUrl) }.isSuccess
     }
 }
