@@ -230,6 +230,7 @@ private fun blue.catbird.domain.model.ThreadContextPost.toFeedPost(): FeedPost =
     author = author,
     text = text,
     indexedAt = indexedAt,
+    facets = facets,
     replyCount = 0,
     repostCount = 0,
     likeCount = 0,

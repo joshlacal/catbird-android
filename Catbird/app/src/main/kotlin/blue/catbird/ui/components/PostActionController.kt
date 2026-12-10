@@ -1,5 +1,7 @@
 package blue.catbird.ui.components
 
+import blue.catbird.navigation.DeepLinkHandler
+import blue.catbird.ui.richtext.RichTextLinkHost
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -247,7 +249,10 @@ fun PostActionControllerHost(
 
     CompositionLocalProvider(LocalPostActionController provides controller) {
         Box(modifier = Modifier.fillMaxSize()) {
-            content()
+            // App-wide tap handler for mentions, hashtags and links in rich text.
+            RichTextLinkHost(onNavigate = { route -> DeepLinkHandler.navigate(navController, route) }) {
+                content()
+            }
 
             SnackbarHost(
                 hostState = snackbarHostState,

@@ -393,7 +393,8 @@ fun AppearanceSettingsScreen(
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             val previewText = rememberHighlightedPostText(
-                                "This is how post text will look with your current theme, font, and text size settings in @catbird.blue #Material3Expressive"
+                                "This is how post text will look with your current theme, font, and text size settings in @catbird.blue #Material3Expressive",
+                                interactive = false,
                             )
                             Text(
                                 text = previewText,

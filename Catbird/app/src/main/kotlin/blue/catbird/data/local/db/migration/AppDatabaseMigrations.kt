@@ -48,4 +48,11 @@ object AppDatabaseMigrations {
             )
         }
     }
+
+    /** Rich-text facets for cached feed posts; legacy rows keep NULL (= no facets, regex fallback). */
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE cached_posts ADD COLUMN facetsJson TEXT DEFAULT NULL")
+        }
+    }
 }

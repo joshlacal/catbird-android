@@ -139,6 +139,28 @@ object AppDatabaseConverters {
         }
     }
 
+    // ── Rich-text facets ─────────────────────────────────────────────────
+
+    @JvmStatic
+    fun encodeFacets(facets: List<RichTextFacet>): String? {
+        if (facets.isEmpty()) return null
+        return try {
+            json.encodeToString(facets.map { it.toDto() })
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    @JvmStatic
+    fun decodeFacets(jsonStr: String?): List<RichTextFacet> {
+        if (jsonStr.isNullOrBlank()) return emptyList()
+        return try {
+            json.decodeFromString<List<RichTextFacetDto>>(jsonStr).mapNotNull { it.toDomain() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     // ── ThreadContextPost Serialization ──────────────────────────────────
 
     @JvmStatic
@@ -261,7 +283,33 @@ internal data class ThreadContextPostDto(
     val author: FeedAuthorDto,
     val text: String,
     val indexedAt: String,
+    val facets: List<RichTextFacetDto> = emptyList(),
 )
+
+/** [kind] is `mention` / `link` / `tag`; [value] the DID, URI or tag. */
+@Serializable
+internal data class RichTextFacetDto(
+    val byteStart: Int,
+    val byteEnd: Int,
+    val kind: String,
+    val value: String,
+)
+
+internal fun RichTextFacet.toDto() = when (val f = feature) {
+    is FacetFeature.Mention -> RichTextFacetDto(byteStart, byteEnd, "mention", f.did)
+    is FacetFeature.Link -> RichTextFacetDto(byteStart, byteEnd, "link", f.uri)
+    is FacetFeature.Hashtag -> RichTextFacetDto(byteStart, byteEnd, "tag", f.tag)
+}
+
+internal fun RichTextFacetDto.toDomain(): RichTextFacet? {
+    val feature = when (kind) {
+        "mention" -> FacetFeature.Mention(value)
+        "link" -> FacetFeature.Link(value)
+        "tag" -> FacetFeature.Hashtag(value)
+        else -> return null
+    }
+    return RichTextFacet(byteStart, byteEnd, feature)
+}
 
 // ── DTO Conversion Extensions ───────────────────────────────────────────
 
@@ -392,7 +440,8 @@ internal fun ThreadContextPost.toDto() = ThreadContextPostDto(
     cid = cid,
     author = author.toDto(),
     text = text,
-    indexedAt = indexedAt
+    indexedAt = indexedAt,
+    facets = facets.map { it.toDto() },
 )
 
 internal fun ThreadContextPostDto.toDomain() = ThreadContextPost(
@@ -400,5 +449,6 @@ internal fun ThreadContextPostDto.toDomain() = ThreadContextPost(
     cid = cid,
     author = author.toDomain(),
     text = text,
-    indexedAt = indexedAt
+    indexedAt = indexedAt,
+    facets = facets.mapNotNull { it.toDomain() },
 )

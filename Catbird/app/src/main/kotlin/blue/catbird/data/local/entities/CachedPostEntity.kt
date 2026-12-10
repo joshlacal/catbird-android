@@ -56,6 +56,7 @@ data class CachedPostEntity(
     val threadMuted: Boolean = false,
     val langsJson: String? = null,
     val followingAuthor: Boolean = false,
+    val facetsJson: String? = null,
     val cachedAt: Long = System.currentTimeMillis()
 ) {
     /**
@@ -105,6 +106,7 @@ data class CachedPostEntity(
             feedContext = feedContext,
             reqId = reqId,
             langs = AppDatabaseConverters.toStringList(langsJson),
+            facets = AppDatabaseConverters.decodeFacets(facetsJson),
         )
     }
 }
@@ -152,6 +154,7 @@ fun FeedPost.toEntity(
         threadMuted = threadMuted,
         langsJson = AppDatabaseConverters.fromStringList(langs),
         followingAuthor = author.following,
+        facetsJson = AppDatabaseConverters.encodeFacets(facets),
         cachedAt = cachedAt
     )
 }

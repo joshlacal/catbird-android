@@ -58,6 +58,8 @@ data class FeedPost(
   val viewerReplyDisabled: Boolean = false,
   val viewerEmbeddingDisabled: Boolean = false,
   val authorBlockedForViewer: Boolean = false,
+  /** AT Protocol rich-text facets from the record (UTF-8 byte offsets); empty when none. */
+  val facets: List<RichTextFacet> = emptyList(),
 )
 
 /**
@@ -70,6 +72,7 @@ data class ThreadContextPost(
   val author: FeedAuthor,
   val text: String,
   val indexedAt: String,
+  val facets: List<RichTextFacet> = emptyList(),
 )
 
 /**

@@ -119,6 +119,7 @@ import blue.catbird.ui.components.PostMenuVisibility
 import blue.catbird.ui.components.PostShareMenu
 import blue.catbird.ui.components.computePostMenuVisibility
 import blue.catbird.ui.components.rememberHighlightedPostText
+import blue.catbird.data.repository.parseRecordFacets
 import blue.catbird.ui.components.toPostMenuTarget
 import blue.catbird.ui.icons.CatbirdIcons
 import java.time.OffsetDateTime
@@ -628,6 +629,7 @@ private fun RootPostItem(
 ) {
     val record = remember(post.record) { decodePostRecord(post) }
     val text = record?.text.orEmpty()
+    val facets = remember(post.record) { parseRecordFacets(post.record) }
     val postUri = post.uri.value
     val translationFlow = remember(translationService, postUri) {
         translationService.observeState(postUri)
@@ -733,7 +735,7 @@ private fun RootPostItem(
 
         // Post body
         if (text.isNotEmpty()) {
-            val highlightedText = rememberHighlightedPostText(text)
+            val highlightedText = rememberHighlightedPostText(text, facets = facets)
             Text(
                 text = highlightedText,
                 style = MaterialTheme.typography.bodyLarge,
@@ -955,6 +957,7 @@ private fun ThreadRowItem(
     val post = item.item.post ?: return
     val record = remember(post.record) { decodePostRecord(post) }
     val text = record?.text.orEmpty()
+    val facets = remember(post.record) { parseRecordFacets(post.record) }
     val postUri = post.uri.value
     val translationFlow = remember(translationService, postUri) {
         translationService.observeState(postUri)
@@ -1107,7 +1110,7 @@ private fun ThreadRowItem(
                 }
 
                 if (text.isNotEmpty()) {
-                    val highlightedText = rememberHighlightedPostText(text)
+                    val highlightedText = rememberHighlightedPostText(text, facets = facets)
                     Text(
                         text = highlightedText,
                         style = MaterialTheme.typography.bodyMedium,
