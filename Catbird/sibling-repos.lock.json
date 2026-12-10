@@ -44,7 +44,7 @@
       "repository": "joshlacal/labyrinth",
       "url": "https://github.com/joshlacal/labyrinth.git",
       "canonicalPath": "../labyrinth",
-      "revision": "0e823265a899bdd318adf7184043924de262b81a",
+      "revision": "baed1e3d3af717f132d8e17c23df4bfa3daa8259",
       "requiredFor": ["native-tests", "mlsffi-regen"]
     },
     "brand-tokens": {
