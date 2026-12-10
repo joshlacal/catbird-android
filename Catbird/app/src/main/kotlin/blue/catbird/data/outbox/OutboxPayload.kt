@@ -28,6 +28,15 @@ data class PostOutboxPayload(
      * every reply; those are healed on send by `PostingService.healLegacyReplyRoot`.
      */
     val replyRootResolved: Boolean = false,
+    /** Per-image aspect ratio (0 = unknown); empty in payloads queued by older versions. */
+    val imageAspectWidths: List<Int> = emptyList(),
+    val imageAspectHeights: List<Int> = emptyList(),
+    /**
+     * Client-chosen TID record key for the post. A retry reuses it, so a send whose ack was
+     * lost is detected (record exists) instead of publishing a second post. Null in payloads
+     * queued by older versions.
+     */
+    val recordRkey: String? = null,
 ) {
     /** True when this is a reply whose root must be re-resolved before publishing. */
     val needsReplyRootHealing: Boolean
@@ -35,9 +44,12 @@ data class PostOutboxPayload(
 
     fun toDraftPost(): DraftPost {
         val images = imageUris.mapIndexed { index, uriStr ->
+            val w = imageAspectWidths.getOrElse(index) { 0 }
+            val h = imageAspectHeights.getOrElse(index) { 0 }
             PostImage(
                 uri = Uri.parse(uriStr),
-                altText = imageAltTexts.getOrElse(index) { "" }
+                altText = imageAltTexts.getOrElse(index) { "" },
+                aspectRatio = if (w > 0 && h > 0) AspectRatio(width = w, height = h) else null,
             )
         }
 
@@ -86,6 +98,8 @@ data class PostOutboxPayload(
                 text = draft.text,
                 imageUris = draft.images.map { it.uri.toString() },
                 imageAltTexts = draft.images.map { it.altText },
+                imageAspectWidths = draft.images.map { it.aspectRatio?.width ?: 0 },
+                imageAspectHeights = draft.images.map { it.aspectRatio?.height ?: 0 },
                 videoUri = draft.video?.uri?.toString(),
                 videoAltText = draft.video?.altText ?: "",
                 replyParentUri = draft.replyTo?.parentUri,

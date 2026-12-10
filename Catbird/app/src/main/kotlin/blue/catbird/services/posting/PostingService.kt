@@ -111,7 +111,28 @@ class PostingService @Inject constructor(
         draft: DraftPost,
         facets: List<RichTextFacet> = emptyList(),
         onProgress: ((Float) -> Unit)? = null,
-    ): Result<String> = createPostInternal(draft, facets, onProgress).map { it.uri.toString() }
+        rkey: String? = null,
+    ): Result<String> = createPostInternal(draft, facets, onProgress, rkey).map { it.uri.toString() }
+
+    /**
+     * Returns the URI of the signed-in user's post at [rkey] if it already exists, null if the
+     * PDS reports it absent. Throws on any other failure so the caller retries later.
+     * Used by the outbox to detect a create whose ack was lost before re-sending.
+     */
+    suspend fun findExistingPostUri(rkey: String): String? {
+        val did = sessionManager.getSession()?.did
+            ?: throw IllegalStateException("Not authenticated")
+        val response = atProtoClient.com.atproto.repo.getRecord(
+            ComAtprotoRepoGetRecordParameters(
+                repo = ATIdentifier.parse(did),
+                collection = NSID.parse(COLLECTION_FEED_POST),
+                rkey = rkey,
+            )
+        )
+        response.data?.let { return it.uri.toString() }
+        if (response.responseCode == 400 || response.responseCode == 404) return null
+        throw java.io.IOException("getRecord for outbox dedupe failed: HTTP ${response.responseCode}")
+    }
 
     /**
      * Repairs a reply ref written by app versions that always stored `root = parent`.
@@ -136,6 +157,7 @@ class PostingService @Inject constructor(
         draft: DraftPost,
         facets: List<RichTextFacet> = emptyList(),
         onProgress: ((Float) -> Unit)? = null,
+        rkey: String? = null,
     ): Result<ComAtprotoRepoCreateRecordOutput> = runCatching {
         val session = sessionManager.getSession()
             ?: throw IllegalStateException("Not authenticated")
@@ -167,6 +189,7 @@ class PostingService @Inject constructor(
             ComAtprotoRepoCreateRecordInput(
                 repo = ATIdentifier.parse(did),
                 collection = NSID.parse(COLLECTION_FEED_POST),
+                rkey = rkey,
                 record = recordWithType,
             )
         )
