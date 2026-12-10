@@ -250,6 +250,18 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
+      # Robolectric downloads its Android framework jars from Maven Central
+      # at test time, outside Gradle, so the Gradle cache does not cover them.
+      # A 429 from Maven Central then fails every Robolectric class at once.
+      - name: Restore Robolectric Android jars
+        id: robolectric-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-jvm-${{ runner.os }}-${{ hashFiles('android/Catbird/gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-android-all-jvm-${{ runner.os }}-
+
       - name: Run pure-JVM unit tests (no cargo or pkl required)
         working-directory: android/Catbird
         run: |
@@ -261,6 +273,14 @@ jobs:
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
             :verifySiblingPins \
             :app:testDebugUnitTest
+
+      # Saved only after a green run, so the cached set is known to be complete.
+      - name: Save Robolectric Android jars
+        if: success() && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       - name: Upload pure-JVM unit test results
         if: always()
@@ -373,6 +393,18 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
+      # Robolectric downloads its Android framework jars from Maven Central
+      # at test time, outside Gradle, so the Gradle cache does not cover them.
+      # A 429 from Maven Central then fails every Robolectric class at once.
+      - name: Restore Robolectric Android jars
+        id: robolectric-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-native-${{ runner.os }}-${{ hashFiles('android/Catbird/gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-android-all-native-${{ runner.os }}-
+
       - name: Run native JNA & MLS artifact coherence tests
         working-directory: android/Catbird
         env:
@@ -388,6 +420,14 @@ jobs:
             :verifySiblingPins \
             :mlsffi:verifyMlsJniBundle \
             :app:testDebugNativeUnitTest
+
+      # Saved only after a green run, so the cached set is known to be complete.
+      - name: Save Robolectric Android jars
+        if: success() && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       - name: Upload native unit test results
         if: always()
