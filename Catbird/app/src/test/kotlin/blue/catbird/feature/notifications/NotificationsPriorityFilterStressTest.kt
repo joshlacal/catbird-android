@@ -80,6 +80,7 @@ class NotificationsPriorityFilterStressTest {
             notificationPrefsRepository = notificationPrefsRepository,
             accountManager = accountManager,
             scope = scope,
+            appForegroundState = blue.catbird.data.lifecycle.MutableAppForegroundState(),
         )
     }
 

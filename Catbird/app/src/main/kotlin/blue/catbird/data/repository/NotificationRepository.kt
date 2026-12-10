@@ -1,5 +1,8 @@
 package blue.catbird.data.repository
 
+import blue.catbird.data.notifications.SubjectHydrator
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.domain.model.AppNotification
@@ -67,6 +70,22 @@ class NotificationRepositoryImpl @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
 ) : NotificationRepository {
 
+    /** Posts by URI; deduped, parallel (4 in flight), cached briefly across chained pages. */
+    private val postHydrator = SubjectHydrator { chunk ->
+        atProtoClient.app.bsky.feed.getPosts(
+            AppBskyFeedGetPostsParameters(uris = chunk.map { ATProtocolURI(it) })
+        ).data?.posts?.mapNotNull { postView -> postView.toFeedPost()?.let { postView.uri.value to it } }?.toMap()
+    }
+
+    /** Starter-pack names by URI; same policy as [postHydrator]. */
+    private val starterPackHydrator = SubjectHydrator { chunk ->
+        atProtoClient.app.bsky.graph.getStarterPacks(
+            AppBskyGraphGetStarterPacksParameters(uris = chunk.map { ATProtocolURI(it) })
+        ).data?.starterPacks?.mapNotNull { sp ->
+            ((sp.record as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull?.let { sp.uri.value to it }
+        }?.toMap()
+    }
+
     override suspend fun getFeedPage(
         filter: NotificationFilter,
         cursor: String?,
@@ -105,7 +124,8 @@ class NotificationRepositoryImpl @Inject constructor(
 
         // Hydrate subjects
         val hydratedItems = if (hydrateSubjects) {
-            hydrateSubjects(grouped)
+            // First page (refresh) reads fresh; older pages may reuse subjects from the last minute.
+            hydrateSubjects(grouped, useCache = cursor != null)
         } else {
             grouped
         }
@@ -232,60 +252,27 @@ class NotificationRepositoryImpl @Inject constructor(
         return decision.ui(ModerationContext.CONTENT_LIST).filter
     }
 
-    private suspend fun hydrateSubjects(items: List<NotificationItem>): List<NotificationItem> {
+    private suspend fun hydrateSubjects(items: List<NotificationItem>, useCache: Boolean): List<NotificationItem> {
         val postUris = items.mapNotNull { item ->
             val uri = item.subjectUri ?: return@mapNotNull null
             if (uri.contains("app.bsky.feed.post")) uri else null
-        }.distinct()
-
-        val postMap = mutableMapOf<String, FeedPost>()
-        val hydratedChunksSucceeded = mutableSetOf<String>()
-        if (postUris.isNotEmpty()) {
-            for (chunk in postUris.chunked(25)) {
-                try {
-                    val response = atProtoClient.app.bsky.feed.getPosts(
-                        AppBskyFeedGetPostsParameters(uris = chunk.map { ATProtocolURI(it) })
-                    )
-                    val posts = response.data?.posts
-                    if (posts != null) {
-                        hydratedChunksSucceeded.addAll(chunk)
-                        posts.forEach { postView ->
-                            val domainPost = postView.toFeedPost()
-                            if (domainPost != null) {
-                                postMap[postView.uri.value] = domainPost
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to hydrate batch of posts")
-                }
-            }
         }
 
         val starterPackUris = items.mapNotNull { item ->
             if (item.type == NotificationType.STARTERPACK_JOINED && item.subjectStarterPackName == null) {
                 item.primary.reasonSubject?.takeIf { it.contains("app.bsky.graph.starterpack") }
             } else null
-        }.distinct()
-
-        val starterPackMap = mutableMapOf<String, String>()
-        if (starterPackUris.isNotEmpty()) {
-            for (chunk in starterPackUris.chunked(25)) {
-                try {
-                    val response = atProtoClient.app.bsky.graph.getStarterPacks(
-                        AppBskyGraphGetStarterPacksParameters(uris = chunk.map { ATProtocolURI(it) })
-                    )
-                    response.data?.starterPacks?.forEach { sp ->
-                        val name = ((sp.record as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
-                        if (name != null) {
-                            starterPackMap[sp.uri.value] = name
-                        }
-                    }
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to hydrate starter packs")
-                }
-            }
         }
+
+        val accountScope = atProtoClient.getDid().orEmpty()
+        val (posts, starterPacks) = coroutineScope {
+            val posts = async { postHydrator.hydrate(postUris, accountScope, useCache) }
+            val packs = async { starterPackHydrator.hydrate(starterPackUris, accountScope, useCache) }
+            posts.await() to packs.await()
+        }
+        val postMap = posts.found
+        val hydratedChunksSucceeded = posts.fetched
+        val starterPackMap = starterPacks.found
 
         return items.mapNotNull { item ->
             val hydratedPost = item.subjectUri?.let { postMap[it] }
