@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -40,6 +41,7 @@ import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
+import blue.catbird.feature.composer.state.VideoCaptionRules
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.feature.composer.state.isBskyPostUrl
 import blue.catbird.navigation.ShareIntentParser
@@ -166,6 +168,8 @@ data class ComposerUiState(
     val resolvedLinks: Map<String, ResolvedLink.External> = emptyMap(),
     val resolvedQuotes: Map<String, ComposerQuotePreview> = emptyMap(),
     val loadingPreviewUrls: Set<String> = emptySet(),
+    /** Inline error for the video captions sheet; null when the last attach succeeded. */
+    val captionError: String? = null,
 ) {
     val activePost: ComposerPostDraft get() = threadState.activePost
     val isSavingDraft: Boolean get() = draftSaveStatus is DraftSaveStatus.Saving
@@ -271,6 +275,19 @@ class PostComposerViewModel @Inject constructor(
     companion object {
         internal const val AUTOSAVE_DEBOUNCE_MS = 3_000L
         internal const val GIF_SEARCH_DEBOUNCE_MS = 300L
+        private const val CAPTION_STAGING_DIR = "composer-captions"
+
+        /**
+         * Pre-upload check against the shared limits in [DraftPost]; null when the video fits.
+         * Oversize videos are rejected rather than compressed down.
+         */
+        internal fun videoLimitError(durationMs: Long, sizeBytes: Long): String? = when {
+            durationMs > DraftPost.MAX_VIDEO_DURATION_MS ->
+                "Videos must be ${DraftPost.maxVideoDurationLabel} or shorter."
+            sizeBytes > DraftPost.MAX_VIDEO_SIZE_BYTES ->
+                "Videos must be ${DraftPost.MAX_VIDEO_SIZE_MB} MB or smaller."
+            else -> null
+        }
     }
 
     init {
@@ -1378,13 +1395,8 @@ class PostComposerViewModel @Inject constructor(
                 return@launch
             }
 
-            if (metadata.durationMs > DraftPost.MAX_VIDEO_DURATION_MS) {
-                _uiState.update { it.copy(error = "Videos must be 60 seconds or less.") }
-                return@launch
-            }
-
-            if (metadata.sizeBytes > DraftPost.MAX_VIDEO_SIZE_BYTES) {
-                _uiState.update { it.copy(error = "Video size exceeds 50MB limit") }
+            videoLimitError(metadata.durationMs, metadata.sizeBytes)?.let { message ->
+                _uiState.update { it.copy(error = message) }
                 return@launch
             }
 
@@ -1442,6 +1454,67 @@ class PostComposerViewModel @Inject constructor(
             }
         }
         videoUploadJobs[postId] = job
+    }
+
+    /**
+     * Validates a picked WebVTT file, copies it into app storage (SAF grants do not outlive the
+     * picker, and drafts need a stable file) and adds it to the post's video as [lang] captions.
+     */
+    fun addVideoCaption(postId: String, uri: Uri, lang: String, contentResolver: ContentResolver) {
+        viewModelScope.launch {
+            val video = _uiState.value.threadState.posts.firstOrNull { it.id == postId }?.video ?: return@launch
+            val outcome = withContext(ioDispatcher) {
+                runCatching {
+                    val displayName = queryDisplayName(contentResolver, uri)
+                    val mimeType = runCatching { contentResolver.getType(uri) }.getOrNull()
+                    val bytes = contentResolver.openInputStream(uri)?.use(VideoCaptionRules::readCapped)
+                        ?: throw IllegalStateException("Couldn't read the caption file")
+                    when (val result = VideoCaptionRules.validate(video.captions, lang, displayName, mimeType, bytes)) {
+                        is VideoCaptionRules.Result.Invalid -> Result.failure<VideoCaption>(
+                            IllegalArgumentException(result.reason.message)
+                        )
+                        is VideoCaptionRules.Result.Valid -> {
+                            val dir = File(context.filesDir, CAPTION_STAGING_DIR).apply { mkdirs() }
+                            val file = File(dir, "${UUID.randomUUID()}.vtt")
+                            file.writeBytes(bytes)
+                            Result.success(VideoCaption(lang = result.lang, vttUri = Uri.fromFile(file).toString()))
+                        }
+                    }
+                }.getOrElse { e ->
+                    if (e is CancellationException) throw e
+                    Timber.w(e, "Failed to read caption file")
+                    Result.failure(IllegalStateException("Couldn't read the caption file"))
+                }
+            }
+            outcome.fold(
+                onSuccess = { caption ->
+                    val current = _uiState.value.threadState.posts.firstOrNull { it.id == postId }?.video
+                        ?: return@fold
+                    dispatch(ComposerAction.SetVideoCaptions(postId, current.captions + caption))
+                    _uiState.update { it.copy(captionError = null) }
+                },
+                onFailure = { e -> _uiState.update { it.copy(captionError = e.message) } },
+            )
+        }
+    }
+
+    fun removeVideoCaption(postId: String, lang: String) {
+        val video = _uiState.value.threadState.posts.firstOrNull { it.id == postId }?.video ?: return
+        dispatch(ComposerAction.SetVideoCaptions(postId, video.captions.filterNot { it.lang == lang }))
+        _uiState.update { it.copy(captionError = null) }
+    }
+
+    fun clearCaptionError() {
+        _uiState.update { it.copy(captionError = null) }
+    }
+
+    private fun queryDisplayName(contentResolver: ContentResolver, uri: Uri): String? {
+        val fromProvider = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+        return fromProvider ?: uri.lastPathSegment
     }
 
     fun removeVideo(postId: String) {

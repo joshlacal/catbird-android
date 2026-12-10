@@ -4,7 +4,6 @@ import androidx.compose.material3.adaptive.Posture
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.window.core.layout.WindowSizeClass
-import androidx.window.core.layout.WindowWidthSizeClass
 import blue.catbird.feature.chat.SelectedConversation
 import blue.catbird.navigation.Routes
 import blue.catbird.navigation.TopLevelDestination
@@ -47,8 +46,10 @@ class AdaptiveNavigationTest {
 
     @Test
     fun `window width size classes identify expanded tablets`() {
-        assertTrue(WindowWidthSizeClass.EXPANDED != WindowWidthSizeClass.COMPACT)
-        assertTrue(WindowWidthSizeClass.EXPANDED != WindowWidthSizeClass.MEDIUM)
+        assertTrue(WindowSizeClass(1024, 768).isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND))
+        assertFalse(WindowSizeClass(700, 900).isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND))
+        assertTrue(WindowSizeClass(700, 900).isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND))
+        assertFalse(WindowSizeClass(360, 800).isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND))
     }
 
     @Test

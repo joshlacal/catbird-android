@@ -1,6 +1,5 @@
 package blue.catbird.util
 
-import android.net.Uri
 import java.util.Locale
 
 object LinkWarningHelper {
@@ -11,8 +10,6 @@ object LinkWarningHelper {
         "blueskyweb.zendesk.com",
         "catbird.blue",
     )
-
-    private val ALLOWED_WEB_SCHEMES = setOf("http", "https")
 
     fun isTrustedHost(host: String?): Boolean {
         if (host.isNullOrBlank()) return false
@@ -36,42 +33,15 @@ object LinkWarningHelper {
     }
 
     fun linkRequiresWarning(targetUri: String, label: String = ""): Boolean {
-        if (targetUri.isEmpty() || targetUri != targetUri.trim() || targetUri.any { it.isISOControl() }) {
-            return true
+        if (UrlSecurityValidator.hasUnsafeRawForm(targetUri)) return true
+        val uri = UrlSecurityValidator.parseOrNull(targetUri) ?: return true
+        val scheme = UrlSecurityValidator.rawSchemeOf(uri)?.lowercase(Locale.ROOT) ?: return true
+        if (scheme in UrlSecurityValidator.ACTION_SCHEMES) {
+            return !UrlSecurityValidator.hasActionTarget(uri)
         }
-        val uri = runCatching { Uri.parse(targetUri) }.getOrNull() ?: return true
-        val rawScheme = uri.scheme?.takeIf { it.isNotEmpty() } ?: return true
-        val scheme = rawScheme.lowercase(Locale.ROOT)
-
-        if (scheme == "mailto" || scheme == "tel") {
-            return uri.schemeSpecificPart?.trim().isNullOrEmpty()
-        }
-        if (scheme !in ALLOWED_WEB_SCHEMES) {
-            return true
-        }
-        if (!targetUri.startsWith("$rawScheme://")) {
-            return true
-        }
-        if (!uri.userInfo.isNullOrEmpty()) {
-            return true
-        }
-        val rawAuthority = targetUri
-            .substring(rawScheme.length + 3)
-            .substringBefore('/')
-            .substringBefore('?')
-            .substringBefore('#')
-        val encodedAuthority = uri.encodedAuthority
-        if (rawAuthority.isEmpty() ||
-            encodedAuthority.isNullOrBlank() ||
-            rawAuthority != encodedAuthority ||
-            rawAuthority.contains('%') ||
-            rawAuthority.contains('\\') ||
-            rawAuthority.contains('@')
-        ) {
-            return true
-        }
-
-        val host = uri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return true
+        val host =
+            UrlSecurityValidator.validatedWebHost(targetUri, uri, UrlSecurityValidator.LINK_WARNING)
+                ?: return true
 
         val isTrusted = isTrustedHost(host)
         val labelDomain = labelToDomain(label)

@@ -9,11 +9,13 @@ import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.window.core.layout.WindowSizeClass
-import androidx.window.core.layout.WindowWidthSizeClass
+import androidx.window.core.layout.computeWindowSizeClass
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,8 +30,8 @@ class NotificationsAdaptiveScaffoldTest {
 
     @Test
     fun scaffoldDirective_compactWidthHasSinglePartition() {
-        val windowSizeClass = WindowSizeClass.compute(360f, 800f)
-        assertEquals(WindowWidthSizeClass.COMPACT, windowSizeClass.windowWidthSizeClass)
+        val windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f)
+        assertFalse(windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND))
 
         val adaptiveInfo = androidx.compose.material3.adaptive.WindowAdaptiveInfo(
             windowSizeClass = windowSizeClass,
@@ -42,8 +44,9 @@ class NotificationsAdaptiveScaffoldTest {
 
     @Test
     fun scaffoldDirective_mediumWidthHasTwoPartitions() {
-        val windowSizeClass = WindowSizeClass.compute(700f, 900f)
-        assertEquals(WindowWidthSizeClass.MEDIUM, windowSizeClass.windowWidthSizeClass)
+        val windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(700f, 900f)
+        assertTrue(windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND))
+        assertFalse(windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND))
 
         val adaptiveInfo = androidx.compose.material3.adaptive.WindowAdaptiveInfo(
             windowSizeClass = windowSizeClass,
@@ -56,8 +59,8 @@ class NotificationsAdaptiveScaffoldTest {
 
     @Test
     fun scaffoldDirective_expandedWidthHasTwoPartitions() {
-        val windowSizeClass = WindowSizeClass.compute(1024f, 768f)
-        assertEquals(WindowWidthSizeClass.EXPANDED, windowSizeClass.windowWidthSizeClass)
+        val windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(1024f, 768f)
+        assertTrue(windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND))
 
         val adaptiveInfo = androidx.compose.material3.adaptive.WindowAdaptiveInfo(
             windowSizeClass = windowSizeClass,
@@ -94,7 +97,7 @@ class NotificationsAdaptiveScaffoldTest {
     fun notificationsNavigator_navigationAndBackClearsActivePostUri() {
         val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
             androidx.compose.material3.adaptive.WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.compute(360f, 800f),
+                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f),
                 windowPosture = androidx.compose.material3.adaptive.Posture(),
             ),
         )

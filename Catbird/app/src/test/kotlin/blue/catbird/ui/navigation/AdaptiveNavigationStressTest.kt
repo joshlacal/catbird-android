@@ -3,9 +3,7 @@ package blue.catbird.ui.navigation
 import androidx.compose.material3.adaptive.Posture
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.window.core.layout.WindowHeightSizeClass
 import androidx.window.core.layout.WindowSizeClass
-import androidx.window.core.layout.WindowWidthSizeClass
 import blue.catbird.ui.calculateAdaptiveNavigationSuiteType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

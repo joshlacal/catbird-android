@@ -49,9 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.window.core.layout.WindowHeightSizeClass
 import androidx.window.core.layout.WindowSizeClass
-import androidx.window.core.layout.WindowWidthSizeClass
 import blue.catbird.R
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
@@ -102,17 +100,20 @@ val LocalHomeViewModel = compositionLocalOf<HomeViewModel?> { null }
  * - Medium width (600dp..839dp) OR tabletop posture OR landscape phone: [NavigationSuiteType.NavigationRail] (side rail)
  * - Expanded width (>= 840dp) on tablets (non-tabletop, non-landscape phone): [NavigationSuiteType.NavigationDrawer] (persistent navigation drawer)
  */
-@Suppress("DEPRECATION")
 fun calculateAdaptiveNavigationSuiteType(adaptiveInfo: WindowAdaptiveInfo): NavigationSuiteType {
     val windowSizeClass = adaptiveInfo.windowSizeClass
     val windowPosture = adaptiveInfo.windowPosture
-    val isLandscapePhone = windowSizeClass.windowHeightSizeClass == WindowHeightSizeClass.COMPACT
+    val isLandscapePhone = !windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    val isExpandedWidth = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    val isMediumWidth =
+        !isExpandedWidth &&
+            windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
     return when {
-        windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.EXPANDED &&
+        isExpandedWidth &&
             !windowPosture.isTabletop &&
             !isLandscapePhone -> NavigationSuiteType.NavigationDrawer
-        windowSizeClass.windowWidthSizeClass == WindowWidthSizeClass.MEDIUM ||
+        isMediumWidth ||
             windowPosture.isTabletop ||
             isLandscapePhone -> NavigationSuiteType.NavigationRail
         else -> NavigationSuiteType.NavigationBar

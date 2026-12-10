@@ -17,9 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.window.core.layout.WindowHeightSizeClass
 import androidx.window.core.layout.WindowSizeClass
-import androidx.window.core.layout.WindowWidthSizeClass
 import blue.catbird.navigation.Routes
 import blue.catbird.ui.calculateEffectiveNavigationSuiteType
 import blue.catbird.ui.isFullScreenDestination

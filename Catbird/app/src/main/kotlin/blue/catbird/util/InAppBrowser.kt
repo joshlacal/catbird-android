@@ -9,8 +9,7 @@ import timber.log.Timber
 import java.util.Locale
 
 object InAppBrowser {
-    private val WEB_SCHEMES = setOf("http", "https")
-    private val ACTION_SCHEMES = setOf("mailto", "tel")
+    private val ACTION_SCHEMES = UrlSecurityValidator.ACTION_SCHEMES
 
     /**
      * Parses and validates [url] against the explicit external link scheme allowlist
@@ -18,33 +17,18 @@ object InAppBrowser {
      * control-character, empty-host, or custom-scheme URIs.
      */
     internal fun parseAllowedUri(url: String): Uri? {
-        if (url.isEmpty() || url != url.trim() || url.any { it.isISOControl() }) {
-            return null
-        }
-        val uri = runCatching { url.toUri() }.getOrNull() ?: return null
-        val rawScheme = uri.scheme?.takeIf { it.isNotEmpty() } ?: return null
+        if (UrlSecurityValidator.hasUnsafeRawForm(url)) return null
+        val uri = UrlSecurityValidator.parseOrNull(url) ?: return null
+        val rawScheme = UrlSecurityValidator.rawSchemeOf(uri) ?: return null
         val scheme = rawScheme.lowercase(Locale.ROOT)
         return when (scheme) {
-            in ACTION_SCHEMES -> {
-                if (uri.schemeSpecificPart?.trim().isNullOrEmpty()) return null
+            in UrlSecurityValidator.ACTION_SCHEMES -> {
+                if (!UrlSecurityValidator.hasActionTarget(uri)) return null
                 if (rawScheme == scheme) uri else "$scheme:${url.substring(rawScheme.length + 1)}".toUri()
             }
-            in WEB_SCHEMES -> {
-                if (!url.startsWith("$rawScheme://")) return null
-                val rawAuthority = url
-                    .substring(rawScheme.length + 3)
-                    .substringBefore('/')
-                    .substringBefore('?')
-                    .substringBefore('#')
-                val encodedAuthority = uri.encodedAuthority
-                if (rawAuthority.isEmpty() ||
-                    encodedAuthority.isNullOrBlank() ||
-                    rawAuthority != encodedAuthority ||
-                    rawAuthority.contains('\\')
-                ) {
-                    return null
-                }
-                if (uri.host.isNullOrBlank()) return null
+            in UrlSecurityValidator.IN_APP_BROWSER.allowedSchemes -> {
+                UrlSecurityValidator.validatedWebHost(url, uri, UrlSecurityValidator.IN_APP_BROWSER)
+                    ?: return null
                 if (rawScheme == scheme) uri else uri.buildUpon().scheme(scheme).build()
             }
             else -> null
