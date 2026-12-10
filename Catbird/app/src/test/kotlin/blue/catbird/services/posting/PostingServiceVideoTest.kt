@@ -398,4 +398,46 @@ class PostingServiceVideoTest {
         assertEquals(targetBlob, videoEmbed.video)
         assertEquals("Video quote caption", videoEmbed.alt)
     }
+
+    @Test
+    fun `createPost reuses the composer pre-uploaded video blob without uploading again`() = runTest {
+        val preUploaded = Blob(ref = ATProtoLink("bafkreipreuploaded"), mimeType = "video/mp4", size = 4096)
+        val capturedInputs = mutableListOf<ComAtprotoRepoCreateRecordInput>()
+        coEvery {
+            atProtoClient.com.atproto.repo.createRecord(capture(capturedInputs))
+        } returns ATProtoResponse(
+            responseCode = 200,
+            data = ComAtprotoRepoCreateRecordOutput(
+                uri = ATProtocolURI("at://did:plc:alice/app.bsky.feed.post/reuse"),
+                cid = CID("bafyrereuse")
+            )
+        )
+
+        val draft = DraftPost(
+            text = "Reused",
+            video = PostVideo(
+                uri = mockk(),
+                durationMs = 10_000L,
+                width = 1080,
+                height = 1920,
+                preUploadedBlob = preUploaded,
+            )
+        )
+
+        assertTrue(postingService.createPost(draft).isSuccess)
+        io.mockk.coVerify(exactly = 0) { atProtoClient.app.bsky.video.uploadVideo(any()) }
+        io.mockk.coVerify(exactly = 0) { atProtoClient.app.bsky.video.getUploadLimits() }
+        val postRecord = json.decodeFromJsonElement<AppBskyFeedPost>(capturedInputs.single().record)
+        assertEquals(preUploaded, (postRecord.embed as AppBskyFeedPostEmbedUnion.Video).value.video)
+    }
+
+    @Test
+    fun `video blob codec round trips full blobs and rejects legacy cid strings`() {
+        val blob = Blob(ref = ATProtoLink("bafkreiround"), mimeType = "video/mp4", size = 77)
+        assertEquals(blob, VideoBlobCodec.decode(VideoBlobCodec.encode(blob)))
+        org.junit.Assert.assertNull(VideoBlobCodec.decode("bafyblobcid"))
+        org.junit.Assert.assertNull(VideoBlobCodec.decode("null"))
+        org.junit.Assert.assertNull(VideoBlobCodec.decode(""))
+        org.junit.Assert.assertNull(VideoBlobCodec.decode("{\"mimeType\":\"video/mp4\",\"size\":0}"))
+    }
 }

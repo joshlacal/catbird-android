@@ -29,6 +29,7 @@ import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.QuoteRef
 import blue.catbird.domain.model.ReplyRef
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.feature.composer.drafts.DraftMapper
 import blue.catbird.feature.composer.drafts.DraftsPanelState
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerGif
@@ -55,6 +56,7 @@ import blue.catbird.services.media.MediaCompressor
 import blue.catbird.services.posting.PostingService
 import blue.catbird.services.posting.PublishStage
 import blue.catbird.services.posting.ThreadPublishRequest
+import blue.catbird.services.posting.VideoBlobCodec
 import blue.catbird.services.posting.VideoUploadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -305,6 +307,9 @@ class PostComposerViewModel @Inject constructor(
             if (targetUri != null && replyRef == null && quoteRef == null) {
                 fetchTargetPost(targetUri)
             }
+
+            // Video jobs do not survive process death; restart any upload left mid-pipeline.
+            reconcileVideoUploads()
 
             // Hydrate any restored quote or link previews
             _uiState.value.threadState.posts.forEach { post ->
@@ -589,9 +594,11 @@ class PostComposerViewModel @Inject constructor(
         if (isAutosave && (currentUi.isReplying || currentUi.autosaveDisabledForLimit || currentUi.isPosting)) {
             return
         }
-        val stateSnapshot = currentUi.threadState
-        if (stateSnapshot.posts.all { it.isEmpty }) return
+        if (currentUi.threadState.posts.all { it.isEmpty }) return
         if (currentUi.isSavingDraft) return
+        // Pin media keys in state so this and later autosaves reuse the same DraftMediaStore files.
+        _uiState.update { it.copy(threadState = DraftMapper.withStableLocalRefs(it.threadState)) }
+        val stateSnapshot = _uiState.value.threadState
 
         val saveJob = viewModelScope.launch {
             _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Saving) }
@@ -707,7 +714,12 @@ class PostComposerViewModel @Inject constructor(
         autosaveJob?.cancel()
         viewModelScope.launch {
             val restored = draftRepository.loadDraftState(summary)
+            // A different draft replaces every post: drop jobs that belong to the old ones.
+            videoUploadJobs.values.forEach { it.cancel() }
+            videoUploadJobs.clear()
             dispatch(ComposerAction.RestoreFromDraft(restored))
+            // Restored videos come back Idle with no job; without this Post waits forever.
+            reconcileVideoUploads()
             _uiState.update {
                 it.copy(
                     activePanel = ComposerPanel.NONE,
@@ -1384,6 +1396,24 @@ class PostComposerViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Starts the upload pipeline for every post whose video is not finished (Idle, Transcoding,
+     * Uploading, Processing) and has no live job. Restored drafts and process-restored
+     * composers otherwise leave such videos idle, and a queued publish never fires.
+     */
+    private fun reconcileVideoUploads() {
+        _uiState.value.threadState.posts.forEach { post ->
+            val video = post.video ?: return@forEach
+            val unfinished = video is ComposerVideoState.Idle ||
+                video is ComposerVideoState.Transcoding ||
+                video is ComposerVideoState.Uploading ||
+                video is ComposerVideoState.Processing
+            if (unfinished && videoUploadJobs[post.id]?.isActive != true) {
+                startVideoUpload(post.id, Uri.parse(video.uri))
+            }
+        }
+    }
+
     private fun startVideoUpload(postId: String, uri: Uri) {
         videoUploadJobs[postId]?.cancel()
         val job = viewModelScope.launch(ioDispatcher) {
@@ -1447,6 +1477,7 @@ class PostComposerViewModel @Inject constructor(
             it.video is ComposerVideoState.Transcoding || it.video is ComposerVideoState.Uploading || it.video is ComposerVideoState.Processing || it.video is ComposerVideoState.Idle
         }
         if (hasInFlightVideo) {
+            reconcileVideoUploads()
             _uiState.update { it.copy(publishQueued = true) }
             return
         }
@@ -1541,6 +1572,7 @@ class PostComposerViewModel @Inject constructor(
                 height = vid.height,
                 altText = vid.altText,
                 captions = vid.captions,
+                preUploadedBlob = VideoBlobCodec.decode(vid.blobJson),
             )
         }
         val postQuote = resolveQuoteRefForPublish(post)
@@ -1605,11 +1637,7 @@ class PostComposerViewModel @Inject constructor(
 
                     // Cleanup draft and any local draft media refs if it was loaded/autosaved
                     _uiState.value.threadState.draftId?.let { id ->
-                        val localRefs = _uiState.value.threadState.posts
-                            .flatMap { it.images }
-                            .mapNotNull { it.localRefPath }
-                            .toSet()
-                        draftRepository.delete(id, localRefs)
+                        draftRepository.delete(id, DraftMapper.localRefs(_uiState.value.threadState))
                     }
 
                     savedStateHandle.remove<String>("composerState")

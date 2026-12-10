@@ -102,7 +102,8 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
             state.updatePost(action.postId) { post ->
                 val updatedImages = post.images.map { img ->
                     if (img.id == action.imageId) {
-                        img.copy(uri = action.newUri, width = action.width, height = action.height)
+                        // New bytes: drop the draft media key so the next save stores the crop.
+                        img.copy(uri = action.newUri, width = action.width, height = action.height, localRefPath = null)
                     } else {
                         img
                     }
@@ -115,6 +116,7 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
             state.updatePost(action.postId) { post ->
                 post.copy(
                     video = action.video,
+                    videoLocalRefPath = null,
                     images = emptyList(),
                     gif = null,
                 )
@@ -145,7 +147,7 @@ fun composerReduce(state: ComposerThreadState, action: ComposerAction): Composer
                 } else {
                     post.labels
                 }
-                post.copy(video = null, labels = newLabels)
+                post.copy(video = null, videoLocalRefPath = null, labels = newLabels)
             }.copy(isDirty = true)
         }
 
