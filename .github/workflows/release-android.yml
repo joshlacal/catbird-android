@@ -6,20 +6,15 @@ name: Release Android
 # Google Play Store upload is intentionally omitted until the Android release
 # signing/distribution owner decision (ctl #56) is finalized.
 
+# Production signing only ever happens for a pushed v*.*.* tag, inside the
+# protected `android-release` environment (required reviewers + tag-only
+# deployment rule, configured in repository settings). The CATBIRD_RELEASE_*
+# secrets live in that environment, not at repository level. Manual dry runs
+# use release-android-dry-run.yml, which has no access to them.
 on:
   push:
     tags:
       - "v*.*.*"
-  workflow_dispatch:
-    inputs:
-      version_name:
-        description: "Release versionName (e.g. 1.2.0) for dry-run packaging"
-        required: true
-        type: string
-      version_code:
-        description: "Positive integer versionCode (e.g. 10200)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -46,6 +41,7 @@ jobs:
   build-release:
     name: Build Signed Android AAB & APK
     needs: [verify-android-ci, verify-secret-hygiene]
+    environment: android-release
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -67,43 +63,27 @@ jobs:
       - name: Derive and validate release version
         id: version
         env:
-          EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
-          INPUT_VERSION_NAME: ${{ inputs.version_name }}
-          INPUT_VERSION_CODE: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
           python3 - << 'PY' >> "$GITHUB_OUTPUT"
           import os, re, sys
 
-          event = os.environ["EVENT_NAME"]
           semver_re = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$")
-
-          if event == "workflow_dispatch":
-              version_name = os.environ.get("INPUT_VERSION_NAME", "").strip().lstrip("v")
-              version_code_raw = os.environ.get("INPUT_VERSION_CODE", "").strip()
-              m = semver_re.fullmatch(version_name)
-              if not m:
-                  sys.exit(f"Invalid version_name '{version_name}': expected SemVer X.Y.Z[-prerelease]")
-              if not version_code_raw.isdigit() or int(version_code_raw) <= 0:
-                  sys.exit(f"Invalid version_code '{version_code_raw}': expected positive integer")
-              version_code = int(version_code_raw)
-              is_prerelease = bool(m.group(4))
-          else:
-              ref_name = os.environ.get("REF_NAME", "").strip()
-              if not ref_name.startswith("v"):
-                  sys.exit(f"Tag '{ref_name}' must start with 'v'")
-              version_name = ref_name[1:]
-              m = semver_re.fullmatch(version_name)
-              if not m:
-                  sys.exit(f"Tag '{ref_name}' does not match SemVer vX.Y.Z[-prerelease]")
-              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
-              if minor >= 100 or patch >= 100:
-                  sys.exit(f"Tag '{ref_name}' minor/patch must be < 100 for deterministic versionCode encoding")
-              version_code = major * 10000 + minor * 100 + patch
-              if version_code <= 0:
-                  sys.exit(f"Derived versionCode must be > 0, got {version_code}")
-              is_prerelease = bool(m.group(4))
+          ref_name = os.environ.get("REF_NAME", "").strip()
+          if not ref_name.startswith("v"):
+              sys.exit(f"Tag '{ref_name}' must start with 'v'")
+          version_name = ref_name[1:]
+          m = semver_re.fullmatch(version_name)
+          if not m:
+              sys.exit(f"Tag '{ref_name}' does not match SemVer vX.Y.Z[-prerelease]")
+          major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+          if minor >= 100 or patch >= 100:
+              sys.exit(f"Tag '{ref_name}' minor/patch must be < 100 for deterministic versionCode encoding")
+          version_code = major * 10000 + minor * 100 + patch
+          if version_code <= 0:
+              sys.exit(f"Derived versionCode must be > 0, got {version_code}")
+          is_prerelease = bool(m.group(4))
 
           print(f"version_name={version_name}")
           print(f"version_code={version_code}")
@@ -264,6 +244,7 @@ jobs:
     name: Attest SLSA Provenance & Publish GitHub Release
     needs: build-release
     if: startsWith(github.ref, 'refs/tags/v')
+    environment: android-release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
