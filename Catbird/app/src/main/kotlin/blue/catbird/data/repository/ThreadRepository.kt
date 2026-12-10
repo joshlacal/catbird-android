@@ -254,7 +254,15 @@ class ThreadRepositoryImpl @Inject constructor(
 private fun AppBskyUnspeccedGetPostThreadV2ThreadItem.toThreadItemV2(): ThreadItemV2 =
   when (val v = value) {
     is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemPost ->
-      ThreadItemV2(uri = uri.value, depth = depth.toThreadDepth(), post = v.value.post)
+      ThreadItemV2(
+        uri = uri.value,
+        depth = depth.toThreadDepth(),
+        post = v.value.post,
+        mutedByViewer = v.value.mutedByViewer,
+        hiddenByThreadgate = v.value.hiddenByThreadgate,
+        moreReplies = v.value.moreReplies.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+        moreParents = v.value.moreParents,
+      )
     is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemBlocked ->
       ThreadItemV2(uri = uri.value, depth = depth.toThreadDepth(), post = null, isBlocked = true)
     is AppBskyUnspeccedGetPostThreadV2ThreadItemValueUnion.ThreadItemNotFound ->

@@ -25,7 +25,15 @@ import blue.catbird.petrel.generated.AppBskyGraphGetListParameters
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -140,5 +148,127 @@ class SavedFeedsHydratorTest {
         val result = hydrator.hydrate(saved).getOrThrow()
         assertEquals(1, result.size)
         assertEquals("Following", result[0].displayName)
+    }
+
+    // --- Stitch insight d72eece1: bounded parallel hydration with in-flight dedupe ---
+
+    private val active = AtomicInteger(0)
+    private val maxActive = AtomicInteger(0)
+    private val genCalls = AtomicInteger(0)
+    private val listCalls = AtomicInteger(0)
+
+    private suspend fun <T> tracked(counter: AtomicInteger, block: () -> T): T {
+        counter.incrementAndGet()
+        val now = active.incrementAndGet()
+        maxActive.accumulateAndGet(now) { a, b -> maxOf(a, b) }
+        try {
+            delay(CALL_MS)
+            return block()
+        } finally {
+            active.decrementAndGet()
+        }
+    }
+
+    private fun feedUri(i: Int) = "at://did:plc:1/app.bsky.feed.generator/f$i"
+    private fun listUri(i: Int) = "at://did:plc:2/app.bsky.graph.list/l$i"
+
+    private fun stubNetwork(failingList: String? = null) {
+        coEvery { client.app.bsky.feed.getFeedGenerators(any()) } coAnswers {
+            val params = secondArg<AppBskyFeedGetFeedGeneratorsParameters>()
+            tracked(genCalls) {
+                ATProtoResponse(
+                    responseCode = 200,
+                    data = AppBskyFeedGetFeedGeneratorsOutput(
+                        feeds = params.feeds.map { mockGenView(it.value, "Gen ${it.value.substringAfterLast('/')}") },
+                    ),
+                )
+            }
+        }
+        coEvery { client.app.bsky.graph.getList(any()) } coAnswers {
+            val params = secondArg<AppBskyGraphGetListParameters>()
+            tracked(listCalls) {
+                if (params.list.value == failingList) throw RuntimeException("boom")
+                ATProtoResponse(
+                    responseCode = 200,
+                    data = AppBskyGraphGetListOutput(
+                        list = mockListView(params.list.value, "List ${params.list.value.substringAfterLast('/')}"),
+                        items = emptyList(),
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `chunks and lists hydrate in a bounded parallel wave preserving order and isolating errors`() = runTest {
+        stubNetwork(failingList = listUri(2))
+        val hydrator = SavedFeedsHydrator(client, prefsRepo)
+        // 30 feeds -> 2 chunks, plus 6 lists = 8 calls.
+        val feeds = (0 until 30).map { SavedFeed("f$it", SavedFeedType.FEED, feedUri(it), pinned = true) }
+        val lists = (0 until 6).map { SavedFeed("l$it", SavedFeedType.LIST, listUri(it), pinned = true) }
+        val saved = (lists.take(3) + feeds + lists.drop(3))
+
+        val start = currentTime
+        val result = hydrator.hydrate(saved).getOrThrow()
+        val elapsed = currentTime - start
+
+        assertEquals(2, genCalls.get())
+        assertEquals(6, listCalls.get())
+        assertEquals(4, maxActive.get()) // bounded at 4, and actually parallel
+        assertEquals(2 * CALL_MS, elapsed) // 8 calls / 4 permits = 2 waves, not 8 serial calls
+        val expectedUris = saved.map { it.value }.filterNot { it == listUri(2) }
+        assertEquals(expectedUris, result.map { it.uri })
+        assertTrue(result.none { it.uri == listUri(2) })
+    }
+
+    @Test
+    fun `concurrent overlapping hydrate calls share one request per uri`() = runTest {
+        stubNetwork()
+        val hydrator = SavedFeedsHydrator(client, prefsRepo)
+        val saved = listOf(
+            SavedFeed("f0", SavedFeedType.FEED, feedUri(0), pinned = true),
+            SavedFeed("l0", SavedFeedType.LIST, listUri(0), pinned = true),
+            SavedFeed("l0dup", SavedFeedType.LIST, listUri(0), pinned = false),
+        )
+
+        val results = (0 until 3).map { async { hydrator.hydrate(saved).getOrThrow() } }.awaitAll()
+
+        assertEquals(1, genCalls.get())
+        assertEquals(1, listCalls.get())
+        results.forEach { r ->
+            assertEquals(listOf("Gen f0", "List l0", "List l0"), r.map { it.displayName })
+        }
+        // Cached afterwards: no further requests.
+        hydrator.hydrate(saved).getOrThrow()
+        assertEquals(1, genCalls.get())
+        assertEquals(1, listCalls.get())
+    }
+
+    @Test
+    fun `cancelling a hydrate mid-flight cancels it and releases the in-flight claim`() = runTest {
+        stubNetwork()
+        val hydrator = SavedFeedsHydrator(client, prefsRepo)
+        val saved = listOf(SavedFeed("l0", SavedFeedType.LIST, listUri(0), pinned = true))
+
+        var completed = false
+        val job = launch {
+            hydrator.hydrate(saved)
+            completed = true
+        }
+        runCurrent()
+        assertEquals(1, active.get()) // getList is suspended
+        job.cancel()
+        advanceTimeBy(10 * CALL_MS)
+        assertTrue(job.isCancelled)
+        assertEquals(false, completed)
+
+        // The claim was released, so a later caller fetches instead of awaiting forever.
+        val result = hydrator.hydrate(saved).getOrThrow()
+        assertEquals(listOf(listUri(0)), result.map { it.uri })
+        assertEquals(2, listCalls.get())
+    }
+
+    private companion object {
+        const val CALL_MS = 100L
     }
 }

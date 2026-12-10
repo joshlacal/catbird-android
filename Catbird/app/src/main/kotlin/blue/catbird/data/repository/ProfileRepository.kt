@@ -152,14 +152,13 @@ class ProfileRepositoryImpl @Inject constructor(
         response.data?.did?.toString() ?: throw IllegalStateException("resolveHandle returned no DID")
     }
 
+    /** Same handle/DID normalization for every actor-taking endpoint (trimmed handle, DID w/o fragment). */
+    private fun normalizeActor(actor: String): String =
+        if (actor.startsWith("did:", ignoreCase = true)) MlsSdkManager.stripDidFragment(actor) else actor.trim()
+
     override suspend fun getProfile(actor: String): Result<ProfileDetailed> = runCatching {
-        val normalizedActor = if (actor.startsWith("did:", ignoreCase = true)) {
-            MlsSdkManager.stripDidFragment(actor)
-        } else {
-            actor.trim()
-        }
         val response = atProtoClient.app.bsky.actor.getProfile(
-            AppBskyActorGetProfileParameters(actor = ATIdentifier.parse(normalizedActor))
+            AppBskyActorGetProfileParameters(actor = ATIdentifier.parse(normalizeActor(actor)))
         )
         if (response.responseCode !in 200..299) {
             throw IllegalStateException("getProfile failed with HTTP ${response.responseCode}")
@@ -175,7 +174,7 @@ class ProfileRepositoryImpl @Inject constructor(
     ): Result<FeedPage> = runCatching {
         val response = atProtoClient.app.bsky.feed.getAuthorFeed(
             AppBskyFeedGetAuthorFeedParameters(
-                actor = ATIdentifier.parse(actor),
+                actor = ATIdentifier.parse(normalizeActor(actor)),
                 limit = 30,
                 cursor = cursor,
                 filter = filter,

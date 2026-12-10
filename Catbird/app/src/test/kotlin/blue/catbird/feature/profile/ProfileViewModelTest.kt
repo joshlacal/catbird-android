@@ -8,9 +8,11 @@ import blue.catbird.data.prefs.model.BskyPreferences
 import blue.catbird.data.prefs.model.FeedViewPrefs
 import blue.catbird.data.prefs.model.ModerationPrefs
 import blue.catbird.data.prefs.model.ThreadViewPrefs
+import blue.catbird.data.repository.ActivitySubscriptionRepository
 import blue.catbird.data.repository.LabelerRepository
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.FeedPost
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -58,6 +61,7 @@ class ProfileViewModelTest {
     private val postInteractionService: PostInteractionService = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val liveStatusResolver = LiveStatusResolver()
+    private val activitySubscriptionRepository: ActivitySubscriptionRepository = mockk()
 
     private fun mockPreferences() = BskyPreferences(
         moderationPrefs = ModerationPrefs(
@@ -152,6 +156,7 @@ class ProfileViewModelTest {
             postInteractionService = postInteractionService,
             sessionManager = sessionManager,
             liveStatusResolver = liveStatusResolver,
+            activitySubscriptionRepository = activitySubscriptionRepository,
         )
 
         backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
@@ -163,6 +168,197 @@ class ProfileViewModelTest {
         advanceUntilIdle()
 
         assertTrue(vm.uiState.value.profile?.isFollowing ?: false)
+    }
+
+    // --- Stitch insight 6c12009a: profile + first posts page in one parallel round trip ---
+
+    private fun newVm(actor: String) = ProfileViewModel(
+        savedStateHandle = SavedStateHandle(mapOf("did" to actor)),
+        profileRepository = profileRepository,
+        labelerRepository = labelerRepository,
+        listRepository = listRepository,
+        preferencesRepository = preferencesRepository,
+        moderationEngine = moderationEngine,
+        postShadowManager = postShadowManager,
+        profileShadowManager = profileShadowManager,
+        postInteractionService = postInteractionService,
+        sessionManager = sessionManager,
+        liveStatusResolver = liveStatusResolver,
+        activitySubscriptionRepository = activitySubscriptionRepository,
+    )
+
+    @Test
+    fun `handle route fetches profile and posts in parallel without resolving the handle`() = runTest {
+        val handle = "alice.bsky.social"
+        val did = "did:plc:alice"
+        every { sessionManager.getSession() } returns SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+        var inFlight = 0
+        var maxInFlight = 0
+        coEvery { profileRepository.getProfile(handle) } coAnswers {
+            inFlight++; maxInFlight = maxOf(maxInFlight, inFlight)
+            kotlinx.coroutines.delay(100); inFlight--
+            Result.success(makeProfile(did))
+        }
+        coEvery { profileRepository.getAuthorFeed(handle, any(), null, true) } coAnswers {
+            inFlight++; maxInFlight = maxOf(maxInFlight, inFlight)
+            kotlinx.coroutines.delay(100); inFlight--
+            Result.success(FeedPage(emptyList(), "c1", true))
+        }
+
+        val start = currentTime
+        val vm = newVm(handle)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+        advanceUntilIdle()
+
+        assertEquals(2, maxInFlight)
+        assertEquals(100L, currentTime - start) // one round trip, not 2-3 sequential ones
+        coVerify(exactly = 0) { profileRepository.resolveHandle(any()) }
+        assertEquals(did, vm.uiState.value.profile?.did)
+        assertEquals(ProfileTab.POSTS, vm.uiState.value.selectedTab)
+        assertEquals(true, vm.uiState.value.tabHasMore[ProfileTab.POSTS])
+        assertEquals(false, vm.uiState.value.tabLoadStates[ProfileTab.POSTS])
+    }
+
+    @Test
+    fun `posts failure does not affect the profile result`() = runTest {
+        val did = "did:plc:blocked"
+        coEvery { profileRepository.getProfile(did) } returns Result.success(makeProfile(did))
+        coEvery { profileRepository.getAuthorFeed(did, any(), any(), any()) } returns Result.failure(IllegalStateException("blocked"))
+
+        val vm = newVm(did)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+        advanceUntilIdle()
+
+        assertEquals(did, vm.uiState.value.profile?.did)
+        assertEquals(null, vm.uiState.value.error)
+        assertEquals(false, vm.uiState.value.tabLoadStates[ProfileTab.POSTS])
+    }
+
+    @Test
+    fun `unresolvable handle still reports a resolve error`() = runTest {
+        val handle = "nobody.invalid"
+        coEvery { profileRepository.getProfile(handle) } returns Result.failure(IllegalStateException("HTTP 400"))
+        coEvery { profileRepository.resolveHandle(handle) } returns Result.failure(IllegalStateException("no"))
+        coEvery { profileRepository.getAuthorFeed(any(), any(), any(), any()) } returns Result.success(FeedPage(emptyList(), null, true))
+
+        val vm = newVm(handle)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.isResolveError)
+        assertEquals("Could not resolve handle: $handle", vm.uiState.value.error)
+        assertEquals(false, vm.uiState.value.tabLoadStates[ProfileTab.POSTS])
+        assertEquals(null, vm.uiState.value.tabHasMore[ProfileTab.POSTS]) // speculative page dropped
+    }
+
+    @Test
+    fun `stale posts page from a superseded load is dropped`() = runTest {
+        val did = "did:plc:target"
+        coEvery { profileRepository.getProfile(did) } returns Result.success(makeProfile(did))
+        var call = 0
+        coEvery { profileRepository.getAuthorFeed(did, any(), null, true) } coAnswers {
+            call++
+            if (call == 1) {
+                kotlinx.coroutines.delay(500)
+                Result.success(FeedPage(emptyList(), "stale", true))
+            } else {
+                kotlinx.coroutines.delay(10)
+                Result.success(FeedPage(emptyList(), null, false))
+            }
+        }
+
+        val vm = newVm(did)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+        testScheduler.advanceTimeBy(50)
+        vm.loadProfile() // reload while the first posts request is still in flight
+        advanceUntilIdle()
+
+        assertEquals(2, call)
+        assertEquals(false, vm.uiState.value.tabHasMore[ProfileTab.POSTS])
+        assertEquals(false, vm.uiState.value.tabLoadStates[ProfileTab.POSTS])
+    }
+
+    @Test
+    fun `labeler profile drops speculative posts and opens Labels`() = runTest {
+        val did = "did:plc:labeler"
+        val labeler = makeProfile(did).copy(associated = ProfileAssociated(isLabeler = true))
+        coEvery { profileRepository.getProfile(did) } returns Result.success(labeler)
+        coEvery { labelerRepository.getLabelerDetails(did) } returns Result.failure(IllegalStateException("n/a"))
+        coEvery { profileRepository.getAuthorFeed(did, any(), any(), any()) } coAnswers {
+            kotlinx.coroutines.delay(1_000)
+            Result.success(FeedPage(emptyList(), "c", true))
+        }
+
+        val vm = newVm(did)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+        advanceUntilIdle()
+
+        assertEquals(ProfileTab.LABELS, vm.uiState.value.selectedTab)
+        assertEquals(null, vm.uiState.value.tabHasMore[ProfileTab.POSTS])
+        assertEquals(false, vm.uiState.value.tabLoadStates[ProfileTab.POSTS])
+    }
+
+    // --- Stitch insight 5aa4e36d: activity subscriptions ---
+
+    @Test
+    fun `activity subscription eligibility follows the account declaration`() {
+        val following = makeProfile("did:plc:x").copy(viewer = ProfileViewerState(following = "at://f"))
+        val notFollowing = makeProfile("did:plc:x")
+        val mutual = following.copy(viewer = following.viewer.copy(followedBy = "at://fb"))
+        fun allow(p: ProfileDetailed, v: String?) = p.copy(associated = ProfileAssociated(allowSubscriptions = v))
+
+        assertTrue(canSubscribeToActivity(allow(following, null), isMe = false, hasSession = true))
+        assertTrue(canSubscribeToActivity(allow(following, "followers"), isMe = false, hasSession = true))
+        assertFalse(canSubscribeToActivity(allow(notFollowing, "followers"), isMe = false, hasSession = true))
+        assertFalse(canSubscribeToActivity(allow(following, "mutuals"), isMe = false, hasSession = true))
+        assertTrue(canSubscribeToActivity(allow(mutual, "mutuals"), isMe = false, hasSession = true))
+        assertFalse(canSubscribeToActivity(allow(mutual, "none"), isMe = false, hasSession = true))
+        assertFalse("own profile", canSubscribeToActivity(following, isMe = true, hasSession = true))
+        assertFalse("signed out", canSubscribeToActivity(following, isMe = false, hasSession = false))
+        assertFalse(
+            "blocked",
+            canSubscribeToActivity(following.copy(viewer = following.viewer.copy(blocking = "at://b")), isMe = false, hasSession = true),
+        )
+    }
+
+    private fun subscribableVm(did: String): ProfileViewModel {
+        every { sessionManager.getSession() } returns SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+        val profile = makeProfile(did).copy(viewer = ProfileViewerState(following = "at://f"))
+        coEvery { profileRepository.getProfile(did) } returns Result.success(profile)
+        coEvery { profileRepository.getAuthorFeed(did, any(), any(), any()) } returns Result.success(FeedPage(emptyList(), null, false))
+        return newVm(did)
+    }
+
+    @Test
+    fun `saving an activity subscription updates the profile viewer state`() = runTest {
+        val did = "did:plc:creator"
+        val sub = ActivitySubscription(post = true, reply = false)
+        coEvery { activitySubscriptionRepository.setSubscription(did, sub) } returns Result.success(sub)
+        val vm = subscribableVm(did)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canSubscribeToActivity)
+
+        vm.setActivitySubscription(sub)
+        advanceUntilIdle()
+
+        assertEquals(sub, vm.uiState.value.profile?.viewer?.activitySubscription)
+        coVerify(exactly = 1) { activitySubscriptionRepository.setSubscription(did, sub) }
+    }
+
+    @Test
+    fun `failed activity subscription save rolls back`() = runTest {
+        val did = "did:plc:creator2"
+        val sub = ActivitySubscription(post = true, reply = true)
+        coEvery { activitySubscriptionRepository.setSubscription(did, sub) } returns Result.failure(IllegalStateException("500"))
+        val vm = subscribableVm(did)
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+        advanceUntilIdle()
+
+        vm.setActivitySubscription(sub)
+        advanceUntilIdle()
+
+        assertEquals(null, vm.uiState.value.profile?.viewer?.activitySubscription)
     }
 
     private fun makeProfile(did: String) = ProfileDetailed(

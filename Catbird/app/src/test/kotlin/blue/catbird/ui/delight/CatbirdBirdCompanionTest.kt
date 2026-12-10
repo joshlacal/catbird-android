@@ -561,4 +561,34 @@ class CatbirdBirdCompanionTest {
         assertEquals(0, directPeep)
         assertFalse(motionState.isPetting)
     }
+
+    @Test
+    fun idleBreathing_doesNotRecomposeEveryFrame() {
+        // Stitch insight 103f8896: breathing/posture values are read in graphicsLayer, not composition.
+        var recompositions = 0
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionOverride provides false,
+                LocalCatbirdFeedback provides RecordingFeedback(),
+            ) {
+                CatbirdTheme {
+                    CatbirdBirdCompanionInternal(
+                        size = 72.dp,
+                        role = BirdRole.COMPANION,
+                        mood = BirdMood.NEUTRAL,
+                        sleepyDelayMs = 60_000L,
+                        onRecomposed = { recompositions += 1 },
+                    )
+                }
+            }
+        }
+        // Let the greet hop settle; the first organic blink is >= 3.2 s away.
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        val before = recompositions
+        // ~2 s of idle breathing = ~120 frames; every frame used to recompose the subtree.
+        composeRule.mainClock.advanceTimeBy(2_000L)
+        val idleRecompositions = recompositions - before
+        assertTrue("Expected no per-frame recomposition, got $idleRecompositions", idleRecompositions <= 2)
+    }
 }

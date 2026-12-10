@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -280,7 +284,9 @@ internal fun CatbirdBirdCompanionInternal(
     nowMsProvider: () -> Long = { SystemClock.elapsedRealtime() },
     onPoseChanged: ((BirdSpritePose) -> Unit)? = null,
     onEscalatedDoubleHop: (() -> Unit)? = null,
+    onRecomposed: (() -> Unit)? = null,
 ) {
+    onRecomposed?.let { SideEffect(it) }
     val context = LocalContext.current
     val density = LocalDensity.current
     val reduceMotion = rememberReduceMotionEnabled()
@@ -295,6 +301,8 @@ internal fun CatbirdBirdCompanionInternal(
     BirdCompanionLifecycleEffects(motionState, role, mood, reduceMotion, sizePx, sleepyDelayMs)
 
     val effectiveSleepy = !reduceMotion && (mood == BirdMood.SLEEPY || motionState.isAutoSleepy)
+    // Animated values stay State holders and are read only inside graphicsLayer below, so idle
+    // breathing / posture springs update the layer without recomposing this subtree each frame.
     val breathingScale = rememberBirdBreathingScale(reduceMotion, effectiveSleepy)
     val posture =
         rememberBirdPostureTransforms(
@@ -349,9 +357,11 @@ internal fun CatbirdBirdCompanionInternal(
                     }.graphicsLayer {
                         clip = false
                         translationY = if (reduceMotion) 0f else motionState.hopOffsetY.value
-                        scaleX = if (reduceMotion) 1f else breathingScale * posture.scaleX * motionState.impulseScaleX.value
-                        scaleY = if (reduceMotion) 1f else breathingScale * posture.scaleY * motionState.impulseScaleY.value
-                        rotationZ = if (reduceMotion) 0f else posture.tiltDeg + motionState.impulseRotationZ.value
+                        scaleX =
+                            if (reduceMotion) 1f else breathingScale.value * posture.scaleX.value * motionState.impulseScaleX.value
+                        scaleY =
+                            if (reduceMotion) 1f else breathingScale.value * posture.scaleY.value * motionState.impulseScaleY.value
+                        rotationZ = if (reduceMotion) 0f else posture.tiltDeg.value + motionState.impulseRotationZ.value
                     },
         )
     }
@@ -387,39 +397,43 @@ private fun rememberBirdGestureCallbacks(
     val currentView by rememberUpdatedState(view)
     val currentNowMs by rememberUpdatedState(nowMsProvider)
 
-    return BirdGestureCallbacks(
-        onPoke = {
-            BirdGestureHandler.performPoke(
-                motionState = motionState,
-                scope = scope,
-                sizePx = sizePx,
-                nowMs = currentNowMs(),
-                feedback = currentFeedback,
-                hapticView = if (currentHapticsDisabled) null else currentView,
-                hapticHelper = currentHapticHelper,
-                onEscalated = currentOnEscalated,
-                onPoke = currentOnPoke,
-            )
-        },
-        onWake = { motionState.noteTouchAndWake(scope) },
-        onPurr = {
-            currentFeedback.performPetPurr(
-                view = if (currentHapticsDisabled) null else currentView,
-                hapticHelper = currentHapticHelper,
-            )
-        },
-        onPetReleasePeep = {
-            motionState.interactionCounter += 1
-            val sound =
-                currentFeedback.play(
-                    moment = FeedbackMoment.BIRD_POKE,
+    // Memoized: rebuilt only when the captured motion state, scope or size change; everything
+    // else is read through rememberUpdatedState at call time.
+    return remember(motionState, scope, sizePx) {
+        BirdGestureCallbacks(
+            onPoke = {
+                BirdGestureHandler.performPoke(
+                    motionState = motionState,
+                    scope = scope,
+                    sizePx = sizePx,
+                    nowMs = currentNowMs(),
+                    feedback = currentFeedback,
+                    hapticView = if (currentHapticsDisabled) null else currentView,
+                    hapticHelper = currentHapticHelper,
+                    onEscalated = currentOnEscalated,
+                    onPoke = currentOnPoke,
+                )
+            },
+            onWake = { motionState.noteTouchAndWake(scope) },
+            onPurr = {
+                currentFeedback.performPetPurr(
                     view = if (currentHapticsDisabled) null else currentView,
                     hapticHelper = currentHapticHelper,
                 )
-            motionState.flashChirp(scope, sound?.chirpDurationMs ?: BirdSound.DEFAULT_CHIRP_DURATION_MS)
-        },
-        nowMs = { currentNowMs() },
-    )
+            },
+            onPetReleasePeep = {
+                motionState.interactionCounter += 1
+                val sound =
+                    currentFeedback.play(
+                        moment = FeedbackMoment.BIRD_POKE,
+                        view = if (currentHapticsDisabled) null else currentView,
+                        hapticHelper = currentHapticHelper,
+                    )
+                motionState.flashChirp(scope, sound?.chirpDurationMs ?: BirdSound.DEFAULT_CHIRP_DURATION_MS)
+            },
+            nowMs = { currentNowMs() },
+        )
+    }
 }
 
 @Composable
@@ -463,8 +477,8 @@ private fun BirdCompanionLifecycleEffects(
 private fun rememberBirdBreathingScale(
     reduceMotion: Boolean,
     effectiveSleepy: Boolean,
-): Float {
-    if (reduceMotion) return 1.0f
+): State<Float> {
+    if (reduceMotion) return remember { mutableFloatStateOf(1.0f) }
     val infiniteTransition = rememberInfiniteTransition(label = "bird_breathing")
     val halfCycle =
         if (effectiveSleepy) {
@@ -472,7 +486,7 @@ private fun rememberBirdBreathingScale(
         } else {
             BirdCompanionDefaults.BREATHING_HALF_CYCLE_MS
         }
-    val animated by infiniteTransition.animateFloat(
+    return infiniteTransition.animateFloat(
         initialValue = BirdCompanionDefaults.BREATHING_MIN_SCALE,
         targetValue = BirdCompanionDefaults.BREATHING_MAX_SCALE,
         animationSpec =
@@ -482,28 +496,38 @@ private fun rememberBirdBreathingScale(
             ),
         label = "bird_breathing_scale",
     )
-    return animated
 }
+
+/** Posture spring values as State holders; read them in a draw/layer lambda, not in composition. */
+@Stable
+private class BirdPostureStates(
+    val tiltDeg: State<Float>,
+    val scaleX: State<Float>,
+    val scaleY: State<Float>,
+)
 
 @Composable
 private fun rememberBirdPostureTransforms(
     target: BirdPostureTarget,
     useSlowTiltSpring: Boolean,
-): BirdPostureTarget {
-    val tilt by animateFloatAsState(
-        targetValue = target.tiltDeg,
-        animationSpec = if (useSlowTiltSpring) CatbirdMotion.spatialSlow() else CatbirdMotion.enter(),
-        label = "bird_ambient_tilt",
-    )
-    val scaleX by animateFloatAsState(
-        targetValue = target.scaleX,
-        animationSpec = CatbirdMotion.enter(),
-        label = "bird_posture_scale_x",
-    )
-    val scaleY by animateFloatAsState(
-        targetValue = target.scaleY,
-        animationSpec = CatbirdMotion.enter(),
-        label = "bird_posture_scale_y",
-    )
-    return BirdPostureTarget(tiltDeg = tilt, scaleX = scaleX, scaleY = scaleY)
+): BirdPostureStates {
+    val tilt =
+        animateFloatAsState(
+            targetValue = target.tiltDeg,
+            animationSpec = if (useSlowTiltSpring) CatbirdMotion.spatialSlow() else CatbirdMotion.enter(),
+            label = "bird_ambient_tilt",
+        )
+    val scaleX =
+        animateFloatAsState(
+            targetValue = target.scaleX,
+            animationSpec = CatbirdMotion.enter(),
+            label = "bird_posture_scale_x",
+        )
+    val scaleY =
+        animateFloatAsState(
+            targetValue = target.scaleY,
+            animationSpec = CatbirdMotion.enter(),
+            label = "bird_posture_scale_y",
+        )
+    return remember(tilt, scaleX, scaleY) { BirdPostureStates(tilt, scaleX, scaleY) }
 }
