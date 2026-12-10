@@ -60,35 +60,13 @@ jobs:
           path: android
           persist-credentials: false
 
+      # Monotonic versionCode across alpha/beta/rc/final; rules and tests in
+      # Catbird/scripts/derive_release_version.py.
       - name: Derive and validate release version
         id: version
         env:
           REF_NAME: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          python3 - << 'PY' >> "$GITHUB_OUTPUT"
-          import os, re, sys
-
-          semver_re = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$")
-          ref_name = os.environ.get("REF_NAME", "").strip()
-          if not ref_name.startswith("v"):
-              sys.exit(f"Tag '{ref_name}' must start with 'v'")
-          version_name = ref_name[1:]
-          m = semver_re.fullmatch(version_name)
-          if not m:
-              sys.exit(f"Tag '{ref_name}' does not match SemVer vX.Y.Z[-prerelease]")
-          major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
-          if minor >= 100 or patch >= 100:
-              sys.exit(f"Tag '{ref_name}' minor/patch must be < 100 for deterministic versionCode encoding")
-          version_code = major * 10000 + minor * 100 + patch
-          if version_code <= 0:
-              sys.exit(f"Derived versionCode must be > 0, got {version_code}")
-          is_prerelease = bool(m.group(4))
-
-          print(f"version_name={version_name}")
-          print(f"version_code={version_code}")
-          print(f"is_prerelease={'true' if is_prerelease else 'false'}")
-          PY
+        run: python3 android/Catbird/scripts/derive_release_version.py --tag "$REF_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Read pinned sibling revisions
         id: deps
