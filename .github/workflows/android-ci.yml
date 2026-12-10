@@ -144,6 +144,9 @@ jobs:
           path: PetrelCatbird
           persist-credentials: false
 
+      - name: Provision verified MLS JNI libraries
+        uses: ./android/.github/actions/provision-mls-jnilibs
+
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -224,6 +227,9 @@ jobs:
           ref: ${{ steps.deps.outputs.petrelcatbird_revision }}
           path: PetrelCatbird
           persist-credentials: false
+
+      - name: Provision verified MLS JNI libraries
+        uses: ./android/.github/actions/provision-mls-jnilibs
 
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
@@ -344,6 +350,9 @@ jobs:
           cargo build --release --lib --locked
           mkdir -p "${{ github.workspace }}/android/Catbird/mlsffi/build/host-jna/linux-x86-64"
           cp target/release/libcatbird_mls.so "${{ github.workspace }}/android/Catbird/mlsffi/build/host-jna/linux-x86-64/libcatbird_mls.so"
+
+      - name: Provision verified MLS JNI libraries
+        uses: ./android/.github/actions/provision-mls-jnilibs
 
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0

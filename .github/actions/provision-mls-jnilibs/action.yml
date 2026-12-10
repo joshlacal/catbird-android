@@ -1,0 +1,33 @@
+name: Provision MLS JNI libraries
+description: >-
+  Restores or downloads the four prebuilt libcatbird_mls.so ABI libraries for the
+  committed mlsffi/native-packaged-manifest.json and verifies every byte against
+  it (Catbird/mlsffi/mls_jni_bundle.py). Fails closed when the release bundle for
+  the manifest's build_id is missing or does not match.
+
+inputs:
+  catbird-dir:
+    description: Path to the Gradle root (the directory holding mlsffi/).
+    required: false
+    default: android/Catbird
+  use-cache:
+    description: Restore/save the verified libraries with actions/cache ("true"/"false").
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Restore cached MLS JNI libraries
+      if: inputs.use-cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.catbird-dir }}/mlsffi/src/main/jniLibs
+        key: mls-jnilibs-${{ hashFiles(format('{0}/mlsffi/native-packaged-manifest.json', inputs.catbird-dir)) }}
+
+    # Runs on cache hits too: a restored entry is re-verified against the
+    # committed manifest and replaced from the release when it differs.
+    - name: Fetch and verify MLS JNI bundle
+      shell: bash
+      working-directory: ${{ inputs.catbird-dir }}/mlsffi
+      run: python3 mls_jni_bundle.py fetch
