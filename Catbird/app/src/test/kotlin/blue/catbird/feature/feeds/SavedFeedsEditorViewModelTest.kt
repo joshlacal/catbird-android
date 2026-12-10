@@ -94,4 +94,34 @@ class SavedFeedsEditorViewModelTest {
         assertEquals(1, vm.uiState.value.saved.size)
         assertTrue(vm.uiState.value.hasUnsavedChanges)
     }
+
+    @Test
+    fun `pinned and unpinned hydration run concurrently and keep order`() = runTest {
+        val fA = SavedFeed("3ka", SavedFeedType.FEED, "at://a", pinned = true)
+        val fB = SavedFeed("3kb", SavedFeedType.FEED, "at://b", pinned = false)
+        val prefs = PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(savedFeeds = listOf(fA, fB))
+        every { prefsRepo.preferences } returns MutableStateFlow(prefs)
+        var active = 0
+        var maxActive = 0
+        coEvery { hydrator.hydrate(listOf(fA)) } coAnswers {
+            active++; maxActive = maxOf(maxActive, active)
+            kotlinx.coroutines.delay(100)
+            active--
+            Result.success(listOf(info("3ka", "at://a", true)))
+        }
+        coEvery { hydrator.hydrate(listOf(fB)) } coAnswers {
+            active++; maxActive = maxOf(maxActive, active)
+            kotlinx.coroutines.delay(100)
+            active--
+            Result.success(listOf(info("3kb", "at://b", false)))
+        }
+
+        val vm = SavedFeedsEditorViewModel(prefsRepo, hydrator)
+        advanceUntilIdle()
+
+        assertEquals(2, maxActive)
+        assertEquals(listOf("at://a"), vm.uiState.value.pinned.map { it.uri })
+        assertEquals(listOf("at://b"), vm.uiState.value.saved.map { it.uri })
+        assertFalse(vm.uiState.value.isLoading)
+    }
 }

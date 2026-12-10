@@ -10,6 +10,8 @@ import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.util.Tid
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -62,8 +64,12 @@ class SavedFeedsEditorViewModel @Inject constructor(
             val pinnedRaw = allSaved.filter { it.pinned }
             val savedRaw = allSaved.filter { !it.pinned }
 
-            val pinnedInfos = hydrator.hydrate(pinnedRaw).getOrDefault(emptyList())
-            val savedInfos = hydrator.hydrate(savedRaw).getOrDefault(emptyList())
+            // Hydrate both sections concurrently; each keeps its own preference order.
+            val (pinnedInfos, savedInfos) = coroutineScope {
+                val pinned = async { hydrator.hydrate(pinnedRaw).getOrDefault(emptyList()) }
+                val saved = async { hydrator.hydrate(savedRaw).getOrDefault(emptyList()) }
+                pinned.await() to saved.await()
+            }
 
             _uiState.value = _uiState.value.copy(
                 pinned = pinnedInfos,
