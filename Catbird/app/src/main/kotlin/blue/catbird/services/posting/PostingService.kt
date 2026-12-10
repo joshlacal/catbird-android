@@ -45,7 +45,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -79,6 +78,7 @@ class PostingService @Inject constructor(
 ) {
     private val networkSemaphore = Semaphore(MAX_CONCURRENT_NETWORK_REQUESTS)
     private val compressionSemaphore = Semaphore(MAX_CONCURRENT_IMAGE_COMPRESSIONS)
+    private val remoteThumbnailFetcher by lazy { RemoteThumbnailFetcher(httpClient) }
 
     companion object {
         private const val COLLECTION_FEED_POST = "app.bsky.feed.post"
@@ -88,6 +88,13 @@ class PostingService @Inject constructor(
         private const val MAX_IMAGE_DIMENSION = 2048
         internal const val MAX_CONCURRENT_NETWORK_REQUESTS = 4
         internal const val MAX_CONCURRENT_IMAGE_COMPRESSIONS = 2
+
+        /** True when [bytes] carry a bitmap header with positive dimensions. */
+        internal fun hasDecodableImageBounds(bytes: ByteArray): Boolean {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            return options.outWidth > 0 && options.outHeight > 0
+        }
     }
 
     private data class PreparedPostMedia(
@@ -912,13 +919,15 @@ class PostingService @Inject constructor(
 
     private suspend fun uploadRemoteImage(imageUrl: String): Blob? = withContext(Dispatchers.IO) {
         try {
+            // Untrusted URL (cardyb / Tenor metadata): https + public-IP-only DNS on every
+            // hop, image content type, streaming byte cap. See RemoteThumbnailFetcher.
             val rawBytes = networkSemaphore.withPermit {
-                val req = Request.Builder().url(imageUrl).get().build()
-                val resp = httpClient.newCall(req).execute()
-                resp.use { r ->
-                    if (!r.isSuccessful) null else r.body.bytes()
-                }
-            } ?: return@withContext null
+                remoteThumbnailFetcher.fetch(imageUrl)
+            }
+            if (!hasDecodableImageBounds(rawBytes)) {
+                Timber.w("Remote thumbnail is not a decodable image; posting without thumb")
+                return@withContext null
+            }
 
             val compressedBytes = withContext(Dispatchers.Default) {
                 compressionSemaphore.withPermit {
@@ -934,7 +943,7 @@ class PostingService @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Timber.w(e, "Failed to upload remote image $imageUrl")
+            Timber.w(e, "Rejected or failed remote thumbnail; posting without thumb")
             null
         }
     }
