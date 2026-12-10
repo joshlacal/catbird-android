@@ -83,7 +83,6 @@ class SavedFeedsTest {
             atProtoClient = io.mockk.mockk(relaxed = true),
             cachedPostDao = io.mockk.mockk(relaxed = true),
             feedCursorDao = io.mockk.mockk(relaxed = true),
-            moderationEngine = io.mockk.mockk(relaxed = true),
             preferencesRepository = preferencesRepository,
             feedSourceFactory = io.mockk.mockk(relaxed = true),
         )

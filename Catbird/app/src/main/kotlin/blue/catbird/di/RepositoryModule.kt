@@ -113,7 +113,6 @@ object RepositoryModule {
         atProtoClient: blue.catbird.petrel.client.ATProtoClient,
         cachedPostDao: blue.catbird.data.local.dao.CachedPostDao,
         feedCursorDao: blue.catbird.data.local.dao.FeedCursorDao,
-        moderationEngine: blue.catbird.services.moderation.ModerationEngine,
         preferencesRepository: blue.catbird.data.prefs.PreferencesRepository,
         feedSourceFactory: blue.catbird.data.feed.FeedSourceFactory,
     ): blue.catbird.data.repository.FeedRepository {
@@ -121,7 +120,6 @@ object RepositoryModule {
             atProtoClient = atProtoClient,
             cachedPostDao = cachedPostDao,
             feedCursorDao = feedCursorDao,
-            moderationEngine = moderationEngine,
             preferencesRepository = preferencesRepository,
             feedSourceFactory = feedSourceFactory,
         )
