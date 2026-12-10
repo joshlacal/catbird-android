@@ -43,6 +43,20 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import blue.catbird.ui.components.AltBadge
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -144,6 +158,8 @@ fun VideoFeedScreen(
         viewModel.onPageChanged(pagerState.currentPage)
     }
 
+    var muted by rememberSaveable { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -159,6 +175,8 @@ fun VideoFeedScreen(
             VideoFeedPageItem(
                 item = item,
                 isPlaying = isCurrentPage,
+                muted = muted,
+                onToggleMute = { muted = !muted },
                 onAuthorClick = { onAuthorClick(item.post.author.did) },
                 onPostClick = { onPostClick(item.post.uri) },
                 onLikeClick = { viewModel.toggleLike(item.post) },
@@ -235,6 +253,8 @@ private fun VideoFeedDarkFallbackSurface(
 private fun VideoFeedPageItem(
     item: VideoFeedItem,
     isPlaying: Boolean,
+    muted: Boolean,
+    onToggleMute: () -> Unit,
     onAuthorClick: () -> Unit,
     onPostClick: () -> Unit,
     onLikeClick: () -> Unit,
@@ -244,7 +264,9 @@ private fun VideoFeedPageItem(
     val context = LocalContext.current
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
-    val exoPlayer = remember {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Keyed on the stream: a recycled pager slot must not keep playing the previous video.
+    val exoPlayer = remember(item.playlistUrl) {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = Player.REPEAT_MODE_ONE
             val mediaItem = MediaItem.fromUri(Uri.parse(item.playlistUrl))
@@ -252,20 +274,39 @@ private fun VideoFeedPageItem(
             prepare()
         }
     }
+    var playback by remember(item.playlistUrl) { mutableStateOf(VideoFeedPlaybackState()) }
 
     LaunchedEffect(isPlaying) {
-        if (isPlaying) {
-            exoPlayer.play()
-        } else {
-            exoPlayer.pause()
-        }
+        playback = playback.onPageActiveChanged(isPlaying)
     }
 
-    DisposableEffect(Unit) {
+    LaunchedEffect(exoPlayer, playback.shouldPlay) {
+        if (playback.shouldPlay) exoPlayer.play() else exoPlayer.pause()
+    }
+
+    LaunchedEffect(exoPlayer, muted) {
+        exoPlayer.volume = if (muted) 0f else 1f
+    }
+
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    playback = playback.onLifecyclePaused()
+                    exoPlayer.pause()
+                }
+                Lifecycle.Event.ON_RESUME -> playback = playback.onLifecycleResumed()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             exoPlayer.release()
         }
     }
+
+    val videoDescription = item.altText?.takeIf { it.isNotBlank() } ?: "Video"
 
     Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(
@@ -282,6 +323,47 @@ private fun VideoFeedPageItem(
             },
             modifier = Modifier.fillMaxSize(),
         )
+
+        // Tap anywhere on the video to pause or resume.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = if (playback.userPaused) "Play" else "Pause",
+                ) { playback = playback.onTogglePlayPause() }
+                .semantics { contentDescription = videoDescription },
+        )
+
+        if (playback.showsPausedIndicator) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+        }
+
+        if (!item.altText.isNullOrBlank()) {
+            AltBadge(
+                text = item.altText,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(end = 16.dp, top = 8.dp),
+            )
+        }
 
         // Overlay: Author info & text (bottom left)
         Column(
@@ -402,6 +484,16 @@ private fun VideoFeedPageItem(
                     text = "${item.post.replyCount}",
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall,
+                )
+            }
+
+            // Mute / unmute (shared across pages)
+            IconButton(onClick = onToggleMute) {
+                Icon(
+                    imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = if (muted) "Unmute" else "Mute",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp),
                 )
             }
         }

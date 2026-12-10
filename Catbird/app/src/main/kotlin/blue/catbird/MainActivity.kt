@@ -52,6 +52,7 @@ import blue.catbird.ui.AccountScopedShell
 import blue.catbird.ui.CatbirdScaffold
 import blue.catbird.ui.security.AppLockOverlay
 import blue.catbird.ui.video.pip.LocalVideoPipManager
+import blue.catbird.ui.video.pip.PipVideoSurface
 import blue.catbird.ui.video.pip.VideoPipManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.filter
@@ -300,10 +301,20 @@ class MainActivity : AppCompatActivity() {
                                 notificationBadgeLabel = notificationBadgeLabel,
                             )
 
+                            PipVideoSurface(videoPipManager)
+
                             if (isAppLocked) {
                                 AppLockOverlay(
                                     onUnlockClick = { triggerBiometricPrompt() }
                                 )
+                            }
+                        }
+
+                        // An account switch tears this shell down. Declared after the scaffold so it is
+                        // disposed before the NavHost releases its feed player: stop the borrowed PiP player and close PiP.
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                if (!isChangingConfigurations) videoPipManager.onAccountShellDisposed(this@MainActivity)
                             }
                         }
 
@@ -321,6 +332,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         biometricAuthManager.onAppForegrounded()
         isActivityResumed = true
+        videoPipManager.onActivityResumed()
         if (biometricAuthManager.isAppLocked.value) {
             triggerBiometricPrompt()
         } else {

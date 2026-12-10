@@ -56,6 +56,13 @@ class VideoPipManager @Inject constructor(
     private var activePlayerRef: WeakReference<ExoPlayer>? = null
     val activePlayer: ExoPlayer? get() = activePlayerRef?.get()
 
+    private val _state = MutableStateFlow(PipPlaybackState())
+
+    /** Hand-off state; [PipPlaybackState.showsPipSurface] drives the PiP surface in MainActivity. */
+    val state: StateFlow<PipPlaybackState> = _state.asStateFlow()
+
+    private var pendingActivity: Activity? = null
+
     private val _isInPipMode = MutableStateFlow(false)
     val isInPipMode: StateFlow<Boolean> = _isInPipMode.asStateFlow()
 
@@ -80,31 +87,101 @@ class VideoPipManager @Inject constructor(
         height: Int = 9,
         sourceRect: Rect? = null,
     ) {
-        unregisterPlayer()
-
-        activePlayerRef = WeakReference(player)
+        if (activePlayer !== player) {
+            detachListener()
+            activePlayerRef = WeakReference(player)
+            val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    dispatch(PipEvent.PlayingChanged(playing))
+                }
+            }
+            player.addListener(listener)
+            playerListener = listener
+        }
         currentAspectRatio = clampAspectRatio(width, height)
         currentSourceRect = sourceRect
-        _isPlaying.value = player.isPlaying
-
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                _isPlaying.value = playing
-            }
-        }
-        player.addListener(listener)
-        playerListener = listener
+        dispatch(PipEvent.Register(ownerOf(player), player.isPlaying))
     }
 
+    /**
+     * The registering UI left composition but does not own the player's lifetime (the
+     * fullscreen dialog borrows the feed coordinator's player). While PiP is pending or
+     * showing, the player stays registered so the PiP window and its remote actions work.
+     */
+    fun detachOwner(player: ExoPlayer) {
+        dispatch(PipEvent.Unregister(ownerOf(player)))
+    }
+
+    /** The registering UI is about to release the player: drop it now, closing PiP if needed. */
     fun unregisterPlayer() {
-        activePlayer?.let { player ->
-            playerListener?.let { listener ->
-                player.removeListener(listener)
+        val owner = _state.value.owner
+        if (owner == null) {
+            clearRegistration()
+        } else {
+            dispatch(PipEvent.Unregister(owner, ownerReleasesPlayer = true))
+        }
+    }
+
+    /**
+     * Enters PiP from an explicit user action. Returns false when the system refuses, so the
+     * caller dismisses its own UI only after a real hand-off.
+     */
+    fun requestPipHandoff(activity: Activity): Boolean {
+        dispatch(PipEvent.RequestPip)
+        val entered = enterPip(activity)
+        if (!entered) dispatch(PipEvent.PipEnterFailed)
+        return entered
+    }
+
+    /** The signed-in shell was rebuilt for another account (or signed out). */
+    fun onAccountShellDisposed(activity: Activity?) {
+        pendingActivity = activity
+        try {
+            dispatch(PipEvent.ShellDisposed)
+        } finally {
+            pendingActivity = null
+        }
+    }
+
+    fun onActivityResumed() {
+        dispatch(PipEvent.ActivityResumed)
+    }
+
+    private fun ownerOf(player: ExoPlayer): String = "player@" + System.identityHashCode(player)
+
+    private fun dispatch(event: PipEvent) {
+        val transition = PipPlaybackReducer.reduce(_state.value, event)
+        _state.value = transition.state
+        _isInPipMode.value = transition.state.inPip
+        _isPlaying.value = transition.state.owner != null && transition.state.isPlaying
+        val player = activePlayer
+        transition.effects.forEach { effect ->
+            when (effect) {
+                PipEffect.PLAY -> player?.play()
+                PipEffect.PAUSE -> player?.pause()
+                PipEffect.CLEAR_REGISTRATION -> clearRegistration()
+                PipEffect.EXIT_PIP -> exitPip(pendingActivity)
             }
         }
+    }
+
+    private fun detachListener() {
+        val player = activePlayer
+        val listener = playerListener
+        if (player != null && listener != null) player.removeListener(listener)
         playerListener = null
+    }
+
+    private fun clearRegistration() {
+        detachListener()
         activePlayerRef = null
         _isPlaying.value = false
+    }
+
+    private fun exitPip(activity: Activity?) {
+        if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        // There is no "leave PiP" API; moving the task back closes the PiP window.
+        if (activity.isInPictureInPictureMode) activity.moveTaskToBack(false)
     }
 
     fun updateSourceRect(rect: Rect) {
@@ -116,26 +193,16 @@ class VideoPipManager @Inject constructor(
     }
 
     fun onPipModeChanged(isInPip: Boolean) {
-        _isInPipMode.value = isInPip
-        if (!isInPip && activePlayer == null) {
-            _isPlaying.value = false
-        }
+        dispatch(PipEvent.PipModeChanged(isInPip))
     }
 
     fun onActivityStopped() {
-        if (!_isInPipMode.value) {
-            activePlayer?.pause()
-        }
+        dispatch(PipEvent.ActivityStopped)
     }
 
     fun togglePlayPause() {
-        val player = activePlayer ?: return
-        if (player.isPlaying) {
-            player.pause()
-        } else {
-            player.play()
-        }
-        _isPlaying.value = player.isPlaying
+        if (activePlayer == null) return
+        dispatch(PipEvent.TogglePlayPause)
     }
 
     fun seekBy(offsetMs: Long) {

@@ -55,6 +55,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import blue.catbird.ui.adaptive.ConfigureDialogWindowForEdgeToEdge
@@ -98,12 +99,20 @@ fun VideoFullscreenDialog(
             insetsController.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose {
-            videoPipManager?.unregisterPlayer()
+            // The feed coordinator owns this player; PiP keeps it registered while showing.
+            videoPipManager?.detachOwner(player)
             if (activity != null) {
                 val insetsController = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
                 insetsController.show(WindowInsetsCompat.Type.systemBars())
             }
         }
+    }
+
+    // Dialog windows are not drawn in the PiP window; MainActivity renders the PiP surface,
+    // so leave once PiP starts (also covers system auto-enter on Home).
+    val pipState = videoPipManager?.state?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(pipState?.inPip) {
+        if (pipState?.inPip == true) onDismiss()
     }
 
     Dialog(
@@ -160,8 +169,7 @@ fun VideoFullscreenDialog(
                             IconButton(
                                 onClick = {
                                     activity?.let {
-                                        onDismiss()
-                                        videoPipManager.enterPip(it)
+                                        if (videoPipManager.requestPipHandoff(it)) onDismiss()
                                     }
                                 },
                                 modifier = Modifier
@@ -186,8 +194,7 @@ fun VideoFullscreenDialog(
                         onClose = onDismiss,
                         onEnterPip = {
                             activity?.let {
-                                onDismiss()
-                                videoPipManager?.enterPip(it)
+                                if (videoPipManager?.requestPipHandoff(it) == true) onDismiss()
                             }
                         },
                     )
@@ -223,8 +230,7 @@ fun VideoFullscreenDialog(
                             IconButton(
                                 onClick = {
                                     activity?.let {
-                                        onDismiss()
-                                        videoPipManager.enterPip(it)
+                                        if (videoPipManager.requestPipHandoff(it)) onDismiss()
                                     }
                                 },
                                 modifier = Modifier
