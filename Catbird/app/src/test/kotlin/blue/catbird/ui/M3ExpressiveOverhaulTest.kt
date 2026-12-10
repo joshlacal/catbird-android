@@ -474,7 +474,7 @@ class M3ExpressiveOverhaulTest {
     }
 
     // =========================================================================
-    // Wave 5: Quick Access Drawer Shortcuts, EmbeddedPostCard, ProfileRow & Copy Text
+    // Wave 5: Quick Access Drawer Shortcuts, ProfileRow & Copy Text
     // =========================================================================
 
     @Test
@@ -534,38 +534,6 @@ class M3ExpressiveOverhaulTest {
 
         composeTestRule.onNodeWithContentDescription("More options", useUnmergedTree = true).performClick()
         composeTestRule.onNodeWithText("Copy post text").assertIsDisplayed().performClick()
-    }
-
-    @Test
-    fun `EmbeddedPostCard renders author name prefixed handle and highlighted text`() {
-        val quoted = sampleFeedPost(
-            uri = "at://did:plc:bob/app.bsky.feed.post/7",
-            text = "Quoting @alice.bsky.social on #M3Expressive",
-        ).copy(
-            author = FeedAuthor(
-                did = "did:plc:bob",
-                handle = "bob.bsky.social",
-                displayName = "Bob Builder",
-                avatarUrl = null,
-            )
-        ).toPostCardData()
-
-        var clickedUri: String? = null
-        composeTestRule.setContent {
-            CatbirdTheme(darkTheme = true, dynamicColor = false) {
-                blue.catbird.ui.components.EmbeddedPostCard(
-                    post = quoted,
-                    onClick = { clickedUri = quoted.postUri },
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText("Bob Builder", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("@bob.bsky.social", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Quoting @alice.bsky.social on #M3Expressive", useUnmergedTree = true)
-            .assertIsDisplayed()
-            .performClick()
-        assertEquals(quoted.postUri, clickedUri)
     }
 
     @Test

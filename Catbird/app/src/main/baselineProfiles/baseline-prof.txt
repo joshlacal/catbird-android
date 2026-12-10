@@ -27,7 +27,6 @@ HSPLblue/catbird/ui/components/PostCardKt;->PostCard(Lblue/catbird/ui/components
 HSPLblue/catbird/ui/components/PostCardKt;->PostCard(Lblue/catbird/domain/model/FeedPost;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/runtime/Composer;IIII)V
 HSPLblue/catbird/ui/components/PostCardData;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;Ljava/lang/String;Lblue/catbird/domain/model/FeedEmbed;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZ)V
 HSPLblue/catbird/ui/components/AvatarImageKt;->AvatarImage(Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/unit/Dp;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
-HSPLblue/catbird/ui/components/CatbirdVideoPlayerKt;->CatbirdVideoPlayer(Ljava/lang/String;Landroidx/compose/ui/Modifier;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Float;ZZLandroidx/compose/runtime/Composer;II)V
 
 # Thread Detail Screen (CUJ 3)
 HSPLblue/catbird/feature/thread/ThreadScreenKt;->ThreadScreen(Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lblue/catbird/feature/thread/ThreadViewModel;Landroidx/compose/runtime/Composer;II)V
@@ -80,7 +79,6 @@ Lblue/catbird/feature/home/FeedPageViewModel;
 Lblue/catbird/ui/feed/FeedPageListKt;
 Lblue/catbird/ui/components/PostCardKt;
 Lblue/catbird/ui/components/AvatarImageKt;
-Lblue/catbird/ui/components/CatbirdVideoPlayerKt;
 Lblue/catbird/feature/thread/ThreadScreenKt;
 Lblue/catbird/feature/thread/ThreadViewModel;
 Lblue/catbird/feature/composer/PostComposerScreenKt;
