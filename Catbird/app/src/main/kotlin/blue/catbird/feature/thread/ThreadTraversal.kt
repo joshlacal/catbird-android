@@ -123,7 +123,9 @@ sealed interface ThreadDisplayItem {
     data class ReadMore(
         override val key: String,
         val targetUri: String,
-        val moreCount: Int
+        val moreCount: Int,
+        /** Depth of the post whose replies were truncated; drives tree-view indentation. */
+        val depth: Int = 0,
     ) : ThreadDisplayItem
 
     data class ReadMoreUp(
@@ -138,6 +140,20 @@ sealed interface ThreadDisplayItem {
     data class ReplyComposerPrompt(
         override val key: String
     ) : ThreadDisplayItem
+}
+
+/**
+ * Threadgate-hidden reply URIs for a thread: the server's `hiddenByThreadgate` flags plus this
+ * session's local hides, minus replies the root author un-hid this session (the server flag
+ * stays stale until the thread reloads).
+ */
+fun effectiveThreadgateHidden(
+    items: List<ThreadItemV2>,
+    locallyHidden: Set<String>,
+    locallyUnhidden: Set<String>,
+): Set<String> {
+    val serverHidden = items.asSequence().filter { it.hiddenByThreadgate }.map { it.uri }.toSet()
+    return (serverHidden - locallyUnhidden) + locallyHidden
 }
 
 fun buildThreadDisplay(
@@ -163,6 +179,12 @@ fun buildThreadDisplay(
     val parents = if (anchorIdx > 0) items.subList(0, anchorIdx) else emptyList()
     val anchor = items.getOrNull(anchorIdx)
     val rawReplies = if (anchorIdx < items.lastIndex) items.subList(anchorIdx + 1, items.size) else emptyList()
+
+    // The server cut ancestors above the topmost returned item: offer to re-anchor there.
+    val topItem = items.first()
+    if (topItem.moreParents && topItem.post != null) {
+        result.add(ThreadDisplayItem.ReadMoreUp("read_more_up_${topItem.uri}", topItem.uri))
+    }
 
     // Parents
     if (parents.isNotEmpty()) {
@@ -217,7 +239,8 @@ fun buildThreadDisplay(
 
     for (reply in rawReplies) {
         val replyAuthorDid = reply.post?.author?.did?.toString()
-        val isMuted = reply.post?.author?.viewer?.muted == true && replyAuthorDid != viewerDid && replyAuthorDid != anchorAuthorDid
+        val isMutedAuthor = reply.post?.author?.viewer?.muted == true || reply.mutedByViewer
+        val isMuted = isMutedAuthor && replyAuthorDid != viewerDid && replyAuthorDid != anchorAuthorDid
         val isThreadgateHidden = reply.uri in threadgateHiddenReplies
         val isHiddenForMe = reply.uri in hiddenPostUris
         val isModerationFiltered = moderationVerdicts[reply.uri] == true
@@ -273,6 +296,10 @@ fun buildThreadDisplay(
  *
  * Linear in [mainReplies]: `hasChildren` is a next-item depth check, and descendants are
  * counted only for collapsed branches, whose subtree is then skipped.
+ *
+ * A reply the server truncated (`moreReplies > 0`) gets a [ThreadDisplayItem.ReadMore] row
+ * after its rendered subtree, so the reader can re-anchor on it and continue. Collapsed
+ * branches never emit one (their subtree, including nested continuations, is folded).
  */
 internal fun appendMainReplies(
     result: MutableList<ThreadDisplayItem>,
@@ -280,9 +307,26 @@ internal fun appendMainReplies(
     view: ThreadViewOption,
     collapsedBranchUris: Set<String>,
 ) {
+    // Continuations wait until their post's subtree ends (innermost first).
+    val pendingReadMore = ArrayDeque<ThreadItemV2>()
+    fun flushReadMore(untilDepth: Int) {
+        while (pendingReadMore.isNotEmpty() && pendingReadMore.last().depth >= untilDepth) {
+            val owner = pendingReadMore.removeLast()
+            result.add(
+                ThreadDisplayItem.ReadMore(
+                    key = "read_more_${owner.uri}",
+                    targetUri = owner.uri,
+                    moreCount = owner.moreReplies,
+                    depth = owner.depth,
+                )
+            )
+        }
+    }
+
     var i = 0
     while (i < mainReplies.size) {
         val replyItem = mainReplies[i]
+        flushReadMore(replyItem.depth)
         // O(1): in a depth-first list, a node has descendants iff the next item is deeper.
         // Equivalent to countDescendants(mainReplies, i) > 0 without scanning the subtree.
         val hasChildren = i < mainReplies.lastIndex && mainReplies[i + 1].depth > replyItem.depth
@@ -348,7 +392,11 @@ internal fun appendMainReplies(
                     )
                 )
             }
+            if (replyItem.moreReplies > 0 && replyItem.post != null) {
+                pendingReadMore.addLast(replyItem)
+            }
             i++
         }
     }
+    flushReadMore(Int.MIN_VALUE)
 }

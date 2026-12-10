@@ -413,6 +413,7 @@ fun ThreadScreen(
                                 is ThreadDisplayItem.ReadMore -> {
                                     ReadMoreRow(
                                         count = item.moreCount,
+                                        depth = if (view == ThreadViewOption.TREE) item.depth else 0,
                                         onClick = { onPostClick(item.targetUri) }
                                     )
                                 }
@@ -1383,11 +1384,12 @@ private fun ShowOtherRepliesButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ReadMoreRow(count: Int, onClick: () -> Unit) {
+private fun ReadMoreRow(count: Int, depth: Int, onClick: () -> Unit) {
+    val depthIndent = (depth.coerceIn(0, 6) * 12).dp
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 6.dp, bottom = 10.dp)
+            .padding(start = depthIndent + 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 6.dp, bottom = 10.dp)
     ) {
         Surface(
             shape = CircleShape,

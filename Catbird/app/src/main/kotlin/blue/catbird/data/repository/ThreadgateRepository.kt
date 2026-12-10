@@ -53,6 +53,10 @@ class ThreadgateRepository @Inject constructor(
     private val _locallyHiddenReplies = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
     val locallyHiddenReplies: StateFlow<Map<String, Set<String>>> = _locallyHiddenReplies.asStateFlow()
 
+    /** Replies un-hidden this session; overrides a stale server `hiddenByThreadgate` flag until reload. */
+    private val _locallyUnhiddenReplies = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val locallyUnhiddenReplies: StateFlow<Map<String, Set<String>>> = _locallyUnhiddenReplies.asStateFlow()
+
     suspend fun getRecord(rootPostUri: String): Result<AppBskyFeedThreadgate?> = runCatching {
         val authority = rootPostUri.substringAfter("at://").substringBefore("/")
         val rkey = rootPostUri.substringAfterLast("/")
@@ -111,6 +115,12 @@ class ThreadgateRepository @Inject constructor(
             error("putRecord threadgate failed: HTTP ${resp.responseCode} ${resp.errorBody}")
         }
 
+        // Unhidden first: thread UI reads it when the hidden flow emits.
+        _locallyUnhiddenReplies.update { current ->
+            val rootSet = current[rootPostUri].orEmpty().toMutableSet()
+            if (hide) rootSet.remove(replyUri) else rootSet.add(replyUri)
+            current + (rootPostUri to rootSet)
+        }
         _locallyHiddenReplies.update { current ->
             val rootSet = current[rootPostUri].orEmpty().toMutableSet()
             if (hide) rootSet.add(replyUri) else rootSet.remove(replyUri)

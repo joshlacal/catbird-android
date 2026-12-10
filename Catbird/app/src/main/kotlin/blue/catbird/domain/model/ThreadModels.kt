@@ -94,6 +94,10 @@ data class ThreadItemV2(
   val isAnchor: Boolean = false,
   val mutedByViewer: Boolean = false,
   val hiddenByThreadgate: Boolean = false,
+  /** Best-effort count of replies the server did not include (depth/branching budget). */
+  val moreReplies: Int = 0,
+  /** True when the server cut off ancestors above this item. */
+  val moreParents: Boolean = false,
 )
 
 /**
