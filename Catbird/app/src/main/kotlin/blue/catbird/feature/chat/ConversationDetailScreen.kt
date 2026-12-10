@@ -74,13 +74,13 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -93,8 +93,8 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -182,7 +182,6 @@ fun ConversationDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(conversationId, saver = LazyListState.Saver) { LazyListState() }
-    var inputText by rememberSaveable(conversationId) { mutableStateOf(viewModel.getDraft()) }
     var showOverflow by rememberSaveable { mutableStateOf(false) }
     var showMuteSheet by rememberSaveable { mutableStateOf(false) }
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
@@ -270,14 +269,10 @@ fun ConversationDetailScreen(
         }
     }
 
-    LaunchedEffect(uiState.draftRestored) {
-        uiState.draftRestored?.let { restored ->
-            inputText = restored
-            viewModel.clearDraftRestored()
-        }
-    }
+    LocalChatCompositionProbe.current?.let { probe -> SideEffect { probe(ChatCompositionProbe.SCREEN_ROOT) } }
 
-    val currentInputText by rememberUpdatedState(inputText)
+    // Every draft change (typing, failed-send restore) is persisted synchronously by the
+    // ViewModel, so the root reads it back here instead of observing the composer text.
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer =
@@ -285,13 +280,13 @@ fun ConversationDetailScreen(
                 if (event == Lifecycle.Event.ON_RESUME) {
                     viewModel.resume()
                 } else if (event == Lifecycle.Event.ON_PAUSE) {
-                    viewModel.background(currentInputText)
+                    viewModel.background(viewModel.getDraft())
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.background(currentInputText)
+            viewModel.background(viewModel.getDraft())
         }
     }
 
@@ -522,18 +517,17 @@ fun ConversationDetailScreen(
                         )
                     }
                     TypingIndicatorBubble(typingState = uiState.typingState)
-                    MessageInputBar(
-                        text = inputText,
-                        onTextChange = {
-                            inputText = it
-                            viewModel.onComposerTextChanged(it)
-                        },
-                        onSend = {
-                            if (inputText.isNotBlank()) {
+                    MlsComposerSection(
+                        conversationId = conversationId,
+                        initialDraft = viewModel::getDraft,
+                        draftRestored = uiState.draftRestored,
+                        onDraftRestoredConsumed = viewModel::clearDraftRestored,
+                        onTextChange = viewModel::onComposerTextChanged,
+                        onSend = { text ->
+                            if (text.isNotBlank()) {
                                 feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
                             }
-                            viewModel.sendMessage(inputText)
-                            inputText = ""
+                            viewModel.sendMessage(text)
                         },
                         onAttachClick = {
                             singlePhotoPickerLauncher.launch(
@@ -608,6 +602,9 @@ fun ConversationDetailScreen(
                         key = { _, message -> message.id },
                         contentType = { _, message -> if (message.isSystem) "system" else "message" },
                     ) { index, message ->
+                        LocalChatCompositionProbe.current?.let { probe ->
+                            SideEffect { probe(ChatCompositionProbe.MESSAGE_ROW) }
+                        }
                         val prevMessage = messages.getOrNull(index + 1) // +1 because reversed
                         val nextMessage = messages.getOrNull(index - 1)
 
@@ -1063,6 +1060,45 @@ internal fun ReactionChip(
         Text(text = emoji, style = MaterialTheme.typography.bodySmall)
         Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = contentColor)
     }
+}
+
+/**
+ * Owns the draft text so a keystroke recomposes only the composer, never the screen root,
+ * top bar or message list. Applies [draftRestored] (failed or blocked send) in place.
+ */
+@Composable
+private fun MlsComposerSection(
+    conversationId: String,
+    initialDraft: () -> String,
+    draftRestored: String?,
+    onDraftRestoredConsumed: () -> Unit,
+    onTextChange: (String) -> Unit,
+    onSend: (String) -> Unit,
+    onAttachClick: () -> Unit,
+    isSending: Boolean,
+    isQuarantined: Boolean,
+) {
+    var inputText by rememberSaveable(conversationId) { mutableStateOf(initialDraft()) }
+    LaunchedEffect(draftRestored) {
+        draftRestored?.let { restored ->
+            inputText = restored
+            onDraftRestoredConsumed()
+        }
+    }
+    MessageInputBar(
+        text = inputText,
+        onTextChange = {
+            inputText = it
+            onTextChange(it)
+        },
+        onSend = {
+            onSend(inputText)
+            inputText = ""
+        },
+        onAttachClick = onAttachClick,
+        isSending = isSending,
+        isQuarantined = isQuarantined,
+    )
 }
 
 @Composable
