@@ -205,6 +205,7 @@ class Tier1Features09To12Test {
 
     @Test
     fun test11_3_ChatOutboxRetryCountIncrementsOnTransientError() = runTest(testContext.testDispatcher) {
+        testContext.awaitStartupOutboxDrain()
         coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any()) } throws java.io.IOException("Socket timeout")
 
         val action = OutboxEntity(
