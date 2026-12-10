@@ -6836,24 +6836,6 @@
         <error line="87" column="60" source="standard:class-signature" />
         <error line="93" column="27" source="standard:trailing-comma-on-declaration-site" />
         <error line="98" column="24" source="standard:trailing-comma-on-declaration-site" />
-        <error line="107" column="29" source="standard:trailing-comma-on-declaration-site" />
-        <error line="113" column="36" source="standard:trailing-comma-on-declaration-site" />
-        <error line="118" column="11" source="standard:enum-wrapping" />
-        <error line="118" column="17" source="standard:enum-wrapping" />
-        <error line="123" column="50" source="standard:trailing-comma-on-declaration-site" />
-        <error line="125" column="61" source="standard:function-signature" />
-        <error line="129" column="54" source="standard:multiline-expression-wrapping" />
-        <error line="142" column="46" source="standard:trailing-comma-on-call-site" />
-        <error line="152" column="5" source="standard:blank-line-before-declaration" />
-        <error line="152" column="21" source="standard:class-signature" />
-        <error line="152" column="40" source="standard:class-signature" />
-        <error line="153" column="5" source="standard:blank-line-before-declaration" />
-        <error line="159" column="36" source="standard:trailing-comma-on-declaration-site" />
-        <error line="163" column="23" source="standard:class-signature" />
-        <error line="163" column="45" source="standard:class-signature" />
-        <error line="163" column="68" source="standard:class-signature" />
-        <error line="169" column="62" source="standard:trailing-comma-on-declaration-site" />
-        <error line="175" column="57" source="standard:trailing-comma-on-declaration-site" />
     </file>
     <file name="src/main/kotlin/blue/catbird/domain/model/NotificationModels.kt">
         <error line="43" column="31" source="standard:class-signature" />
