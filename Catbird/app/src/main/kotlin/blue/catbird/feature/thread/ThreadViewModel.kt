@@ -212,7 +212,12 @@ class ThreadViewModel @Inject constructor(
     ) { items, hiddenPostUris, localHidden, _, otherState, currentView, collapsedBranches, loadErr, currentUri ->
         val viewerDid = sessionManager.getSession()?.did
         val resolvedRootUri = resolveThreadRootUri(items, currentUri)
-        val localHiddenForRoot = localHidden[resolvedRootUri].orEmpty()
+        // Server-flagged threadgate hides count as hidden even before any local toggle.
+        val localHiddenForRoot = effectiveThreadgateHidden(
+            items = items,
+            locallyHidden = localHidden[resolvedRootUri].orEmpty(),
+            locallyUnhidden = threadgateRepository.locallyUnhiddenReplies.value[resolvedRootUri].orEmpty(),
+        )
         val display = buildThreadDisplay(
             items = items,
             view = currentView,
