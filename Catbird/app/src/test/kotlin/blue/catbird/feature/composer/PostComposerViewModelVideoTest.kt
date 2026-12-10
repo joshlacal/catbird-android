@@ -151,7 +151,7 @@ class PostComposerViewModelVideoTest {
 
         val activePost = viewModel.uiState.value.activePost
         assertNull(activePost.video)
-        assertEquals("Videos must be 10 minutes or shorter.", viewModel.uiState.value.error)
+        assertEquals("Videos must be 3 minutes or shorter.", viewModel.uiState.value.error)
     }
 
     @Test
@@ -172,7 +172,7 @@ class PostComposerViewModelVideoTest {
 
         val activePost = viewModel.uiState.value.activePost
         assertNull(activePost.video)
-        assertEquals("Videos must be 300 MB or smaller.", viewModel.uiState.value.error)
+        assertEquals("Videos must be 100 MB or smaller.", viewModel.uiState.value.error)
     }
 
     @Test
