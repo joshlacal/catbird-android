@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.window.core.layout.WindowSizeClass
+import androidx.window.core.layout.computeWindowSizeClass
 import java.util.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -60,7 +61,7 @@ class ChatAdaptiveLIFOChallengerTest {
     @Test
     fun `deep 50 item alternating stack unwinds in strict reverse LIFO order to null root list`() {
         val compactDirective = calculatePaneScaffoldDirective(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<SelectedConversation>? = null
@@ -137,7 +138,7 @@ class ChatAdaptiveLIFOChallengerTest {
     @Test
     fun `cyclical navigation pattern unwinds every historical instance in exact LIFO order`() {
         val compactDirective = calculatePaneScaffoldDirective(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<SelectedConversation>? = null
@@ -214,7 +215,7 @@ class ChatAdaptiveLIFOChallengerTest {
     @Test
     fun `adjacent duplicate navigation to same conversation coalesces on pop to previous distinct item`() {
         val compactDirective = calculatePaneScaffoldDirective(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<SelectedConversation>? = null
@@ -336,7 +337,7 @@ class ChatAdaptiveLIFOChallengerTest {
     @Test
     fun `dual-pane tablet layout unwinds multi-item stack with both panes expanded and reaches null contentKey`() {
         val expandedDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
-            WindowAdaptiveInfo(WindowSizeClass.compute(840f, 900f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(840f, 900f), Posture()),
         )
         assertEquals(2, expandedDirective.maxHorizontalPartitions)
 
@@ -408,10 +409,10 @@ class ChatAdaptiveLIFOChallengerTest {
     @Test
     fun `dynamic partition directive resizing mid-stack preserves back stack and unwinding`() {
         val compactDirective = calculatePaneScaffoldDirective(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
         val expandedDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
-            WindowAdaptiveInfo(WindowSizeClass.compute(840f, 900f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(840f, 900f), Posture()),
         )
 
         var directiveState: MutableState<androidx.compose.material3.adaptive.layout.PaneScaffoldDirective>? = null
@@ -472,7 +473,7 @@ class ChatAdaptiveLIFOChallengerTest {
     @Test
     fun `randomized 100 step fuzzer matches shadow oracle stack state at every transition`() {
         val compactDirective = calculatePaneScaffoldDirective(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<SelectedConversation>? = null
@@ -552,7 +553,7 @@ class ChatAdaptiveLIFOChallengerTest {
     @Test
     fun `empty stack back navigation when canNavigateBack is false preserves root destination under guarded dispatch`() {
         val compactDirective = calculatePaneScaffoldDirective(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<SelectedConversation>? = null
@@ -602,7 +603,7 @@ class ChatAdaptiveLIFOChallengerTest {
     @Test
     fun `detail onBack logic delegates to onNavigateBack only when in single-pane and stack is exhausted`() {
         val compactDirective = calculatePaneScaffoldDirective(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<SelectedConversation>? = null

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.window.core.layout.WindowSizeClass
+import androidx.window.core.layout.computeWindowSizeClass
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -166,7 +167,7 @@ class ChatAdaptiveStressTest {
     fun `pane role transitions on compact screen - exactly 1 pane visible at all times`() {
         // Compact width: 360dp width x 800dp height -> maxHorizontalPartitions = 1
         val compactAdaptiveInfo = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(360f, 800f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f),
             windowPosture = Posture(),
         )
         val compactDirective = calculatePaneScaffoldDirective(compactAdaptiveInfo)
@@ -225,7 +226,7 @@ class ChatAdaptiveStressTest {
     fun `pane role transitions on expanded tablet - both panes visible simultaneously`() {
         // Expanded width: 840dp x 900dp -> maxHorizontalPartitions = 2
         val expandedAdaptiveInfo = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(840f, 900f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(840f, 900f),
             windowPosture = Posture(),
         )
         val expandedDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(expandedAdaptiveInfo)
@@ -543,7 +544,7 @@ class ChatAdaptiveStressTest {
     @Test
     fun `rapid navigation push and pop cycle 50 times leaves clean list state without history leakage`() {
         val compactAdaptiveInfo = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(360f, 800f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f),
             windowPosture = Posture(),
         )
         val compactDirective = calculatePaneScaffoldDirective(compactAdaptiveInfo)
@@ -600,7 +601,7 @@ class ChatAdaptiveStressTest {
     @Test
     fun `interleaved mixed conversation types navigation and back unwinds in strict LIFO order`() {
         val compactDirective = calculatePaneScaffoldDirective(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<SelectedConversation>? = null
