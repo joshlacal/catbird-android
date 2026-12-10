@@ -870,16 +870,6 @@
             column="5"/>
     </issue>
 
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="    modifier: Modifier = Modifier,"
-        errorLine2="    ~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/components/EmbeddedPostCard.kt"
-            line="27"
-            column="5"/>
-    </issue>
 
     <issue
         id="ModifierParameter"
@@ -1911,16 +1901,6 @@
             column="9"/>
     </issue>
 
-    <issue
-        id="UseKtx"
-        message="Use the KTX extension function `String.toUri` instead?"
-        errorLine1="            val mediaItem = MediaItem.fromUri(Uri.parse(mediaUri))"
-        errorLine2="                                              ~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/components/CatbirdVideoPlayer.kt"
-            line="108"
-            column="47"/>
-    </issue>
 
     <issue
         id="UseKtx"
