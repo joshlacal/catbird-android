@@ -12,7 +12,6 @@ import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedState
 import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.services.moderation.ModerationEngine
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -28,7 +27,6 @@ class FeedRepositoryDelegationTest {
     private val client = mockk<ATProtoClient>(relaxed = true)
     private val cachedPostDao = mockk<CachedPostDao>(relaxed = true)
     private val feedCursorDao = mockk<FeedCursorDao>(relaxed = true)
-    private val moderationEngine = mockk<ModerationEngine>(relaxed = true)
     private val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
     private val sourceFactory = mockk<FeedSourceFactory>()
 
@@ -65,7 +63,6 @@ class FeedRepositoryDelegationTest {
             atProtoClient = client,
             cachedPostDao = cachedPostDao,
             feedCursorDao = feedCursorDao,
-            moderationEngine = moderationEngine,
             preferencesRepository = prefsRepo,
             feedSourceFactory = sourceFactory,
         )
@@ -91,7 +88,6 @@ class FeedRepositoryDelegationTest {
             atProtoClient = client,
             cachedPostDao = cachedPostDao,
             feedCursorDao = feedCursorDao,
-            moderationEngine = moderationEngine,
             preferencesRepository = prefsRepo,
             feedSourceFactory = sourceFactory,
         )
@@ -121,7 +117,6 @@ class FeedRepositoryDelegationTest {
             atProtoClient = client,
             cachedPostDao = cachedPostDao,
             feedCursorDao = feedCursorDao,
-            moderationEngine = moderationEngine,
             preferencesRepository = prefsRepo,
             feedSourceFactory = sourceFactory,
         )

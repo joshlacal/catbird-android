@@ -219,7 +219,6 @@ class AdversarialDataStorageChallengeTest {
             atProtoClient = atProtoClient,
             cachedPostDao = cachedPostDao,
             feedCursorDao = feedCursorDao,
-            moderationEngine = io.mockk.mockk(relaxed = true),
             preferencesRepository = io.mockk.mockk(relaxed = true),
             feedSourceFactory = feedSourceFactory,
         )

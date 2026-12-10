@@ -64,7 +64,6 @@ class FeedRepositoryImpl @Inject constructor(
   private val atProtoClient: ATProtoClient,
   private val cachedPostDao: CachedPostDao,
   private val feedCursorDao: FeedCursorDao,
-  private val moderationEngine: blue.catbird.services.moderation.ModerationEngine,
   private val preferencesRepository: blue.catbird.data.prefs.PreferencesRepository,
   private val feedSourceFactory: blue.catbird.data.feed.FeedSourceFactory,
 ) : FeedRepository {
@@ -432,29 +431,6 @@ class FeedRepositoryImpl @Inject constructor(
       ?: throw IllegalStateException("Failed to get popular feed generators (code ${response.responseCode})")
     data.feeds to data.cursor
   }.onFailure { Timber.e(it, "getPopularFeedGenerators failed") }
-
-
-  private fun applyModeration(posts: List<FeedPost>): List<FeedPost> {
-    return posts.mapNotNull { post ->
-      val subject = blue.catbird.services.moderation.ModerationSubjectPost(
-        uri = post.uri,
-        authorDid = post.author.did,
-        text = post.text,
-        labels = emptyList()
-      )
-      val decision = moderationEngine.moderatePost(subject)
-      val listUi = decision.ui(blue.catbird.services.moderation.ModerationContext.CONTENT_LIST)
-      if (listUi.filter) {
-        null
-      } else {
-        val mediaUi = decision.ui(blue.catbird.services.moderation.ModerationContext.CONTENT_MEDIA)
-        post.copy(
-          moderationListUi = listUi,
-          moderationMediaUi = mediaUi
-        )
-      }
-    }
-  }
 }
 
 // ==========================================================================

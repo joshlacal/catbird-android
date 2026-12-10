@@ -430,7 +430,6 @@ class FeedRepositoryTest {
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
-      moderationEngine = io.mockk.mockk(relaxed = true),
       preferencesRepository = io.mockk.mockk(relaxed = true),
       feedSourceFactory = feedSourceFactory,
     )
@@ -463,7 +462,6 @@ class FeedRepositoryTest {
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
-      moderationEngine = io.mockk.mockk(relaxed = true),
       preferencesRepository = io.mockk.mockk(relaxed = true),
       feedSourceFactory = feedSourceFactory,
     )
@@ -499,7 +497,6 @@ class FeedRepositoryTest {
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
-      moderationEngine = io.mockk.mockk(relaxed = true),
       preferencesRepository = io.mockk.mockk(relaxed = true),
       feedSourceFactory = feedSourceFactory,
     )
@@ -532,7 +529,6 @@ class FeedRepositoryTest {
       atProtoClient = client,
       cachedPostDao = cachedPostDao,
       feedCursorDao = feedCursorDao,
-      moderationEngine = io.mockk.mockk(relaxed = true),
       preferencesRepository = io.mockk.mockk(relaxed = true),
       feedSourceFactory = feedSourceFactory,
     )
