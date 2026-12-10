@@ -1409,7 +1409,7 @@ class PostComposerViewModel @Inject constructor(
                 video is ComposerVideoState.Uploading ||
                 video is ComposerVideoState.Processing
             if (unfinished && videoUploadJobs[post.id]?.isActive != true) {
-                startVideoUpload(post.id, Uri.parse(video.uri))
+                startVideoUpload(post.id, video.uri.toUri())
             }
         }
     }
