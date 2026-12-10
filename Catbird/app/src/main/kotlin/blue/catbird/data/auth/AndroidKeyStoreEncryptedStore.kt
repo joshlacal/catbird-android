@@ -8,8 +8,12 @@ import android.security.keystore.KeyProperties
 import timber.log.Timber
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.KeyStoreException
 import java.security.MessageDigest
+import java.security.ProviderException
+import java.security.UnrecoverableKeyException
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -147,10 +151,18 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
     @Volatile
     private var migrationChecked = false
 
+    /**
+     * Resolved wrapping-key handle. Loading it costs an `AndroidKeyStore` Binder round
+     * trip, so it is resolved once and reused until a key error drops it (see [withKeyLocked]).
+     * Only the opaque key handle is cached; entry values are never cached here.
+     */
+    @Volatile
+    private var cachedKey: SecretKey? = null
+
     private fun ensureReadyLocked(): SecretKey {
         // Always acquire the Android Keystore key first so unavailability fails closed
         // before reading or touching any legacy file.
-        val wrappingKey = try {
+        val wrappingKey = cachedKey ?: try {
             wrappingKeyProvider()
         } catch (e: EncryptedStoreException) {
             throw e
@@ -162,7 +174,34 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
             runOneShotMigrationLocked(wrappingKey)
             migrationChecked = true
         }
+        cachedKey = wrappingKey
         return wrappingKey
+    }
+
+    /**
+     * Runs [op] with the cached wrapping key. If it fails with a key error (the key was
+     * invalidated, deleted, or the Keystore handle went stale), drops the cached handle,
+     * reloads the key once, and retries. A second failure drops the handle again and
+     * surfaces as [EncryptedStoreException]. Errors that are not key errors (tamper,
+     * corruption, persistence) propagate unchanged with no retry.
+     */
+    private inline fun <T> withKeyLocked(op: (SecretKey) -> T): T {
+        val key = ensureReadyLocked()
+        try {
+            return op(key)
+        } catch (e: Throwable) {
+            if (!isKeyError(e)) throw e
+            Timber.w(e, "Wrapping key error in store %s; reloading key once", storeName)
+            cachedKey = null
+        }
+        val fresh = ensureReadyLocked()
+        try {
+            return op(fresh)
+        } catch (e: Throwable) {
+            cachedKey = null
+            if (e is EncryptedStoreException) throw e
+            throw EncryptedStoreException("Wrapping key unusable for store $storeName after reload", e)
+        }
     }
 
     private fun runOneShotMigrationLocked(wrappingKey: SecretKey) {
@@ -214,10 +253,11 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
     }
 
     fun getString(key: String): String? = synchronized(lock) {
-        val wrappingKey = ensureReadyLocked()
+        // Resolve the key (and run any pending legacy migration) before reading the entry.
+        ensureReadyLocked()
         val keyHash = hashKey(key)
         val encoded = backing.getString("$ENTRY_PREFIX$keyHash") ?: return@synchronized null
-        val (decodedKey, decodedValue) = decryptEntry(wrappingKey, encoded, keyHash)
+        val (decodedKey, decodedValue) = withKeyLocked { decryptEntry(it, encoded, keyHash) }
         if (decodedKey != key) {
             throw EncryptedStoreException("Decrypted key mismatch in store $storeName")
         }
@@ -225,25 +265,27 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
     }
 
     fun putString(key: String, value: String) = synchronized(lock) {
-        val wrappingKey = ensureReadyLocked()
         val keyHash = hashKey(key)
-        val wrapped = encryptEntry(wrappingKey, key, value, keyHash)
+        val wrapped = withKeyLocked { encryptEntry(it, key, value, keyHash) }
         if (!backing.putString("$ENTRY_PREFIX$keyHash", wrapped)) {
             throw EncryptedStoreException("Failed to persist encrypted entry in store $storeName")
         }
     }
 
     fun putStrings(entries: Map<String, String?>) = synchronized(lock) {
-        val wrappingKey = ensureReadyLocked()
         val toPut = LinkedHashMap<String, String>()
         val toRemove = ArrayList<String>()
-        for ((logicalKey, value) in entries) {
-            val keyHash = hashKey(logicalKey)
-            val storageKey = "$ENTRY_PREFIX$keyHash"
-            if (value == null) {
-                toRemove.add(storageKey)
-            } else {
-                toPut[storageKey] = encryptEntry(wrappingKey, logicalKey, value, keyHash)
+        withKeyLocked { wrappingKey ->
+            toPut.clear()
+            toRemove.clear()
+            for ((logicalKey, value) in entries) {
+                val keyHash = hashKey(logicalKey)
+                val storageKey = "$ENTRY_PREFIX$keyHash"
+                if (value == null) {
+                    toRemove.add(storageKey)
+                } else {
+                    toPut[storageKey] = encryptEntry(wrappingKey, logicalKey, value, keyHash)
+                }
             }
         }
         if ((toPut.isNotEmpty() || toRemove.isNotEmpty()) && !backing.applyChanges(toPut, toRemove)) {
@@ -271,16 +313,17 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
     }
 
     fun allKeys(): Set<String> = synchronized(lock) {
-        val wrappingKey = ensureReadyLocked()
-        val keys = LinkedHashSet<String>()
-        for (storageKey in backing.allKeys()) {
-            if (!storageKey.startsWith(ENTRY_PREFIX)) continue
-            val keyHash = storageKey.removePrefix(ENTRY_PREFIX)
-            val encoded = backing.getString(storageKey) ?: continue
-            val (decodedKey, _) = decryptEntry(wrappingKey, encoded, keyHash)
-            keys.add(decodedKey)
+        withKeyLocked { wrappingKey ->
+            val keys = LinkedHashSet<String>()
+            for (storageKey in backing.allKeys()) {
+                if (!storageKey.startsWith(ENTRY_PREFIX)) continue
+                val keyHash = storageKey.removePrefix(ENTRY_PREFIX)
+                val encoded = backing.getString(storageKey) ?: continue
+                val (decodedKey, _) = decryptEntry(wrappingKey, encoded, keyHash)
+                keys.add(decodedKey)
+            }
+            keys
         }
-        keys
     }
 
     private fun encryptEntry(
@@ -409,6 +452,29 @@ internal class AndroidKeyStoreEncryptedStore internal constructor(
             wrappingKeyProvider = { wrappingKey },
             legacyMigrator = legacyMigrator,
         )
+
+        /**
+         * True when [error] (or a cause) means the wrapping key itself is unusable:
+         * invalidated (`KeyPermanentlyInvalidatedException` is an [InvalidKeyException]),
+         * deleted, or a stale Keystore handle. AEAD tag failures are not key errors: they
+         * mean tamper or corruption, and reloading the key would not change the outcome.
+         */
+        internal fun isKeyError(error: Throwable): Boolean {
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth < 8) {
+                when (current) {
+                    is InvalidKeyException,
+                    is UnrecoverableKeyException,
+                    is KeyStoreException,
+                    is ProviderException,
+                    -> return true
+                }
+                current = current.cause
+                depth++
+            }
+            return false
+        }
 
         internal fun hashKey(logicalKey: String): String {
             val digest = MessageDigest.getInstance("SHA-256")
