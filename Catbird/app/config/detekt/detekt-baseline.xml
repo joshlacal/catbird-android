@@ -38,6 +38,7 @@
     <ID>ComplexCondition:NotificationRepository.kt:NotificationRepositoryImpl$hydratedPost != null &amp;&amp; (item.type == NotificationType.REPLY || item.type == NotificationType.MENTION || item.type == NotificationType.QUOTE)</ID>
     <ID>ComplexCondition:NotificationRepository.kt:NotificationRepositoryImpl$requiresPost &amp;&amp; item.subjectUri != null &amp;&amp; item.subjectUri.contains("app.bsky.feed.post") &amp;&amp; item.subjectUri in hydratedChunksSucceeded &amp;&amp; hydratedPost == null</ID>
     <ID>ComplexCondition:NotificationsViewModel.kt:NotificationsViewModel$attempts &lt; 50 &amp;&amp; hasMore &amp;&amp; currentCursor != null &amp;&amp; currentItems.size &lt; targetCount</ID>
+    <ID>ComplexCondition:NotificationsViewModel.kt:NotificationsViewModel$attempts &lt; MAX_LOAD_MORE_PAGES &amp;&amp; hasMore &amp;&amp; currentCursor != null &amp;&amp; currentItems.size &lt; targetCount</ID>
     <ID>ComplexCondition:NotificationsViewModel.kt:NotificationsViewModel$state.isLoading || state.isLoadingMore || !state.hasMore || state.cursor == null</ID>
     <ID>ComplexCondition:OutboxPayload.kt:PostOutboxPayload$replyParentUri != null &amp;&amp; replyParentCid != null &amp;&amp; replyRootUri != null &amp;&amp; replyRootCid != null</ID>
     <ID>ComplexCondition:PostCard.kt:handleBody.isEmpty() || handleBody.all { it == '.' || it == '_' || it == '-' }</ID>
@@ -49,6 +50,7 @@
     <ID>ComplexCondition:SearchResultLists.kt:nearEnd &amp;&amp; page.hasMore &amp;&amp; !page.isLoadingMore &amp;&amp; !page.isLoading</ID>
     <ID>ComplexCondition:SearchViewModel.kt:SearchViewModel$!page.hasMore || page.isLoadingMore || page.isLoading || page.cursor == null</ID>
     <ID>ComplexCondition:TagFeedViewModel.kt:TagFeedViewModel$!page.hasMore || page.isLoadingMore || page.isLoading || page.cursor == null</ID>
+    <ID>ComplexCondition:UnreadNotificationsManager.kt:UnreadNotificationsManager$cachedFirstPage != null &amp;&amp; ( page.items.firstOrNull()?.key != cachedFirstPage?.items?.firstOrNull()?.key || page.unreadCountOnPage != cachedFirstPage?.unreadCountOnPage || page.items .firstOrNull() ?.additional ?.size != cachedFirstPage ?.items ?.firstOrNull() ?.additional ?.size )</ID>
     <ID>ComplexCondition:UnreadNotificationsManager.kt:UnreadNotificationsManager$cachedFirstPage != null &amp;&amp; ( page.items.firstOrNull()?.key != cachedFirstPage?.items?.firstOrNull()?.key || page.unreadCountOnPage != cachedFirstPage?.unreadCountOnPage || page.items.firstOrNull()?.additional?.size != cachedFirstPage?.items?.firstOrNull()?.additional?.size )</ID>
     <ID>CyclomaticComplexMethod:AccountRepository.kt:AccountRepository$private fun &lt;T&gt; mapError: AccountError</ID>
     <ID>CyclomaticComplexMethod:AccountSettingsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun AccountSettingsScreen</ID>
@@ -66,6 +68,7 @@
     <ID>CyclomaticComplexMethod:AvatarImage.kt:@Composable fun AvatarImage</ID>
     <ID>CyclomaticComplexMethod:BlueskyConversationRepository.kt:BlueskyConversationRepositoryImpl$override suspend fun getLog: Result&lt;ChatLogPage&gt;</ID>
     <ID>CyclomaticComplexMethod:BlueskyConversationRepository.kt:internal fun mapDmEmbedUnionToDomain: BlueskyMessageEmbed</ID>
+    <ID>CyclomaticComplexMethod:BookmarksScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun BookmarksScreen</ID>
     <ID>CyclomaticComplexMethod:BskyConversationScreen.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class) @Composable fun BskyConversationScreen</ID>
     <ID>CyclomaticComplexMethod:CatbirdFirebaseMessagingService.kt:CatbirdFirebaseMessagingService.Companion$fun parsePushWakePayload: PushWakePayload?</ID>
     <ID>CyclomaticComplexMethod:CatbirdFirebaseMessagingService.kt:CatbirdFirebaseMessagingService.Companion$private fun parseNestedWakeObject: PushWakePayload?</ID>
@@ -94,6 +97,7 @@
     <ID>CyclomaticComplexMethod:DeepLinkHandler.kt:DeepLinkHandler$private fun parseBskyUrl: DeepLinkResult</ID>
     <ID>CyclomaticComplexMethod:DeleteAccountDialog.kt:@Composable fun DeleteAccountDialog</ID>
     <ID>CyclomaticComplexMethod:DraftMapper.kt:DraftMapper$fun fromServerDraft: ComposerThreadState</ID>
+    <ID>CyclomaticComplexMethod:DraftMapper.kt:DraftMapper$fun toServerDraft: Pair&lt;AppBskyDraftDefsDraft, Map&lt;String, Uri&gt;&gt;</ID>
     <ID>CyclomaticComplexMethod:EditProfileScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun EditProfileScreen</ID>
     <ID>CyclomaticComplexMethod:EditProfileViewModel.kt:EditProfileViewModel$fun saveProfile</ID>
     <ID>CyclomaticComplexMethod:EmbedPlayerParser.kt:EmbedPlayerParser$fun parse: EmbedPlayerParams?</ID>
@@ -160,6 +164,7 @@
     <ID>CyclomaticComplexMethod:NotificationsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun NotificationsContent</ID>
     <ID>CyclomaticComplexMethod:NotificationsViewModel.kt:NotificationsViewModel$fun loadMore</ID>
     <ID>CyclomaticComplexMethod:OnboardingScreen.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun OnboardingContent</ID>
+    <ID>CyclomaticComplexMethod:OutboxManagerImpl.kt:OutboxManagerImpl$private suspend fun executeAction: String?</ID>
     <ID>CyclomaticComplexMethod:OutboxStatusBar.kt:@Composable fun OutboxStatusBar</ID>
     <ID>CyclomaticComplexMethod:PostActionController.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PostActionControllerHost</ID>
     <ID>CyclomaticComplexMethod:PostActionCoordinator.kt:PostActionCoordinator$fun visibilityFor: PostMenuVisibility</ID>
@@ -167,6 +172,7 @@
     <ID>CyclomaticComplexMethod:PostCard.kt:@Composable fun rememberHighlightedPostText: AnnotatedString</ID>
     <ID>CyclomaticComplexMethod:PostCard.kt:@OptIn(ExperimentalFoundationApi::class) @Composable private fun ExternalEmbed</ID>
     <ID>CyclomaticComplexMethod:PostCard.kt:fun buildPostA11yDescription: String</ID>
+    <ID>CyclomaticComplexMethod:PostCard.kt:fun findHighlightTokens: List&lt;HighlightToken&gt;</ID>
     <ID>CyclomaticComplexMethod:PostComposerScreen.kt:@Composable private fun ComposerPostCard</ID>
     <ID>CyclomaticComplexMethod:PostComposerScreen.kt:@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class) @Composable fun PostComposerScreen</ID>
     <ID>CyclomaticComplexMethod:PostComposerViewModel.kt:PostComposerViewModel$private fun isEligibleForSinglePostOutbox: Boolean</ID>
@@ -194,6 +200,7 @@
     <ID>CyclomaticComplexMethod:ProfileRepository.kt:ProfileRepositoryImpl$override suspend fun updateProfile: Result&lt;Unit&gt;</ID>
     <ID>CyclomaticComplexMethod:ProfileScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ProfileScreen</ID>
     <ID>CyclomaticComplexMethod:ProfileSearchScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ProfileSearchScreen</ID>
+    <ID>CyclomaticComplexMethod:ProfileViewModel.kt:ProfileViewModel$fun loadProfile</ID>
     <ID>CyclomaticComplexMethod:ProfileViewModel.kt:ProfileViewModel$private fun loadTab</ID>
     <ID>CyclomaticComplexMethod:ProfileViewModel.kt:fun profileTabs: List&lt;ProfileTab&gt;</ID>
     <ID>CyclomaticComplexMethod:ReportWizardSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ReportWizardSheet</ID>
@@ -213,13 +220,17 @@
     <ID>CyclomaticComplexMethod:StarterPackScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun StarterPackScreen</ID>
     <ID>CyclomaticComplexMethod:StarterPackScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun StarterPackContent</ID>
     <ID>CyclomaticComplexMethod:StarterPackViewModel.kt:StarterPackViewModel$fun followAll</ID>
+    <ID>CyclomaticComplexMethod:ThreadReplyDisplayLinearTest.kt:ThreadReplyDisplayLinearTest$private fun oracleAppendMainReplies</ID>
     <ID>CyclomaticComplexMethod:ThreadScreen.kt:@Composable private fun RootPostItem</ID>
     <ID>CyclomaticComplexMethod:ThreadScreen.kt:@Composable private fun ThreadRowItem</ID>
     <ID>CyclomaticComplexMethod:ThreadScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ThreadScreen</ID>
     <ID>CyclomaticComplexMethod:ThreadTraversal.kt:fun buildThreadDisplay: List&lt;ThreadDisplayItem&gt;</ID>
+    <ID>CyclomaticComplexMethod:ThreadTraversal.kt:internal fun appendMainReplies</ID>
     <ID>CyclomaticComplexMethod:ThreadgateRepository.kt:ThreadgateRepository$suspend fun setAllowRules: Result&lt;Unit&gt;</ID>
     <ID>CyclomaticComplexMethod:UnifiedChatRepository.kt:UnifiedChatRepository$fun onLogBatch</ID>
     <ID>CyclomaticComplexMethod:UnreadNotificationsManager.kt:UnreadNotificationsManager$suspend fun checkUnread</ID>
+    <ID>CyclomaticComplexMethod:VideoFeedScreen.kt:@OptIn(UnstableApi::class) @Composable private fun VideoFeedPageItem</ID>
+    <ID>CyclomaticComplexMethod:VideoFullscreenDialog.kt:@Composable fun VideoFullscreenDialog</ID>
     <ID>CyclomaticComplexMethod:VideoMetadataExtractor.kt:VideoMetadataExtractor$open suspend fun extract: ExtractedVideoMetadata?</ID>
     <ID>CyclomaticComplexMethod:WizardScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun WizardScreen</ID>
     <ID>EmptyFunctionBlock:FeedFeedbackManager.kt:NoOpFeedFeedbackSession${}</ID>
@@ -247,9 +258,13 @@
     <ID>LargeClass:MlsSdkManager.kt:MlsSdkManager</ID>
     <ID>LargeClass:PostComposerViewModel.kt:PostComposerViewModel : ViewModel</ID>
     <ID>LargeClass:PostingService.kt:PostingService</ID>
+    <ID>LargeClass:ProfileRepository.kt:ProfileRepositoryImpl : ProfileRepository</ID>
+    <ID>LargeClass:ProfileViewModel.kt:ProfileViewModel : ViewModel</ID>
+    <ID>LargeClass:SearchViewModel.kt:SearchViewModel : ViewModel</ID>
     <ID>LongMethod:AdvancedSearchState.kt:AdvancedSearchState$fun serialize: Pair&lt;String, SearchFilters&gt;</ID>
     <ID>LongMethod:AdvancedSearchState.kt:AdvancedSearchState.Companion$fun parse: AdvancedSearchState</ID>
     <ID>LongMethod:AdversarialDataStorageChallengeTest.kt:AdversarialDataStorageChallengeTest$@Test fun `Outbox - simulated network flapping drains gracefully without action loss`</ID>
+    <ID>LongMethod:AndroidKeyStoreEncryptedStoreTest.kt:AndroidKeyStoreEncryptedStoreTest$@Test fun `AndroidGatewaySessionStore one-shot upgrade migrates current_did and per-DID sessions and deletes legacy file`</ID>
     <ID>LongMethod:AndroidPlatformTransport.kt:AndroidPlatformTransport.Companion$internal fun decodePushGetEntriesBundle: PushFetchBundle</ID>
     <ID>LongMethod:AuthRepository.kt:AuthRepository$suspend fun restoreSession</ID>
     <ID>LongMethod:AuthRepositoryTest.kt:AuthRepositoryTest$private fun modelAccountSelection</ID>
@@ -269,12 +284,14 @@
     <ID>LongMethod:DeepLinkHandlerNotificationTest.kt:DeepLinkHandlerNotificationTest$@Test fun `MainActivity allows logged-out starter pack landing routes while blocking all other unauthenticated routes`</ID>
     <ID>LongMethod:DraftMapper.kt:DraftMapper$fun fromServerDraft: ComposerThreadState</ID>
     <ID>LongMethod:DraftMapper.kt:DraftMapper$fun toServerDraft: Pair&lt;AppBskyDraftDefsDraft, Map&lt;String, Uri&gt;&gt;</ID>
+    <ID>LongMethod:DraftRepository.kt:DraftRepository$suspend fun list: Result&lt;DraftPage&gt;</ID>
     <ID>LongMethod:DrawerHierarchyZOrderAdversarialTest.kt:DrawerHierarchyZOrderAdversarialTest$@Test @Config(qualifiers = "w412dp-h915dp") fun test1_hoistedDrawer_scrimCoversAndBlocksTouchesToBottomNavigationBar</ID>
     <ID>LongMethod:DrawerHierarchyZOrderAdversarialTest.kt:DrawerHierarchyZOrderAdversarialTest$@Test @Config(qualifiers = "w840dp-h900dp") fun test_hoistedDrawer_scrimCoversAndBlocksTouchesToNavigationRail_onTablet</ID>
     <ID>LongMethod:EditProfileViewModel.kt:EditProfileViewModel$fun saveProfile</ID>
     <ID>LongMethod:EmbedPlayerParser.kt:EmbedPlayerParser$fun parse: EmbedPlayerParams?</ID>
     <ID>LongMethod:ExploreViewModel.kt:ExploreViewModel$fun onFollowClick</ID>
     <ID>LongMethod:FederatedChatFixtureTest.kt:FederatedChatFixtureTest$@Test fun signedInChat</ID>
+    <ID>LongMethod:FeedDetailViewModel.kt:FeedDetailViewModel$fun toggleLike</ID>
     <ID>LongMethod:FeedListRecyclingAndScrollAdversarialTest.kt:FeedListRecyclingAndScrollAdversarialTest$@Test fun `feedRowContentType produces non-null, stable keys for all 7 FeedRow types`</ID>
     <ID>LongMethod:FeedListRecyclingAndScrollAdversarialTest.kt:FeedListRecyclingAndScrollAdversarialTest$@Test fun `pagination guards - FeedPageList triggers onLoadMore strictly when near bottom and hasMore is true and not loading`</ID>
     <ID>LongMethod:FeedListRecyclingAndScrollAdversarialTest.kt:FeedListRecyclingAndScrollAdversarialTest$@Test fun `pagination guards - onLoadMore called if and only if currentState hasMore is true and not isLoadingMore`</ID>
@@ -283,7 +300,9 @@
     <ID>LongMethod:FeedPager.kt:FeedPager$private fun appendSlicesToStageBLocked</ID>
     <ID>LongMethod:FeedPager.kt:FeedPager$private fun applyTargetedShadowUpdatesLocked: Boolean</ID>
     <ID>LongMethod:FeedPager.kt:FeedPager$private fun updateState</ID>
+    <ID>LongMethod:FeedRepository.kt:@Suppress("UNCHECKED_CAST") private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed: FeedEmbed?</ID>
     <ID>LongMethod:FeedRepository.kt:FeedRepositoryImpl$override fun getFeed: Flow&lt;FeedState&gt;</ID>
+    <ID>LongMethod:FeedRepository.kt:internal fun AppBskyFeedDefsFeedViewPost.toDomainModel: FeedPost?</ID>
     <ID>LongMethod:Golden50ConformanceTest.kt:Golden50ConformanceTest$@Test fun golden50ManifestAndProtocolCategoriesConformAcrossKotlinAndNative</ID>
     <ID>LongMethod:LabyrinthPasskeyManager.kt:LabyrinthPasskeyManager$fun buildCreatePublicKeyCredentialRequestJson: String</ID>
     <ID>LongMethod:LabyrinthReadinessUiProofTest.kt:LabyrinthReadinessUiProofTest$@Test fun eligibilityBackupAndDurableRecoveryAttentionRenderWithoutAccountOrNetwork</ID>
@@ -292,6 +311,7 @@
     <ID>LongMethod:LegacyAccountDeletionUpgradeTest.kt:LegacyAccountDeletionUpgradeTest$@Test fun previouslyAppliedMarkerSurvivesPackageUpdate</ID>
     <ID>LongMethod:ListDetailViewModel.kt:ListDetailViewModel$fun loadList</ID>
     <ID>LongMethod:M3ExpressiveOverhaulTest.kt:M3ExpressiveOverhaulTest$@Test fun `FeedPickerDrawerContent renders hydrated pinned and saved feeds with creator handles and pin toggles`</ID>
+    <ID>LongMethod:M3ExpressiveOverhaulTest.kt:M3ExpressiveOverhaulTest$@Test fun `NotificationFeedRow renders media fallback preview snippet for blank-text post`</ID>
     <ID>LongMethod:M3ExpressiveOverhaulTest.kt:M3ExpressiveOverhaulTest$@Test fun `ProfileFeedsSection ProfileListsSection and ProfileStarterPacksSection compose inside LazyColumn without nested scroll crash`</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$private fun tryExecutePendingDeepLink</ID>
@@ -330,25 +350,34 @@
     <ID>LongMethod:NotificationPrefsRepository.kt:NotificationPrefsRepositoryImpl$override suspend fun update: Result&lt;Unit&gt;</ID>
     <ID>LongMethod:NotificationRepository.kt:NotificationRepositoryImpl$private suspend fun hydrateSubjects: List&lt;NotificationItem&gt;</ID>
     <ID>LongMethod:NotificationsPriorityFilterStressTest.kt:NotificationsPriorityFilterStressTest$@Test fun `unread badge calculation formats counts from 0 to 100 correctly under priority filter`</ID>
+    <ID>LongMethod:NotificationsViewModel.kt:NotificationsViewModel$fun loadMore</ID>
     <ID>LongMethod:OutboxManagerImpl.kt:OutboxManagerImpl$override suspend fun drainQueue: OutboxDrainResult</ID>
+    <ID>LongMethod:OutboxManagerImpl.kt:OutboxManagerImpl$private suspend fun executeAction: String?</ID>
     <ID>LongMethod:PostCardSkippingAndMediaAdversarialTest.kt:PostCardSkippingAndMediaAdversarialTest$@Test fun actionButton_drawPhaseIsolation_layoutBoundsUnchangedDuringPressAndEmphasis</ID>
     <ID>LongMethod:PostComposerViewModel.kt:PostComposerViewModel$private fun executePublish</ID>
     <ID>LongMethod:PostComposerViewModel.kt:PostComposerViewModel$private fun fetchTargetPost</ID>
     <ID>LongMethod:PostComposerViewModel.kt:PostComposerViewModel$private fun observePreferences</ID>
     <ID>LongMethod:PostComposerViewModel.kt:PostComposerViewModel$private fun resolveQuoteMetadata</ID>
     <ID>LongMethod:PostComposerViewModel.kt:PostComposerViewModel$private suspend fun performDraftSave</ID>
+    <ID>LongMethod:PostComposerViewModel.kt:PostComposerViewModel$private suspend fun resolveQuoteRefForPublish: QuoteRef?</ID>
+    <ID>LongMethod:PostComposerViewModelReplyTest.kt:PostComposerViewModelReplyTest$@Test fun `SavedStateHandle with replyToUri when target is loaded`</ID>
+    <ID>LongMethod:PostComposerViewModelReplyTest.kt:PostComposerViewModelReplyTest$@Test fun `restored composer state re-resolves nested reply root`</ID>
     <ID>LongMethod:PostEngagementViewModel.kt:PostEngagementViewModel$private fun load</ID>
     <ID>LongMethod:PostMenuStateTest.kt:PostMenuStateTest$@Test fun feedPost_overload_computes_author_nonAuthor_rootReply_and_quoteDetach</ID>
     <ID>LongMethod:PostingService.kt:PostingService$internal fun buildEmbed: AppBskyFeedPostEmbedUnion?</ID>
     <ID>LongMethod:PostingService.kt:PostingService$internal suspend fun createPostInternal: Result&lt;ComAtprotoRepoCreateRecordOutput&gt;</ID>
+    <ID>LongMethod:PostingService.kt:PostingService$private fun buildPostRecord: AppBskyFeedPost</ID>
     <ID>LongMethod:PostingService.kt:PostingService$private suspend fun createThreadAtomicInternal: Result&lt;String&gt;</ID>
     <ID>LongMethod:PostingServiceConcurrencyTest.kt:PostingServiceConcurrencyTest$@Test fun `publishThread uploads images and resolves mentions concurrently preserving exact image order`</ID>
+    <ID>LongMethod:PostingServiceReplyRootTest.kt:PostingServiceReplyRootTest$@Test fun `sequential createThread reply keeps conversation root and returns first post uri`</ID>
     <ID>LongMethod:PostingServiceVideoTest.kt:PostingServiceVideoTest$@Test fun `createPost with video and quote builds RecordWithMedia containing Video media embed`</ID>
     <ID>LongMethod:PostingServiceVideoTest.kt:PostingServiceVideoTest$@Test fun `createPost with video builds AppBskyEmbedVideo embed`</ID>
     <ID>LongMethod:PostingServiceVideoTest.kt:PostingServiceVideoTest$@Test fun `uploadVideo successfully polls job status and returns blob with progress reports`</ID>
     <ID>LongMethod:PreferencesMapper.kt:PreferencesMapper$fun fromUnion: BskyPreferences</ID>
     <ID>LongMethod:PreferencesMapper.kt:PreferencesMapper$fun toUnion: List&lt;AppBskyActorDefsPreferencesPreferencesUnion&gt;</ID>
+    <ID>LongMethod:PreferencesRepository.kt:PreferencesRepository$private suspend fun checkAndMigrateLegacyPrefs: BskyPreferences?</ID>
     <ID>LongMethod:ProfileMappersTest.kt:ProfileMappersTest$@Test fun `toDomain maps full ProfileViewDetailed to ProfileDetailed`</ID>
+    <ID>LongMethod:ProfileViewModel.kt:ProfileViewModel$fun loadProfile</ID>
     <ID>LongMethod:ProfileViewModel.kt:ProfileViewModel$private fun loadTab</ID>
     <ID>LongMethod:SavedFeedsHydrator.kt:SavedFeedsHydrator$suspend fun hydrate: Result&lt;List&lt;FeedSourceInfo&gt;&gt;</ID>
     <ID>LongMethod:SearchQueryParser.kt:SearchQueryParser$fun buildV2Parameters: AppBskyFeedSearchPostsV2Parameters</ID>
@@ -357,8 +386,11 @@
     <ID>LongMethod:SettingsRoutingStressTest.kt:SettingsRoutingStressTest$@Test fun fromRoute_exhaustionStressTestWithOver150MalformedAndAdversarialInputs</ID>
     <ID>LongMethod:StarterPackRepository.kt:StarterPackRepositoryImpl$override suspend fun createStarterPack: Result&lt;String&gt;</ID>
     <ID>LongMethod:StarterPackRepository.kt:StarterPackRepositoryImpl$override suspend fun editStarterPack: Result&lt;Unit&gt;</ID>
+    <ID>LongMethod:StarterPackViewModel.kt:StarterPackViewModel$fun followAll</ID>
     <ID>LongMethod:StarterPackViewModel.kt:StarterPackViewModel$fun loadPack</ID>
+    <ID>LongMethod:ThreadReplyDisplayLinearTest.kt:ThreadReplyDisplayLinearTest$private fun oracleAppendMainReplies</ID>
     <ID>LongMethod:ThreadTraversal.kt:fun buildThreadDisplay: List&lt;ThreadDisplayItem&gt;</ID>
+    <ID>LongMethod:ThreadTraversal.kt:internal fun appendMainReplies</ID>
     <ID>LongMethod:ThreadViewModelActionsTest.kt:ThreadViewModelActionsTest$@Test fun `reply-anchored thread resolves true thread root URI for hidden replies and toggleReplyVisibility`</ID>
     <ID>LongMethod:UiErrorMapper.kt:UiErrorMapper$fun map: UiError</ID>
     <ID>LongMethod:UnifiedChatRepository.kt:UnifiedChatRepository$fun onLogBatch</ID>
@@ -825,6 +857,7 @@
     <ID>ThrowsCount:AndroidKeyStoreBridge.kt:AndroidKeyStoreBridge$private fun unwrapBytes: ByteArray</ID>
     <ID>ThrowsCount:AndroidKeyStoreEncryptedStore.kt:AndroidKeyStoreEncryptedStore$private fun decryptEntry: Pair&lt;String, String&gt;</ID>
     <ID>ThrowsCount:AndroidKeyStoreEncryptedStore.kt:AndroidKeyStoreEncryptedStore$private fun runOneShotMigrationLocked</ID>
+    <ID>ThrowsCount:AndroidKeyStoreEncryptedStore.kt:AndroidKeyStoreEncryptedStore$private inline fun &lt;T&gt; withKeyLocked: T</ID>
     <ID>ThrowsCount:AndroidPlatformTransport.kt:AndroidPlatformTransport$override fun fetchMissingEntries: PushFetchBundle</ID>
     <ID>ThrowsCount:AuthRepository.kt:AuthRepository$private suspend fun activateSession</ID>
     <ID>ThrowsCount:AuthRepositoryTest.kt:AuthStateContractTest$@Test fun `non-fatal MLS error allows valid Bluesky session when revision is unchanged`</ID>
@@ -833,8 +866,10 @@
     <ID>ThrowsCount:LabyrinthPasskeyManager.kt:LabyrinthPasskeyManager$fun parsePasskeyPrfResponseJson: PasskeyPrfMaterial</ID>
     <ID>ThrowsCount:MediaTransferSecurity.kt:MediaTransferSecurity$fun validateHttpsMediaUrl: HttpUrl</ID>
     <ID>ThrowsCount:MlsSdkManager.kt:MlsSdkManager$fun fetchSpaceBlob: ByteArray</ID>
+    <ID>ThrowsCount:RemoteThumbnailFetcher.kt:RemoteThumbnailFetcher$fun fetch: ByteArray</ID>
     <ID>TooGenericExceptionCaught:AccountRepository.kt:AccountRepository$e: Exception</ID>
     <ID>TooGenericExceptionCaught:AccountSettingsViewModel.kt:AccountSettingsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AccountSwitcherSheet.kt:AccountSwitcherViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ActivityPostsViewModel.kt:ActivityPostsViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:AddMemberViewModel.kt:AddMemberViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:AndroidKeyStoreEncryptedStore.kt:AndroidKeyStoreEncryptedStore$e: Exception</ID>
@@ -852,6 +887,7 @@
     <ID>TooGenericExceptionCaught:ConversationListViewModel.kt:ConversationListViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DangerZoneViewModel.kt:DangerZoneViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DeepLinkHandler.kt:DeepLinkHandler$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DmFacets.kt:e: Exception</ID>
     <ID>TooGenericExceptionCaught:DraftMediaStore.kt:DraftMediaStore$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EditProfileViewModel.kt:EditProfileViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:FacetDetector.kt:FacetDetector$e: Exception</ID>
@@ -889,7 +925,9 @@
     <ID>TooGenericExceptionCaught:NotificationDeclarationRepository.kt:NotificationDeclarationRepository$e: Exception</ID>
     <ID>TooGenericExceptionCaught:NotificationPrefsRepository.kt:NotificationPrefsRepositoryImpl$e: Exception</ID>
     <ID>TooGenericExceptionCaught:NotificationRepository.kt:NotificationRepositoryImpl$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:OutboxDrainWorker.kt:OutboxDrainWorker$e: Exception</ID>
     <ID>TooGenericExceptionCaught:OutboxManagerImpl.kt:OutboxManagerImpl$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:OutboxMediaStore.kt:OutboxMediaStore$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PostComposerViewModel.kt:PostComposerViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PostComposerViewModel.kt:PostComposerViewModel$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:PostInteractionDefaultsViewModel.kt:PostInteractionDefaultsViewModel$e: Exception</ID>
@@ -901,6 +939,7 @@
     <ID>TooGenericExceptionCaught:SavedFeedsHydrator.kt:SavedFeedsHydrator$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SettingsHomeViewModel.kt:SettingsHomeViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ShareStarterPackSheet.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SubjectHydrator.kt:SubjectHydrator$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ThreadScreen.kt:e: Exception</ID>
     <ID>TooGenericExceptionCaught:ThreadgateRepository.kt:ThreadgateRepository$e: Exception</ID>
     <ID>TooGenericExceptionCaught:TranslationService.kt:TranslationService$e: Exception</ID>
@@ -958,6 +997,9 @@
     <ID>TooManyFunctions:BskyConvoSession.kt:BskyConvoSession</ID>
     <ID>TooManyFunctions:CachedPostDao.kt:CachedPostDao</ID>
     <ID>TooManyFunctions:CatbirdFirebaseMessagingService.kt:CatbirdFirebaseMessagingService$Companion</ID>
+    <ID>TooManyFunctions:CatbirdGradients.kt:CatbirdGradients</ID>
+    <ID>TooManyFunctions:ChatEventBus.kt:ChatEventBus</ID>
+    <ID>TooManyFunctions:ConversationDetailScreen.kt:blue.catbird.feature.chat.ConversationDetailScreen.kt</ID>
     <ID>TooManyFunctions:ConversationDetailViewModel.kt:ConversationDetailViewModel : ViewModel</ID>
     <ID>TooManyFunctions:ConversationListViewModel.kt:ConversationListViewModel : ViewModel</ID>
     <ID>TooManyFunctions:FeedPageViewModel.kt:FeedPageViewModel : ViewModel</ID>
