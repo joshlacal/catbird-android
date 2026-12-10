@@ -78,8 +78,7 @@ class VideoPipManager @Inject constructor(
     private var playerListener: Player.Listener? = null
 
     val isPipSupported: Boolean
-        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        get() = context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
     fun registerPlayer(
         player: ExoPlayer,
@@ -179,7 +178,7 @@ class VideoPipManager @Inject constructor(
     }
 
     private fun exitPip(activity: Activity?) {
-        if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        if (activity == null) return
         // There is no "leave PiP" API; moving the task back closes the PiP window.
         if (activity.isInPictureInPictureMode) activity.moveTaskToBack(false)
     }
