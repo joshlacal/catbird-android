@@ -22,6 +22,18 @@ Checkpoint source changes in the Rust and Android repositories before regenerati
 
 `native-build-manifest.json` records the source revision, source and lock hashes, UniFFI version, NDK tools, packaging scripts, and the four fresh ABI outputs. `native-packaged-manifest.json` links to that receipt and records the stripped libraries and final Kotlin bytes. Modified source/scripts, missing outputs, partial ABI bundles, and mismatched output hashes fail validation. The contract emitter accepts only a verified complete bundle inside a regeneration invocation. These receipts establish artifact provenance; actual device tests establish runtime behavior.
 
+### Prebuilt bundle (CI and fresh checkouts)
+
+`mls_jni_bundle.py` moves the four stripped libraries without rebuilding Rust. The committed `native-packaged-manifest.json` is the trust anchor: nothing is installed unless every file matches its recorded size and SHA-256.
+
+```bash
+python3 mls_jni_bundle.py fetch    # download release mls-jni-<build_id> and install verified libs (no-op if already installed)
+python3 mls_jni_bundle.py verify   # check installed libs against the manifest
+python3 mls_jni_bundle.py pack --out <dir>   # maintainer, after regenerate.sh: write the deterministic bundle and print the gh release command
+```
+
+Each regen writes a new `build_id`, so it needs a new bundle release before CI (`.github/actions/provision-mls-jnilibs`) can pass. `pack` never publishes.
+
 Verify the locally generated bundle:
 
 ```bash

@@ -10,7 +10,7 @@ Guidance for Claude Code when working in the Android client. This is the Kotlin 
 cd android/Catbird && ./gradlew :app:assembleDebug
 ```
 
-`android/compose-samples/` is an unrelated AOSP reference checkout — it is NOT the app. Ignore it.
+`android/compose-samples/` (if present locally) is an unrelated AOSP reference checkout — it is NOT the app, is gitignored, and is not tracked. Ignore it.
 
 ## Overview
 
@@ -145,7 +145,7 @@ Use the [native bundle build inputs](mlsffi/README.md#reproduce-the-petrel-backe
 
 ## Known Issues / Current State
 
-- A fresh source checkout requires `mlsffi/regenerate.sh` before packaging. Gradle verifies each ABI against the packaged receipt.
+- A fresh source checkout needs the JNI libraries before packaging: `mlsffi/regenerate.sh`, or `cd mlsffi && python3 mls_jni_bundle.py fetch` for the published prebuilt bundle of the committed receipt (CI uses the latter). Gradle verifies each ABI against the packaged receipt either way.
 - **Resolved 2026-08-14: the `blue.catbird.chat.*` Kotlin codegen outage.** For part of that day `:app` did not build at all, because the Kotlin generator emitted no declaration for `union`, `bytes`, or plain-`string` defs. Fixed in the Petrel generator; verified green (`:app:assembleDebug`, 540 unit tests). Kept as a pointer because the controls and measurement traps generalize to any future generated corpus: `docs/chat-v2/kotlin-codegen-compile-gate.md`.
 - **MLS init IS wired into auth:** `AuthRepository.initializeMLSCore()` resolves the authenticated session's authoritative `granted_scopes`, DID-document PDS endpoint, and a read-only `com.atproto.space.listSpaces` capability probe before passing `MlsSessionEvidence` to `MlsSdkManager`. Missing or unreachable evidence fails closed and the Labyrinth screen offers a retry; no endpoint, capability, or scope is inferred. Under `ctl #2`, the resolver performs no MLS network calls and creates no SQLite files until the user opts in.
 - Release signing fails closed by default: configure all four fields (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) in gitignored `Catbird/keystore.properties` or via `CATBIRD_RELEASE_STORE_FILE`, `CATBIRD_RELEASE_STORE_PASSWORD`, `CATBIRD_RELEASE_KEY_ALIAS`, and `CATBIRD_RELEASE_KEY_PASSWORD` environment variables. For local-only testing, pass `-PcatbirdAllowDebugReleaseSigning=true` (uses `~/.android/debug.keystore`; never ship). CI can pass `-PcatbirdRequireReleaseSigning=true` (or `CATBIRD_REQUIRE_RELEASE_SIGNING=true`) to fail at configuration time if production credentials are missing.

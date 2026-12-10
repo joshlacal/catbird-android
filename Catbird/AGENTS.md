@@ -2,7 +2,7 @@
 
 ## Project Structure & Modules
 - `app/`: Jetpack Compose Android app. Kotlin in `app/src/main/kotlin/blue/catbird` split into `data`, `domain`, `feature/*`, `mls` (the `MlsSdkManager` clean-slate MLS layer), `services`, `di`, and `util`. Resources live in `app/src/main/res`; instrumentation entry in `app/src/androidTest`.
-- `mlsffi/`: Android library wrapping the Rust `catbird-mls` UniFFI bindings and `src/main/jniLibs`, plus build receipts. The public repository tracks the generated Kotlin and receipts. Generate the local JNI libraries with `mlsffi/regenerate.sh`; keep ABI filters aligned with `app` defaults.
+- `mlsffi/`: Android library wrapping the Rust `catbird-mls` UniFFI bindings and `src/main/jniLibs`, plus build receipts. The public repository tracks the generated Kotlin and receipts. Generate the local JNI libraries with `mlsffi/regenerate.sh`, or install the prebuilt bundle for the committed receipt with `cd mlsffi && python3 mls_jni_bundle.py fetch` (downloads release `mls-jni-<build_id>` from this repository and installs nothing unless all four `.so` files match `native-packaged-manifest.json` byte for byte; CI does the same via `.github/actions/provision-mls-jnilibs`). After a regen, publish the matching bundle once with `python3 mls_jni_bundle.py pack --out <dir>` plus the `gh release create` command it prints, or CI fails at the provision step. Keep ABI filters aligned with `app` defaults.
 - `petrel-kotlin/` / `petrel-catbird-kotlin/`: cross-repo includes from `../../Petrel/kotlin` and `../../PetrelCatbird/kotlin` wired in `settings.gradle.kts`; update alongside backend changes.
 
 ## Build, Test, and Development

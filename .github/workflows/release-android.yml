@@ -126,6 +126,13 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
+      # Release builds never trust a cache entry: always download the bundle
+      # for the committed manifest and verify it byte for byte.
+      - name: Provision verified MLS JNI libraries
+        uses: ./android/.github/actions/provision-mls-jnilibs
+        with:
+          use-cache: "false"
+
       - name: Decode release signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.CATBIRD_RELEASE_KEYSTORE_BASE64 }}
