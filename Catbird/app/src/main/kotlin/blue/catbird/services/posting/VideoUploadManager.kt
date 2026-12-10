@@ -2,6 +2,7 @@ package blue.catbird.services.posting
 
 import android.net.Uri
 import blue.catbird.domain.model.PostVideo
+import blue.catbird.feature.composer.ComposerErrorCopy
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.services.media.MediaCompressor
 import kotlinx.coroutines.flow.Flow
@@ -82,7 +83,7 @@ class VideoUploadManager
                     )
                 } catch (e: Exception) {
                     Timber.e(e, "Video upload stage failed for $postId")
-                    send(ComposerVideoState.Error(sourceUri.toString(), e.message ?: "Video upload failed"))
+                    send(ComposerVideoState.Error(sourceUri.toString(), ComposerErrorCopy.videoUploadErrorMessage(e)))
                 } finally {
                     try {
                         compressedFile?.delete()

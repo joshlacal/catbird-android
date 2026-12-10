@@ -10,11 +10,11 @@ import java.net.UnknownHostException
  * and classifies transient transport errors eligible for offline queueing.
  */
 object ComposerErrorCopy {
-
     fun isTransientNetworkError(error: Throwable?): Boolean {
         if (error == null) return false
         var current: Throwable? = error
         while (current != null) {
+            ComposerVideoErrorCopy.transientVerdict(current)?.let { return it }
             if (current is IOException ||
                 current is UnknownHostException ||
                 current is SocketTimeoutException ||
@@ -57,8 +57,11 @@ object ComposerErrorCopy {
             }
         }
 
+        val videoCopy = if (isTransientNetworkError(error)) null else ComposerVideoErrorCopy.message(error)
         val msg = error?.message?.lowercase().orEmpty()
         return when {
+            videoCopy != null -> videoCopy
+
             msg.contains("not authenticated") ||
                 msg.contains("invalid_token") ||
                 msg.contains("expired_token") ||
@@ -89,6 +92,9 @@ object ComposerErrorCopy {
             else -> "Couldn't publish your post. Try again or save it as a draft."
         }
     }
+
+    /** Composer attachment copy for a failed pre-upload of a video (never a raw exception message). */
+    fun videoUploadErrorMessage(error: Throwable?): String = ComposerVideoErrorCopy.message(error) ?: ComposerVideoErrorCopy.GENERIC
 
     fun targetLoadMessage(
         error: Throwable?,
