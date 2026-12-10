@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       version_code:
-        description: "Positive integer versionCode (e.g. 10200999)"
+        description: "versionCode, 1..2100000000 (tag scheme: (X*10000+Y*100+Z)*1000 + 100+N alpha / 200+N beta / 300+N rc / 999 final)"
         required: true
         type: string
 
@@ -60,21 +60,10 @@ jobs:
         env:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
           INPUT_VERSION_CODE: ${{ inputs.version_code }}
-        run: |
-          set -euo pipefail
-          python3 - << 'PY' >> "$GITHUB_OUTPUT"
-          import os, re, sys
-
-          semver_re = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$")
-          version_name = os.environ.get("INPUT_VERSION_NAME", "").strip().lstrip("v")
-          version_code_raw = os.environ.get("INPUT_VERSION_CODE", "").strip()
-          if not semver_re.fullmatch(version_name):
-              sys.exit(f"Invalid version_name '{version_name}': expected SemVer X.Y.Z[-prerelease]")
-          if not version_code_raw.isdigit() or not 1 <= int(version_code_raw) <= 2100000000:
-              sys.exit(f"Invalid version_code '{version_code_raw}': expected an integer in 1..2100000000")
-          print(f"version_name={version_name}")
-          print(f"version_code={int(version_code_raw)}")
-          PY
+        run: >-
+          python3 android/Catbird/scripts/derive_release_version.py
+          --version-name "$INPUT_VERSION_NAME" --version-code "$INPUT_VERSION_CODE"
+          >> "$GITHUB_OUTPUT"
 
       - name: Read pinned sibling revisions
         id: deps
