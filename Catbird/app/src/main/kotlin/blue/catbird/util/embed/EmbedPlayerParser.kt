@@ -1,6 +1,7 @@
 package blue.catbird.util.embed
 
 import android.net.Uri
+import blue.catbird.util.UrlSecurityValidator
 import java.util.Locale
 
 enum class EmbedPlayerSource(val label: String) {
@@ -40,49 +41,11 @@ object EmbedPlayerParser {
         EmbedPlayerSource.KLIPY,
     )
 
-    private val STRICT_DNS_HOST_REGEX =
-        Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
-
     fun parse(url: String): EmbedPlayerParams? {
-        if (url.isEmpty() || url != url.trim() || url.any { it.isISOControl() }) {
-            return null
-        }
-        val uri = try {
-            Uri.parse(url)
-        } catch (_: Exception) {
-            return null
-        }
-        val rawScheme = uri.scheme?.takeIf { it.isNotEmpty() } ?: return null
-        if (rawScheme.lowercase(Locale.ROOT) != "https") {
-            return null
-        }
-        if (!url.startsWith("$rawScheme://")) {
-            return null
-        }
-        if (!uri.userInfo.isNullOrEmpty()) {
-            return null
-        }
-        val rawAuthority = url
-            .substring(rawScheme.length + 3)
-            .substringBefore('/')
-            .substringBefore('?')
-            .substringBefore('#')
-        val encodedAuthority = uri.encodedAuthority
-        if (rawAuthority.isEmpty() ||
-            encodedAuthority.isNullOrBlank() ||
-            rawAuthority != encodedAuthority ||
-            rawAuthority.contains('%') ||
-            rawAuthority.contains('\\') ||
-            rawAuthority.contains('@')
-        ) {
-            return null
-        }
-        if (uri.port != -1 && uri.port != 443) {
-            return null
-        }
-        val host = uri.host?.lowercase(Locale.ROOT)
-            ?.takeIf { it.length <= 253 && STRICT_DNS_HOST_REGEX.matches(it) }
-            ?: return null
+        val uri = UrlSecurityValidator.parseOrNull(url) ?: return null
+        val host =
+            UrlSecurityValidator.validatedWebHost(url, uri, UrlSecurityValidator.EMBED_HTTPS)
+                ?: return null
 
         // 1. Tenor GIF fast-path
         if (host == "media.tenor.com") {

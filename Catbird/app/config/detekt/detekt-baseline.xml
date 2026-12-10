@@ -20,18 +20,14 @@
     <ID>ComplexCondition:ComposerReducer.kt:remainingImages.isEmpty() &amp;&amp; post.video == null &amp;&amp; post.gif == null &amp;&amp; post.linkUrl == null</ID>
     <ID>ComplexCondition:DeepLinkHandler.kt:DeepLinkHandler$trimmed.isEmpty() || trimmed.contains('?') || trimmed.contains('#') || trimmed.contains('\\')</ID>
     <ID>ComplexCondition:EmbedPlayerParser.kt:EmbedPlayerParser$hh != null &amp;&amp; ww != null &amp;&amp; segments.isNotEmpty() &amp;&amp; segments.all(::isSafePathSegment)</ID>
-    <ID>ComplexCondition:EmbedPlayerParser.kt:EmbedPlayerParser$rawAuthority.isEmpty() || encodedAuthority.isNullOrBlank() || rawAuthority != encodedAuthority || rawAuthority.contains('%') || rawAuthority.contains('\\') || rawAuthority.contains('@')</ID>
-    <ID>ComplexCondition:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$rawAuthority.isEmpty() || encodedAuthority.isNullOrBlank() || rawAuthority != encodedAuthority || rawAuthority.contains('%') || rawAuthority.contains('\\') || rawAuthority.contains('@')</ID>
     <ID>ComplexCondition:FeedError.kt:code == null || code &gt;= 500 || msg.contains("network", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) || msg.contains("connect", ignoreCase = true)</ID>
     <ID>ComplexCondition:FeedListRecyclingAndScrollAdversarialTest.kt:FeedListRecyclingAndScrollAdversarialTest$isNearBottom &amp;&amp; currentState.hasMore &amp;&amp; !currentState.isLoadingMore &amp;&amp; !currentState.loadMoreError</ID>
     <ID>ComplexCondition:FeedPageList.kt:isNearBottom &amp;&amp; currentState.hasMore &amp;&amp; !currentState.isLoadingMore &amp;&amp; !currentState.loadMoreError</ID>
     <ID>ComplexCondition:FeedPageViewModel.kt:FeedPageViewModel$lastFetchTime &gt; 0L &amp;&amp; elapsed &gt; 60_000 &amp;&amp; !_hasNew.value &amp;&amp; !_state.value.isLoading</ID>
     <ID>ComplexCondition:FeedPager.kt:FeedPager$currentInternal.isLoadingMore || currentInternal.isRefreshing || isAutoFilling || !currentInternal.hasMore || currentInternal.loadMoreError</ID>
     <ID>ComplexCondition:FollowListScreen.kt:nearEnd &amp;&amp; state.hasMore &amp;&amp; !state.isLoading &amp;&amp; !state.isLoadingMore</ID>
-    <ID>ComplexCondition:InAppBrowser.kt:InAppBrowser$rawAuthority.isEmpty() || encodedAuthority.isNullOrBlank() || rawAuthority != encodedAuthority || rawAuthority.contains('\\')</ID>
     <ID>ComplexCondition:LegacyEncryptedPrefsMigrator.kt:LegacyEncryptedPrefsMigrator$cur is GeneralSecurityException || cur is SecurityException || cur is IllegalArgumentException || cur.javaClass.simpleName == "InvalidProtocolBufferException"</ID>
     <ID>ComplexCondition:LinkCardSuggester.kt:LinkCardSuggester$host.equals("localhost", ignoreCase = true) || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("172.16.")</ID>
-    <ID>ComplexCondition:LinkWarningHelper.kt:LinkWarningHelper$rawAuthority.isEmpty() || encodedAuthority.isNullOrBlank() || rawAuthority != encodedAuthority || rawAuthority.contains('%') || rawAuthority.contains('\\') || rawAuthority.contains('@')</ID>
     <ID>ComplexCondition:MainActivity.kt:MainActivity.Companion$code.isEmpty() || code == "." || code == ".." || code.contains('/')</ID>
     <ID>ComplexCondition:MainActivity.kt:MainActivity.Companion$did.isEmpty() || rkey.isEmpty() || did == "." || did == ".." || rkey == "." || rkey == ".." || did.contains('/') || rkey.contains('/')</ID>
     <ID>ComplexCondition:MainActivity.kt:MainActivity.Companion$rawDid.isBlank() || rawRkey.isBlank() || rawDid == "." || rawDid == ".." || rawRkey == "." || rawRkey == ".."</ID>
@@ -105,7 +101,6 @@
     <ID>CyclomaticComplexMethod:EncryptedDevicesAndBackupHub.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun PairDeviceTabContent</ID>
     <ID>CyclomaticComplexMethod:EncryptedDevicesAndBackupHub.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun RecoveryAndBackupTabContent</ID>
     <ID>CyclomaticComplexMethod:EncryptedDevicesAndBackupHub.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun EncryptedDevicesAndBackupHub</ID>
-    <ID>CyclomaticComplexMethod:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$private fun extractValidatedHttpsHost: String?</ID>
     <ID>CyclomaticComplexMethod:FederatedChatFixtureTest.kt:FederatedChatFixtureTest$@Test fun signedInChat</ID>
     <ID>CyclomaticComplexMethod:FeedDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun FeedDetailScreen</ID>
     <ID>CyclomaticComplexMethod:FeedDiscoveryScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun FeedDiscoveryScreen</ID>
@@ -681,7 +676,6 @@
     <ID>ReturnCount:EncryptedChatCopy.kt:EncryptedChatCopy$fun eligibilityMessage: String</ID>
     <ID>ReturnCount:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$fun isAllowedPlayerUri: Boolean</ID>
     <ID>ReturnCount:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$fun shouldAllowNavigation: Boolean</ID>
-    <ID>ReturnCount:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$private fun extractValidatedHttpsHost: String?</ID>
     <ID>ReturnCount:FeedError.kt:fun classifyFeedError: FeedError</ID>
     <ID>ReturnCount:FeedFeedbackManager.kt:FeedFeedbackManager$fun sessionFor: FeedFeedbackSession</ID>
     <ID>ReturnCount:FeedPager.kt:FeedPager$private fun applyTargetedShadowUpdatesLocked: Boolean</ID>

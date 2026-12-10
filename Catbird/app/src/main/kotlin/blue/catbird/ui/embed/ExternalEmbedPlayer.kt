@@ -6,7 +6,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.core.net.toUri
 import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import blue.catbird.data.settings.ExternalEmbedPref
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.util.UrlSecurityValidator
 import blue.catbird.util.embed.EmbedPlayerParams
 import blue.catbird.util.embed.EmbedPlayerParser
 import blue.catbird.util.embed.EmbedPlayerSource
@@ -195,44 +195,14 @@ fun ExternalEmbedPlayer(
 }
 
 internal object EmbedWebViewPolicy {
-    private val STRICT_DNS_HOST_REGEX =
-        Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
-
-    private fun extractValidatedHttpsHost(uri: Uri): String? {
-        val rawUrl = uri.toString()
-        if (rawUrl.isEmpty() || rawUrl != rawUrl.trim() || rawUrl.any { it.isISOControl() }) {
-            return null
-        }
-        val rawScheme = uri.scheme?.takeIf { it.isNotEmpty() } ?: return null
-        if (rawScheme.lowercase(Locale.ROOT) != "https") return null
-        if (!rawUrl.startsWith("$rawScheme://")) return null
-        if (!uri.userInfo.isNullOrEmpty()) return null
-        val rawAuthority = rawUrl
-            .substring(rawScheme.length + 3)
-            .substringBefore('/')
-            .substringBefore('?')
-            .substringBefore('#')
-        val encodedAuthority = uri.encodedAuthority
-        if (rawAuthority.isEmpty() ||
-            encodedAuthority.isNullOrBlank() ||
-            rawAuthority != encodedAuthority ||
-            rawAuthority.contains('%') ||
-            rawAuthority.contains('\\') ||
-            rawAuthority.contains('@')
-        ) {
-            return null
-        }
-        if (uri.port != -1 && uri.port != 443) return null
-        return uri.host?.lowercase(Locale.ROOT)
-            ?.takeIf { it.length <= 253 && STRICT_DNS_HOST_REGEX.matches(it) }
-    }
+    private fun extractValidatedHttpsHost(uri: Uri): String? =
+        UrlSecurityValidator.validatedWebHost(uri.toString(), uri, UrlSecurityValidator.EMBED_HTTPS)
 
     fun isAllowedPlayerUri(playerUri: String, source: EmbedPlayerSource): Boolean {
-        if (playerUri.isEmpty() || playerUri != playerUri.trim() || playerUri.any { it.isISOControl() }) {
-            return false
-        }
-        val uri = runCatching { playerUri.toUri() }.getOrNull() ?: return false
-        val host = extractValidatedHttpsHost(uri) ?: return false
+        val uri = UrlSecurityValidator.parseOrNull(playerUri) ?: return false
+        val host =
+            UrlSecurityValidator.validatedWebHost(playerUri, uri, UrlSecurityValidator.EMBED_HTTPS)
+                ?: return false
         return isAllowedHostForSource(host, source)
     }
 
