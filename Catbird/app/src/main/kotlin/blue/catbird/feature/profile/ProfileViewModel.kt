@@ -32,6 +32,8 @@ import blue.catbird.services.moderation.ModerationSubjectProfile
 import blue.catbird.services.moderation.ViewerRelation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import blue.catbird.util.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -284,7 +287,8 @@ class ProfileViewModel @Inject constructor(
             profileError.value = null
             isResolveErrorState.value = false
 
-            // Step 1: Resolve handle to DID if needed
+            // getProfile and getAuthorFeed both accept a handle or a DID as `actor`, so a handle
+            // route is fetched directly; resolveHandle only runs on failure to classify the error.
             val actorToFetch = if (resolvedDid.isNotBlank()) {
                 resolvedDid
             } else if (rawActorParam == "me" || rawActorParam.isBlank()) {
@@ -297,47 +301,85 @@ class ProfileViewModel @Inject constructor(
                     profileError.value = "Not signed in"
                     return@launch
                 }
-            } else if (rawActorParam.isNotBlank()) {
-                val resolveResult = profileRepository.resolveHandle(rawActorParam)
-                if (resolveResult.isFailure) {
-                    isLoadingProfile.value = false
-                    isResolveErrorState.value = true
-                    profileError.value = "Could not resolve handle: $rawActorParam"
-                    return@launch
-                }
-                val did = resolveResult.getOrThrow()
-                resolvedDid = did
-                did
             } else {
-                isLoadingProfile.value = false
-                profileError.value = "No actor specified"
-                return@launch
+                rawActorParam
             }
 
-            // Step 2: Fetch profile
+            // Start the first POSTS page alongside the profile (one round trip instead of 2-3).
+            // Registered as the POSTS tab job, so a reload or tab reset cancels it like any tab load.
+            val speculativePosts = startPostsPrefetch(actorToFetch)
+
             profileRepository.getProfile(actorToFetch)
                 .onSuccess { p ->
+                    resolvedDid = p.did
                     rawProfile.value = p
                     isLoadingProfile.value = false
 
-                    // If labeler, fetch labeler details
-                    if (p.associated.isLabeler) {
-                        loadLabelerDetails(p.did)
-                    }
-
-                    // Preload initial tab
                     val isMe = p.did == myDid
                     val hasSession = myDid != null
-                    val tabs = profileTabs(p, isMe, hasSession)
-                    val initialTab = tabs.firstOrNull() ?: ProfileTab.POSTS
+                    val initialTab = profileTabs(p, isMe, hasSession).firstOrNull() ?: ProfileTab.POSTS
                     selectedTabState.value = initialTab
-                    loadTab(initialTab, reset = true)
+
+                    if (initialTab == ProfileTab.POSTS && !p.associated.isLabeler) {
+                        applyPostsPrefetch(speculativePosts)
+                    } else {
+                        cancelPostsPrefetch(speculativePosts)
+                        if (p.associated.isLabeler) {
+                            loadLabelerDetails(p.did)
+                        }
+                        loadTab(initialTab, reset = true)
+                    }
                 }
                 .onFailure { e ->
+                    cancelPostsPrefetch(speculativePosts)
+                    if (!isActive) return@launch // superseded by a reload; leave its state alone
                     isLoadingProfile.value = false
-                    isResolveErrorState.value = false
-                    profileError.value = e.message ?: "Failed to load profile"
+                    val isHandleRoute = resolvedDid.isBlank() && !rawActorParam.startsWith("did:")
+                    if (isHandleRoute && profileRepository.resolveHandle(rawActorParam).also { r ->
+                            r.onSuccess { resolvedDid = it }
+                        }.isFailure
+                    ) {
+                        isResolveErrorState.value = true
+                        profileError.value = "Could not resolve handle: $rawActorParam"
+                    } else {
+                        isResolveErrorState.value = false
+                        profileError.value = e.message ?: "Failed to load profile"
+                    }
                 }
+        }
+    }
+
+    private fun startPostsPrefetch(actor: String): Deferred<Result<FeedPage>> {
+        tabJobs[ProfileTab.POSTS]?.cancel()
+        rawLoadingByTab.update { it + (ProfileTab.POSTS to true) }
+        val deferred = viewModelScope.async {
+            profileRepository.getAuthorFeed(actor, ProfileTab.POSTS.filter, null, includePins = true)
+        }
+        tabJobs[ProfileTab.POSTS] = deferred
+        return deferred
+    }
+
+    private suspend fun applyPostsPrefetch(deferred: Deferred<Result<FeedPage>>) {
+        // Throws CancellationException if a reload/tab reset superseded it: the stale page is dropped.
+        val result = deferred.await()
+        if (tabJobs[ProfileTab.POSTS] !== deferred) return
+        result
+            .onSuccess { page ->
+                rawPostsByTab.update { it + (ProfileTab.POSTS to page.posts) }
+                rawCursorsByTab.update { it + (ProfileTab.POSTS to page.cursor) }
+                rawHasMoreByTab.update { it + (ProfileTab.POSTS to page.hasMore) }
+                rawLoadingByTab.update { it + (ProfileTab.POSTS to false) }
+            }
+            .onFailure {
+                rawLoadingByTab.update { it + (ProfileTab.POSTS to false) }
+            }
+    }
+
+    private fun cancelPostsPrefetch(deferred: Deferred<Result<FeedPage>>) {
+        deferred.cancel()
+        if (tabJobs[ProfileTab.POSTS] === deferred) {
+            tabJobs.remove(ProfileTab.POSTS)
+            rawLoadingByTab.update { it + (ProfileTab.POSTS to false) }
         }
     }
 
