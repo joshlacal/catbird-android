@@ -243,14 +243,55 @@ fun buildThreadDisplay(
     }
 
     // Render main replies with branch folding
+    appendMainReplies(result, mainReplies, view, collapsedBranchUris)
+
+    // Other items / Show Other Replies
+    val allOtherItems = otherReplies + serverOtherItems
+    if (allOtherItems.isNotEmpty() || hasServerOtherReplies) {
+        if (!otherItemsVisible) {
+            result.add(ThreadDisplayItem.ShowOtherReplies("show_other_replies"))
+        } else {
+            allOtherItems.forEach { otherItem ->
+                result.add(
+                    ThreadDisplayItem.Post(
+                        key = "other_${otherItem.uri}",
+                        item = otherItem,
+                        isAnchor = false,
+                        depth = otherItem.depth,
+                        showChildLine = false
+                    )
+                )
+            }
+        }
+    }
+
+    return result
+}
+
+/**
+ * Appends display items for the main (non-"other") replies with branch folding.
+ *
+ * Linear in [mainReplies]: `hasChildren` is a next-item depth check, and descendants are
+ * counted only for collapsed branches, whose subtree is then skipped.
+ */
+internal fun appendMainReplies(
+    result: MutableList<ThreadDisplayItem>,
+    mainReplies: List<ThreadItemV2>,
+    view: ThreadViewOption,
+    collapsedBranchUris: Set<String>,
+) {
     var i = 0
     while (i < mainReplies.size) {
         val replyItem = mainReplies[i]
-        val descendantCount = ThreadTreeAlgorithms.countDescendants(mainReplies, i)
-        val hasChildren = descendantCount > 0
+        // O(1): in a depth-first list, a node has descendants iff the next item is deeper.
+        // Equivalent to countDescendants(mainReplies, i) > 0 without scanning the subtree.
+        val hasChildren = i < mainReplies.lastIndex && mainReplies[i + 1].depth > replyItem.depth
         val isCollapsed = (view == ThreadViewOption.TREE) && (replyItem.uri in collapsedBranchUris) && hasChildren
 
         if (isCollapsed) {
+            // Only collapsed branches need the exact count; the scan is skipped past below,
+            // so each reply is visited by at most one descendant scan (O(n) overall).
+            val descendantCount = ThreadTreeAlgorithms.countDescendants(mainReplies, i)
             // Render the collapsed parent post
             when {
                 replyItem.isBlocked -> result.add(ThreadDisplayItem.Tombstone("reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED))
@@ -310,26 +351,4 @@ fun buildThreadDisplay(
             i++
         }
     }
-
-    // Other items / Show Other Replies
-    val allOtherItems = otherReplies + serverOtherItems
-    if (allOtherItems.isNotEmpty() || hasServerOtherReplies) {
-        if (!otherItemsVisible) {
-            result.add(ThreadDisplayItem.ShowOtherReplies("show_other_replies"))
-        } else {
-            allOtherItems.forEach { otherItem ->
-                result.add(
-                    ThreadDisplayItem.Post(
-                        key = "other_${otherItem.uri}",
-                        item = otherItem,
-                        isAnchor = false,
-                        depth = otherItem.depth,
-                        showChildLine = false
-                    )
-                )
-            }
-        }
-    }
-
-    return result
 }
