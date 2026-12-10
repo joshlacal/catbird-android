@@ -9,7 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -53,9 +54,11 @@ fun rememberResponsiveSingleImageMaxHeight(
     maxHeight: Dp = AdaptiveDimensions.MaxSingleImageHeight,
     maxFractionOfScreenHeight: Float = 0.65f,
 ): Dp {
-    val configuration = LocalConfiguration.current
-    return remember(configuration.screenHeightDp, maxHeight, maxFractionOfScreenHeight) {
-        minOf(maxHeight, (configuration.screenHeightDp * maxFractionOfScreenHeight).dp)
+    // Window container height (not whole-screen), so split-screen windows get their own bound.
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    return remember(windowHeight, maxHeight, maxFractionOfScreenHeight) {
+        // Before the first layout the container is unmeasured (0); do not collapse images then.
+        if (windowHeight <= 0.dp) maxHeight else minOf(maxHeight, windowHeight * maxFractionOfScreenHeight)
     }
 }
 

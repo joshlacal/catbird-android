@@ -31,7 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import blue.catbird.data.settings.ExternalEmbedPref
@@ -51,17 +52,21 @@ fun ExternalEmbedPlayer(
     settings: SettingsRepository,
     modifier: Modifier = Modifier,
 ) {
-    val config = LocalConfiguration.current
+    // Window container size in dp, so split-screen and freeform windows size the player correctly.
+    val containerSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val windowHeightDp = with(density) { containerSize.height.toDp().value.toInt() }
+    val windowWidthDp = with(density) { containerSize.width.toDp().value.toInt() }
     var isPlaying by remember { mutableStateOf(false) }
     var showConsentDialog by remember { mutableStateOf(false) }
     var isPageLoading by remember { mutableStateOf(true) }
 
-    val playerSize = remember(params.type, thumb, config.screenHeightDp, config.screenWidthDp) {
+    val playerSize = remember(params.type, thumb, windowHeightDp, windowWidthDp) {
         EmbedPlayerParser.playerSize(
             type = params.type,
             hasThumb = !thumb.isNullOrBlank(),
-            screenHeightDp = config.screenHeightDp,
-            widthDp = config.screenWidthDp,
+            screenHeightDp = windowHeightDp,
+            widthDp = windowWidthDp,
         )
     }
 

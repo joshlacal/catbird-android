@@ -727,104 +727,14 @@
             column="15"/>
     </issue>
 
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="    return remember(configuration.screenHeightDp, maxHeight, maxFractionOfScreenHeight) {"
-        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/adaptive/AdaptiveBounds.kt"
-            line="57"
-            column="21"/>
-    </issue>
 
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="        minOf(maxHeight, (configuration.screenHeightDp * maxFractionOfScreenHeight).dp)"
-        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/adaptive/AdaptiveBounds.kt"
-            line="58"
-            column="27"/>
-    </issue>
 
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="                            (LocalConfiguration.current.screenWidthDp &lt; 360 || LocalDensity.current.fontScale > 1.1f)"
-        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/CatbirdScaffold.kt"
-            line="537"
-            column="30"/>
-    </issue>
 
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="    val playerSize = remember(params.type, thumb, config.screenHeightDp, config.screenWidthDp) {"
-        errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/embed/ExternalEmbedPlayer.kt"
-            line="59"
-            column="51"/>
-    </issue>
 
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="    val playerSize = remember(params.type, thumb, config.screenHeightDp, config.screenWidthDp) {"
-        errorLine2="                                                                         ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/embed/ExternalEmbedPlayer.kt"
-            line="59"
-            column="74"/>
-    </issue>
 
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="            screenHeightDp = config.screenHeightDp,"
-        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/embed/ExternalEmbedPlayer.kt"
-            line="63"
-            column="30"/>
-    </issue>
 
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="            widthDp = config.screenWidthDp,"
-        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/embed/ExternalEmbedPlayer.kt"
-            line="64"
-            column="23"/>
-    </issue>
 
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="    val windowHeightPx = with(density) { config.screenHeightDp.dp.toPx() }"
-        errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/video/FeedVideoEmbed.kt"
-            line="81"
-            column="42"/>
-    </issue>
 
-    <issue
-        id="ConfigurationScreenWidthHeight"
-        message="Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize"
-        errorLine1="    val windowHeightPx = with(density) { config.screenHeightDp.dp.toPx() }"
-        errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/ui/video/GifEmbedPlayer.kt"
-            line="65"
-            column="42"/>
-    </issue>
 
     <issue
         id="ModifierParameter"
