@@ -856,6 +856,7 @@ dependencies {
     testImplementation(libs.jna)
     testImplementation("com.fasterxml.jackson.core:jackson-databind")
     testImplementation(libs.mockk)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)

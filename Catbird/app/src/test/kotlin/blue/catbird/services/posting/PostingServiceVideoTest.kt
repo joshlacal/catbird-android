@@ -18,10 +18,7 @@ import blue.catbird.petrel.generated.AppBskyEmbedRecordWithMediaMediaUnion
 import blue.catbird.petrel.generated.AppBskyFeedPost
 import blue.catbird.petrel.generated.AppBskyFeedPostEmbedUnion
 import blue.catbird.petrel.generated.AppBskyVideoDefsJobStatus
-import blue.catbird.petrel.generated.AppBskyVideoGetJobStatusOutput
-import blue.catbird.petrel.generated.AppBskyVideoGetJobStatusParameters
 import blue.catbird.petrel.generated.AppBskyVideoGetUploadLimitsOutput
-import blue.catbird.petrel.generated.AppBskyVideoUploadVideoOutput
 import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordInput
 import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordOutput
 import blue.catbird.petrel.generated.createRecord
@@ -54,6 +51,12 @@ class PostingServiceVideoTest {
     private val contentResolver = mockk<ContentResolver>(relaxed = true)
     private val json = Json { ignoreUnknownKeys = true }
 
+    private val videoUploader = mockk<VideoServiceUploader>()
+    private val cacheDir =
+        kotlin.io.path
+            .createTempDirectory("video-test")
+            .toFile()
+
     private lateinit var postingService: PostingService
 
     @Before
@@ -72,6 +75,7 @@ class PostingServiceVideoTest {
                 handle = "alice.bsky.social",
             )
         every { context.contentResolver } returns contentResolver
+        every { context.cacheDir } returns cacheDir
 
         postingService =
             PostingService(
@@ -81,23 +85,17 @@ class PostingServiceVideoTest {
                 json = json,
                 httpClient = mockk(relaxed = true),
                 context = context,
+                videoUploader = videoUploader,
             )
     }
 
     @Test
     fun `uploadVideo throws when upload limits prevent uploading`() =
         runTest {
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .getUploadLimits()
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data =
-                        AppBskyVideoGetUploadLimitsOutput(
-                            canUpload = false,
-                            message = "Daily video quota exceeded",
-                        ),
+            coEvery { videoUploader.getUploadLimits() } returns
+                AppBskyVideoGetUploadLimitsOutput(
+                    canUpload = false,
+                    message = "Daily video quota exceeded",
                 )
 
             val video =
@@ -131,69 +129,41 @@ class PostingServiceVideoTest {
                 )
 
             // 1. Upload limits allow
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .getUploadLimits()
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data = AppBskyVideoGetUploadLimitsOutput(canUpload = true),
-                )
+            coEvery { videoUploader.getUploadLimits() } returns AppBskyVideoGetUploadLimitsOutput(canUpload = true)
 
             // 2. Initial upload returns jobId with state "processing"
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .uploadVideo(any())
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data =
-                        AppBskyVideoUploadVideoOutput(
-                            jobStatus =
-                                AppBskyVideoDefsJobStatus(
-                                    jobId = "job-xyz-123",
-                                    did = DID.parse("did:plc:alice"),
-                                    state = "processing",
-                                    progress = 10,
-                                ),
-                        ),
+            coEvery { videoUploader.upload(any(), any(), any()) } answers {
+                // Drain the streamed source the way the HTTP body would, and report full progress.
+                firstArg<VideoUploadSource>().openStream().use { it.readBytes() }
+                thirdArg<(Float) -> Unit>().invoke(1f)
+                AppBskyVideoDefsJobStatus(
+                    jobId = "job-xyz-123",
+                    did = DID.parse("did:plc:alice"),
+                    state = "processing",
+                    progress = 10,
                 )
+            }
 
             // 3. Polling returns completed on second check
             var pollCount = 0
             coEvery {
-                atProtoClient.app.bsky.video
-                    .getJobStatus(AppBskyVideoGetJobStatusParameters(jobId = "job-xyz-123"))
+                videoUploader.getJobStatus("job-xyz-123")
             } answers {
                 pollCount++
                 if (pollCount == 1) {
-                    ATProtoResponse(
-                        responseCode = 200,
-                        data =
-                            AppBskyVideoGetJobStatusOutput(
-                                jobStatus =
-                                    AppBskyVideoDefsJobStatus(
-                                        jobId = "job-xyz-123",
-                                        did = DID.parse("did:plc:alice"),
-                                        state = "processing",
-                                        progress = 60,
-                                    ),
-                            ),
+                    AppBskyVideoDefsJobStatus(
+                        jobId = "job-xyz-123",
+                        did = DID.parse("did:plc:alice"),
+                        state = "processing",
+                        progress = 60,
                     )
                 } else {
-                    ATProtoResponse(
-                        responseCode = 200,
-                        data =
-                            AppBskyVideoGetJobStatusOutput(
-                                jobStatus =
-                                    AppBskyVideoDefsJobStatus(
-                                        jobId = "job-xyz-123",
-                                        did = DID.parse("did:plc:alice"),
-                                        state = "completed",
-                                        progress = 100,
-                                        blob = targetBlob,
-                                    ),
-                            ),
+                    AppBskyVideoDefsJobStatus(
+                        jobId = "job-xyz-123",
+                        did = DID.parse("did:plc:alice"),
+                        state = "completed",
+                        progress = 100,
+                        blob = targetBlob,
                     )
                 }
             }
@@ -222,48 +192,27 @@ class PostingServiceVideoTest {
             val videoUri = mockk<Uri>()
             every { contentResolver.openInputStream(videoUri) } answers { ByteArrayInputStream(videoBytes) }
 
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .getUploadLimits()
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data = AppBskyVideoGetUploadLimitsOutput(canUpload = true),
+            coEvery { videoUploader.getUploadLimits() } returns AppBskyVideoGetUploadLimitsOutput(canUpload = true)
+
+            coEvery { videoUploader.upload(any(), any(), any()) } answers {
+                // Drain the streamed source the way the HTTP body would, and report full progress.
+                firstArg<VideoUploadSource>().openStream().use { it.readBytes() }
+                thirdArg<(Float) -> Unit>().invoke(1f)
+                AppBskyVideoDefsJobStatus(
+                    jobId = "job-failed-123",
+                    did = DID.parse("did:plc:alice"),
+                    state = "processing",
                 )
+            }
 
             coEvery {
-                atProtoClient.app.bsky.video
-                    .uploadVideo(any())
+                videoUploader.getJobStatus("job-failed-123")
             } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data =
-                        AppBskyVideoUploadVideoOutput(
-                            jobStatus =
-                                AppBskyVideoDefsJobStatus(
-                                    jobId = "job-failed-123",
-                                    did = DID.parse("did:plc:alice"),
-                                    state = "processing",
-                                ),
-                        ),
-                )
-
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .getJobStatus(AppBskyVideoGetJobStatusParameters(jobId = "job-failed-123"))
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data =
-                        AppBskyVideoGetJobStatusOutput(
-                            jobStatus =
-                                AppBskyVideoDefsJobStatus(
-                                    jobId = "job-failed-123",
-                                    did = DID.parse("did:plc:alice"),
-                                    state = "failed",
-                                    error = "InvalidCodec",
-                                ),
-                        ),
+                AppBskyVideoDefsJobStatus(
+                    jobId = "job-failed-123",
+                    did = DID.parse("did:plc:alice"),
+                    state = "failed",
+                    error = "InvalidCodec",
                 )
 
             val video =
@@ -296,32 +245,19 @@ class PostingServiceVideoTest {
                     size = videoBytes.size,
                 )
 
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .getUploadLimits()
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data = AppBskyVideoGetUploadLimitsOutput(canUpload = true),
-                )
+            coEvery { videoUploader.getUploadLimits() } returns AppBskyVideoGetUploadLimitsOutput(canUpload = true)
 
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .uploadVideo(any())
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data =
-                        AppBskyVideoUploadVideoOutput(
-                            jobStatus =
-                                AppBskyVideoDefsJobStatus(
-                                    jobId = "job-completed",
-                                    did = DID.parse("did:plc:alice"),
-                                    state = "completed",
-                                    blob = targetBlob,
-                                ),
-                        ),
+            coEvery { videoUploader.upload(any(), any(), any()) } answers {
+                // Drain the streamed source the way the HTTP body would, and report full progress.
+                firstArg<VideoUploadSource>().openStream().use { it.readBytes() }
+                thirdArg<(Float) -> Unit>().invoke(1f)
+                AppBskyVideoDefsJobStatus(
+                    jobId = "job-completed",
+                    did = DID.parse("did:plc:alice"),
+                    state = "completed",
+                    blob = targetBlob,
                 )
+            }
 
             val capturedInputs = mutableListOf<ComAtprotoRepoCreateRecordInput>()
             coEvery {
@@ -380,32 +316,19 @@ class PostingServiceVideoTest {
                     size = videoBytes.size,
                 )
 
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .getUploadLimits()
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data = AppBskyVideoGetUploadLimitsOutput(canUpload = true),
-                )
+            coEvery { videoUploader.getUploadLimits() } returns AppBskyVideoGetUploadLimitsOutput(canUpload = true)
 
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .uploadVideo(any())
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data =
-                        AppBskyVideoUploadVideoOutput(
-                            jobStatus =
-                                AppBskyVideoDefsJobStatus(
-                                    jobId = "job-quote-completed",
-                                    did = DID.parse("did:plc:alice"),
-                                    state = "completed",
-                                    blob = targetBlob,
-                                ),
-                        ),
+            coEvery { videoUploader.upload(any(), any(), any()) } answers {
+                // Drain the streamed source the way the HTTP body would, and report full progress.
+                firstArg<VideoUploadSource>().openStream().use { it.readBytes() }
+                thirdArg<(Float) -> Unit>().invoke(1f)
+                AppBskyVideoDefsJobStatus(
+                    jobId = "job-quote-completed",
+                    did = DID.parse("did:plc:alice"),
+                    state = "completed",
+                    blob = targetBlob,
                 )
+            }
 
             val capturedInputs = mutableListOf<ComAtprotoRepoCreateRecordInput>()
             coEvery {
@@ -493,14 +416,8 @@ class PostingServiceVideoTest {
                 )
 
             assertTrue(postingService.createPost(draft).isSuccess)
-            io.mockk.coVerify(exactly = 0) {
-                atProtoClient.app.bsky.video
-                    .uploadVideo(any())
-            }
-            io.mockk.coVerify(exactly = 0) {
-                atProtoClient.app.bsky.video
-                    .getUploadLimits()
-            }
+            io.mockk.coVerify(exactly = 0) { videoUploader.upload(any(), any(), any()) }
+            io.mockk.coVerify(exactly = 0) { videoUploader.getUploadLimits() }
             val postRecord = json.decodeFromJsonElement<AppBskyFeedPost>(capturedInputs.single().record)
             assertEquals(preUploaded, (postRecord.embed as AppBskyFeedPostEmbedUnion.Video).value.video)
         }

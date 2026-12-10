@@ -8,6 +8,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -22,25 +23,19 @@ import java.io.InputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
-class VideoBytesReaderTest {
+class VideoUploadSourceTest {
+
     @get:Rule
     val tmp = TemporaryFolder()
 
     private val resolver = mockk<ContentResolver>()
 
     /** Counts bytes handed out so tests can prove how much was (not) read. */
-    private class CountingStream(
-        private val inner: InputStream,
-    ) : InputStream() {
+    private class CountingStream(private val inner: InputStream) : InputStream() {
         var count = 0L
-
         override fun read(): Int = inner.read().also { if (it >= 0) count++ }
-
-        override fun read(
-            b: ByteArray,
-            off: Int,
-            len: Int,
-        ): Int = inner.read(b, off, len).also { if (it > 0) count += it }
+        override fun read(b: ByteArray, off: Int, len: Int): Int =
+            inner.read(b, off, len).also { if (it > 0) count += it }
     }
 
     private inline fun <reified T : Throwable> expect(block: () -> Unit): T {
@@ -59,7 +54,9 @@ class VideoBytesReaderTest {
         val file = tmp.newFile("big.mp4").apply { writeBytes(ByteArray(1_001)) }
         val uri = Uri.fromFile(file)
 
-        val e = expect<VideoTooLargeException> { VideoBytesReader.read(resolver, uri, maxBytes = 1_000) }
+        val e = expect<VideoTooLargeException> {
+            VideoUploadSource.open(resolver, uri, tmp.root, maxBytes = 1_000)
+        }
 
         assertEquals(1_001L, e.sizeBytes)
         verify(exactly = 0) { resolver.openInputStream(any()) }
@@ -72,52 +69,52 @@ class VideoBytesReaderTest {
         every { afd.length } returns 5_000_000L
         every { resolver.openAssetFileDescriptor(uri, "r") } returns afd
 
-        expect<VideoTooLargeException> { VideoBytesReader.read(resolver, uri, maxBytes = 1_000_000) }
+        expect<VideoTooLargeException> { VideoUploadSource.open(resolver, uri, tmp.root, maxBytes = 1_000_000) }
 
         verify(exactly = 0) { resolver.openInputStream(any()) }
     }
 
     @Test
-    fun `exact-length read returns identical bytes`() {
+    fun `known-length file streams lazily and reopens identical bytes on each open`() {
         val payload = ByteArray(300_123) { (it % 251).toByte() }
         val file = tmp.newFile("ok.mp4").apply { writeBytes(payload) }
         val uri = Uri.fromFile(file)
         every { resolver.openInputStream(uri) } answers { FileInputStream(file) }
 
-        assertEquals(payload.size.toLong(), VideoBytesReader.knownLength(resolver, uri))
-        assertArrayEquals(payload, VideoBytesReader.read(resolver, uri, maxBytes = 1_000_000))
+        val source = VideoUploadSource.open(resolver, uri, tmp.root, maxBytes = 1_000_000)
+
+        assertEquals(payload.size.toLong(), source.length)
+        verify(exactly = 0) { resolver.openInputStream(any()) }
+        assertArrayEquals(payload, source.openStream().use { it.readBytes() })
+        assertArrayEquals(payload, source.openStream().use { it.readBytes() })
     }
 
     @Test
-    fun `unknown-length stream within the cap is read fully`() {
+    fun `unknown-length stream within the cap is spooled to a cache file and deleted on close`() {
         val uri = Uri.parse("content://media/video/1")
         val payload = ByteArray(70_000) { 7 }
         every { resolver.openAssetFileDescriptor(uri, "r") } returns null
         every { resolver.openInputStream(uri) } answers { ByteArrayInputStream(payload) }
 
-        assertArrayEquals(payload, VideoBytesReader.read(resolver, uri, maxBytes = 70_000))
+        val source = VideoUploadSource.open(resolver, uri, tmp.root, maxBytes = 70_000)
+
+        assertEquals(70_000L, source.length)
+        assertArrayEquals(payload, source.openStream().use { it.readBytes() })
+        assertEquals(1, tmp.root.listFiles()!!.count { it.name.startsWith("video-upload-") })
+        source.close()
+        assertEquals(0, tmp.root.listFiles()!!.count { it.name.startsWith("video-upload-") })
     }
 
     @Test
-    fun `unknown-length stream over the cap aborts without draining it`() {
+    fun `unknown-length stream over the cap aborts without draining it and leaves no spool file`() {
         val uri = Uri.parse("content://media/video/2")
         val stream = CountingStream(ByteArrayInputStream(ByteArray(10_000_000)))
         every { resolver.openAssetFileDescriptor(uri, "r") } throws java.io.FileNotFoundException()
         every { resolver.openInputStream(uri) } returns stream
 
-        expect<VideoTooLargeException> { VideoBytesReader.read(resolver, uri, maxBytes = 100_000) }
+        expect<VideoTooLargeException> { VideoUploadSource.open(resolver, uri, tmp.root, maxBytes = 100_000) }
 
         assertTrue("read ${stream.count} bytes", stream.count <= 100_000 + 64 * 1024)
-    }
-
-    @Test
-    fun `out of memory becomes a typed too-large-for-device failure`() {
-        val uri = Uri.parse("content://media/video/3")
-        every { resolver.openAssetFileDescriptor(uri, "r") } returns null
-        every { resolver.openInputStream(uri) } throws OutOfMemoryError("heap")
-
-        val e = expect<VideoTooLargeForDeviceException> { VideoBytesReader.read(resolver, uri) }
-
-        assertTrue(e.message!!.contains("too large to upload on this device"))
+        assertFalse(tmp.root.listFiles()!!.any { it.name.startsWith("video-upload-") })
     }
 }
