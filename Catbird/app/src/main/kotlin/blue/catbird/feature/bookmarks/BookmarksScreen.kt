@@ -185,19 +185,15 @@ fun BookmarksScreen(
                         val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
                         val handleAuthorClick = remember(post.author.did) { { onAuthorClick(post.author.did) } }
 
-                        val dismissState = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart) {
-                                    viewModel.removeBookmark(post)
-                                    true
-                                } else {
-                                    false
-                                }
-                            },
-                        )
+                        val dismissState = rememberSwipeToDismissBoxState()
 
                         SwipeToDismissBox(
                             state = dismissState,
+                            onDismiss = { value ->
+                                if (value == SwipeToDismissBoxValue.EndToStart) {
+                                    viewModel.removeBookmark(post)
+                                }
+                            },
                             enableDismissFromStartToEnd = false,
                             enableDismissFromEndToStart = true,
                             backgroundContent = {
