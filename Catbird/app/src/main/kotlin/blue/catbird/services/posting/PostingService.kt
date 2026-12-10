@@ -240,7 +240,9 @@ class PostingService @Inject constructor(
         onProgress: ((Float) -> Unit)? = null,
     ): PreparedPostMedia = coroutineScope {
         val videoDeferred = draft.video?.let { vid ->
-            async { uploadVideo(vid, onProgress) }
+            // Reuse the composer pipeline's upload of the transcoded file; upload only when
+            // none is available (legacy CID-only state, restored draft, outbox).
+            async { vid.preUploadedBlob ?: uploadVideo(vid, onProgress) }
         }
         val captionsDeferred = if (draft.video != null && draft.video.captions.isNotEmpty()) {
             async { uploadCaptions(draft.video.captions) }
