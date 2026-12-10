@@ -421,27 +421,10 @@ class OutboxManagerImpl
                             succeeded++
                             Timber.i("Outbox action ${action.id} recognized as already completed on server (idempotent)")
                         } else if (isTerminalError(e) || action.retryCount + 1 >= MAX_RETRIES) {
-                            reconcileShadowOnTerminalFailure(action)
-                            outboxDao.updateStatus(
-                                id = action.id,
-                                status = OutboxStatus.FAILED_TERMINAL,
-                                errorMessage = e.message ?: "Terminal failure",
-                                lastAttemptAt = System.currentTimeMillis(),
-                            )
+                            markTerminal(action, e)
                             failedTerminal++
                         } else {
-                            val nextRetry = action.retryCount + 1
-                            val backoffMs = calculateExponentialBackoff(nextRetry)
-                            val nextScheduledAt = System.currentTimeMillis() + backoffMs
-
-                            outboxDao.updateRetry(
-                                id = action.id,
-                                status = OutboxStatus.FAILED_RETRYABLE,
-                                retryCount = nextRetry,
-                                scheduledAt = nextScheduledAt,
-                                errorMessage = e.message ?: "Transient network failure",
-                                lastAttemptAt = System.currentTimeMillis(),
-                            )
+                            scheduleRetry(action, e)
                             failedRetryable++
                         }
                     }
@@ -459,6 +442,37 @@ class OutboxManagerImpl
                     failedTerminal = failedTerminal,
                 )
             }
+
+        private suspend fun markTerminal(
+            action: OutboxEntity,
+            e: Exception,
+        ) {
+            reconcileShadowOnTerminalFailure(action)
+            outboxDao.updateStatus(
+                id = action.id,
+                status = OutboxStatus.FAILED_TERMINAL,
+                errorMessage = e.message ?: "Terminal failure",
+                lastAttemptAt = System.currentTimeMillis(),
+            )
+        }
+
+        private suspend fun scheduleRetry(
+            action: OutboxEntity,
+            e: Exception,
+        ) {
+            val nextRetry = action.retryCount + 1
+            val backoffMs = calculateExponentialBackoff(nextRetry)
+            val nextScheduledAt = System.currentTimeMillis() + backoffMs
+
+            outboxDao.updateRetry(
+                id = action.id,
+                status = OutboxStatus.FAILED_RETRYABLE,
+                retryCount = nextRetry,
+                scheduledAt = nextScheduledAt,
+                errorMessage = e.message ?: "Transient network failure",
+                lastAttemptAt = System.currentTimeMillis(),
+            )
+        }
 
         private suspend fun executeAction(action: OutboxEntity): String? {
             return when (action.actionType) {
