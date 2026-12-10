@@ -350,12 +350,12 @@ jobs:
           path: labyrinth
           persist-credentials: false
 
-      - name: Cache host libcatbird_mls.so
+      - name: Cache host MLS fixture library
         id: host-dylib-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: android/Catbird/mlsffi/build/host-jna/linux-x86-64/libcatbird_mls.so
-          key: host-catbird-mls-${{ runner.os }}-${{ hashFiles('android/Catbird/sibling-repos.lock.json') }}-${{ hashFiles('catbird-mls/Cargo.lock') }}
+          path: android/Catbird/mlsffi/build/host-jna/linux-x86-64/libcatbird_android_fixture.so
+          key: host-catbird-mls-fixture-${{ runner.os }}-${{ hashFiles('android/Catbird/sibling-repos.lock.json') }}-${{ hashFiles('catbird-mls/Cargo.lock') }}-${{ hashFiles('android/Catbird/mlsffi/test-fixture/**') }}
 
       - name: Install Rust toolchain for host JNA fixture
         if: steps.host-dylib-cache.outputs.cache-hit != 'true'
@@ -369,15 +369,18 @@ jobs:
         with:
           workspaces: catbird-mls
 
-      - name: Build host libcatbird_mls.so
+      # The native tests call openFixture, which lives in the fixture crate
+      # (mlsffi/test-fixture) that links catbird-mls and adds that one
+      # constructor. A plain libcatbird_mls.so does not export it.
+      - name: Build host MLS fixture library
         if: steps.host-dylib-cache.outputs.cache-hit != 'true'
-        working-directory: catbird-mls
         env:
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+          CATBIRD_MLS_DIR: ${{ github.workspace }}/catbird-mls
+          CARGO_TARGET_DIR: ${{ github.workspace }}/catbird-mls/target
         run: |
-          cargo build --release --lib --locked
-          mkdir -p "${{ github.workspace }}/android/Catbird/mlsffi/build/host-jna/linux-x86-64"
-          cp target/release/libcatbird_mls.so "${{ github.workspace }}/android/Catbird/mlsffi/build/host-jna/linux-x86-64/libcatbird_mls.so"
+          bash android/Catbird/mlsffi/test-fixture/build.sh host \
+            "${{ github.workspace }}/android/Catbird/mlsffi/build/host-jna/linux-x86-64"
 
       - name: Provision verified MLS JNI libraries
         uses: ./android/.github/actions/provision-mls-jnilibs
@@ -408,7 +411,7 @@ jobs:
       - name: Run native JNA & MLS artifact coherence tests
         working-directory: android/Catbird
         env:
-          CATBIRD_MLS_HOST_DYLIB: ${{ github.workspace }}/android/Catbird/mlsffi/build/host-jna/linux-x86-64/libcatbird_mls.so
+          CATBIRD_MLS_HOST_DYLIB: ${{ github.workspace }}/android/Catbird/mlsffi/build/host-jna/linux-x86-64/libcatbird_android_fixture.so
         run: |
           ./gradlew --no-daemon \
             -PcatbirdStrictSiblingPins=true \
