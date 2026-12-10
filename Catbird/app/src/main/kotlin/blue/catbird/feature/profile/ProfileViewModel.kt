@@ -7,9 +7,11 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.LabelPreference
+import blue.catbird.data.repository.ActivitySubscriptionRepository
 import blue.catbird.data.repository.LabelerRepository
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPage
@@ -84,6 +86,19 @@ sealed interface ProfileEvent {
     data class Error(val message: String) : ProfileEvent
 }
 
+/**
+ * Whether the viewer may subscribe to this account's activity, mirroring the official app:
+ * `followers` (or unset) needs the viewer to follow; `mutuals` needs a mutual follow; `none` never.
+ */
+fun canSubscribeToActivity(p: ProfileDetailed, isMe: Boolean, hasSession: Boolean): Boolean {
+    if (isMe || !hasSession || p.isBlocked || p.viewer.blockedBy) return false
+    return when (p.associated.allowSubscriptions) {
+        null, "followers" -> p.isFollowing
+        "mutuals" -> p.isFollowing && p.isFollowedBy
+        else -> false
+    }
+}
+
 data class ProfileUiState(
     val profile: ProfileDetailed? = null,
     val isOwnProfile: Boolean = false,
@@ -97,6 +112,7 @@ data class ProfileUiState(
     val labelerDetails: LabelerDetails? = null,
     val labelPrefs: Map<String, LabelPreference> = emptyMap(),
     val isLabelerSubscribed: Boolean = false,
+    val canSubscribeToActivity: Boolean = false,
     val labelerLikedByViewer: Boolean = false,
     val labelerLikeCount: Int = 0,
     val suggestedFollows: List<ProfileView> = emptyList(),
@@ -130,6 +146,7 @@ class ProfileViewModel @Inject constructor(
     private val postInteractionService: PostInteractionService,
     private val sessionManager: SessionManager,
     private val liveStatusResolver: LiveStatusResolver,
+    private val activitySubscriptionRepository: ActivitySubscriptionRepository,
 ) : ViewModel() {
 
     private val rawActorParam: String = savedStateHandle["did"] ?: ""
@@ -261,6 +278,7 @@ class ProfileViewModel @Inject constructor(
                 labelerDetails = rawLabelerDetails.value,
                 labelPrefs = labelerPrefsMap,
                 isLabelerSubscribed = isSubscribed,
+                canSubscribeToActivity = p?.let { canSubscribeToActivity(it, isMe, hasSession) } ?: false,
                 labelerLikedByViewer = rawLabelerDetails.value?.likedByViewer != null,
                 labelerLikeCount = rawLabelerDetails.value?.likeCount ?: 0,
                 suggestedFollows = suggestedFollowsList.value,
@@ -622,6 +640,35 @@ class ProfileViewModel @Inject constructor(
                 likedByViewer = if (wasLiked) null else "liked",
                 likeCount = if (wasLiked) (details.likeCount - 1).coerceAtLeast(0) else details.likeCount.adjustDisplayCount(1),
             )
+        }
+    }
+
+    /** Saves post/reply activity notifications for this profile; optimistic with rollback. */
+    fun setActivitySubscription(sub: ActivitySubscription) {
+        val p = uiState.value.profile ?: return
+        val previous = p.viewer.activitySubscription
+        fun apply(value: ActivitySubscription?) {
+            rawProfile.update { current ->
+                if (current?.did != p.did) current
+                else current.copy(viewer = current.viewer.copy(activitySubscription = value))
+            }
+        }
+        apply(sub)
+        viewModelScope.launch {
+            activitySubscriptionRepository.setSubscription(p.did, sub)
+                .onSuccess { saved ->
+                    apply(saved)
+                    val message = if (saved.post || saved.reply) {
+                        "You'll be notified about activity from @${p.handle}"
+                    } else {
+                        "Activity notifications turned off for @${p.handle}"
+                    }
+                    _events.emit(ProfileEvent.Toast(message))
+                }
+                .onFailure {
+                    apply(previous)
+                    _events.emit(ProfileEvent.Error("Couldn't update notifications for @${p.handle}"))
+                }
         }
     }
 
