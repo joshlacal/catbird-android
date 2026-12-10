@@ -432,6 +432,7 @@ class Tier5AdversarialHardeningTest {
     @Test
     fun testADV3_2_ExponentialBackoffAndMaxRetriesCutoff() {
         runTest(testContext.testDispatcher) {
+            testContext.awaitStartupOutboxDrain()
             testContext.networkMonitor.setOnline(true)
             coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } throws IOException("500 Internal Server Error")
 
@@ -479,6 +480,7 @@ class Tier5AdversarialHardeningTest {
     @Test
     fun testADV3_3_IdempotentDeduplicationOnConflictServerResponse() {
         runTest(testContext.testDispatcher) {
+            testContext.awaitStartupOutboxDrain()
             coEvery { testContext.postInteractionService.like(any(), any()) } returns
                 Result.failure(
                     Exception("HTTP 400 Bad Request: duplicateRecord"),

@@ -237,6 +237,7 @@ class Tier1Features01To04Test {
     @Test
     fun test3_2_SendMlsMessageRoutesToMlsMessageProcessor() =
         runTest(testContext.testDispatcher) {
+            testContext.awaitStartupOutboxDrain()
             coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any(), any()) } returns mockk(relaxed = true)
             coEvery { testContext.mlsMessageProcessor.sendMessage(any(), any()) } returns mockk(relaxed = true)
 
@@ -262,6 +263,7 @@ class Tier1Features01To04Test {
     @Test
     fun test3_3_CreatePostRoutesToPostingService() =
         runTest(testContext.testDispatcher) {
+            testContext.awaitStartupOutboxDrain()
             coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/1")
 
             val action =
@@ -286,6 +288,7 @@ class Tier1Features01To04Test {
     @Test
     fun test3_4_LikeAndRepostRouteToPostInteractionService() =
         runTest(testContext.testDispatcher) {
+            testContext.awaitStartupOutboxDrain()
             coEvery { testContext.postInteractionService.like(any(), any()) } returns Result.success("at://like/1")
             coEvery { testContext.postInteractionService.repost(any(), any()) } returns Result.success("at://repost/1")
 
@@ -327,6 +330,7 @@ class Tier1Features01To04Test {
     @Test
     fun test3_5_UnlikeAndUnrepostRouteToPostInteractionService() =
         runTest(testContext.testDispatcher) {
+            testContext.awaitStartupOutboxDrain()
             coEvery { testContext.postInteractionService.unlike(any()) } returns Result.success(Unit)
             coEvery { testContext.postInteractionService.unrepost(any()) } returns Result.success(Unit)
 

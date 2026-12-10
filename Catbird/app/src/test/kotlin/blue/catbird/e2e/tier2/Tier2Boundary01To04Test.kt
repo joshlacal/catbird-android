@@ -189,6 +189,7 @@ class Tier2Boundary01To04Test {
     @Test
     fun testB3_2_TerminalFailureOnAuthInvalidToken() =
         runTest(testContext.testDispatcher) {
+            testContext.awaitStartupOutboxDrain()
             coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns
                 Result.failure(
                     Exception("HTTP 401 Unauthorized: invalid_token"),
@@ -219,6 +220,7 @@ class Tier2Boundary01To04Test {
     @Test
     fun testB3_3_MidDrainNetworkDisconnectAbortsRemaining() =
         runTest(testContext.testDispatcher) {
+            testContext.awaitStartupOutboxDrain()
             var callCount = 0
             coEvery { testContext.postInteractionService.like(any(), any()) } answers {
                 callCount++

@@ -120,6 +120,20 @@ class E2ETestContext(
         currentDidFlow.value = newDid
     }
 
+    /**
+     * Waits out the drain [OutboxManagerImpl] starts from its network observer as soon as it is
+     * built (the fake monitor starts online). That drain holds the drain mutex while it reads
+     * Room on Room's own executor threads, so on a slow machine it can read rows a test inserts
+     * afterwards and send them itself, and the test's own drainQueue then reports 0 succeeded.
+     * runCurrent lets the observer take the mutex; the drain below queues behind it, so on
+     * return the startup drain is over. Call it first in any test that inserts rows and then
+     * asserts on its own drainQueue result.
+     */
+    suspend fun awaitStartupOutboxDrain() {
+        testDispatcher.scheduler.runCurrent()
+        outboxManager.drainQueue(currentDidFlow.value)
+    }
+
     fun tearDown() {
         appScope.cancel()
         appDatabase.close()
