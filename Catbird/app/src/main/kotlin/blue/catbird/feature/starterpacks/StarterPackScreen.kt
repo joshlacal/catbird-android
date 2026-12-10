@@ -40,6 +40,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +92,10 @@ fun StarterPackScreen(
     onNavigateToEditWizard: (rkey: String) -> Unit = {},
     onNavigateToList: (listUri: String) -> Unit = {},
     onPostClick: (FeedPost) -> Unit = {},
+    onQuotePostClick: (String) -> Unit = {},
+    onReplyToPost: (String) -> Unit = {},
+    onQuotePost: (String) -> Unit = {},
+    onFeedClick: (String) -> Unit = {},
     viewModel: StarterPackViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -97,6 +104,7 @@ fun StarterPackScreen(
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showReportSheet by remember { mutableStateOf(false) }
+    var reportingPost by remember { mutableStateOf<ReportSubject.Post?>(null) }
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -252,7 +260,25 @@ fun StarterPackScreen(
                         onLoadMorePosts = { viewModel.loadMorePosts() },
                         onLoadMoreMembers = { viewModel.loadMoreMembers() },
                         onNavigateToProfile = onNavigateToProfile,
+                        postActions = StarterPackPostActions(
+                            onLike = viewModel::toggleLike,
+                            onRepost = viewModel::toggleRepost,
+                            onBookmark = viewModel::toggleBookmark,
+                            onReply = { onReplyToPost(it.uri) },
+                            onQuote = { onQuotePost(it.uri) },
+                            onReport = { reportingPost = ReportSubject.Post(uri = it.uri, cid = it.cid) },
+                            onQuotePostClick = onQuotePostClick,
+                        ),
+                        onFeedClick = onFeedClick,
+                        onToggleFollowMember = viewModel::toggleFollowMember,
                     )
+
+                    reportingPost?.let { subject ->
+                        ReportSheet(
+                            subject = subject,
+                            onDismiss = { reportingPost = null },
+                        )
+                    }
 
                     if (state.showShareDialog) {
                         ShareStarterPackSheet(
@@ -311,6 +337,9 @@ private fun StarterPackContent(
     onLoadMorePosts: () -> Unit,
     onLoadMoreMembers: () -> Unit,
     onNavigateToProfile: (String) -> Unit,
+    postActions: StarterPackPostActions,
+    onFeedClick: (String) -> Unit,
+    onToggleFollowMember: (ListMember) -> Unit,
 ) {
     val membersListState = rememberLazyListState()
     val postsListState = rememberLazyListState()
@@ -414,6 +443,13 @@ private fun StarterPackContent(
                             MemberRow(
                                 member = member,
                                 onClick = { onNavigateToProfile(member.did) },
+                                // No follow control for yourself or accounts you block / are blocked by.
+                                onToggleFollow = if (member.did != state.viewerDid && !member.isBlocked) {
+                                    { onToggleFollowMember(member) }
+                                } else {
+                                    null
+                                },
+                                followPending = member.did in state.pendingFollowDids,
                             )
                         }
                     }
@@ -425,7 +461,7 @@ private fun StarterPackContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(state.pack.feeds, key = { it.uri }) { feed ->
-                            FeedRow(feed = feed)
+                            FeedRow(feed = feed, onClick = { onFeedClick(feed.uri) })
                         }
                     }
                 }
@@ -452,6 +488,13 @@ private fun StarterPackContent(
                                     post = post,
                                     onPostClick = { onPostClick(post) },
                                     onAuthorClick = { onNavigateToProfile(post.author.did) },
+                                    onReplyClick = { postActions.onReply(post) },
+                                    onRepostClick = { postActions.onRepost(post) },
+                                    onQuoteClick = { postActions.onQuote(post) },
+                                    onLikeClick = { postActions.onLike(post) },
+                                    onBookmark = { postActions.onBookmark(post) },
+                                    onReport = { postActions.onReport(post) },
+                                    onQuotePostClick = postActions.onQuotePostClick,
                                 )
                             }
                         }
@@ -595,6 +638,8 @@ private fun StarterPackHeader(
 private fun MemberRow(
     member: ListMember,
     onClick: () -> Unit,
+    onToggleFollow: (() -> Unit)?,
+    followPending: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -634,18 +679,25 @@ private fun MemberRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (member.isFollowing) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Text(
-                        text = "Following",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+            if (onToggleFollow != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                val name = member.displayName ?: member.handle
+                if (member.isFollowing) {
+                    FilledTonalButton(
+                        onClick = onToggleFollow,
+                        enabled = !followPending,
+                        modifier = Modifier.semantics { contentDescription = "Unfollow $name" },
+                    ) {
+                        Text("Following", style = MaterialTheme.typography.labelLarge)
+                    }
+                } else {
+                    Button(
+                        onClick = onToggleFollow,
+                        enabled = !followPending,
+                        modifier = Modifier.semantics { contentDescription = "Follow $name" },
+                    ) {
+                        Text("Follow", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }
@@ -655,9 +707,11 @@ private fun MemberRow(
 @Composable
 private fun FeedRow(
     feed: StarterPackFeed,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
+        onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -748,3 +802,14 @@ private fun InvalidOwnPackContent(
         }
     }
 }
+
+/** Post-card callbacks for the starter pack Posts tab. */
+private class StarterPackPostActions(
+    val onLike: (FeedPost) -> Unit,
+    val onRepost: (FeedPost) -> Unit,
+    val onBookmark: (FeedPost) -> Unit,
+    val onReply: (FeedPost) -> Unit,
+    val onQuote: (FeedPost) -> Unit,
+    val onReport: (FeedPost) -> Unit,
+    val onQuotePostClick: (String) -> Unit,
+)

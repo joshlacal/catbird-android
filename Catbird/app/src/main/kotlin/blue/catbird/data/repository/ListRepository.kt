@@ -448,5 +448,6 @@ internal fun AppBskyGraphDefsListItemView.toDomainMember(): ListMember {
         isFollowing = isFollowing,
         isBlocked = isBlocked,
         isMuted = isMuted,
+        followingUri = viewer?.following?.value,
     )
 }

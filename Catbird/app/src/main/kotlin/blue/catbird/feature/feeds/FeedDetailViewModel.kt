@@ -24,7 +24,10 @@ import blue.catbird.petrel.generated.createRecord
 import blue.catbird.petrel.generated.deleteRecord
 import blue.catbird.util.Tid
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -57,6 +60,10 @@ class FeedDetailViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(FeedDetailUiState())
     val uiState: StateFlow<FeedDetailUiState> = _uiState.asStateFlow()
+
+    /** User-facing feedback for header mutations (like, save, pin, remove); shown as a snackbar. */
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     init {
         if (feedUri.isNotBlank()) {
@@ -112,17 +119,21 @@ class FeedDetailViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(likeUri = null, likeCount = (currentLikeCount - 1).coerceAtLeast(0))
                 try {
                     val rkey = currentLikeUri.substringAfterLast('/')
-                    client.com.atproto.repo.deleteRecord(
+                    val response = client.com.atproto.repo.deleteRecord(
                         ComAtprotoRepoDeleteRecordInput(
                             repo = ATIdentifier.parse(myDid),
                             collection = NSID.parse("app.bsky.feed.like"),
                             rkey = rkey,
                         )
                     )
+                    if (response.responseCode !in 200..299) {
+                        error("deleteRecord failed: HTTP ${response.responseCode}")
+                    }
                 } catch (e: Exception) {
                     Timber.w(e, "Failed to delete generator like")
                     // Rollback
                     _uiState.value = _uiState.value.copy(likeUri = currentLikeUri, likeCount = currentLikeCount)
+                    _messages.tryEmit("Couldn't unlike this feed")
                 }
             } else {
                 // Optimistic like
@@ -144,59 +155,79 @@ class FeedDetailViewModel @Inject constructor(
                             record = record,
                         )
                     )
+                    // A non-2xx response has no body: treat it as a failure instead of leaving the
+                    // optimistic count in place with no like record.
                     val newUri = response.data?.uri?.value
+                        ?: error("createRecord failed: HTTP ${response.responseCode}")
                     _uiState.value = _uiState.value.copy(likeUri = newUri)
                 } catch (e: Exception) {
                     Timber.w(e, "Failed to create generator like")
                     // Rollback
                     _uiState.value = _uiState.value.copy(likeUri = null, likeCount = currentLikeCount)
+                    _messages.tryEmit("Couldn't like this feed")
                 }
             }
         }
     }
 
     fun togglePinned() {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isMutationPending = true)
-            val prefs = preferencesRepository.preferences.value
-            val existing = prefs.savedFeeds.firstOrNull { it.value == feedUri }
+        mutateSavedFeeds(failureMessage = "Couldn't update pinned feeds") {
+            val existing = preferencesRepository.preferences.value.savedFeeds.firstOrNull { it.value == feedUri }
             if (existing != null) {
                 preferencesRepository.updateSavedFeeds(listOf(existing.copy(pinned = !existing.pinned)))
             } else {
-                preferencesRepository.addSavedFeeds(
-                    listOf(
-                        SavedFeed(
-                            id = Tid.next(),
-                            type = SavedFeedType.FEED,
-                            value = feedUri,
-                            pinned = true,
-                        )
-                    )
-                )
+                preferencesRepository.addSavedFeeds(listOf(newSavedFeed(pinned = true)))
             }
-            _uiState.value = _uiState.value.copy(isMutationPending = false)
         }
     }
 
     fun toggleSaved() {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isMutationPending = true)
-            val prefs = preferencesRepository.preferences.value
-            val existing = prefs.savedFeeds.firstOrNull { it.value == feedUri }
+        mutateSavedFeeds(failureMessage = "Couldn't update saved feeds") {
+            val existing = preferencesRepository.preferences.value.savedFeeds.firstOrNull { it.value == feedUri }
             if (existing != null) {
                 preferencesRepository.removeSavedFeeds(listOf(existing.id))
             } else {
-                preferencesRepository.addSavedFeeds(
-                    listOf(
-                        SavedFeed(
-                            id = Tid.next(),
-                            type = SavedFeedType.FEED,
-                            value = feedUri,
-                            pinned = false,
-                        )
-                    )
-                )
+                preferencesRepository.addSavedFeeds(listOf(newSavedFeed(pinned = false)))
             }
+        }
+    }
+
+    /** "Remove feed" on the feed-unavailable error state: drop it from saved feeds if present. */
+    fun removeFromSavedFeeds() {
+        val existing = preferencesRepository.preferences.value.savedFeeds.firstOrNull { it.value == feedUri }
+        if (existing == null) {
+            _messages.tryEmit("This feed isn't in your saved feeds")
+            return
+        }
+        mutateSavedFeeds(
+            failureMessage = "Couldn't remove this feed",
+            successMessage = "Removed from your feeds",
+        ) {
+            preferencesRepository.removeSavedFeeds(listOf(existing.id))
+        }
+    }
+
+    private fun newSavedFeed(pinned: Boolean) = SavedFeed(
+        id = Tid.next(),
+        type = SavedFeedType.FEED,
+        value = feedUri,
+        pinned = pinned,
+    )
+
+    private fun mutateSavedFeeds(
+        failureMessage: String,
+        successMessage: String? = null,
+        block: suspend () -> Result<Unit>,
+    ) {
+        if (_uiState.value.isMutationPending) return
+        _uiState.value = _uiState.value.copy(isMutationPending = true)
+        viewModelScope.launch {
+            block()
+                .onSuccess { successMessage?.let { _messages.tryEmit(it) } }
+                .onFailure { e ->
+                    Timber.w(e, failureMessage)
+                    _messages.tryEmit(failureMessage)
+                }
             _uiState.value = _uiState.value.copy(isMutationPending = false)
         }
     }
