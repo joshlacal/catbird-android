@@ -49,6 +49,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.URI
 import java.util.concurrent.atomic.AtomicLong
+import timber.log.Timber
 
 /**
  * Repository for handling Authentication and initializing the MLS Core stack.
@@ -1571,7 +1572,8 @@ class AuthRepository(
                     clearClientAuthorization()
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Logout error: ${e.message}")
+                // Class name only: teardown failures can carry request details in their message.
+                Timber.tag(TAG).e("Logout error: %s", e.javaClass.simpleName)
             } finally {
                 synchronized(stateLock) {
                     mlsImageCache?.clear()

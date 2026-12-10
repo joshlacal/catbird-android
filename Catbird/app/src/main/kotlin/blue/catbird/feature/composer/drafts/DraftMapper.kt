@@ -1,6 +1,7 @@
 package blue.catbird.feature.composer.drafts
 
 import android.net.Uri
+import androidx.core.net.toUri
 import blue.catbird.feature.composer.toAllowUnion
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerImageRef
@@ -354,7 +355,7 @@ object DraftMapper {
     }
 
     private fun parseGifUri(uri: String): ComposerGif {
-        val parsedUri = android.net.Uri.parse(uri)
+        val parsedUri = uri.toUri()
         val height = parsedUri.getQueryParameter("hh")?.toIntOrNull() ?: 0
         val width = parsedUri.getQueryParameter("ww")?.toIntOrNull() ?: 0
         val alt = parsedUri.getQueryParameter("alt")?.let {
