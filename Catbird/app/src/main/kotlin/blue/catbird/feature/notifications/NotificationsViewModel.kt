@@ -47,6 +47,12 @@ class NotificationsViewModel @Inject constructor(
 
     companion object {
         var lastActiveTab: NotificationFilter = NotificationFilter.ALL
+
+        /** Raw notifications per listNotifications call while paginating (API max). */
+        internal const val LOAD_MORE_PAGE_SIZE = 100
+
+        /** Pages one scroll may chain while filling a batch of grouped rows. */
+        internal const val MAX_LOAD_MORE_PAGES = 15
     }
 
     private data class TabState(
@@ -304,12 +310,12 @@ class NotificationsViewModel @Inject constructor(
             var attempts = 0
             val targetCount = currentItems.size + 30
 
-            while (attempts < 50 && hasMore && currentCursor != null && currentItems.size < targetCount) {
+            while (attempts < MAX_LOAD_MORE_PAGES && hasMore && currentCursor != null && currentItems.size < targetCount) {
                 attempts++
                 val result = repository.getFeedPage(
                     filter = filter,
                     cursor = currentCursor,
-                    limit = 30,
+                    limit = LOAD_MORE_PAGE_SIZE,
                     hydrateSubjects = true,
                     priority = if (isPriority) true else null,
                 )
@@ -319,6 +325,19 @@ class NotificationsViewModel @Inject constructor(
                     currentItems = currentItems + page.items
                     currentCursor = page.cursor
                     hasMore = page.cursor != null
+                    // Show each page as it lands; the footer spinner stays until the batch is done.
+                    val emittedItems = currentItems
+                    val emittedCursor = currentCursor
+                    val emittedHasMore = hasMore
+                    tabStates.update { current ->
+                        val tab = current[filter] ?: TabState()
+                        current + (filter to tab.copy(
+                            items = emittedItems,
+                            cursor = emittedCursor,
+                            hasMore = emittedHasMore,
+                            isLoadingMore = true,
+                        ))
+                    }
                 } else {
                     tabStates.update { current ->
                         val tab = current[filter] ?: TabState()

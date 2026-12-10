@@ -2,10 +2,8 @@ package blue.catbird.data.notifications
 
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
 import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.lifecycle.AppForegroundState
 import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.repository.NotificationRepository
 import blue.catbird.di.ApplicationScope
@@ -37,6 +35,7 @@ class UnreadNotificationsManager @Inject constructor(
     private val notificationPrefsRepository: NotificationPrefsRepository,
     private val accountManager: AccountManager,
     @ApplicationScope private val scope: CoroutineScope,
+    appForegroundState: AppForegroundState,
 ) {
     /**
      * Short-lived lock protecting ONLY in-memory badge/cache/epoch fields.
@@ -61,7 +60,8 @@ class UnreadNotificationsManager @Inject constructor(
     val feedInvalidations: SharedFlow<Unit> = _feedInvalidations.asSharedFlow()
 
     private var pollJob: Job? = null
-    private val isForegrounded = MutableStateFlow(true)
+    /** Shared process state; registering a lifecycle observer here ran off the main thread. */
+    private val isForegrounded = appForegroundState.isForegrounded
 
     private data class FetchSnapshot(
         val did: String,
@@ -72,23 +72,6 @@ class UnreadNotificationsManager @Inject constructor(
     )
 
     init {
-        scope.launch {
-            try {
-                ProcessLifecycleOwner.get().lifecycle.addObserver(
-                    object : DefaultLifecycleObserver {
-                        override fun onStart(owner: LifecycleOwner) {
-                            isForegrounded.value = true
-                        }
-                        override fun onStop(owner: LifecycleOwner) {
-                            isForegrounded.value = false
-                        }
-                    }
-                )
-            } catch (_: Throwable) {
-                // ProcessLifecycleOwner not available in unit tests
-            }
-        }
-
         scope.launch {
             accountManager.currentDid.collectLatest { did ->
                 synchronized(stateLock) {

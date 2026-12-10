@@ -56,6 +56,7 @@ class UnreadNotificationsManagerTest {
             notificationPrefsRepository = notificationPrefsRepository,
             accountManager = accountManager,
             scope = scope,
+            appForegroundState = blue.catbird.data.lifecycle.MutableAppForegroundState(),
         )
     }
 
