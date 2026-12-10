@@ -125,7 +125,6 @@
     <ID>CyclomaticComplexMethod:GifPickerSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GifPickerSheet</ID>
     <ID>CyclomaticComplexMethod:Golden50ConformanceTest.kt:Golden50ConformanceTest$@Test fun golden50ManifestAndProtocolCategoriesConformAcrossKotlinAndNative</ID>
     <ID>CyclomaticComplexMethod:GroupDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GroupDetailScreen</ID>
-    <ID>CyclomaticComplexMethod:GroupMembersScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GroupMembersScreen</ID>
     <ID>CyclomaticComplexMethod:ImageCompressor.kt:ImageCompressor$suspend fun compressByteArray: ByteArray</ID>
     <ID>CyclomaticComplexMethod:InAppBrowser.kt:InAppBrowser$internal fun parseAllowedUri: Uri?</ID>
     <ID>CyclomaticComplexMethod:LabelerDefinitionsRepository.kt:LabelerDefinitionsRepository$private fun interpretPolicies: Map&lt;String, InterpretedLabelDefinition&gt;</ID>
@@ -391,7 +390,6 @@
     <ID>MatchingDeclarationName:FfiGuard.kt:MlsFfiPanicException : RuntimeException</ID>
     <ID>MatchingDeclarationName:GifAltText.kt:ParsedGifAlt</ID>
     <ID>MatchingDeclarationName:GifPickerSheet.kt:GifPanelState</ID>
-    <ID>MatchingDeclarationName:GroupMembersScreen.kt:MemberFilterTab</ID>
     <ID>MatchingDeclarationName:HapticFeedbackHelper.kt:HapticFeedbackController</ID>
     <ID>MatchingDeclarationName:LabelerModels.kt:LabelerDetails</ID>
     <ID>MatchingDeclarationName:LightboxOverlay.kt:LightboxPrefetcher</ID>
@@ -499,7 +497,6 @@
     <ID>MaxLineLength:FeedTuner.kt:FeedTuner$if</ID>
     <ID>MaxLineLength:FirebaseMessagingSupport.kt:FirebaseMessagingSupport$"Firebase Messaging is not configured. Add local CATBIRD_FIREBASE_* settings or resource-based Firebase config to enable FCM."</ID>
     <ID>MaxLineLength:FollowingFeedPrefsScreen.kt:"These preferences apply specifically to your Following feed. Custom algorithmic feeds control their own content."</ID>
-    <ID>MaxLineLength:GroupMembersScreen.kt:Text("Are you sure you want to remove ${target.displayName ?: target.handle ?: "this user"} from the group? They will lose access to all future messages.")</ID>
     <ID>MaxLineLength:LabyrinthPasskeyManager.kt:LabyrinthPasskeyManager$"Your passkey provider did not return WebAuthn PRF output. Try Google Password Manager or use your 40-character recovery code."</ID>
     <ID>MaxLineLength:LabyrinthReadinessUiProofTest.kt:LabyrinthReadinessUiProofTest$userMessage = "Reauthorize this account for the required ATProto Spaces permissions, then retry. Standard Bluesky DMs remain active."</ID>
     <ID>MaxLineLength:LabyrinthScreens.kt:"${notice!!.rekeyedPasskeyCount} passkey backup(s) were rotated. Review your current recovery methods before adding another passkey."</ID>
