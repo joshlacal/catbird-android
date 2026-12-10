@@ -20,18 +20,14 @@
     <ID>ComplexCondition:ComposerReducer.kt:remainingImages.isEmpty() &amp;&amp; post.video == null &amp;&amp; post.gif == null &amp;&amp; post.linkUrl == null</ID>
     <ID>ComplexCondition:DeepLinkHandler.kt:DeepLinkHandler$trimmed.isEmpty() || trimmed.contains('?') || trimmed.contains('#') || trimmed.contains('\\')</ID>
     <ID>ComplexCondition:EmbedPlayerParser.kt:EmbedPlayerParser$hh != null &amp;&amp; ww != null &amp;&amp; segments.isNotEmpty() &amp;&amp; segments.all(::isSafePathSegment)</ID>
-    <ID>ComplexCondition:EmbedPlayerParser.kt:EmbedPlayerParser$rawAuthority.isEmpty() || encodedAuthority.isNullOrBlank() || rawAuthority != encodedAuthority || rawAuthority.contains('%') || rawAuthority.contains('\\') || rawAuthority.contains('@')</ID>
-    <ID>ComplexCondition:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$rawAuthority.isEmpty() || encodedAuthority.isNullOrBlank() || rawAuthority != encodedAuthority || rawAuthority.contains('%') || rawAuthority.contains('\\') || rawAuthority.contains('@')</ID>
     <ID>ComplexCondition:FeedError.kt:code == null || code &gt;= 500 || msg.contains("network", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) || msg.contains("connect", ignoreCase = true)</ID>
     <ID>ComplexCondition:FeedListRecyclingAndScrollAdversarialTest.kt:FeedListRecyclingAndScrollAdversarialTest$isNearBottom &amp;&amp; currentState.hasMore &amp;&amp; !currentState.isLoadingMore &amp;&amp; !currentState.loadMoreError</ID>
     <ID>ComplexCondition:FeedPageList.kt:isNearBottom &amp;&amp; currentState.hasMore &amp;&amp; !currentState.isLoadingMore &amp;&amp; !currentState.loadMoreError</ID>
     <ID>ComplexCondition:FeedPageViewModel.kt:FeedPageViewModel$lastFetchTime &gt; 0L &amp;&amp; elapsed &gt; 60_000 &amp;&amp; !_hasNew.value &amp;&amp; !_state.value.isLoading</ID>
     <ID>ComplexCondition:FeedPager.kt:FeedPager$currentInternal.isLoadingMore || currentInternal.isRefreshing || isAutoFilling || !currentInternal.hasMore || currentInternal.loadMoreError</ID>
     <ID>ComplexCondition:FollowListScreen.kt:nearEnd &amp;&amp; state.hasMore &amp;&amp; !state.isLoading &amp;&amp; !state.isLoadingMore</ID>
-    <ID>ComplexCondition:InAppBrowser.kt:InAppBrowser$rawAuthority.isEmpty() || encodedAuthority.isNullOrBlank() || rawAuthority != encodedAuthority || rawAuthority.contains('\\')</ID>
     <ID>ComplexCondition:LegacyEncryptedPrefsMigrator.kt:LegacyEncryptedPrefsMigrator$cur is GeneralSecurityException || cur is SecurityException || cur is IllegalArgumentException || cur.javaClass.simpleName == "InvalidProtocolBufferException"</ID>
     <ID>ComplexCondition:LinkCardSuggester.kt:LinkCardSuggester$host.equals("localhost", ignoreCase = true) || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("172.16.")</ID>
-    <ID>ComplexCondition:LinkWarningHelper.kt:LinkWarningHelper$rawAuthority.isEmpty() || encodedAuthority.isNullOrBlank() || rawAuthority != encodedAuthority || rawAuthority.contains('%') || rawAuthority.contains('\\') || rawAuthority.contains('@')</ID>
     <ID>ComplexCondition:MainActivity.kt:MainActivity.Companion$code.isEmpty() || code == "." || code == ".." || code.contains('/')</ID>
     <ID>ComplexCondition:MainActivity.kt:MainActivity.Companion$did.isEmpty() || rkey.isEmpty() || did == "." || did == ".." || rkey == "." || rkey == ".." || did.contains('/') || rkey.contains('/')</ID>
     <ID>ComplexCondition:MainActivity.kt:MainActivity.Companion$rawDid.isBlank() || rawRkey.isBlank() || rawDid == "." || rawDid == ".." || rawRkey == "." || rawRkey == ".."</ID>
@@ -52,7 +48,6 @@
     <ID>ComplexCondition:RequestThrottlePlugin.kt:encodedPath.endsWith("app.bsky.video.uploadVideo") || encodedPath.endsWith("com.atproto.repo.uploadBlob") || encodedPath.endsWith("app.bsky.video.getJobStatus") || encodedPath.endsWith("chat.bsky.convo.getLog")</ID>
     <ID>ComplexCondition:SearchResultLists.kt:nearEnd &amp;&amp; page.hasMore &amp;&amp; !page.isLoadingMore &amp;&amp; !page.isLoading</ID>
     <ID>ComplexCondition:SearchViewModel.kt:SearchViewModel$!page.hasMore || page.isLoadingMore || page.isLoading || page.cursor == null</ID>
-    <ID>ComplexCondition:StringUtils.kt:StringUtils$cleaned.startsWith(".") || cleaned.endsWith(".") || cleaned.startsWith("-") || cleaned.endsWith("-") || cleaned.startsWith("_") || cleaned.endsWith("_")</ID>
     <ID>ComplexCondition:TagFeedViewModel.kt:TagFeedViewModel$!page.hasMore || page.isLoadingMore || page.isLoading || page.cursor == null</ID>
     <ID>ComplexCondition:UnreadNotificationsManager.kt:UnreadNotificationsManager$cachedFirstPage != null &amp;&amp; ( page.items.firstOrNull()?.key != cachedFirstPage?.items?.firstOrNull()?.key || page.unreadCountOnPage != cachedFirstPage?.unreadCountOnPage || page.items.firstOrNull()?.additional?.size != cachedFirstPage?.items?.firstOrNull()?.additional?.size )</ID>
     <ID>CyclomaticComplexMethod:AccountRepository.kt:AccountRepository$private fun &lt;T&gt; mapError: AccountError</ID>
@@ -106,7 +101,6 @@
     <ID>CyclomaticComplexMethod:EncryptedDevicesAndBackupHub.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun PairDeviceTabContent</ID>
     <ID>CyclomaticComplexMethod:EncryptedDevicesAndBackupHub.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun RecoveryAndBackupTabContent</ID>
     <ID>CyclomaticComplexMethod:EncryptedDevicesAndBackupHub.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun EncryptedDevicesAndBackupHub</ID>
-    <ID>CyclomaticComplexMethod:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$private fun extractValidatedHttpsHost: String?</ID>
     <ID>CyclomaticComplexMethod:FederatedChatFixtureTest.kt:FederatedChatFixtureTest$@Test fun signedInChat</ID>
     <ID>CyclomaticComplexMethod:FeedDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun FeedDetailScreen</ID>
     <ID>CyclomaticComplexMethod:FeedDiscoveryScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun FeedDiscoveryScreen</ID>
@@ -126,7 +120,6 @@
     <ID>CyclomaticComplexMethod:GifPickerSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GifPickerSheet</ID>
     <ID>CyclomaticComplexMethod:Golden50ConformanceTest.kt:Golden50ConformanceTest$@Test fun golden50ManifestAndProtocolCategoriesConformAcrossKotlinAndNative</ID>
     <ID>CyclomaticComplexMethod:GroupDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GroupDetailScreen</ID>
-    <ID>CyclomaticComplexMethod:GroupMembersScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GroupMembersScreen</ID>
     <ID>CyclomaticComplexMethod:ImageCompressor.kt:ImageCompressor$suspend fun compressByteArray: ByteArray</ID>
     <ID>CyclomaticComplexMethod:InAppBrowser.kt:InAppBrowser$internal fun parseAllowedUri: Uri?</ID>
     <ID>CyclomaticComplexMethod:LabelerDefinitionsRepository.kt:LabelerDefinitionsRepository$private fun interpretPolicies: Map&lt;String, InterpretedLabelDefinition&gt;</ID>
@@ -392,7 +385,6 @@
     <ID>MatchingDeclarationName:FfiGuard.kt:MlsFfiPanicException : RuntimeException</ID>
     <ID>MatchingDeclarationName:GifAltText.kt:ParsedGifAlt</ID>
     <ID>MatchingDeclarationName:GifPickerSheet.kt:GifPanelState</ID>
-    <ID>MatchingDeclarationName:GroupMembersScreen.kt:MemberFilterTab</ID>
     <ID>MatchingDeclarationName:HapticFeedbackHelper.kt:HapticFeedbackController</ID>
     <ID>MatchingDeclarationName:LabelerModels.kt:LabelerDetails</ID>
     <ID>MatchingDeclarationName:LightboxOverlay.kt:LightboxPrefetcher</ID>
@@ -500,7 +492,6 @@
     <ID>MaxLineLength:FeedTuner.kt:FeedTuner$if</ID>
     <ID>MaxLineLength:FirebaseMessagingSupport.kt:FirebaseMessagingSupport$"Firebase Messaging is not configured. Add local CATBIRD_FIREBASE_* settings or resource-based Firebase config to enable FCM."</ID>
     <ID>MaxLineLength:FollowingFeedPrefsScreen.kt:"These preferences apply specifically to your Following feed. Custom algorithmic feeds control their own content."</ID>
-    <ID>MaxLineLength:GroupMembersScreen.kt:Text("Are you sure you want to remove ${target.displayName ?: target.handle ?: "this user"} from the group? They will lose access to all future messages.")</ID>
     <ID>MaxLineLength:LabyrinthPasskeyManager.kt:LabyrinthPasskeyManager$"Your passkey provider did not return WebAuthn PRF output. Try Google Password Manager or use your 40-character recovery code."</ID>
     <ID>MaxLineLength:LabyrinthReadinessUiProofTest.kt:LabyrinthReadinessUiProofTest$userMessage = "Reauthorize this account for the required ATProto Spaces permissions, then retry. Standard Bluesky DMs remain active."</ID>
     <ID>MaxLineLength:LabyrinthScreens.kt:"${notice!!.rekeyedPasskeyCount} passkey backup(s) were rotated. Review your current recovery methods before adding another passkey."</ID>
@@ -685,7 +676,6 @@
     <ID>ReturnCount:EncryptedChatCopy.kt:EncryptedChatCopy$fun eligibilityMessage: String</ID>
     <ID>ReturnCount:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$fun isAllowedPlayerUri: Boolean</ID>
     <ID>ReturnCount:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$fun shouldAllowNavigation: Boolean</ID>
-    <ID>ReturnCount:ExternalEmbedPlayer.kt:EmbedWebViewPolicy$private fun extractValidatedHttpsHost: String?</ID>
     <ID>ReturnCount:FeedError.kt:fun classifyFeedError: FeedError</ID>
     <ID>ReturnCount:FeedFeedbackManager.kt:FeedFeedbackManager$fun sessionFor: FeedFeedbackSession</ID>
     <ID>ReturnCount:FeedPager.kt:FeedPager$private fun applyTargetedShadowUpdatesLocked: Boolean</ID>
@@ -789,10 +779,6 @@
     <ID>ReturnCount:SocialNotificationRenderer.kt:SocialPushPayload.Companion$fun fromData: SocialPushPayload?</ID>
     <ID>ReturnCount:StarterPackViewModel.kt:StarterPackViewModel$fun loadMoreMembers</ID>
     <ID>ReturnCount:StarterPackViewModel.kt:StarterPackViewModel$fun loadMorePosts</ID>
-    <ID>ReturnCount:StringUtils.kt:StringUtils$fun formatDID: String</ID>
-    <ID>ReturnCount:StringUtils.kt:StringUtils$fun generateInitials: String</ID>
-    <ID>ReturnCount:StringUtils.kt:StringUtils$fun isValidHandle: Boolean</ID>
-    <ID>ReturnCount:StringUtils.kt:StringUtils$fun truncate: String</ID>
     <ID>ReturnCount:Tid.kt:Tid$fun timestampMicros: Long?</ID>
     <ID>ReturnCount:TranslationService.kt:TranslationService$private suspend fun resolveSourceLang: String</ID>
     <ID>ReturnCount:UiErrorMapper.kt:UiErrorMapper$fun map: UiError</ID>
@@ -814,7 +800,6 @@
     <ID>StringShouldBeRawString:PostInteractionServiceTest.kt:PostInteractionServiceTest$"{\"error\":\"InvalidRequest\"}"</ID>
     <ID>StringShouldBeRawString:SearchQueryParser.kt:SearchQueryParser$"^\\d{4}-\\d{2}-\\d{2}$"</ID>
     <ID>StringShouldBeRawString:SearchQueryParserTest.kt:SearchQueryParserTest$"\"hello world\" and ‘other’ or \"end\""</ID>
-    <ID>StringShouldBeRawString:StringUtils.kt:StringUtils$"[\\x00-\\x08\\x0B-\\x0C\\x0E-\\x1F\\x7F]"</ID>
     <ID>SwallowedException:AccountSettingsViewModel.kt:AccountSettingsViewModel$e: Exception</ID>
     <ID>SwallowedException:AddMemberViewModel.kt:AddMemberViewModel$e: MlsFfiPanicException</ID>
     <ID>SwallowedException:AppDatabaseConverters.kt:AppDatabaseConverters$e: Exception</ID>
@@ -975,7 +960,6 @@
     <ID>TooManyFunctions:CatbirdFirebaseMessagingService.kt:CatbirdFirebaseMessagingService$Companion</ID>
     <ID>TooManyFunctions:ConversationDetailViewModel.kt:ConversationDetailViewModel : ViewModel</ID>
     <ID>TooManyFunctions:ConversationListViewModel.kt:ConversationListViewModel : ViewModel</ID>
-    <ID>TooManyFunctions:DateTimeUtils.kt:DateTimeUtils</ID>
     <ID>TooManyFunctions:FeedPageViewModel.kt:FeedPageViewModel : ViewModel</ID>
     <ID>TooManyFunctions:FeedPager.kt:FeedPager</ID>
     <ID>TooManyFunctions:FeedRepository.kt:FeedRepository</ID>
@@ -1017,8 +1001,6 @@
     <ID>TooManyFunctions:SessionManager.kt:SessionManager</ID>
     <ID>TooManyFunctions:SettingsRepository.kt:SettingsRepository</ID>
     <ID>TooManyFunctions:StarterPackViewModel.kt:StarterPackViewModel : ViewModel</ID>
-    <ID>TooManyFunctions:StringUtils.kt:StringUtils</ID>
-    <ID>TooManyFunctions:StringUtils.kt:blue.catbird.util.StringUtils.kt</ID>
     <ID>TooManyFunctions:ThreadScreen.kt:blue.catbird.feature.thread.ThreadScreen.kt</ID>
     <ID>TooManyFunctions:ThreadViewModel.kt:ThreadViewModel : ViewModel</ID>
     <ID>TooManyFunctions:VideoPipManager.kt:VideoPipManager</ID>

@@ -13,9 +13,8 @@ import androidx.compose.material3.adaptive.navigation.ThreePaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.window.core.layout.WindowHeightSizeClass
 import androidx.window.core.layout.WindowSizeClass
-import androidx.window.core.layout.WindowWidthSizeClass
+import androidx.window.core.layout.computeWindowSizeClass
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -57,19 +56,20 @@ class NotificationsAdaptiveStressTest {
     fun `exact breakpoint boundary 599dp yields 1 partition while 600dp yields 2 partitions`() {
         // 599dp: Compact width upper bound -> 1 partition
         val compactUpper = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(599f, 800f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(599f, 800f),
             windowPosture = Posture(),
         )
-        assertEquals(WindowWidthSizeClass.COMPACT, compactUpper.windowSizeClass.windowWidthSizeClass)
+        assertFalse(compactUpper.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND))
         val compactDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(compactUpper)
         assertEquals("599dp must yield 1 horizontal partition", 1, compactDirective.maxHorizontalPartitions)
 
         // 600dp: Medium width lower bound -> 2 partitions
         val mediumLower = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(600f, 800f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(600f, 800f),
             windowPosture = Posture(),
         )
-        assertEquals(WindowWidthSizeClass.MEDIUM, mediumLower.windowSizeClass.windowWidthSizeClass)
+        assertTrue(mediumLower.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND))
+        assertFalse(mediumLower.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND))
         val mediumDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(mediumLower)
         assertEquals("600dp must yield 2 horizontal partitions", 2, mediumDirective.maxHorizontalPartitions)
     }
@@ -78,19 +78,20 @@ class NotificationsAdaptiveStressTest {
     fun `exact breakpoint boundary 839dp yields 2 partitions and 840dp yields 2 partitions`() {
         // 839dp: Medium width upper bound -> 2 partitions
         val mediumUpper = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(839f, 800f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(839f, 800f),
             windowPosture = Posture(),
         )
-        assertEquals(WindowWidthSizeClass.MEDIUM, mediumUpper.windowSizeClass.windowWidthSizeClass)
+        assertTrue(mediumUpper.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND))
+        assertFalse(mediumUpper.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND))
         val mediumDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(mediumUpper)
         assertEquals("839dp must yield 2 horizontal partitions", 2, mediumDirective.maxHorizontalPartitions)
 
         // 840dp: Expanded width lower bound -> 2 partitions
         val expandedLower = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(840f, 800f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(840f, 800f),
             windowPosture = Posture(),
         )
-        assertEquals(WindowWidthSizeClass.EXPANDED, expandedLower.windowSizeClass.windowWidthSizeClass)
+        assertTrue(expandedLower.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND))
         val expandedDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(expandedLower)
         assertEquals("840dp must yield 2 horizontal partitions", 2, expandedDirective.maxHorizontalPartitions)
     }
@@ -114,7 +115,7 @@ class NotificationsAdaptiveStressTest {
 
         for ((width, expectedPartitions) in testCases) {
             val adaptiveInfo = WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.compute(width, 800f),
+                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(width, 800f),
                 windowPosture = Posture(),
             )
             val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
@@ -127,7 +128,7 @@ class NotificationsAdaptiveStressTest {
         // Compact widths: 280dp to 599dp -> all 1 partition
         listOf(280f, 320f, 360f, 400f, 480f, 520f, 580f, 599f).forEach { width ->
             val info = WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.compute(width, 800f),
+                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(width, 800f),
                 windowPosture = Posture(),
             )
             val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(info)
@@ -137,7 +138,7 @@ class NotificationsAdaptiveStressTest {
         // Medium widths: 600dp to 839dp -> all 2 partitions
         listOf(600f, 640f, 700f, 720f, 768f, 800f, 820f, 839f).forEach { width ->
             val info = WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.compute(width, 800f),
+                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(width, 800f),
                 windowPosture = Posture(),
             )
             val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(info)
@@ -147,7 +148,7 @@ class NotificationsAdaptiveStressTest {
         // Expanded widths: 840dp to 2560dp -> all 2 partitions
         listOf(840f, 900f, 1024f, 1200f, 1440f, 1600f, 1920f, 2560f).forEach { width ->
             val info = WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.compute(width, 800f),
+                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(width, 800f),
                 windowPosture = Posture(),
             )
             val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(info)
@@ -162,28 +163,28 @@ class NotificationsAdaptiveStressTest {
         for (height in sampleHeights) {
             // At 599dp width, any height must yield 1 partition
             val compact = WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.compute(599f, height),
+                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(599f, height),
                 windowPosture = Posture(),
             )
             assertEquals(1, calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(compact).maxHorizontalPartitions)
 
             // At 600dp width, any height must yield 2 partitions
             val medium = WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.compute(600f, height),
+                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(600f, height),
                 windowPosture = Posture(),
             )
             assertEquals(2, calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(medium).maxHorizontalPartitions)
 
             // At 839dp width, any height must yield 2 partitions
             val mediumUpper = WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.compute(839f, height),
+                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(839f, height),
                 windowPosture = Posture(),
             )
             assertEquals(2, calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(mediumUpper).maxHorizontalPartitions)
 
             // At 840dp width, any height must yield 2 partitions
             val expanded = WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.compute(840f, height),
+                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(840f, height),
                 windowPosture = Posture(),
             )
             assertEquals(2, calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(expanded).maxHorizontalPartitions)
@@ -198,7 +199,7 @@ class NotificationsAdaptiveStressTest {
     fun `single-pane back-navigation transitions from List to Detail with post URI and pops back to List`() {
         // Compact width: 1 partition
         val compactDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
         assertEquals(1, compactDirective.maxHorizontalPartitions)
 
@@ -257,7 +258,7 @@ class NotificationsAdaptiveStressTest {
     @Test
     fun `multi-hop nested thread navigation pops through post history in LIFO order`() {
         val compactDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
-            WindowAdaptiveInfo(WindowSizeClass.compute(400f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(400f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<String>? = null
@@ -326,7 +327,7 @@ class NotificationsAdaptiveStressTest {
     fun `two-pane back-navigation with PopUntilContentChange unwinds detail selections while preserving dual-pane visibility`() {
         // Medium width (700dp): 2 partitions
         val mediumDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
-            WindowAdaptiveInfo(WindowSizeClass.compute(700f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(700f, 800f), Posture()),
         )
         assertEquals(2, mediumDirective.maxHorizontalPartitions)
 
@@ -399,7 +400,7 @@ class NotificationsAdaptiveStressTest {
     @Test
     fun `rapid push and pop 50 notifications cycles leaves clean null contentKey in dual-pane`() {
         val mediumDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
-            WindowAdaptiveInfo(WindowSizeClass.compute(700f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(700f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<String>? = null
@@ -447,7 +448,7 @@ class NotificationsAdaptiveStressTest {
     @Test
     fun `deep multi-hop thread navigation with 10 nested replies unwinds completely to null contentKey`() {
         val compactDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
-            WindowAdaptiveInfo(WindowSizeClass.compute(360f, 800f), Posture()),
+            WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f), Posture()),
         )
 
         var navigator: ThreePaneScaffoldNavigator<String>? = null

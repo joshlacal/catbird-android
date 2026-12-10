@@ -212,6 +212,19 @@ fun PostComposerScreen(
         }
     }
 
+    var captionSheetPostId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCaptionLang by rememberSaveable { mutableStateOf<String?>(null) }
+    val captionFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val postId = captionSheetPostId
+        val lang = pendingCaptionLang
+        if (uri != null && postId != null && lang != null) {
+            viewModel.addVideoCaption(postId, uri, lang, context.contentResolver)
+        }
+        pendingCaptionLang = null
+    }
+
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -579,6 +592,10 @@ fun PostComposerScreen(
                             editingAltTarget = AltTextTarget.Video(post.id)
                             editingAltText = alt
                         },
+                        onEditVideoCaptions = {
+                            viewModel.clearCaptionError()
+                            captionSheetPostId = post.id
+                        },
                         onEditGifAlt = { alt ->
                             editingAltTarget = AltTextTarget.Gif(post.id)
                             editingAltText = alt
@@ -631,6 +648,27 @@ fun PostComposerScreen(
                 onAcceptLanguage = viewModel::acceptSuggestedLanguage,
                 onDismissLanguage = viewModel::dismissSuggestedLanguage,
                 modifier = Modifier.navigationBarsPadding(),
+            )
+        }
+    }
+
+    captionSheetPostId?.let { postId ->
+        // Rendered only while the post still has a video; removing the video hides the sheet.
+        val captionVideo = uiState.threadState.posts.firstOrNull { it.id == postId }?.video
+        if (captionVideo != null) {
+            VideoCaptionsSheet(
+                captions = captionVideo.captions,
+                defaultLanguage = uiState.threadState.languages.firstOrNull()
+                    ?: java.util.Locale.getDefault().language.ifBlank { "en" },
+                error = uiState.captionError,
+                onPickFile = { lang ->
+                    pendingCaptionLang = lang
+                    // Providers label .vtt inconsistently (text/vtt, text/plain, octet-stream);
+                    // the view model checks the name, type and WEBVTT header.
+                    captionFileLauncher.launch(arrayOf("*/*"))
+                },
+                onRemove = { lang -> viewModel.removeVideoCaption(postId, lang) },
+                onDismiss = { captionSheetPostId = null },
             )
         }
     }
@@ -883,6 +921,7 @@ private fun ComposerPostCard(
     onRemoveImage: (String) -> Unit,
     onEditAlt: (String, String) -> Unit,
     onEditVideoAlt: (String) -> Unit,
+    onEditVideoCaptions: () -> Unit,
     onEditGifAlt: (String) -> Unit,
     onCropImage: (String, String) -> Unit,
     onRemoveVideo: () -> Unit,
@@ -1102,6 +1141,11 @@ private fun ComposerPostCard(
                                 requireAltText = requireAltText,
                                 onClick = { onEditVideoAlt(vid.altText) },
                                 modifier = Modifier.testTag("video_alt_badge"),
+                            )
+                            CaptionBadgeChip(
+                                captionCount = vid.captions.size,
+                                onClick = onEditVideoCaptions,
+                                modifier = Modifier.testTag("video_caption_badge"),
                             )
                             IconButton(onClick = onRemoveVideo) {
                                 Icon(Icons.Default.Close, contentDescription = "Remove video")

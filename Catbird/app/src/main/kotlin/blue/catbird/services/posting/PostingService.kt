@@ -17,6 +17,7 @@ import blue.catbird.petrel.generated.getPosts
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
+import blue.catbird.feature.composer.state.VideoCaptionRules
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATIdentifier
 import blue.catbird.petrel.core.types.ATProtocolDate
@@ -75,6 +76,7 @@ class PostingService @Inject constructor(
     private val json: Json,
     private val httpClient: OkHttpClient,
     @ApplicationContext private val context: Context,
+    private val captionUploader: VideoCaptionUploader = VideoCaptionUploader(atProtoClient),
 ) {
     private val networkSemaphore = Semaphore(MAX_CONCURRENT_NETWORK_REQUESTS)
     private val compressionSemaphore = Semaphore(MAX_CONCURRENT_IMAGE_COMPRESSIONS)
@@ -88,6 +90,12 @@ class PostingService @Inject constructor(
         private const val MAX_IMAGE_DIMENSION = 2048
         internal const val MAX_CONCURRENT_NETWORK_REQUESTS = 4
         internal const val MAX_CONCURRENT_IMAGE_COMPRESSIONS = 2
+
+        /**
+         * One status poll per second. Only bounds a stuck job, so it stays generous (10 min) even
+         * with the 3-minute cap; a shorter window would just time out slow-but-healthy jobs.
+         */
+        internal const val VIDEO_PROCESSING_MAX_POLLS = 600
 
         /** True when [bytes] carry a bitmap header with positive dimensions. */
         internal fun hasDecodableImageBounds(bytes: ByteArray): Boolean {
@@ -860,11 +868,14 @@ class PostingService @Inject constructor(
             throw Exception("Video upload not allowed: ${limits.message ?: limits.error ?: "Upload limit reached"}")
         }
 
+        // Size is checked before the read when the length is known; oversize or out-of-memory
+        // surface as VideoTooLargeException / VideoTooLargeForDeviceException, not a crash.
         val videoBytes = readVideoBytes(video.uri)
-            ?: throw Exception("Failed to read video: ${video.uri}")
-
-        if (videoBytes.size > DraftPost.MAX_VIDEO_SIZE_BYTES) {
-            throw Exception("Video size exceeds 100MB limit (${videoBytes.size} bytes)")
+        val remainingBytes = limits?.remainingDailyBytes
+        if (remainingBytes != null && videoBytes.size > remainingBytes) {
+            throw Exception(
+                "Video upload not allowed: this video is larger than your remaining daily upload allowance"
+            )
         }
 
         onProgress?.invoke(0.1f)
@@ -882,7 +893,7 @@ class PostingService @Inject constructor(
         onProgress?.invoke(0.3f)
 
         var attempts = 0
-        val maxAttempts = 60
+        val maxAttempts = VIDEO_PROCESSING_MAX_POLLS
         while (jobStatus.state != "completed" && jobStatus.state != "failed" && attempts < maxAttempts) {
             delay(1000)
             attempts++
@@ -913,33 +924,35 @@ class PostingService @Inject constructor(
         jobStatus.blob ?: throw Exception("Video processing completed but no blob returned")
     }
 
+    /**
+     * Uploads each caption track once (as `text/vtt`) and returns `(lang, blob)` pairs in input
+     * order. Any failure fails the publish: posting the video without the captions the user
+     * attached would silently drop them.
+     */
     private suspend fun uploadCaptions(captions: List<VideoCaption>): List<Pair<String, Blob>> = withContext(Dispatchers.IO) {
+        require(captions.size <= VideoCaptionRules.MAX_CAPTIONS) {
+            "A video can have at most ${VideoCaptionRules.MAX_CAPTIONS} caption tracks"
+        }
         coroutineScope {
             captions.map { caption ->
                 async {
-                    try {
-                        val uri = Uri.parse(caption.vttUri)
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        if (bytes != null) {
-                            val resp = networkSemaphore.withPermit {
-                                atProtoClient.com.atproto.repo.uploadBlob(
-                                    ComAtprotoRepoUploadBlobInput(data = bytes)
-                                )
-                            }
-                            val blob = resp.data?.blob
-                            if (blob != null) Pair(caption.lang, blob) else null
-                        } else {
-                            null
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.e(e, "Failed to upload caption for ${caption.lang}")
-                        null
-                    }
+                    val bytes = readCaptionBytes(caption)
+                    val blob = networkSemaphore.withPermit { captionUploader.upload(bytes) }
+                    caption.lang to blob
                 }
-            }.awaitAll().filterNotNull()
+            }.awaitAll()
         }
+    }
+
+    private fun readCaptionBytes(caption: VideoCaption): ByteArray {
+        val uri = Uri.parse(caption.vttUri)
+        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            VideoCaptionRules.readCapped(input)
+        } ?: throw Exception("Failed to read ${caption.lang} captions")
+        if (bytes.size > VideoCaptionRules.MAX_CAPTION_BYTES) {
+            throw Exception("${caption.lang} captions exceed ${VideoCaptionRules.MAX_CAPTION_BYTES} bytes")
+        }
+        return bytes
     }
 
     private suspend fun uploadRemoteImage(imageUrl: String): Blob? = withContext(Dispatchers.IO) {
@@ -1002,12 +1015,19 @@ class PostingService @Inject constructor(
         return out.toByteArray()
     }
 
-    private suspend fun readVideoBytes(uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+    private suspend fun readVideoBytes(uri: Uri): ByteArray = withContext(Dispatchers.IO) {
         try {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            VideoBytesReader.read(context.contentResolver, uri)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: VideoTooLargeException) {
+            throw e
+        } catch (e: VideoTooLargeForDeviceException) {
+            Timber.w(e, "Out of memory reading video $uri")
+            throw e
         } catch (e: Exception) {
             Timber.e(e, "Failed to read video bytes from $uri")
-            null
+            throw Exception("Failed to read video: $uri", e)
         }
     }
 
