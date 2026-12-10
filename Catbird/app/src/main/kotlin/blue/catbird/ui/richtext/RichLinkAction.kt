@@ -1,6 +1,6 @@
 package blue.catbird.ui.richtext
 
-import android.net.Uri
+import androidx.core.net.toUri
 import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.navigation.Routes
 import blue.catbird.util.LinkWarningHelper
@@ -37,4 +37,4 @@ fun resolveRichLinkAction(
 
 /** In-app route for a Bluesky / Catbird web link, never an OAuth callback. */
 internal fun deepLinkRouteFor(url: String): String? =
-    runCatching { DeepLinkHandler.parseUri(Uri.parse(url)).route }.getOrNull()
+    runCatching { DeepLinkHandler.parseUri(url.toUri()).route }.getOrNull()

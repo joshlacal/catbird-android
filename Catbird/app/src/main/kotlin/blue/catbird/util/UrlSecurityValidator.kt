@@ -1,6 +1,7 @@
 package blue.catbird.util
 
 import android.net.Uri
+import androidx.core.net.toUri
 import java.util.Locale
 
 /**
@@ -69,7 +70,7 @@ internal object UrlSecurityValidator {
     /** Empty, whitespace-padded, or containing an ISO control character. */
     fun hasUnsafeRawForm(raw: String): Boolean = raw.isEmpty() || raw != raw.trim() || raw.any { it.isISOControl() }
 
-    fun parseOrNull(raw: String): Uri? = runCatching { Uri.parse(raw) }.getOrNull()
+    fun parseOrNull(raw: String): Uri? = runCatching { raw.toUri() }.getOrNull()
 
     /** The raw (case-preserved) scheme, or null when absent/empty. */
     fun rawSchemeOf(uri: Uri): String? = uri.scheme?.takeIf { it.isNotEmpty() }

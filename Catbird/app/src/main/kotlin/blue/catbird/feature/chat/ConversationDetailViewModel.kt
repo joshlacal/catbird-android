@@ -3,6 +3,7 @@ package blue.catbird.feature.chat
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Parcelable
+import androidx.core.graphics.scale
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -601,7 +602,7 @@ class ConversationDetailViewModel
                                 } else {
                                     (maxEdge * ratio).toInt().coerceAtLeast(1) to maxEdge
                                 }
-                            Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true).also {
+                            bitmap.scale(targetWidth, targetHeight).also {
                                 if (it !== bitmap) {
                                     bitmap.recycle()
                                 }

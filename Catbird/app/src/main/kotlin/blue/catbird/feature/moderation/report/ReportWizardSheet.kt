@@ -1,7 +1,6 @@
 package blue.catbird.feature.moderation.report
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.core.net.toUri
 import blue.catbird.ui.adaptive.AdaptiveDimensions
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import androidx.compose.foundation.shape.CircleShape
@@ -202,7 +202,7 @@ fun ReportWizardSheet(
                                 Button(
                                     onClick = {
                                         viewModel.setNciiIsDepicted(true)
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(NCII_FORM_URL))
+                                        val intent = Intent(Intent.ACTION_VIEW, NCII_FORM_URL.toUri())
                                         context.startActivity(intent)
                                         onDismiss()
                                     },
