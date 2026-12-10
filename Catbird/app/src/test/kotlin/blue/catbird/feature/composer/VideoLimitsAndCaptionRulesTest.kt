@@ -30,7 +30,22 @@ class VideoLimitsAndCaptionRulesTest {
         assertNull(PostComposerViewModel.videoLimitError(61_000L, 51L * 1024 * 1024))
     }
 
-    private val vtt = "WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n".toByteArray()
+    private val vtt =
+        """
+        WEBVTT
+
+        00:00.000 --> 00:01.000
+        Hi
+
+        """.trimIndent().toByteArray()
+
+    private val srt =
+        """
+        1
+        00:00:00,000 --> 00:00:01,000
+        Hi
+
+        """.trimIndent().toByteArray()
 
     private data class Case(
         val name: String,
@@ -54,7 +69,7 @@ class VideoLimitsAndCaptionRulesTest {
                 Case("valid region subtag", lang = "pt-BR", bytes = vtt, expected = null),
                 Case("valid script subtag", lang = "zh-Hant", bytes = vtt, expected = null),
                 Case("srt rejected", displayName = "subs.srt", mime = "application/x-subrip", bytes = vtt, expected = Reason.NOT_VTT),
-                Case("missing header", bytes = "1\n00:00:00,000 --> 00:00:01,000\nHi\n".toByteArray(), expected = Reason.MISSING_HEADER),
+                Case("missing header", bytes = srt, expected = Reason.MISSING_HEADER),
                 Case("header prefix only", bytes = "WEBVTTX\n".toByteArray(), expected = Reason.MISSING_HEADER),
                 Case("empty file", bytes = ByteArray(0), expected = Reason.EMPTY),
                 Case(

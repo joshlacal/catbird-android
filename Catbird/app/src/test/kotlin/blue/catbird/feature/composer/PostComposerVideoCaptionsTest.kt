@@ -46,7 +46,14 @@ class PostComposerVideoCaptionsTest {
     private lateinit var viewModel: PostComposerViewModel
     private lateinit var postId: String
 
-    private val vtt = "WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n"
+    private val vtt =
+        """
+        WEBVTT
+
+        00:00.000 --> 00:01.000
+        Hi
+
+        """.trimIndent()
 
     @Before
     fun setUp() {

@@ -512,6 +512,6 @@ class PostingServiceVideoTest {
         org.junit.Assert.assertNull(VideoBlobCodec.decode("bafyblobcid"))
         org.junit.Assert.assertNull(VideoBlobCodec.decode("null"))
         org.junit.Assert.assertNull(VideoBlobCodec.decode(""))
-        org.junit.Assert.assertNull(VideoBlobCodec.decode("{\"mimeType\":\"video/mp4\",\"size\":0}"))
+        org.junit.Assert.assertNull(VideoBlobCodec.decode("""{"mimeType":"video/mp4","size":0}"""))
     }
 }

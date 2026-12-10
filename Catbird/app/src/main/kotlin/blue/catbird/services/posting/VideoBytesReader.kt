@@ -38,14 +38,18 @@ internal object VideoBytesReader {
         val length = knownLength(resolver, uri)
         if (length != null && length > maxBytes) throw VideoTooLargeException(length)
         return try {
-            val input = resolver.openInputStream(uri) ?: throw IOException("Could not open video $uri")
-            input.use {
+            openVideo(resolver, uri).use {
                 if (length != null) readExact(it, length.toInt()) else readBounded(it, maxBytes)
             }
         } catch (e: OutOfMemoryError) {
             throw VideoTooLargeForDeviceException(e)
         }
     }
+
+    private fun openVideo(
+        resolver: ContentResolver,
+        uri: Uri,
+    ): InputStream = resolver.openInputStream(uri) ?: throw IOException("Could not open video $uri")
 
     /** Byte length when the provider reports one; null (unknown) for 0, negative or failures. */
     internal fun knownLength(

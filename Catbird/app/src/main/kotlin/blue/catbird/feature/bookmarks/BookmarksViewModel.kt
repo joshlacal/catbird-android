@@ -72,7 +72,8 @@ class BookmarksViewModel
 
         fun loadMore() {
             val state = _uiState.value
-            if (state.cursor == null || state.isLoadingMore || state.isLoading || state.isRefreshing) return
+            val busy = state.isLoadingMore || state.isLoading || state.isRefreshing
+            if (state.cursor == null || busy) return
             loadBookmarks(reset = false)
         }
 

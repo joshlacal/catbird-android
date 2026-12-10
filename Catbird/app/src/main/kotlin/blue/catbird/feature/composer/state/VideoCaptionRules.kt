@@ -62,25 +62,19 @@ object VideoCaptionRules {
 
     fun hasVttHeader(bytes: ByteArray): Boolean {
         // Optional UTF-8 BOM, then "WEBVTT" followed by end of input, a space, tab or line break.
-        val start =
-            if (bytes.size >= 3 &&
+        val hasBom =
+            bytes.size >= 3 &&
                 bytes[0] == 0xEF.toByte() &&
                 bytes[1] == 0xBB.toByte() &&
                 bytes[2] == 0xBF.toByte()
-            ) {
-                3
-            } else {
-                0
-            }
+        val start = if (hasBom) 3 else 0
         val header = "WEBVTT".toByteArray(Charsets.US_ASCII)
-        if (bytes.size < start + header.size) return false
-        for (i in header.indices) {
-            if (bytes[start + i] != header[i]) return false
-        }
+        val headerMatches =
+            bytes.size >= start + header.size && header.indices.all { i -> bytes[start + i] == header[i] }
+        if (!headerMatches) return false
         val next = start + header.size
-        if (next == bytes.size) return true
-        val c = bytes[next].toInt().toChar()
-        return c == ' ' || c == '\t' || c == '\n' || c == '\r'
+        return next == bytes.size ||
+            bytes[next].toInt().toChar().let { c -> c == ' ' || c == '\t' || c == '\n' || c == '\r' }
     }
 
     fun validate(

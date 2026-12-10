@@ -18,8 +18,7 @@ object ReplyRootResolver {
                 ?: return null
         val uri = (root["uri"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         val cid = (root["cid"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (uri.isNullOrBlank() || cid.isNullOrBlank()) return null
-        return uri to cid
+        return if (uri.isNullOrBlank() || cid.isNullOrBlank()) null else uri to cid
     }
 
     /**

@@ -59,14 +59,25 @@ object RichTextSpans {
         val spans = mutableListOf<RichTextSpan>()
         var lastEnd = 0
         for (facet in facets.sortedWith(compareBy({ it.byteStart }, { it.byteEnd }))) {
-            val start = index.toUtf16(facet.byteStart) ?: continue
-            val end = index.toUtf16(facet.byteEnd) ?: continue
-            if (end <= start || start < lastEnd) continue
-            val target = facetTarget(facet.feature, text.substring(start, end)) ?: continue
-            spans += RichTextSpan(start, end, target)
-            lastEnd = end
+            // facetTarget is pure, so resolving a span before the overlap check changes nothing.
+            val span = spanFor(facet, index, text)
+            if (span != null && span.start >= lastEnd) {
+                spans += span
+                lastEnd = span.end
+            }
         }
         return spans
+    }
+
+    private fun spanFor(
+        facet: RichTextFacet,
+        index: Utf8Index,
+        text: String,
+    ): RichTextSpan? {
+        val start = index.toUtf16(facet.byteStart)
+        val end = index.toUtf16(facet.byteEnd)
+        if (start == null || end == null || end <= start) return null
+        return facetTarget(facet.feature, text.substring(start, end))?.let { RichTextSpan(start, end, it) }
     }
 
     /** UTF-16 index for a UTF-8 [byteOffset] into [text], or null when out of range or mid-character. */

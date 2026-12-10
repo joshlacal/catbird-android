@@ -245,7 +245,8 @@ fun PrivacySecurityScreen(
                             headlineContent = { Text("Logged-out visibility") },
                             supportingContent = {
                                 Text(
-                                    "Request that your profile and posts be hidden from people who are not signed in. Other apps may not honor this request.",
+                                    "Request that your profile and posts be hidden from people who are not signed in. " +
+                                        "Other apps may not honor this request.",
                                 )
                             },
                             leadingContent = {

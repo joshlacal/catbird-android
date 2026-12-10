@@ -117,8 +117,22 @@ class PostingServiceVideoCaptionsTest {
     @Test
     fun `createPost uploads each caption once and embeds its blob under its language`() =
         runTest {
-            val enBody = "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n"
-            val esBody = "WEBVTT\n\n00:00.000 --> 00:01.000\nHola\n"
+            val enBody =
+                """
+                WEBVTT
+
+                00:00.000 --> 00:01.000
+                Hello
+
+                """.trimIndent()
+            val esBody =
+                """
+                WEBVTT
+
+                00:00.000 --> 00:01.000
+                Hola
+
+                """.trimIndent()
             val enBlob = Blob(ref = ATProtoLink("bafkreicaptionen"), mimeType = "text/vtt", size = enBody.length)
             val esBlob = Blob(ref = ATProtoLink("bafkreicaptiones"), mimeType = "text/vtt", size = esBody.length)
             coEvery { captionUploader.upload(match { String(it) == enBody }) } returns enBlob

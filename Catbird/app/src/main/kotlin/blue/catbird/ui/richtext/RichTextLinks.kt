@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -18,14 +17,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.ui.components.LinkWarningDialog
 import blue.catbird.util.InAppBrowser
-
-/** Receives taps on rich-text spans. One app-wide instance lives in [RichTextLinkHost]. */
-fun interface RichTextLinkHandler {
-    fun onLinkClick(target: RichLinkTarget)
-}
-
-/** Null outside [RichTextLinkHost] (previews, tests): text then renders styled but not tappable. */
-val LocalRichTextLinkHandler = staticCompositionLocalOf<RichTextLinkHandler?> { null }
 
 private val PressedLinkStyles = TextLinkStyles(pressedStyle = SpanStyle(textDecoration = TextDecoration.Underline))
 

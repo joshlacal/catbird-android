@@ -34,7 +34,14 @@ class DraftCaptionsRoundTripTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val enText = "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n"
+    private val enText =
+        """
+        WEBVTT
+
+        00:00.000 --> 00:01.000
+        Hello
+
+        """.trimIndent()
 
     private fun stateWith(captions: List<VideoCaption>): ComposerThreadState {
         val video = tmp.newFile("clip.mp4")

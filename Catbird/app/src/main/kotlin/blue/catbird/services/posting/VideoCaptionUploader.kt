@@ -34,6 +34,6 @@ open class VideoCaptionUploader
                     body = bytes,
                 )
             return response.data?.blob
-                ?: throw Exception("Failed to upload caption: HTTP ${response.responseCode} ${response.errorBody ?: ""}")
+                ?: throw IllegalStateException("Failed to upload caption: HTTP ${response.responseCode} ${response.errorBody ?: ""}")
         }
     }
