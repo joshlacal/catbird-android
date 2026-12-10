@@ -106,7 +106,8 @@ fun canSubscribeToActivity(
     isMe: Boolean,
     hasSession: Boolean,
 ): Boolean {
-    if (isMe || !hasSession || p.isBlocked || p.viewer.blockedBy) return false
+    val blocked = p.isBlocked || p.viewer.blockedBy
+    if (isMe || !hasSession || blocked) return false
     return when (p.associated.allowSubscriptions) {
         null, "followers" -> p.isFollowing
         "mutuals" -> p.isFollowing && p.isFollowedBy

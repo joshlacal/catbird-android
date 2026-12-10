@@ -22,10 +22,10 @@ internal object VideoBlobCodec {
      */
     fun decode(blobJson: String?): Blob? {
         if (blobJson.isNullOrBlank() || !blobJson.trimStart().startsWith("{")) return null
-        val blob =
-            runCatching { json.decodeFromString(Blob.serializer(), blobJson) }.getOrNull()
-                ?: return null
-        val hasRef = !blob.ref?.link.isNullOrBlank() || !blob.cid.isNullOrBlank()
-        return if (hasRef && blob.size > 0) blob else null
+        val blob = runCatching { json.decodeFromString(Blob.serializer(), blobJson) }.getOrNull()
+        return blob?.takeIf { decoded ->
+            val hasRef = !decoded.ref?.link.isNullOrBlank() || !decoded.cid.isNullOrBlank()
+            hasRef && decoded.size > 0
+        }
     }
 }

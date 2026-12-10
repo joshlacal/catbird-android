@@ -162,8 +162,11 @@ object CatbirdGradients {
         val viaText = ensureStopContrast(stop, ink, toward, MIN_BUBBLE_INK_CONTRAST)
         if (contrastRatio(ink, viaText) >= MIN_BUBBLE_INK_CONTRAST) return viaText
         val viaAnchor = ensureStopContrast(viaText, ink, deepAnchor, MIN_BUBBLE_INK_CONTRAST)
-        if (contrastRatio(ink, viaAnchor) >= MIN_BUBBLE_INK_CONTRAST) return viaAnchor
-        return ensureStopContrast(viaAnchor, ink, Color.Black, MIN_BUBBLE_INK_CONTRAST)
+        return if (contrastRatio(ink, viaAnchor) >= MIN_BUBBLE_INK_CONTRAST) {
+            viaAnchor
+        } else {
+            ensureStopContrast(viaAnchor, ink, Color.Black, MIN_BUBBLE_INK_CONTRAST)
+        }
     }
 
     private fun ensureStopContrast(

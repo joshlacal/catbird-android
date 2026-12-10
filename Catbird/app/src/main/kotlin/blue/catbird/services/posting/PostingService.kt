@@ -160,9 +160,9 @@ class PostingService
             if (response.responseCode !in 200..299) {
                 throw java.io.IOException("Failed to resolve reply root: HTTP ${response.responseCode}")
             }
-            val parent = response.data?.posts?.firstOrNull() ?: return ref
-            val (rootUri, rootCid) = ReplyRootResolver.rootFromRecord(parent.record) ?: return ref
-            return ref.copy(rootUri = rootUri, rootCid = rootCid)
+            val parent = response.data?.posts?.firstOrNull()
+            val root = parent?.let { ReplyRootResolver.rootFromRecord(it.record) }
+            return root?.let { (rootUri, rootCid) -> ref.copy(rootUri = rootUri, rootCid = rootCid) } ?: ref
         }
 
         internal suspend fun createPostInternal(
@@ -962,7 +962,7 @@ class PostingService
                 val videoBytes = readVideoBytes(video.uri)
                 val remainingBytes = limits?.remainingDailyBytes
                 if (remainingBytes != null && videoBytes.size > remainingBytes) {
-                    throw Exception(
+                    throw IllegalStateException(
                         "Video upload not allowed: this video is larger than your remaining daily upload allowance",
                     )
                 }
@@ -1005,7 +1005,7 @@ class PostingService
                 }
 
                 if (jobStatus.state == "failed") {
-                    throw Exception(
+                    throw IllegalStateException(
                         "Video processing failed: ${jobStatus.error ?: jobStatus.message ?: "Unknown processing error"} (jobId: $jobId)",
                     )
                 }
@@ -1046,9 +1046,9 @@ class PostingService
             val bytes =
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     VideoCaptionRules.readCapped(input)
-                } ?: throw Exception("Failed to read ${caption.lang} captions")
+                } ?: throw IllegalStateException("Failed to read ${caption.lang} captions")
             if (bytes.size > VideoCaptionRules.MAX_CAPTION_BYTES) {
-                throw Exception("${caption.lang} captions exceed ${VideoCaptionRules.MAX_CAPTION_BYTES} bytes")
+                throw IllegalStateException("${caption.lang} captions exceed ${VideoCaptionRules.MAX_CAPTION_BYTES} bytes")
             }
             return bytes
         }
@@ -1132,7 +1132,7 @@ class PostingService
                     throw e
                 } catch (e: Exception) {
                     Timber.e(e, "Failed to read video bytes from $uri")
-                    throw Exception("Failed to read video: $uri", e)
+                    throw IllegalStateException("Failed to read video: $uri", e)
                 }
             }
 

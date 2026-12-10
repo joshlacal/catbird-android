@@ -223,7 +223,7 @@ class SavedFeedsHydratorTest {
         } coAnswers {
             val params = secondArg<AppBskyGraphGetListParameters>()
             tracked(listCalls) {
-                if (params.list.value == failingList) throw RuntimeException("boom")
+                if (params.list.value == failingList) throw IllegalStateException("boom")
                 ATProtoResponse(
                     responseCode = 200,
                     data =

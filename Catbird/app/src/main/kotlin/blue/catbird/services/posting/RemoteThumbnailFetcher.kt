@@ -12,7 +12,8 @@ import java.util.concurrent.TimeUnit
 
 internal class RemoteThumbnailRejectedException(
     message: String,
-) : IOException(message)
+    cause: Throwable? = null,
+) : IOException(message, cause)
 
 /**
  * Fetches link-card / GIF preview thumbnails that came from untrusted metadata
@@ -106,14 +107,15 @@ internal class RemoteThumbnailFetcher(
                 try {
                     MediaTransferSecurity.validateHttpsMediaUrl(rawUrl)
                 } catch (e: IllegalArgumentException) {
-                    throw RemoteThumbnailRejectedException(e.message ?: "Invalid URL")
+                    throw RemoteThumbnailRejectedException(e.message ?: "Invalid URL", e)
                 }
-            if (!AndroidPlatformTransport.isValidPublicDomainHostname(parsed.host)) {
-                throw RemoteThumbnailRejectedException("Non-public host: ${parsed.host}")
-            }
-            if (parsed.port != 443) {
-                throw RemoteThumbnailRejectedException("Non-default port: ${parsed.port}")
-            }
+            val rejection =
+                when {
+                    !AndroidPlatformTransport.isValidPublicDomainHostname(parsed.host) -> "Non-public host: ${parsed.host}"
+                    parsed.port != 443 -> "Non-default port: ${parsed.port}"
+                    else -> null
+                }
+            if (rejection != null) throw RemoteThumbnailRejectedException(rejection)
             return parsed
         }
 

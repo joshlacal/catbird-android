@@ -19,8 +19,8 @@ internal const val DM_FACET_DETECT_TIMEOUT_MS = 3_000L
 
 /** First supported feature of a lexicon facet; byte offsets outside Int range are dropped. */
 internal fun AppBskyRichtextFacet.toDomainFacet(): RichTextFacet? {
-    val start = index.byteStart.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: return null
-    val end = index.byteEnd.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: return null
+    val start = index.byteStart.takeIf { it in 0..Int.MAX_VALUE }?.toInt()
+    val end = index.byteEnd.takeIf { it in 0..Int.MAX_VALUE }?.toInt()
     val feature =
         features.firstNotNullOfOrNull { union ->
             when (union) {
@@ -29,8 +29,8 @@ internal fun AppBskyRichtextFacet.toDomainFacet(): RichTextFacet? {
                 is AppBskyRichtextFacetFeaturesUnion.Tag -> FacetFeature.Hashtag(union.value.tag)
                 is AppBskyRichtextFacetFeaturesUnion.Unexpected -> null
             }
-        } ?: return null
-    return RichTextFacet(start, end, feature)
+        }
+    return if (start != null && end != null && feature != null) RichTextFacet(start, end, feature) else null
 }
 
 /** Lexicon facet for sending; null when a DID or URI does not parse (or a mention is unresolved). */

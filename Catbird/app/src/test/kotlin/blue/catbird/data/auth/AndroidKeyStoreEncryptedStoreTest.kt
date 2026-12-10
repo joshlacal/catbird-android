@@ -156,7 +156,8 @@ class AndroidKeyStoreEncryptedStoreTest {
                 "gateway_session_id" to "gw-alice-999",
                 "handle" to "alice.bsky.social",
                 "accounts_v2" to
-                    """[{"did":"did:plc:alice","handle":"alice.bsky.social","avatarUrl":"https://cdn/a.jpg"},{"did":"did:plc:bob","handle":"bob.bsky.social"}]""",
+                    """[{"did":"did:plc:alice","handle":"alice.bsky.social","avatarUrl":"https://cdn/a.jpg"},""" +
+                    """{"did":"did:plc:bob","handle":"bob.bsky.social"}]""",
             )
 
         val migrator =

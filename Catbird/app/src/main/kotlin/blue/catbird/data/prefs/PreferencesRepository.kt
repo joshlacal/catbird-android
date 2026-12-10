@@ -323,9 +323,12 @@ class PreferencesRepository
                 _preferences.value = withLocalThreadView(did, _preferences.value)
             }
             // Tree view is local-only; only a sort change needs a server write.
-            if (sort == null) return Result.success(Unit)
-            return mutate { current ->
-                current.copy(threadViewPrefs = current.threadViewPrefs.copy(sort = sort))
+            return if (sort == null) {
+                Result.success(Unit)
+            } else {
+                mutate { current ->
+                    current.copy(threadViewPrefs = current.threadViewPrefs.copy(sort = sort))
+                }
             }
         }
 

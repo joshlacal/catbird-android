@@ -103,16 +103,17 @@ class SessionManager internal constructor(
      * loads it from disk. Any failure drops the snapshot so no stale value survives.
      */
     private inline fun mutate(
-        write: () -> Unit,
-        update: (Snapshot) -> Snapshot,
+        crossinline write: () -> Unit,
+        crossinline update: (Snapshot) -> Snapshot,
     ) {
         synchronized(lock) {
+            var completed = false
             try {
                 write()
                 snapshot = snapshot?.let(update)
-            } catch (e: Throwable) {
-                snapshot = null
-                throw e
+                completed = true
+            } finally {
+                if (!completed) snapshot = null
             }
         }
     }

@@ -344,9 +344,10 @@ class StarterPackViewModel
         /** Per-member Follow / Following toggle on the People tab (optimistic, rolled back on failure). */
         fun toggleFollowMember(member: ListMember) {
             val s = _uiState.value as? StarterPackUiState.Success ?: return
-            if (member.did == s.viewerDid || member.did in s.pendingFollowDids) return
             val unfollowUri = member.followingUri
-            if (member.isFollowing && unfollowUri == null) return
+            val isSelfOrPending = member.did == s.viewerDid || member.did in s.pendingFollowDids
+            val cannotUnfollow = member.isFollowing && unfollowUri == null
+            if (isSelfOrPending || cannotUnfollow) return
 
             val target = !member.isFollowing
             updateMember(member.did, pending = true) { it.copy(isFollowing = target) }
