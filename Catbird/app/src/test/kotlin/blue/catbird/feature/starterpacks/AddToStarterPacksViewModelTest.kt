@@ -7,6 +7,7 @@ import blue.catbird.domain.model.ListCreator
 import blue.catbird.domain.model.StarterPack
 import blue.catbird.domain.model.StarterPackWithMembership
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -82,5 +84,59 @@ class AddToStarterPacksViewModelTest {
         advanceUntilIdle()
         assertFalse(vm.uiState.value.rows[0].isMember) // Reverted
         assertNotNull(vm.uiState.value.error)
+    }
+
+    private fun newVm() = AddToStarterPacksViewModel(
+        starterPackRepository = starterPackRepository,
+        listRepository = listRepository,
+        savedStateHandle = SavedStateHandle(mapOf("targetDid" to targetDid))
+    )
+
+    @Test
+    fun `toggle removes membership and restores row and item uri on failure`() = runTest {
+        val itemUri = "at://did:plc:me/app.bsky.graph.listitem/9"
+        coEvery { starterPackRepository.getStarterPacksWithMembership(targetDid, null) } returns Result.success(
+            listOf(StarterPackWithMembership(samplePack(), membershipItemUri = itemUri)) to null
+        )
+        coEvery { listRepository.removeMember(itemUri) } returns Result.failure(IOException("offline"))
+
+        val vm = newVm()
+        advanceUntilIdle()
+        vm.toggle(samplePack())
+        assertFalse(vm.uiState.value.rows[0].isMember) // Optimistic
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.rows[0].isMember)
+        assertEquals(itemUri, vm.uiState.value.rows[0].membershipItemUri)
+        assertEquals("Failed to update starter pack", vm.uiState.value.error)
+    }
+
+    @Test
+    fun `toggle ignores a pack without a backing list`() = runTest {
+        val noList = samplePack().copy(listUri = null)
+        coEvery { starterPackRepository.getStarterPacksWithMembership(targetDid, null) } returns Result.success(
+            listOf(StarterPackWithMembership(noList, membershipItemUri = null)) to null
+        )
+
+        val vm = newVm()
+        advanceUntilIdle()
+        vm.toggle(noList)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.rows[0].isMember)
+        coVerify(exactly = 0) { listRepository.addMember(any(), any()) }
+    }
+
+    @Test
+    fun `load failure surfaces the error and stops loading`() = runTest {
+        coEvery { starterPackRepository.getStarterPacksWithMembership(targetDid, null) } returns
+            Result.failure(IOException("boom"))
+
+        val vm = newVm()
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isLoading)
+        assertEquals("boom", vm.uiState.value.error)
+        assertTrue(vm.uiState.value.rows.isEmpty())
     }
 }

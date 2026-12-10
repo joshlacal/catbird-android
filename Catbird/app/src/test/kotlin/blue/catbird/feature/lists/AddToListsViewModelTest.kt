@@ -77,4 +77,32 @@ class AddToListsViewModelTest {
         assertFalse(vm.uiState.value.rows[0].isMember) // Reverted
         assertNotNull(vm.uiState.value.error)
     }
+
+    @Test
+    fun `successful add then remove tracks the membership item uri`() = runTest {
+        val itemUri = "at://did:plc:me/app.bsky.graph.listitem/7"
+        coEvery { listRepository.getListsWithMembership(targetDid, null) } returns Result.success(
+            listOf(ListWithMembership(sampleList(), membershipItemUri = null)) to "next"
+        )
+        coEvery { listRepository.addMember(listUri, targetDid) } returns Result.success(itemUri)
+        coEvery { listRepository.removeMember(itemUri) } returns Result.success(Unit)
+
+        val vm = AddToListsViewModel(
+            listRepository = listRepository,
+            savedStateHandle = SavedStateHandle(mapOf("targetDid" to targetDid))
+        )
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasMore)
+
+        vm.toggle(listUri)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.rows[0].isMember)
+        assertEquals(itemUri, vm.uiState.value.rows[0].membershipItemUri)
+
+        vm.toggle(listUri)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.rows[0].isMember)
+        assertEquals(null, vm.uiState.value.rows[0].membershipItemUri)
+        assertEquals(null, vm.uiState.value.error)
+    }
 }
