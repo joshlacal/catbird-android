@@ -22,7 +22,17 @@ data class PostOutboxPayload(
     val quoteCid: String? = null,
     val languages: List<String> = emptyList(),
     val labels: List<String> = emptyList(),
+    /**
+     * True when the reply root was resolved from the parent record at compose time.
+     * Absent (false) in payloads queued by older versions, which stored root = parent for
+     * every reply; those are healed on send by `PostingService.healLegacyReplyRoot`.
+     */
+    val replyRootResolved: Boolean = false,
 ) {
+    /** True when this is a reply whose root must be re-resolved before publishing. */
+    val needsReplyRootHealing: Boolean
+        get() = !replyRootResolved && replyParentUri != null && replyRootUri == replyParentUri
+
     fun toDraftPost(): DraftPost {
         val images = imageUris.mapIndexed { index, uriStr ->
             PostImage(
@@ -85,7 +95,8 @@ data class PostOutboxPayload(
                 quoteUri = draft.quoteTo?.uri,
                 quoteCid = draft.quoteTo?.cid,
                 languages = draft.languages,
-                labels = draft.labels
+                labels = draft.labels,
+                replyRootResolved = draft.replyTo != null,
             )
         }
     }

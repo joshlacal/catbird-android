@@ -359,7 +359,16 @@ class OutboxManagerImpl @Inject constructor(
         return when (action.actionType) {
             OutboxActionType.CREATE_POST -> {
                 val payload = json.decodeFromString<PostOutboxPayload>(action.payloadJson)
-                val result = postingService.get().createPost(payload.toDraftPost())
+                val service = postingService.get()
+                val draft = payload.toDraftPost().let { d ->
+                    val reply = d.replyTo
+                    if (payload.needsReplyRootHealing && reply != null) {
+                        d.copy(replyTo = service.healLegacyReplyRoot(reply))
+                    } else {
+                        d
+                    }
+                }
+                val result = service.createPost(draft)
                 result.getOrThrow()
             }
             OutboxActionType.LIKE_POST -> {

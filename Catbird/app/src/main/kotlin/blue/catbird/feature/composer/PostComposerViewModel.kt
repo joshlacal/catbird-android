@@ -990,13 +990,11 @@ class PostComposerViewModel @Inject constructor(
                     ?.get("text")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: ""
 
                 if (replyToUri != null) {
-                    val parentUri = targetPost.uri.toString()
-                    val parentCid = targetPost.cid.toString()
-                    replyRef = ReplyRef(
-                        parentUri = parentUri,
-                        parentCid = parentCid,
-                        rootUri = parentUri,
-                        rootCid = parentCid,
+                    // root = target's own reply.root when the target is a reply, else the target.
+                    replyRef = blue.catbird.services.posting.ReplyRootResolver.replyRefFor(
+                        parentUri = targetPost.uri.toString(),
+                        parentCid = targetPost.cid.toString(),
+                        parentRecord = targetPost.record,
                         parentAuthorHandle = authorHandle,
                         parentAuthorDisplayName = targetPost.author.displayName,
                         parentText = text,
