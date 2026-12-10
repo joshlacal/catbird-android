@@ -91,7 +91,10 @@ class PostingService @Inject constructor(
         internal const val MAX_CONCURRENT_NETWORK_REQUESTS = 4
         internal const val MAX_CONCURRENT_IMAGE_COMPRESSIONS = 2
 
-        /** One status poll per second; long videos (up to the 10-minute cap) need minutes to process. */
+        /**
+         * One status poll per second. Only bounds a stuck job, so it stays generous (10 min) even
+         * with the 3-minute cap; a shorter window would just time out slow-but-healthy jobs.
+         */
         internal const val VIDEO_PROCESSING_MAX_POLLS = 600
 
         /** True when [bytes] carry a bitmap header with positive dimensions. */
@@ -865,12 +868,9 @@ class PostingService @Inject constructor(
             throw Exception("Video upload not allowed: ${limits.message ?: limits.error ?: "Upload limit reached"}")
         }
 
+        // Size is checked before the read when the length is known; oversize or out-of-memory
+        // surface as VideoTooLargeException / VideoTooLargeForDeviceException, not a crash.
         val videoBytes = readVideoBytes(video.uri)
-            ?: throw Exception("Failed to read video: ${video.uri}")
-
-        if (videoBytes.size > DraftPost.MAX_VIDEO_SIZE_BYTES) {
-            throw Exception("Video size exceeds ${DraftPost.MAX_VIDEO_SIZE_MB} MB limit (${videoBytes.size} bytes)")
-        }
         val remainingBytes = limits?.remainingDailyBytes
         if (remainingBytes != null && videoBytes.size > remainingBytes) {
             throw Exception(
@@ -1015,12 +1015,19 @@ class PostingService @Inject constructor(
         return out.toByteArray()
     }
 
-    private suspend fun readVideoBytes(uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+    private suspend fun readVideoBytes(uri: Uri): ByteArray = withContext(Dispatchers.IO) {
         try {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            VideoBytesReader.read(context.contentResolver, uri)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: VideoTooLargeException) {
+            throw e
+        } catch (e: VideoTooLargeForDeviceException) {
+            Timber.w(e, "Out of memory reading video $uri")
+            throw e
         } catch (e: Exception) {
             Timber.e(e, "Failed to read video bytes from $uri")
-            null
+            throw Exception("Failed to read video: $uri", e)
         }
     }
 

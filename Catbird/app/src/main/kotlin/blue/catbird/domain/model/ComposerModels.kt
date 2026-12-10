@@ -37,15 +37,17 @@ data class DraftPost(
     const val MAX_TEXT_GRAPHEMES = 300
     /*
      * Single source for the client-side video limits (composer intake, transcoder, upload).
-     * Mirrors the official app: social-app/src/lib/constants.ts:197 (10 minutes) and :202-203
-     * (300 MB, ISO megabytes, because the video service counts 1 MB = 1,000,000 bytes).
+     * Upstream allows 10 minutes / 300 MB (social-app/src/lib/constants.ts:197-203; ISO MB,
+     * 1 MB = 1,000,000 bytes, as the video service counts). Held at 3 minutes / 100 MB because
+     * PostingService.uploadVideo buffers the whole file in heap (Petrel uploadVideo takes a
+     * ByteArray); raise to upstream once Petrel uploadVideo streams from disk.
      * The service's own app.bsky.video.getUploadLimits answer is still checked per upload.
      */
-    const val MAX_VIDEO_DURATION_MS = 10 * 60 * 1000L
-    const val MAX_VIDEO_SIZE_MB = 300
+    const val MAX_VIDEO_DURATION_MS = 3 * 60 * 1000L
+    const val MAX_VIDEO_SIZE_MB = 100
     const val MAX_VIDEO_SIZE_BYTES = MAX_VIDEO_SIZE_MB * 1000 * 1000L
 
-    /** User-facing copy for the limits above, e.g. "10 minutes". */
+    /** User-facing copy for the limits above, e.g. "3 minutes". */
     val maxVideoDurationLabel: String get() = "${MAX_VIDEO_DURATION_MS / 60_000L} minutes"
   }
 }

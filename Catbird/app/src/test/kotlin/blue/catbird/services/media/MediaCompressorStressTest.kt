@@ -149,15 +149,16 @@ class MediaCompressorStressTest {
     // =========================================================================
 
     @Test
-    fun `4Mbps pass 1 fits videos up to 9 minutes within the size limit`() {
+    fun `4Mbps pass 1 fits a max-length video within the size limit`() {
         val totalBitrateBps = MediaCompressor.TARGET_VIDEO_BITRATE + 128_000 // + AAC stereo
+        val maxDurationSec = DraftPost.MAX_VIDEO_DURATION_MS / 1000.0
+        val estimatedSizeBytes = (totalBitrateBps * maxDurationSec) / 8.0
         val maxAllowedBytes = DraftPost.MAX_VIDEO_SIZE_BYTES.toDouble()
 
-        // 9 min at 4.128 Mbps = ~278.6 MB (< 300 MB). Longer clips fall through to pass 2.
-        val nineMinuteBytes = (totalBitrateBps * 540.0) / 8.0
-        assertTrue("Estimated $nineMinuteBytes exceeds $maxAllowedBytes", nineMinuteBytes < maxAllowedBytes)
-        val fullLengthBytes = (totalBitrateBps * (DraftPost.MAX_VIDEO_DURATION_MS / 1000.0)) / 8.0
-        assertTrue("Max-length pass 1 output should trigger the fallback", fullLengthBytes > maxAllowedBytes)
+        // 3 min at 4.128 Mbps = ~92.9 MB (< 100 MB, ~7% margin)
+        assertTrue("Estimated $estimatedSizeBytes exceeds $maxAllowedBytes", estimatedSizeBytes < maxAllowedBytes)
+        val safetyMargin = (maxAllowedBytes - estimatedSizeBytes) / maxAllowedBytes
+        assertTrue("Safety margin should be at least 5%", safetyMargin > 0.05)
     }
 
     @Test
@@ -167,13 +168,13 @@ class MediaCompressorStressTest {
         val fallbackSizeBytes = (totalBitrateBps * maxDurationSec) / 8.0
         val maxAllowedBytes = DraftPost.MAX_VIDEO_SIZE_BYTES.toDouble()
 
-        // 10 min at 2.628 Mbps = ~197.1 MB (~34% under the 300 MB limit)
+        // 3 min at 2.628 Mbps = ~59.1 MB (~41% under the 100 MB limit)
         assertTrue(
             "Fallback size $fallbackSizeBytes exceeds max allowed $maxAllowedBytes",
             fallbackSizeBytes < maxAllowedBytes
         )
         val safetyMargin = (maxAllowedBytes - fallbackSizeBytes) / maxAllowedBytes
-        assertTrue("Fallback safety margin should be at least 30%", safetyMargin > 0.30)
+        assertTrue("Fallback safety margin should be at least 40%", safetyMargin > 0.40)
     }
 
     // =========================================================================
