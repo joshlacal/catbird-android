@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -23,16 +24,21 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -44,6 +50,8 @@ import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
 import coil3.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -54,19 +62,47 @@ import javax.inject.Inject
 data class AccountSwitcherUiState(
     val accounts: List<Account> = emptyList(),
     val currentDid: String? = null,
+    /** Account being activated; rows are disabled and the sheet cannot close meanwhile. */
+    val switchingDid: String? = null,
+    /** Plain-language failure for the last attempt; the previous account is still active. */
+    val errorMessage: String? = null,
+    /** Account the failed attempt targeted, for Try again. */
+    val failedDid: String? = null,
+) {
+    val isSwitching: Boolean get() = switchingDid != null
+}
+
+private data class SwitchProgress(
+    val switchingDid: String? = null,
+    val errorMessage: String? = null,
+    val failedDid: String? = null,
 )
 
+/** Activates another saved account. Production uses [AuthRepository.switchAccount]. */
+fun interface AccountSwitchAction {
+    suspend fun switchTo(did: String): Result<Unit>
+}
+
 @HiltViewModel
-class AccountSwitcherViewModel @Inject constructor(
+class AccountSwitcherViewModel internal constructor(
     private val accountManager: AccountManager,
-    private val authRepository: AuthRepository,
+    private val switchAction: AccountSwitchAction,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        accountManager: AccountManager,
+        authRepository: AuthRepository,
+    ) : this(accountManager, AccountSwitchAction { authRepository.switchAccount(it) })
+
+    private val progress = MutableStateFlow(SwitchProgress())
 
     val uiState: StateFlow<AccountSwitcherUiState> = combine(
         accountManager.accounts,
         accountManager.currentDid,
-    ) { accounts, currentDid ->
-        AccountSwitcherUiState(accounts, currentDid)
+        progress,
+    ) { accounts, currentDid, p ->
+        AccountSwitcherUiState(accounts, currentDid, p.switchingDid, p.errorMessage, p.failedDid)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -76,11 +112,44 @@ class AccountSwitcherViewModel @Inject constructor(
         ),
     )
 
-    fun switchAccount(did: String, onDone: () -> Unit) {
+    /**
+     * Starts a switch unless one is already running. [onSwitched] runs only when the new
+     * account is active; on failure the sheet stays open with an error and Try again.
+     */
+    fun switchAccount(did: String, onSwitched: () -> Unit) {
+        if (progress.value.switchingDid != null) return
+        progress.value = SwitchProgress(switchingDid = did)
         viewModelScope.launch {
-            authRepository.switchAccount(did)
-            onDone()
+            val result = try {
+                switchAction.switchTo(did)
+            } catch (e: CancellationException) {
+                progress.value = SwitchProgress()
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            if (result.isSuccess) {
+                progress.value = SwitchProgress()
+                onSwitched()
+            } else {
+                progress.value = SwitchProgress(errorMessage = SWITCH_FAILED_MESSAGE, failedDid = did)
+            }
         }
+    }
+
+    fun retry(onSwitched: () -> Unit) {
+        val did = progress.value.failedDid ?: return
+        switchAccount(did, onSwitched)
+    }
+
+    fun dismissError() {
+        if (progress.value.switchingDid == null) progress.value = SwitchProgress()
+    }
+
+    companion object {
+        const val SWITCH_FAILED_MESSAGE =
+            "Couldn't switch accounts. You're still signed in to your current account. " +
+                "Check your connection and try again."
     }
 }
 
@@ -92,11 +161,14 @@ fun AccountSwitcherSheet(
     viewModel: AccountSwitcherViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState()
-    val scope = rememberCoroutineScope()
+    val isSwitching = uiState.isSwitching
+    val sheetState = rememberModalBottomSheetState(
+        // Block swipe-to-dismiss while a switch is in flight.
+        confirmValueChange = { target -> target != SheetValue.Hidden || !viewModel.uiState.value.isSwitching },
+    )
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSwitching) onDismiss() },
         sheetState = sheetState,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -121,6 +193,7 @@ fun AccountSwitcherSheet(
             ) {
                 items(uiState.accounts, key = { it.did }) { account ->
                     val isCurrent = account.did == uiState.currentDid
+                    val isSwitchingTo = account.did == uiState.switchingDid
 
                     Surface(
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
@@ -132,7 +205,7 @@ fun AccountSwitcherSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                            .clickable {
+                            .clickable(enabled = !isSwitching) {
                                 if (!isCurrent) {
                                     viewModel.switchAccount(account.did) {
                                         onDismiss()
@@ -178,7 +251,14 @@ fun AccountSwitcherSheet(
                                 }
                             },
                             trailingContent = {
-                                if (isCurrent) {
+                                if (isSwitchingTo) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .semantics { contentDescription = "Switching account" },
+                                    )
+                                } else if (isCurrent) {
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = "Current account",
@@ -191,12 +271,20 @@ fun AccountSwitcherSheet(
                 }
             }
 
+            uiState.errorMessage?.let { message ->
+                AccountSwitchErrorCard(
+                    message = message,
+                    onRetry = { viewModel.retry(onSwitched = onDismiss) },
+                )
+            }
+
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
             )
 
             OutlinedButton(
+                enabled = !isSwitching,
                 onClick = {
                     onDismiss()
                     onAddAccount()
@@ -209,6 +297,34 @@ fun AccountSwitcherSheet(
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Add another account")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountSwitchErrorCard(
+    message: String,
+    onRetry: () -> Unit,
+) {
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) {
+                Text("Try again")
             }
         }
     }

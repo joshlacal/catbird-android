@@ -1,5 +1,6 @@
 package blue.catbird.data.chat
 
+import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.domain.model.UnreadCounts
@@ -22,6 +23,7 @@ class UnreadCountsHolder @Inject constructor(
   private val repo: BlueskyConversationRepository,
   private val bus: ChatEventBus,
   @ApplicationScope private val scope: CoroutineScope,
+  private val accountManager: AccountManager? = null,
 ) {
 
   private val _counts = MutableStateFlow(UnreadCounts(accepted = 0, requests = 0))
@@ -29,6 +31,17 @@ class UnreadCountsHolder @Inject constructor(
 
   init {
     refresh()
+    accountManager?.let { manager ->
+      scope.launch {
+        var lastDid = manager.currentDid.value
+        manager.currentDid.collect { did ->
+          if (did != lastDid) {
+            lastDid = did
+            onAccountChanged(did)
+          }
+        }
+      }
+    }
     scope.launch {
       bus.events.collect { event ->
         if (event is ChatEventBus.BusEvent.Logs || event is ChatEventBus.BusEvent.Connected) {
@@ -49,6 +62,17 @@ class UnreadCountsHolder @Inject constructor(
         }
       )
     }
+  }
+
+  /**
+   * The active account changed: the previous account's badge must not show for even one
+   * frame. Zero the counts, restart the chat log cursor for the new account (its first
+   * poll emits Connected, which refreshes again), and fetch the new account's counts.
+   */
+  internal fun onAccountChanged(did: String?) {
+    _counts.value = UnreadCounts(accepted = 0, requests = 0)
+    bus.resetForAccountChange()
+    if (did != null) refresh()
   }
 
   fun optimisticConvoRead(status: String?) {

@@ -67,8 +67,10 @@ class HomeViewModel @Inject constructor(
                 val currentAccount = accounts.firstOrNull { it.did == did }
                 did to currentAccount?.avatarUrl
             }.collectLatest { (did, cachedAvatarUrl) ->
+                // Keep the shown avatar only while it still belongs to the same account.
+                val sameAccount = did == _uiState.value.currentUserDid
                 _uiState.value = _uiState.value.copy(
-                    userAvatarUrl = cachedAvatarUrl ?: _uiState.value.userAvatarUrl,
+                    userAvatarUrl = cachedAvatarUrl ?: _uiState.value.userAvatarUrl.takeIf { sameAccount },
                     currentUserDid = did,
                 )
                 if (did.isNotBlank() && cachedAvatarUrl.isNullOrBlank()) {

@@ -463,6 +463,7 @@ class AuthRepository(
     private suspend fun performRollbackIfOwned(
         generation: Long,
         prevDid: String?,
+        prevSession: GatewaySessionData? = null,
     ) = withContext(NonCancellable) {
         selectionMutex.withLock {
             val signedInDid =
@@ -492,7 +493,37 @@ class AuthRepository(
                     clearClientAuthorization()
                 }
             }
+            restoreSessionRecord(prevDid, prevSession, restored)
         }
+    }
+
+    /**
+     * Rollback half for the signed-in session record. A switch that failed after committing
+     * its target's gateway session would otherwise leave [SessionManager] (which most screens
+     * read for the active DID) naming the target while the app is still on [prevDid].
+     */
+    private fun restoreSessionRecord(
+        prevDid: String?,
+        prevSession: GatewaySessionData?,
+        restoredSessionId: String?,
+    ) {
+        runCatching {
+            val current = sessionManager.getGatewaySession()
+            when {
+                prevDid != null && restoredSessionId != null ->
+                    sessionManager.saveGatewaySession(
+                        did = prevSession?.did?.takeIf { sameAccount(it, prevDid) } ?: prevDid,
+                        gatewaySessionId = restoredSessionId,
+                        handle = prevSession?.handle,
+                    )
+                current == prevSession -> Unit
+                prevSession != null ->
+                    sessionManager.saveGatewaySession(prevSession.did, prevSession.gatewaySessionId, prevSession.handle)
+                // No prior gateway record to put back: only drop a record the switch wrote.
+                current != null && !sameAccount(current.did, prevDid) -> sessionManager.clearSession()
+                else -> Unit
+            }
+        }.onFailure { Log.w(TAG, "Could not restore the session record after a failed switch: ${it.message}") }
     }
 
     private val mlsSdkManager by lazy {
@@ -732,9 +763,12 @@ class AuthRepository(
         }
 
         if (sessionId == null) {
-            // Transient network failure: keep the account, surface cached state.
-            Log.w(TAG, "Session restore for $did returned no session — keeping cached state")
-            return
+            // No session (timeout, network failure, or no stored session) means the switch did
+            // not happen. Fail so switchAccount rolls back to the previous account and the
+            // switcher can tell the user, instead of leaving the selection on an account that
+            // was never authorised.
+            Log.w(TAG, "Session restore for $did returned no session; failing the switch")
+            throw AccountSwitchException("Could not restore the session for the selected account")
         }
         val committed =
             commitGatewaySession(
@@ -773,6 +807,9 @@ class AuthRepository(
         withContext(Dispatchers.IO) {
             val activeDid = (_authState.value as? AuthState.Authenticated)?.did
             val prevDid = activeDid ?: gatewaySessionStore.getCurrentDid()
+            // The signed-in session record before the switch; rollback puts it back if the
+            // switch committed the target session before failing.
+            val prevSession = runCatching { sessionManager.getGatewaySession() }.getOrNull()
             val generation =
                 synchronized(stateLock) {
                     val gen = stateGeneration.incrementAndGet()
@@ -807,11 +844,11 @@ class AuthRepository(
                 BskyPushTokenSyncWorker.enqueueSync(context)
                 Result.success(Unit)
             } catch (e: CancellationException) {
-                performRollbackIfOwned(generation, prevDid)
+                performRollbackIfOwned(generation, prevDid, prevSession)
                 throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to switch account to $did: ${e.message}", e)
-                performRollbackIfOwned(generation, prevDid)
+                performRollbackIfOwned(generation, prevDid, prevSession)
                 Result.failure(e)
             } finally {
                 clearInFlightIfOwned(generation)
@@ -1593,3 +1630,6 @@ sealed class AuthState {
         val error: String,
     ) : AuthState()
 }
+
+/** An account switch could not activate the selected account; the previous account stays active. */
+class AccountSwitchException(message: String) : IllegalStateException(message)
