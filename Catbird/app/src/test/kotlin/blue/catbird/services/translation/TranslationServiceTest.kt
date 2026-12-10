@@ -1,6 +1,8 @@
 package blue.catbird.services.translation
 
 import android.content.Context
+import blue.catbird.data.settings.SettingsRepository
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -35,5 +37,20 @@ class TranslationServiceTest {
         service.clear(targetKey)
         assertTrue("clear() must evict key from state map", service.states.value.isEmpty())
         assertEquals(TranslationService.TranslationState.Idle, service.currentState(targetKey))
+    }
+
+    @Test
+    fun `default translation target is the primary language setting`() {
+        val settings = mockk<SettingsRepository> { every { primaryLanguage } returns "es" }
+        val service = TranslationService(
+            context = mockk(relaxed = true),
+            languageIdentifierProvider = null,
+            settingsRepository = settings,
+        )
+        assertTrue(service.googleTranslateUrl("hello").contains("&tl=es&"))
+
+        every { settings.primaryLanguage } returns "ja"
+        assertTrue("target follows later setting changes", service.googleTranslateUrl("hi").contains("&tl=ja&"))
+        assertTrue("explicit target wins", service.googleTranslateUrl("hi", targetLang = "fr").contains("&tl=fr&"))
     }
 }
