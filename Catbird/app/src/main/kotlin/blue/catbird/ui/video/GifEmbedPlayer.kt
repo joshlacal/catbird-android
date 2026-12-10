@@ -32,9 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -60,9 +59,8 @@ fun GifEmbedPlayer(
     coordinator: FeedPlaybackCoordinator = LocalFeedPlaybackCoordinator.current,
 ) {
     val context = LocalContext.current
-    val config = LocalConfiguration.current
-    val density = LocalDensity.current
-    val windowHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
+    // Window container (not whole-screen) height, so split-screen visibility is measured correctly.
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
 
     val autoplayEnabled by coordinator.autoplayEnabled.collectAsStateWithLifecycle()
 

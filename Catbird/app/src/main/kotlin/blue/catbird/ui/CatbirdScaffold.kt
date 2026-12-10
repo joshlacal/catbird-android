@@ -35,15 +35,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -535,7 +537,7 @@ internal fun CatbirdDestinationScaffold(
                         val compactNotifications = layoutType == NavigationSuiteType.NavigationBar &&
                             destination == TopLevelDestination.Notifications
                         val useShortLabel = compactNotifications &&
-                            (LocalConfiguration.current.screenWidthDp < 360 || LocalDensity.current.fontScale > 1.1f)
+                            (isNarrowWindow(LocalWindowInfo.current.containerSize.width, LocalDensity.current) || LocalDensity.current.fontScale > 1.1f)
                         val resolvedLabel = stringResource(destination.labelRes)
                         val shortAlertsLabel = stringResource(R.string.nav_alerts_short)
                         Text(
@@ -556,3 +558,10 @@ internal fun CatbirdDestinationScaffold(
         content = content,
     )
 }
+
+/**
+ * True when the app window (not the whole screen) is narrower than 360dp, e.g. a phone in
+ * split-screen. An unmeasured (0) container counts as wide until the first layout.
+ */
+private fun isNarrowWindow(containerWidthPx: Int, density: Density): Boolean =
+    containerWidthPx > 0 && with(density) { containerWidthPx.toDp() } < 360.dp
