@@ -30,6 +30,9 @@ import blue.catbird.ui.lightbox.LightboxController
 import blue.catbird.ui.lightbox.LightboxHost
 import blue.catbird.ui.lightbox.LocalLightboxController
 import blue.catbird.ui.video.FeedPlaybackCoordinator
+import blue.catbird.ui.video.LocalVideoFeedLauncher
+import blue.catbird.ui.video.VideoFeedEntry
+import blue.catbird.ui.video.VideoFeedLauncher
 import blue.catbird.ui.video.LocalFeedPlaybackCoordinator
 import blue.catbird.feature.settings.ExternalMediaSettingsScreen
 import androidx.navigation.NavHostController
@@ -155,6 +158,9 @@ fun CatbirdNavHost(
     CompositionLocalProvider(
         LocalLightboxController provides effectiveLightboxController,
         LocalFeedPlaybackCoordinator provides playbackCoordinator,
+        LocalVideoFeedLauncher provides VideoFeedLauncher { postUri ->
+            VideoFeedEntry.routeFor(postUri)?.let { navController.navigate(it) }
+        },
     ) {
         PostActionControllerHost(navController = navController) {
             Box(modifier = modifier.fillMaxSize()) {

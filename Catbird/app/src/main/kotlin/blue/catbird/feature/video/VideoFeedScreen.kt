@@ -57,6 +57,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import blue.catbird.ui.components.AltBadge
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.ClosedCaptionOff
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.media3.common.C
+import androidx.media3.common.Tracks
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -158,7 +167,9 @@ fun VideoFeedScreen(
         viewModel.onPageChanged(pagerState.currentPage)
     }
 
-    var muted by rememberSaveable { mutableStateOf(false) }
+    var controls by rememberSaveable(stateSaver = VideoFeedControlsSaver) {
+        mutableStateOf(VideoFeedControlsState())
+    }
 
     Box(
         modifier = Modifier
@@ -175,8 +186,10 @@ fun VideoFeedScreen(
             VideoFeedPageItem(
                 item = item,
                 isPlaying = isCurrentPage,
-                muted = muted,
-                onToggleMute = { muted = !muted },
+                muted = controls.muted,
+                captionsEnabled = controls.captionsEnabled,
+                onToggleMute = { controls = controls.toggleMute() },
+                onToggleCaptions = { controls = controls.toggleCaptions() },
                 onAuthorClick = { onAuthorClick(item.post.author.did) },
                 onPostClick = { onPostClick(item.post.uri) },
                 onLikeClick = { viewModel.toggleLike(item.post) },
@@ -254,7 +267,9 @@ private fun VideoFeedPageItem(
     item: VideoFeedItem,
     isPlaying: Boolean,
     muted: Boolean,
+    captionsEnabled: Boolean,
     onToggleMute: () -> Unit,
+    onToggleCaptions: () -> Unit,
     onAuthorClick: () -> Unit,
     onPostClick: () -> Unit,
     onLikeClick: () -> Unit,
@@ -304,6 +319,45 @@ private fun VideoFeedPageItem(
             lifecycleOwner.lifecycle.removeObserver(observer)
             exoPlayer.release()
         }
+    }
+
+    var tracks by remember(exoPlayer) { mutableStateOf(exoPlayer.currentTracks) }
+    var positionMs by remember(exoPlayer) { mutableLongStateOf(0L) }
+    var durationMs by remember(exoPlayer) { mutableLongStateOf(0L) }
+    var scrubFraction by remember(exoPlayer) { mutableStateOf<Float?>(null) }
+
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onTracksChanged(newTracks: Tracks) {
+                tracks = newTracks
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) durationMs = exoPlayer.duration.coerceAtLeast(0L)
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose { exoPlayer.removeListener(listener) }
+    }
+
+    LaunchedEffect(exoPlayer, playback.shouldPlay) {
+        while (playback.shouldPlay) {
+            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            durationMs = exoPlayer.duration.coerceAtLeast(0L)
+            delay(500)
+        }
+    }
+
+    // Captions: the toggle exists only when the stream carries text tracks.
+    val captionsAvailable = VideoFeedCaptions.available(tracks)
+    val showCaptions = captionsEnabled && captionsAvailable
+    LaunchedEffect(exoPlayer, showCaptions, tracks) {
+        val override = if (showCaptions) VideoFeedCaptions.override(tracks) else null
+        val builder = exoPlayer.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, override == null)
+        override?.let { builder.setOverrideForType(it) }
+        exoPlayer.trackSelectionParameters = builder.build()
     }
 
     val videoDescription = item.altText?.takeIf { it.isNotBlank() } ?: "Video"
@@ -371,7 +425,7 @@ private fun VideoFeedPageItem(
                 .align(Alignment.BottomStart)
                 .navigationBarsPadding()
                 .displayCutoutPadding()
-                .padding(start = 16.dp, end = 80.dp, bottom = 16.dp),
+                .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -416,7 +470,7 @@ private fun VideoFeedPageItem(
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .displayCutoutPadding()
-                .padding(end = 16.dp, bottom = 16.dp),
+                .padding(end = 16.dp, bottom = SCRUB_BAR_CLEARANCE),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -496,6 +550,65 @@ private fun VideoFeedPageItem(
                     modifier = Modifier.size(28.dp),
                 )
             }
+
+            // Captions (shared across pages), only when this stream has caption tracks
+            if (captionsAvailable) {
+                IconButton(onClick = onToggleCaptions) {
+                    Icon(
+                        imageVector = if (showCaptions) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
+                        contentDescription = if (showCaptions) "Turn captions off" else "Turn captions on",
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+        }
+
+        // Scrub bar with elapsed / total time (bottom). No animation, so reduce-motion is respected.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .displayCutoutPadding()
+                .padding(horizontal = 16.dp),
+        ) {
+            Slider(
+                value = scrubFraction ?: VideoFeedSeek.fractionForPosition(positionMs, durationMs),
+                onValueChange = { scrubFraction = it },
+                onValueChangeFinished = {
+                    scrubFraction?.let { fraction ->
+                        val target = VideoFeedSeek.positionForFraction(fraction, durationMs)
+                        exoPlayer.seekTo(target)
+                        positionMs = target
+                    }
+                    scrubFraction = null
+                },
+                enabled = durationMs > 0L,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = "Seek video" },
+            )
+            val shownPosition = scrubFraction?.let { VideoFeedSeek.positionForFraction(it, durationMs) } ?: positionMs
+            Text(
+                text = "${VideoFeedSeek.formatTime(shownPosition)} / ${VideoFeedSeek.formatTime(durationMs)}",
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
 }
+
+private val SCRUB_BAR_CLEARANCE = 64.dp
+
+private val VideoFeedControlsSaver = listSaver<VideoFeedControlsState, Boolean>(
+    save = { listOf(it.muted, it.captionsEnabled) },
+    restore = { VideoFeedControlsState(muted = it[0], captionsEnabled = it[1]) },
+)
