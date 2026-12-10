@@ -14,6 +14,7 @@ import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,8 +31,13 @@ data class BookmarksUiState(
     val cursor: String? = null,
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val isRefreshing: Boolean = false,
     val error: String? = null,
-)
+    /** One-shot: a bookmark was just removed; the screen offers Undo, then calls [BookmarksViewModel.consumeRemoval]. */
+    val recentlyRemoved: FeedPost? = null,
+) {
+    val hasMore: Boolean get() = cursor != null
+}
 
 @HiltViewModel
 class BookmarksViewModel @Inject constructor(
@@ -44,7 +50,9 @@ class BookmarksViewModel @Inject constructor(
     private val _rawPosts = MutableStateFlow<List<FeedPost>>(emptyList())
     private val _uiState = MutableStateFlow(BookmarksUiState())
     val uiState: StateFlow<BookmarksUiState> = combine(_uiState, _rawPosts, postShadowManager.revision) { state, rawPosts, _ ->
-        val merged = rawPosts.mapNotNull { postShadowManager.mergeInto(it) }
+        // Shadow state is flipped optimistically by BookmarkRepository.toggle and rolled back on
+        // failure, so filtering on it removes a post at once and restores it if the delete fails.
+        val merged = rawPosts.mapNotNull { postShadowManager.mergeInto(it) }.filter { it.isBookmarked }
         state.copy(posts = merged)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, BookmarksUiState(isLoading = true))
 
@@ -59,29 +67,40 @@ class BookmarksViewModel @Inject constructor(
         loadBookmarks(reset = true)
     }
 
+    private var loadJob: Job? = null
+
     fun refresh() {
-        loadBookmarks(reset = true)
+        loadBookmarks(reset = true, isPullRefresh = true)
     }
 
     fun loadMore() {
-        val currentCursor = _uiState.value.cursor ?: return
-        if (_uiState.value.isLoadingMore || _uiState.value.isLoading) return
+        val state = _uiState.value
+        if (state.cursor == null || state.isLoadingMore || state.isLoading || state.isRefreshing) return
         loadBookmarks(reset = false)
     }
 
-    private fun loadBookmarks(reset: Boolean) {
-        viewModelScope.launch {
-            val cursor = if (reset) null else _uiState.value.cursor
-            _uiState.update {
-                if (reset) it.copy(isLoading = true, error = null)
-                else it.copy(isLoadingMore = true, error = null)
+    private fun loadBookmarks(reset: Boolean, isPullRefresh: Boolean = false) {
+        // Flip the in-flight flags synchronously so a second loadMore() before the coroutine
+        // starts cannot fetch the same cursor twice.
+        val cursor = if (reset) null else _uiState.value.cursor
+        _uiState.update {
+            when {
+                isPullRefresh -> it.copy(isRefreshing = true, isLoadingMore = false, error = null)
+                reset -> it.copy(isLoading = true, isLoadingMore = false, error = null)
+                else -> it.copy(isLoadingMore = true, error = null)
             }
-
-            bookmarkRepository.getBookmarks(cursor = cursor, limit = 50)
+        }
+        // A reset supersedes any page still in flight, so a stale page never appends to fresh data.
+        if (reset) loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            bookmarkRepository.getBookmarks(cursor = cursor, limit = PAGE_SIZE)
                 .onSuccess { page ->
+                    // Every item from getBookmarks is bookmarked by definition; the server may omit
+                    // viewer.bookmarked, and toggle() reads this flag to decide create vs delete.
                     val domainPosts = page.items.mapNotNull { bookmarkView ->
                         when (val itemUnion = bookmarkView.item) {
-                            is AppBskyBookmarkDefsBookmarkViewItemUnion.PostView -> itemUnion.value.toFeedPost()
+                            is AppBskyBookmarkDefsBookmarkViewItemUnion.PostView ->
+                                itemUnion.value.toFeedPost()?.copy(isBookmarked = true)
                             else -> null
                         }
                     }
@@ -99,6 +118,7 @@ class BookmarksViewModel @Inject constructor(
                             cursor = page.cursor,
                             isLoading = false,
                             isLoadingMore = false,
+                            isRefreshing = false,
                             error = null
                         )
                     }
@@ -109,6 +129,7 @@ class BookmarksViewModel @Inject constructor(
                         it.copy(
                             isLoading = false,
                             isLoadingMore = false,
+                            isRefreshing = false,
                             error = e.message ?: "Failed to load bookmarks"
                         )
                     }
@@ -117,21 +138,34 @@ class BookmarksViewModel @Inject constructor(
     }
 
     fun removeBookmark(post: FeedPost) {
+        // toggle() is direction-blind: only call it while the post is still bookmarked, so a
+        // double tap or swipe-after-tap cannot turn a removal into a re-add.
+        val current = postShadowManager.mergeInto(post) ?: return
+        if (!current.isBookmarked) return
         viewModelScope.launch {
-            postInteractionService.toggleBookmark(post)
+            postInteractionService.toggleBookmark(current)
+                .onSuccess { _uiState.update { it.copy(recentlyRemoved = current) } }
                 .onFailure { e ->
                     Timber.e(e, "Failed to remove bookmark")
+                    _uiState.update { it.copy(error = e.message ?: "Couldn't remove bookmark") }
                 }
         }
     }
 
     fun undoRemove(post: FeedPost) {
+        val current = postShadowManager.mergeInto(post) ?: return
+        if (current.isBookmarked) return
         viewModelScope.launch {
-            postInteractionService.toggleBookmark(post)
+            postInteractionService.toggleBookmark(current)
                 .onFailure { e ->
                     Timber.e(e, "Failed to restore bookmark")
+                    _uiState.update { it.copy(error = e.message ?: "Couldn't restore bookmark") }
                 }
         }
+    }
+
+    fun consumeRemoval() {
+        _uiState.update { it.copy(recentlyRemoved = null) }
     }
 
     fun toggleLike(post: FeedPost) {
@@ -148,5 +182,9 @@ class BookmarksViewModel @Inject constructor(
 
     fun clearError() {
         _uiState.update { it.copy(error = null) }
+    }
+
+    private companion object {
+        const val PAGE_SIZE = 50
     }
 }

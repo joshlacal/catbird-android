@@ -22,6 +22,7 @@ import blue.catbird.services.interactions.PostInteractionService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -33,6 +34,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -166,5 +170,189 @@ class BookmarksViewModelTest {
         advanceUntilIdle()
 
         coVerify { postInteractionRepository.toggleRepost(any()) }
+    }
+
+    private fun bookmarkView(uri: String) = AppBskyBookmarkDefsBookmarkView(
+        subject = ComAtprotoRepoStrongRef(uri = ATProtocolURI(uri), cid = CID("bafytest")),
+        item = AppBskyBookmarkDefsBookmarkViewItemUnion.PostView(makePostView(uri)),
+    )
+
+    private fun uri(i: Int) = "at://did:plc:test/app.bsky.feed.post/$i"
+
+    private fun page(range: IntRange, cursor: String?) =
+        Result.success(BookmarksPage(items = range.map { bookmarkView(uri(it)) }, cursor = cursor))
+
+    private fun newViewModel(): BookmarksViewModel {
+        coEvery { bookmarkRepository.migrateLocalBookmarksIfNeeded() } returns Result.success(0)
+        return BookmarksViewModel(
+            bookmarkRepository = bookmarkRepository,
+            postInteractionRepository = postInteractionRepository,
+            postInteractionService = postInteractionService,
+            postShadowManager = postShadowManager,
+        )
+    }
+
+    /**
+     * Mirrors BookmarkRepositoryImpl.toggle: optimistic shadow flip from the merged state, then
+     * rollback on failure. [gate] holds the network call open so tests can see the optimistic state.
+     */
+    private fun stubToggle(fail: Boolean, gate: CompletableDeferred<Unit>? = null) {
+        coEvery { postInteractionService.toggleBookmark(any()) } coAnswers {
+            val post = firstArg<FeedPost>()
+            val before = postShadowManager.shadow(post.uri)?.bookmarked
+            val target = !(postShadowManager.mergeInto(post)?.isBookmarked ?: post.isBookmarked)
+            postShadowManager.update(post.uri) { it.copy(bookmarked = target) }
+            gate?.await()
+            if (fail) {
+                postShadowManager.update(post.uri) { it.copy(bookmarked = before) }
+                Result.failure(IllegalStateException("deleteBookmark failed: HTTP 500"))
+            } else {
+                Result.success(Unit)
+            }
+        }
+    }
+
+    @Test
+    fun `fetched bookmarks are marked bookmarked even when viewer omits it`() = runTest {
+        coEvery { bookmarkRepository.getBookmarks(any(), any()) } returns page(1..2, null)
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.posts.all { it.isBookmarked })
+    }
+
+    @Test
+    fun `removeBookmark removes post immediately and offers undo on success`() = runTest {
+        coEvery { bookmarkRepository.getBookmarks(any(), any()) } returns page(1..3, null)
+        val gate = CompletableDeferred<Unit>()
+        stubToggle(fail = false, gate = gate)
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        val target = viewModel.uiState.value.posts[1]
+        viewModel.removeBookmark(target)
+        advanceUntilIdle()
+        // Network still in flight: the post is already gone.
+        assertEquals(listOf(uri(1), uri(3)), viewModel.uiState.value.posts.map { it.uri })
+        assertNull(viewModel.uiState.value.recentlyRemoved)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(uri(1), uri(3)), viewModel.uiState.value.posts.map { it.uri })
+        assertEquals(uri(2), viewModel.uiState.value.recentlyRemoved?.uri)
+        coVerify(exactly = 1) { postInteractionService.toggleBookmark(match { it.uri == uri(2) && it.isBookmarked }) }
+    }
+
+    @Test
+    fun `removeBookmark failure rolls the post back and surfaces the error`() = runTest {
+        coEvery { bookmarkRepository.getBookmarks(any(), any()) } returns page(1..3, null)
+        stubToggle(fail = true)
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        viewModel.removeBookmark(viewModel.uiState.value.posts[1])
+        advanceUntilIdle()
+
+        assertEquals(listOf(uri(1), uri(2), uri(3)), viewModel.uiState.value.posts.map { it.uri })
+        assertTrue(viewModel.uiState.value.posts.all { it.isBookmarked })
+        assertEquals("deleteBookmark failed: HTTP 500", viewModel.uiState.value.error)
+        assertNull(viewModel.uiState.value.recentlyRemoved)
+    }
+
+    @Test
+    fun `undoRemove restores the post in place and a repeat remove is ignored`() = runTest {
+        coEvery { bookmarkRepository.getBookmarks(any(), any()) } returns page(1..3, null)
+        stubToggle(fail = false)
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        val target = viewModel.uiState.value.posts[1]
+        viewModel.removeBookmark(target)
+        advanceUntilIdle()
+        // Second remove while already removed must not toggle (which would re-add).
+        viewModel.removeBookmark(target)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { postInteractionService.toggleBookmark(any()) }
+
+        viewModel.consumeRemoval()
+        viewModel.undoRemove(target)
+        advanceUntilIdle()
+
+        assertEquals(listOf(uri(1), uri(2), uri(3)), viewModel.uiState.value.posts.map { it.uri })
+        coVerify(exactly = 1) { postInteractionService.toggleBookmark(match { it.uri == uri(2) && !it.isBookmarked }) }
+        assertNull(viewModel.uiState.value.recentlyRemoved)
+    }
+
+    @Test
+    fun `loadMore appends next page and stops at end of list`() = runTest {
+        coEvery { bookmarkRepository.getBookmarks(null, any()) } returns page(1..50, "c1")
+        coEvery { bookmarkRepository.getBookmarks("c1", any()) } returns page(50..60, null)
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.hasMore)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(60, state.posts.size)
+        assertEquals(60, state.posts.map { it.uri }.distinct().size)
+        assertFalse(state.hasMore)
+        assertFalse(state.isLoadingMore)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { bookmarkRepository.getBookmarks("c1", any()) }
+        coVerify(exactly = 2) { bookmarkRepository.getBookmarks(any(), any()) }
+    }
+
+    @Test
+    fun `rapid loadMore calls fetch the next page only once`() = runTest {
+        coEvery { bookmarkRepository.getBookmarks(null, any()) } returns page(1..50, "c1")
+        coEvery { bookmarkRepository.getBookmarks("c1", any()) } returns page(51..100, "c2")
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        viewModel.loadMore()
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { bookmarkRepository.getBookmarks("c1", any()) }
+        assertEquals(100, viewModel.uiState.value.posts.size)
+        assertEquals("c2", viewModel.uiState.value.cursor)
+    }
+
+    @Test
+    fun `loadMore failure keeps loaded posts and allows retry`() = runTest {
+        coEvery { bookmarkRepository.getBookmarks(null, any()) } returns page(1..50, "c1")
+        coEvery { bookmarkRepository.getBookmarks("c1", any()) } returns
+            Result.failure(IllegalStateException("boom")) andThen page(51..52, null)
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(50, viewModel.uiState.value.posts.size)
+        assertEquals("boom", viewModel.uiState.value.error)
+        assertEquals("c1", viewModel.uiState.value.cursor)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(52, viewModel.uiState.value.posts.size)
+    }
+
+    @Test
+    fun `refresh replaces list and resets cursor`() = runTest {
+        coEvery { bookmarkRepository.getBookmarks(null, any()) } returns page(1..50, "c1") andThen page(7..8, null)
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf(uri(7), uri(8)), viewModel.uiState.value.posts.map { it.uri })
+        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertFalse(viewModel.uiState.value.hasMore)
     }
 }
