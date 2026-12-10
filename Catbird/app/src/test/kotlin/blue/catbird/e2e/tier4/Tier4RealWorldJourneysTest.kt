@@ -83,7 +83,7 @@ class Tier4RealWorldJourneysTest {
         val videoDurationSec = 28
         assertTrue("Video duration must be within 60s limit", videoDurationSec <= 60)
 
-        coEvery { testContext.postingService.createPost(any()) } returns Result.success("at://alice/post/journey1_video")
+        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/journey1_video")
         val postResult = testContext.postingService.createPost(videoPost)
         assertTrue("Post creation should succeed", postResult.isSuccess)
         assertEquals("at://alice/post/journey1_video", postResult.getOrNull())
@@ -94,7 +94,7 @@ class Tier4RealWorldJourneysTest {
     // =========================================================================
     @Test
     fun testJourney2_OfflineOutboxLifecycleAndAutomaticDrain() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.postingService.createPost(any()) } returns Result.success("at://alice/post/j2_1")
+        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/j2_1")
         coEvery { testContext.postInteractionService.like(any(), any()) } returns Result.success("at://alice/like/j2_1")
         coEvery { testContext.postInteractionService.repost(any(), any()) } returns Result.success("at://alice/repost/j2_1")
 
@@ -185,7 +185,7 @@ class Tier4RealWorldJourneysTest {
         assertEquals(1, notifStyle.messages.size)
 
         val replyText = "Thanks Bob, appreciate the feedback!"
-        coEvery { testContext.postingService.createPost(any()) } returns Result.success("at://alice/post/reply_to_bob")
+        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://alice/post/reply_to_bob")
         val directReplyDraft = DraftPost(
             text = replyText,
             replyTo = ReplyRef(

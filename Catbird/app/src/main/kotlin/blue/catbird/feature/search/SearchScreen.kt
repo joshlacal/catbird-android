@@ -88,10 +88,11 @@ fun SearchScreen(
     val context = LocalContext.current
 
     val placeholderText =
-        if (uiState.fixedAuthor != null) {
-            "Search this account's posts"
-        } else {
-            "Search posts, people, feeds"
+        when {
+            uiState.fixedAuthor != null -> "Search this account's posts"
+            searchActive && !uiState.showResults && uiState.selectedTab == SearchTab.FEEDS -> "Search feeds"
+            searchActive && !uiState.showResults && uiState.selectedTab == SearchTab.PEOPLE -> "Search people"
+            else -> "Search posts, people, feeds"
         }
 
     if (showFilterSheet) {
@@ -103,6 +104,7 @@ fun SearchScreen(
                 showFilterSheet = false
             },
             onDismiss = { showFilterSheet = false },
+            typeahead = { viewModel.searchActorsTypeahead(it) },
         )
     }
 
@@ -427,14 +429,14 @@ fun SearchScreen(
                     },
                     onHideTrending = { exploreViewModel.hideTrending() },
                     onSearchFeedsClick = {
-                        viewModel.submitSearch("", SearchFilters())
-                        viewModel.selectTab(SearchTab.FEEDS)
+                        viewModel.beginScopedSearch(SearchTab.FEEDS)
+                        searchActive = true
                     },
                     onFeedClick = onFeedClick,
                     onExpandFeeds = { exploreViewModel.expandFeeds() },
                     onSearchUsersClick = {
-                        viewModel.submitSearch("", SearchFilters())
-                        viewModel.selectTab(SearchTab.PEOPLE)
+                        viewModel.beginScopedSearch(SearchTab.PEOPLE)
+                        searchActive = true
                     },
                     onSelectInterest = { exploreViewModel.selectInterest(it) },
                     onAuthorClick = onAuthorClick,

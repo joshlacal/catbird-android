@@ -30,6 +30,9 @@ import blue.catbird.ui.lightbox.LightboxController
 import blue.catbird.ui.lightbox.LightboxHost
 import blue.catbird.ui.lightbox.LocalLightboxController
 import blue.catbird.ui.video.FeedPlaybackCoordinator
+import blue.catbird.ui.video.LocalVideoFeedLauncher
+import blue.catbird.ui.video.VideoFeedEntry
+import blue.catbird.ui.video.VideoFeedLauncher
 import blue.catbird.ui.video.LocalFeedPlaybackCoordinator
 import blue.catbird.feature.settings.ExternalMediaSettingsScreen
 import androidx.navigation.NavHostController
@@ -147,10 +150,17 @@ fun CatbirdNavHost(
             navController.removeOnDestinationChangedListener(listener)
         }
     }
+    // The coordinator owns one ExoPlayer; free it when this NavHost (one account shell) goes away.
+    DisposableEffect(playbackCoordinator) {
+        onDispose { playbackCoordinator.release() }
+    }
 
     CompositionLocalProvider(
         LocalLightboxController provides effectiveLightboxController,
         LocalFeedPlaybackCoordinator provides playbackCoordinator,
+        LocalVideoFeedLauncher provides VideoFeedLauncher { postUri ->
+            VideoFeedEntry.routeFor(postUri)?.let { navController.navigate(it) }
+        },
     ) {
         PostActionControllerHost(navController = navController) {
             Box(modifier = modifier.fillMaxSize()) {
@@ -1456,6 +1466,10 @@ fun CatbirdNavHost(
                 onNavigateToEditWizard = { rkey -> navController.navigate(Routes.starterPackWizard(editRkey = rkey)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
                 onPostClick = { post -> navController.navigate(Routes.thread(post.uri)) },
+                onQuotePostClick = { uri -> navController.navigate(Routes.thread(uri)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
+                onFeedClick = { uri -> navController.navigate(Routes.feedDetail(uri)) },
             )
         }
 

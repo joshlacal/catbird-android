@@ -53,6 +53,8 @@ data class PostVideo(
   val sizeBytes: Long = 0L,
   val mimeType: String = "video/mp4",
   val captions: List<blue.catbird.feature.composer.state.VideoCaption> = emptyList(),
+  /** Blob already uploaded by the composer pipeline; when set, publish reuses it instead of re-uploading. */
+  val preUploadedBlob: blue.catbird.petrel.core.types.Blob? = null,
 ) {
   val hasAltText: Boolean get() = altText.isNotBlank()
   val isGif: Boolean get() = mimeType == "image/gif"

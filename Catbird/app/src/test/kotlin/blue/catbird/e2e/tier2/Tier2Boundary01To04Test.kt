@@ -180,7 +180,7 @@ class Tier2Boundary01To04Test {
 
     @Test
     fun testB3_2_TerminalFailureOnAuthInvalidToken() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.postingService.createPost(any(), any(), any()) } returns Result.failure(
+        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.failure(
             Exception("HTTP 401 Unauthorized: invalid_token")
         )
 

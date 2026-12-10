@@ -41,6 +41,40 @@ import java.util.UUID
 
 object DraftMapper {
 
+    /**
+     * Assigns a DraftMediaStore key to every image and video that has none, keeping existing
+     * keys. Written back into composer state before each save so repeated autosaves reuse the
+     * same keys (DraftRepository skips the copy when the key already exists) instead of
+     * writing a fresh copy of every file on every autosave.
+     */
+    fun withStableLocalRefs(state: ComposerThreadState): ComposerThreadState {
+        var changed = false
+        val posts = state.posts.map { post ->
+            val images = post.images.map { img ->
+                if (img.localRefPath == null) {
+                    changed = true
+                    img.copy(localRefPath = "image:${UUID.randomUUID()}")
+                } else {
+                    img
+                }
+            }
+            val videoRef = if (post.video != null && post.videoLocalRefPath == null) {
+                changed = true
+                "video:${UUID.randomUUID()}"
+            } else {
+                post.videoLocalRefPath
+            }
+            post.copy(images = images, videoLocalRefPath = videoRef)
+        }
+        return if (changed) state.copy(posts = posts) else state
+    }
+
+    /** Every DraftMediaStore key referenced by [state] (images and videos). */
+    fun localRefs(state: ComposerThreadState): Set<String> =
+        state.posts.flatMap { post ->
+            post.images.mapNotNull { it.localRefPath } + listOfNotNull(post.videoLocalRefPath)
+        }.toSet()
+
     fun toServerDraft(
         state: ComposerThreadState,
         deviceId: String,
@@ -74,7 +108,7 @@ object DraftMapper {
 
             // Video -> embedVideos
             val embedVideos = if (post.video != null) {
-                val refPath = "video:${UUID.randomUUID()}"
+                val refPath = post.videoLocalRefPath ?: "video:${UUID.randomUUID()}"
                 mediaMap[refPath] = Uri.parse(post.video.uri)
                 listOf(
                     AppBskyDraftDefsDraftEmbedVideo(
@@ -202,10 +236,12 @@ object DraftMapper {
 
             // Restore video
             var videoState: ComposerVideoState? = null
+            var videoRefPath: String? = null
             draftPost.embedVideos?.firstOrNull()?.let { vid ->
                 val refPath = vid.localRef.path
                 val file = loadedMedia[refPath]
                 if (file != null) {
+                    videoRefPath = refPath
                     val captions = vid.captions?.map { cap ->
                         VideoCaption(lang = cap.lang.toString(), vttUri = cap.content)
                     } ?: emptyList()
@@ -245,6 +281,7 @@ object DraftMapper {
                 labels = labels,
                 images = images,
                 video = videoState,
+                videoLocalRefPath = videoRefPath,
                 gif = gif,
                 linkUrl = linkUrl,
                 quoteUri = quoteUri,

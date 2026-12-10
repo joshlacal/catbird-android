@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,6 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -27,9 +31,11 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -71,6 +77,29 @@ fun BookmarksScreen(
         }
     }
 
+    LaunchedEffect(uiState.recentlyRemoved) {
+        val removed = uiState.recentlyRemoved ?: return@LaunchedEffect
+        viewModel.consumeRemoval()
+        val result = snackbarHostState.showSnackbar(
+            message = "Bookmark removed",
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove(removed)
+    }
+
+    val listState = rememberLazyListState()
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val total = listState.layoutInfo.totalItemsCount
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && last >= total - 5
+        }
+    }
+    LaunchedEffect(shouldLoadMore, uiState.cursor) {
+        if (shouldLoadMore && uiState.hasMore) viewModel.loadMore()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -87,7 +116,7 @@ fun BookmarksScreen(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                             ) {
                                 Text(
-                                    text = "${uiState.posts.size}",
+                                    text = if (uiState.hasMore) "${uiState.posts.size}+" else "${uiState.posts.size}",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -138,19 +167,21 @@ fun BookmarksScreen(
                     )
                 }
             }
-            else -> {
+            else -> PullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     items(
                         items = uiState.posts,
                         key = { it.uri },
                     ) { post ->
-                        val bookmarkedPost = remember(post) {
-                            if (post.isBookmarked) post else post.copy(isBookmarked = true)
-                        }
                         val handlePostClick = remember(post.uri) { { onPostClick(post.uri) } }
                         val handleAuthorClick = remember(post.author.did) { { onAuthorClick(post.author.did) } }
 
@@ -190,7 +221,7 @@ fun BookmarksScreen(
                             },
                         ) {
                             PostCard(
-                                post = bookmarkedPost,
+                                post = post,
                                 onPostClick = handlePostClick,
                                 onAuthorClick = handleAuthorClick,
                                 onRepostClick = { viewModel.toggleRepost(post) },
@@ -201,6 +232,18 @@ fun BookmarksScreen(
                                 onQuotePostClick = onPostClick,
                                 modifier = Modifier.background(MaterialTheme.colorScheme.background),
                             )
+                        }
+                    }
+                    if (uiState.isLoadingMore) {
+                        item(key = "bookmarks-loading-more") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
                         }
                     }
                 }

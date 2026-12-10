@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -132,5 +133,124 @@ class PostComposerViewModelReplyTest {
         assertEquals(authorHandle, replyTo.parentAuthorHandle)
         assertEquals(authorDisplayName, replyTo.parentAuthorDisplayName)
         assertEquals(postText, replyTo.parentText)
+    }
+
+    @Test
+    fun `reply to nested reply uses target reply root not target`() = runTest {
+        val targetUri = "at://did:plc:carol/app.bsky.feed.post/nested"
+        val targetCid = "bafyreNested"
+        val rootUri = "at://did:plc:bob/app.bsky.feed.post/root"
+        val rootCid = "bafyreRoot"
+
+        val targetPost = AppBskyFeedDefsPostView(
+            uri = ATProtocolURI(targetUri),
+            cid = CID(targetCid),
+            author = AppBskyActorDefsProfileViewBasic(
+                did = DID.parse("did:plc:carol"),
+                handle = Handle("carol.bsky.social"),
+            ),
+            record = buildJsonObject {
+                put("text", "nested reply")
+                putJsonObject("reply") {
+                    putJsonObject("root") {
+                        put("uri", rootUri)
+                        put("cid", rootCid)
+                    }
+                    putJsonObject("parent") {
+                        put("uri", rootUri)
+                        put("cid", rootCid)
+                    }
+                }
+            },
+            indexedAt = blue.catbird.petrel.core.types.ATProtocolDate("2026-12-10T12:00:00Z"),
+        )
+        coEvery { atProtoClient.app.bsky.feed.getPosts(any()) } returns ATProtoResponse(
+            responseCode = 200,
+            data = AppBskyFeedGetPostsOutput(posts = listOf(targetPost)),
+        )
+
+        val viewModel = createViewModel(SavedStateHandle(mapOf("replyToUri" to targetUri)))
+        advanceUntilIdle()
+        viewModel.onTextChanged(viewModel.uiState.value.activePost.id, "Nested reply", 12)
+
+        val requestSlot = slot<ThreadPublishRequest>()
+        coEvery { postingService.publishThread(capture(requestSlot)) } returns
+            Result.success(listOf("at://did:plc:me/app.bsky.feed.post/new"))
+        viewModel.publish()
+        advanceUntilIdle()
+
+        val replyTo = requestSlot.captured.replyTo!!
+        assertEquals(targetUri, replyTo.parentUri)
+        assertEquals(targetCid, replyTo.parentCid)
+        assertEquals(rootUri, replyTo.rootUri)
+        assertEquals(rootCid, replyTo.rootCid)
+    }
+
+    /**
+     * Drafts never persist a ReplyRef: composerState (process death) and saved drafts hold only
+     * post content, and the composer re-fetches the target on restore. A composer restored from
+     * pre-fix state must therefore still publish the resolved conversation root.
+     */
+    @Test
+    fun `restored composer state re-resolves nested reply root`() = runTest {
+        val targetUri = "at://did:plc:carol/app.bsky.feed.post/nested"
+        val rootUri = "at://did:plc:bob/app.bsky.feed.post/root"
+        val rootCid = "bafyreRoot"
+        coEvery { atProtoClient.app.bsky.feed.getPosts(any()) } returns ATProtoResponse(
+            responseCode = 200,
+            data = AppBskyFeedGetPostsOutput(
+                posts = listOf(
+                    AppBskyFeedDefsPostView(
+                        uri = ATProtocolURI(targetUri),
+                        cid = CID("bafyreNested"),
+                        author = AppBskyActorDefsProfileViewBasic(
+                            did = DID.parse("did:plc:carol"),
+                            handle = Handle("carol.bsky.social"),
+                        ),
+                        record = buildJsonObject {
+                            put("text", "nested reply")
+                            putJsonObject("reply") {
+                                putJsonObject("root") {
+                                    put("uri", rootUri)
+                                    put("cid", rootCid)
+                                }
+                                putJsonObject("parent") {
+                                    put("uri", rootUri)
+                                    put("cid", rootCid)
+                                }
+                            }
+                        },
+                        indexedAt = blue.catbird.petrel.core.types.ATProtocolDate("2026-12-10T12:00:00Z"),
+                    )
+                )
+            ),
+        )
+        val savedState = blue.catbird.feature.composer.state.ComposerThreadState(
+            posts = listOf(blue.catbird.feature.composer.state.ComposerPostDraft(id = "p1", text = "Restored reply")),
+        )
+        val viewModel = createViewModel(
+            SavedStateHandle(
+                mapOf(
+                    "replyToUri" to targetUri,
+                    "composerState" to kotlinx.serialization.json.Json.encodeToString(
+                        blue.catbird.feature.composer.state.ComposerThreadState.serializer(),
+                        savedState,
+                    ),
+                )
+            )
+        )
+        advanceUntilIdle()
+        assertEquals("Restored reply", viewModel.uiState.value.activePost.text)
+
+        val requestSlot = slot<ThreadPublishRequest>()
+        coEvery { postingService.publishThread(capture(requestSlot)) } returns
+            Result.success(listOf("at://did:plc:me/app.bsky.feed.post/new"))
+        viewModel.publish()
+        advanceUntilIdle()
+
+        val replyTo = requestSlot.captured.replyTo!!
+        assertEquals(targetUri, replyTo.parentUri)
+        assertEquals(rootUri, replyTo.rootUri)
+        assertEquals(rootCid, replyTo.rootCid)
     }
 }

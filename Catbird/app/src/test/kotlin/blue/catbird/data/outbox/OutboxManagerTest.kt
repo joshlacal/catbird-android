@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -224,7 +225,7 @@ class OutboxManagerTest {
 
     @Test
     fun testTransientFailureTriggersExponentialBackoff() = runTest(testDispatcher) {
-        coEvery { postingService.createPost(any(), any(), any()) } returns Result.failure(
+        coEvery { postingService.createPost(any(), any(), any(), any()) } returns Result.failure(
             IOException("ConnectException: failed to connect")
         )
 
@@ -258,7 +259,7 @@ class OutboxManagerTest {
 
     @Test
     fun testTerminalFailureAfterMaxRetries() = runTest(testDispatcher) {
-        coEvery { postingService.createPost(any(), any(), any()) } returns Result.failure(
+        coEvery { postingService.createPost(any(), any(), any(), any()) } returns Result.failure(
             IOException("Network timeout")
         )
 
@@ -287,7 +288,7 @@ class OutboxManagerTest {
 
     @Test
     fun testTerminalFailureOn400BadRequest() = runTest(testDispatcher) {
-        coEvery { postingService.createPost(any(), any(), any()) } returns Result.failure(
+        coEvery { postingService.createPost(any(), any(), any(), any()) } returns Result.failure(
             Exception("HTTP 400 Bad Request: InvalidRequest - schema validation failed")
         )
 
@@ -511,5 +512,74 @@ class OutboxManagerTest {
         assertEquals(1, result.failedTerminal)
         assertEquals(ShadowUri.Set("at://did:plc:alice/app.bsky.feed.like/l1"), shadowManager.shadow(postUri1)?.likeUri)
         assertNull(shadowManager.shadow(postUri2)?.likeUri)
+    }
+
+    @Test
+    fun testQueuedNestedReplyRoundTripsResolvedRoot() = runTest(testDispatcher) {
+        val ref = blue.catbird.domain.model.ReplyRef(
+            parentUri = "at://did:plc:carol/app.bsky.feed.post/nested",
+            parentCid = "cid_nested",
+            rootUri = "at://did:plc:bob/app.bsky.feed.post/root",
+            rootCid = "cid_root",
+        )
+        val actionId = outboxManager.enqueuePost(DraftPost(text = "queued reply", replyTo = ref), "did:plc:alice")
+        advanceUntilIdle()
+
+        val stored = json.decodeFromString<PostOutboxPayload>(outboxDao.getActionById(actionId)!!.payloadJson)
+        assertTrue(stored.replyRootResolved)
+        assertEquals(ref.rootUri, stored.replyRootUri)
+
+        val drafts = mutableListOf<DraftPost>()
+        coEvery { postingService.createPost(capture(drafts), any(), any(), any()) } returns
+            Result.success("at://did:plc:alice/app.bsky.feed.post/new")
+        fakeNetworkMonitor.setOnline(true)
+        outboxManager.drainQueue("did:plc:alice")
+        advanceUntilIdle()
+
+        val sent = drafts.single().replyTo!!
+        assertEquals(ref.parentUri, sent.parentUri)
+        assertEquals(ref.rootUri, sent.rootUri)
+        assertEquals(ref.rootCid, sent.rootCid)
+        io.mockk.coVerify(exactly = 0) { postingService.healLegacyReplyRoot(any()) }
+    }
+
+    @Test
+    fun testLegacyQueuedReplyWithParentAsRootIsHealedBeforeSend() = runTest(testDispatcher) {
+        val parentUri = "at://did:plc:carol/app.bsky.feed.post/nested"
+        // Shape written by older versions: no replyRootResolved field, root == parent.
+        val legacyJson = """{"text":"old reply","replyParentUri":"$parentUri","replyParentCid":"cid_nested",""" +
+            """"replyRootUri":"$parentUri","replyRootCid":"cid_nested"}"""
+        outboxDao.insertAction(
+            OutboxEntity(
+                id = "legacy_reply",
+                ownerDid = "did:plc:alice",
+                actionType = OutboxActionType.CREATE_POST,
+                payloadJson = legacyJson,
+                createdAt = 100L,
+                scheduledAt = 100L,
+                status = OutboxStatus.PENDING,
+                retryCount = 0,
+                idempotencyKey = "key_legacy_reply",
+            )
+        )
+        coEvery { postingService.healLegacyReplyRoot(any()) } answers {
+            firstArg<blue.catbird.domain.model.ReplyRef>().copy(
+                rootUri = "at://did:plc:bob/app.bsky.feed.post/root",
+                rootCid = "cid_root",
+            )
+        }
+        val drafts = mutableListOf<DraftPost>()
+        coEvery { postingService.createPost(capture(drafts), any(), any(), any()) } returns
+            Result.success("at://did:plc:alice/app.bsky.feed.post/new")
+
+        fakeNetworkMonitor.setOnline(true)
+        val result = outboxManager.drainQueue("did:plc:alice")
+        advanceUntilIdle()
+
+        assertEquals(1, result.succeeded)
+        val sent = drafts.single().replyTo!!
+        assertEquals(parentUri, sent.parentUri)
+        assertEquals("at://did:plc:bob/app.bsky.feed.post/root", sent.rootUri)
+        assertEquals("cid_root", sent.rootCid)
     }
 }

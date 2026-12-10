@@ -105,6 +105,11 @@ fun FeedDetailScreen(
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showInfoDialog by rememberSaveable { mutableStateOf(false) }
     var reportingFeed by rememberSaveable { mutableStateOf(false) }
+    var reportingPost by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
 
     LaunchedEffect(feedUri) {
         pageViewModel.initDescriptor(
@@ -327,8 +332,12 @@ fun FeedDetailScreen(
                     onAuthorClick = onAuthorClick,
                     onLikeClick = { pageViewModel.toggleLike(it) },
                     onRepostClick = { pageViewModel.toggleRepost(it) },
+                    onBookmarkClick = { pageViewModel.toggleBookmark(it) },
                     onQuoteClick = { onQuotePost(it.uri) },
                     onReplyClick = { onReplyToPost(it.uri) },
+                    onReportClick = { reportingPost = ReportSubject.Post(uri = it.uri, cid = it.cid) },
+                    onQuotePostClick = onPostClick,
+                    onRemoveFeedClick = { viewModel.removeFromSavedFeeds() },
                     onViewFullThread = { onPostClick(it) },
                     onShowLess = { pageViewModel.showLess(it) },
                     onShowMore = { pageViewModel.showMore(it) },
@@ -384,6 +393,13 @@ fun FeedDetailScreen(
                     Text("Close")
                 }
             },
+        )
+    }
+
+    reportingPost?.let { subject ->
+        ReportSheet(
+            subject = subject,
+            onDismiss = { reportingPost = null },
         )
     }
 

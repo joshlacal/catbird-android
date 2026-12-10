@@ -201,4 +201,56 @@ class SearchViewModelTest {
         assertTrue(url.contains("media=true"))
         assertTrue(url.contains("lang=ja"))
     }
+
+    private fun newVm() = SearchViewModel(
+        searchRepository,
+        historyRepository,
+        moderationEngine,
+        postShadowManager,
+        postInteractionService,
+        profileRepository,
+        SavedStateHandle(),
+    )
+
+    @Test
+    fun `beginScopedSearch selects the tab without firing a search, then submit keeps it`() = runTest {
+        coEvery { searchRepository.searchFeeds(any(), any()) } returns Result.success(SearchResults(emptyList(), null, false))
+        val vm = newVm()
+        advanceUntilIdle()
+
+        vm.beginScopedSearch(SearchTab.FEEDS)
+        advanceUntilIdle()
+        assertEquals(SearchTab.FEEDS, vm.uiState.value.selectedTab)
+        assertFalse(vm.uiState.value.showResults)
+        coVerify(exactly = 0) { searchRepository.searchFeeds(any(), any()) }
+
+        vm.submitSearch("art")
+        advanceUntilIdle()
+        assertEquals(SearchTab.FEEDS, vm.uiState.value.selectedTab)
+        coVerify { searchRepository.searchFeeds("art", any()) }
+    }
+
+    @Test
+    fun `beginScopedSearch resets post-only filters so People is reachable`() = runTest {
+        val vm = newVm()
+        vm.submitSearch("cats", SearchFilters(media = true))
+        advanceUntilIdle()
+        assertFalse(SearchTab.PEOPLE in vm.uiState.value.visibleTabs)
+
+        vm.beginScopedSearch(SearchTab.PEOPLE)
+        advanceUntilIdle()
+        assertEquals(SearchTab.PEOPLE, vm.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun `searchActorsTypeahead trims and falls back to empty on failure`() = runTest {
+        val alice = TypeaheadProfile("did:plc:a", "alice.bsky.social", "Alice", null)
+        coEvery { searchRepository.searchActorsTypeahead("ali", any()) } returns Result.success(listOf(alice))
+        coEvery { searchRepository.searchActorsTypeahead("err", any()) } returns Result.failure(IllegalStateException("x"))
+        val vm = newVm()
+
+        assertEquals(listOf(alice), vm.searchActorsTypeahead("  ali "))
+        assertEquals(emptyList<TypeaheadProfile>(), vm.searchActorsTypeahead("err"))
+        assertEquals(emptyList<TypeaheadProfile>(), vm.searchActorsTypeahead("   "))
+    }
 }

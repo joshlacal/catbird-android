@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -135,6 +136,18 @@ class FeedPlaybackCoordinator @Inject constructor(
         exoPlayer?.pause()
         mediaSessionHelper?.releaseSession()
         mediaSessionHelper = null
+    }
+
+    /** Frees the shared player. Called when the owning NavHost leaves composition (account switch). */
+    fun release() {
+        pauseAll()
+        electionJob?.cancel()
+        candidateReports.clear()
+        _activeKey.value = null
+        exoPlayer?.release()
+        exoPlayer = null
+        currentPlayerKey = null
+        scope.cancel()
     }
 }
 
