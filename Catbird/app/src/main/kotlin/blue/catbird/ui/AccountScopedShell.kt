@@ -1,12 +1,11 @@
 package blue.catbird.ui
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -97,7 +96,7 @@ fun AccountScopedShell(
         factory = viewModelFactory { initializer { AccountShellStores() } },
     )
     val epoch = stores.tracker.epochFor(activeDid)
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     val parentFactory = parentOwner as? HasDefaultViewModelProviderFactory
 
     key(epoch) {

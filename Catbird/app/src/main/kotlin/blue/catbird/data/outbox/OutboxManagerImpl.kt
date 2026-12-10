@@ -63,6 +63,9 @@ class OutboxManagerImpl @Inject constructor(
 
     private val drainMutex = Mutex()
 
+    /** Serializes "read the earliest waiting action, then schedule" (see [scheduleNextDrain]). */
+    private val scheduleMutex = Mutex()
+
     init {
         // Re-arm the background drain for anything left from a previous process (waiting
         // retries, or rows stranded IN_FLIGHT by process death).
@@ -287,8 +290,15 @@ class OutboxManagerImpl @Inject constructor(
             }
         } else {
             // Offline: WorkManager runs the drain once connectivity returns, even if the app
-            // has been backgrounded or killed by then.
-            retryScheduler.scheduleDrain(0L)
+            // has been backgrounded or killed by then. Scheduled through scheduleNextDrain so
+            // a concurrent re-arm cannot replace this drain with a later one.
+            applicationScope.launch {
+                runCatching { scheduleNextDrain(ownerDid, whenNothingWaitsMs = 0L) }
+                    .onFailure {
+                        Timber.w(it, "Failed to schedule offline outbox drain; scheduling immediately")
+                        retryScheduler.scheduleDrain(0L)
+                    }
+            }
         }
     }
 
@@ -296,10 +306,20 @@ class OutboxManagerImpl @Inject constructor(
      * Schedules a drain for the earliest waiting action of [ownerDid]. Without this a
      * FAILED_RETRYABLE row only moved again on a network transition or a new enqueue.
      */
-    private suspend fun scheduleNextDrain(ownerDid: String) {
-        val earliest = outboxDao.getEarliestScheduledAt(ownerDid) ?: return
-        val delayMs = (earliest - System.currentTimeMillis()).coerceAtLeast(0L)
-        retryScheduler.scheduleDrain(delayMs)
+    private suspend fun scheduleNextDrain(ownerDid: String, whenNothingWaitsMs: Long? = null) {
+        // The drain is unique work enqueued with REPLACE, so the last schedule wins. Reading
+        // and scheduling under one lock means the last schedule always comes from the newest
+        // read; otherwise a caller holding an older read could push a just-queued action
+        // back to an older row's backoff time.
+        scheduleMutex.withLock {
+            val earliest = outboxDao.getEarliestScheduledAt(ownerDid)
+            val delayMs = if (earliest != null) {
+                (earliest - System.currentTimeMillis()).coerceAtLeast(0L)
+            } else {
+                whenNothingWaitsMs ?: return
+            }
+            retryScheduler.scheduleDrain(delayMs)
+        }
     }
 
     override suspend fun drainQueue(ownerDid: String?): OutboxDrainResult = withContext(ioDispatcher) {

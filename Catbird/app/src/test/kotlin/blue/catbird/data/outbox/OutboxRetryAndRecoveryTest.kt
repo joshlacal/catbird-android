@@ -3,6 +3,7 @@ package blue.catbird.data.outbox
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.NetworkType
 import blue.catbird.data.auth.SessionData
@@ -72,7 +73,13 @@ class OutboxRetryAndRecoveryTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        db = AppDatabase.buildInMemoryDatabase(context)
+        // Room runs suspend DAO calls on its own executor unless told otherwise. That work
+        // escapes advanceUntilIdle, so the startup re-arm landed at an arbitrary point in a
+        // test. Running queries on the test dispatcher makes every schedule deterministic.
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryCoroutineContext(testDispatcher)
+            .build()
         outboxDao = db.outboxDao()
         appScope = CoroutineScope(SupervisorJob() + testDispatcher)
         network = OutboxManagerTest.FakeNetworkMonitor(initialOnline = false)
@@ -143,8 +150,11 @@ class OutboxRetryAndRecoveryTest {
         val row = outboxDao.getActionById("t1")!!
         assertEquals(OutboxStatus.FAILED_RETRYABLE, row.status)
         // Before the fix nothing woke the queue until a network transition or new enqueue.
-        val delay = scheduledDelays.last()
-        assertTrue("retry scheduled ~2s out, was $delay", delay in 1L..OutboxManagerImpl.BASE_BACKOFF_MS * 2)
+        assertTrue(
+            "every drain after the failure waits for the backoff, was $scheduledDelays",
+            scheduledDelays.isNotEmpty() &&
+                scheduledDelays.all { it in 1L..OutboxManagerImpl.BASE_BACKOFF_MS * 2 },
+        )
 
         // The scheduled drain (what OutboxDrainWorker runs) sends it once due.
         coEvery { postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://x/p/1")
@@ -161,13 +171,30 @@ class OutboxRetryAndRecoveryTest {
         scheduledDelays.clear()
         manager.enqueuePost(DraftPost(text = "offline"), owner)
         advanceUntilIdle()
-        // The startup re-arm may also land here (timing); every schedule must be immediate.
-        assertTrue(scheduledDelays.isNotEmpty() && scheduledDelays.all { it == 0L })
+        assertEquals(listOf(0L), scheduledDelays)
 
         val request = OutboxDrainWorker.buildRequest(1_500L)
         assertEquals(1_500L, request.workSpec.initialDelay)
         assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
         assertEquals(TimeUnit.MILLISECONDS.toMillis(0), OutboxDrainWorker.buildRequest(-5).workSpec.initialDelay)
+    }
+
+    @Test
+    fun `offline enqueue is not pushed back to an older row's backoff time`() = runTest(testDispatcher) {
+        // An older action is waiting out a long backoff.
+        val farFuture = System.currentTimeMillis() + 240_000L
+        outboxDao.insert(
+            postRow("old", OutboxStatus.FAILED_RETRYABLE, PostOutboxPayload("old"), lastAttemptAt = 1L)
+                .copy(scheduledAt = farFuture),
+        )
+        val manager = newManager() // startup re-arm launches, not yet run
+        manager.enqueuePost(DraftPost(text = "new"), owner)
+        advanceUntilIdle()
+
+        // Whatever the interleaving of the startup re-arm and the offline enqueue, the drain
+        // that ends up scheduled (REPLACE: last one wins) is the immediate one.
+        assertTrue("expected at least one schedule", scheduledDelays.isNotEmpty())
+        assertEquals(0L, scheduledDelays.last())
     }
 
     @Test
