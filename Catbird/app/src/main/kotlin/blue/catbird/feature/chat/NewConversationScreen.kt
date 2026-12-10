@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,6 +93,7 @@ fun NewConversationScreen(
                     selected = uiState.kind == ChatKind.MLS,
                     onClick = { viewModel.setKind(ChatKind.MLS) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    enabled = uiState.encryptedAvailable || uiState.kind == ChatKind.MLS,
                 ) {
                     Text("Encrypted")
                 }
@@ -101,6 +103,16 @@ fun NewConversationScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                 ) {
                     Text("Bluesky DM")
+                }
+            }
+            if (!uiState.encryptedAvailable) {
+                uiState.encryptedUnavailableMessage?.let { note ->
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("new_chat_encrypted_unavailable_note"),
+                    )
                 }
             }
 
