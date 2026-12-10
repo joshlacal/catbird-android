@@ -11,6 +11,9 @@ import blue.catbird.domain.model.FacetFeature
 import blue.catbird.domain.model.PostImage
 import blue.catbird.domain.model.PostVideo
 import blue.catbird.domain.model.RichTextFacet
+import blue.catbird.domain.model.ReplyRef
+import blue.catbird.petrel.generated.AppBskyFeedGetPostsParameters
+import blue.catbird.petrel.generated.getPosts
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
@@ -103,6 +106,25 @@ class PostingService @Inject constructor(
         onProgress: ((Float) -> Unit)? = null,
     ): Result<String> = createPostInternal(draft, facets, onProgress).map { it.uri.toString() }
 
+    /**
+     * Repairs a reply ref written by app versions that always stored `root = parent`.
+     * Only meaningful when root == parent: looks the parent up once and, if the parent is
+     * itself a reply, swaps in its `reply.root`. A lookup failure throws (callers retry);
+     * a missing parent leaves the ref unchanged.
+     */
+    suspend fun healLegacyReplyRoot(ref: ReplyRef): ReplyRef {
+        if (ref.rootUri != ref.parentUri) return ref
+        val response = atProtoClient.app.bsky.feed.getPosts(
+            AppBskyFeedGetPostsParameters(uris = listOf(ATProtocolURI(ref.parentUri)))
+        )
+        if (response.responseCode !in 200..299) {
+            throw java.io.IOException("Failed to resolve reply root: HTTP ${response.responseCode}")
+        }
+        val parent = response.data?.posts?.firstOrNull() ?: return ref
+        val (rootUri, rootCid) = ReplyRootResolver.rootFromRecord(parent.record) ?: return ref
+        return ref.copy(rootUri = rootUri, rootCid = rootCid)
+    }
+
     internal suspend fun createPostInternal(
         draft: DraftPost,
         facets: List<RichTextFacet> = emptyList(),
@@ -146,7 +168,8 @@ class PostingService @Inject constructor(
             ?: throw Exception("Failed to create post: HTTP ${response.responseCode} ${response.errorBody ?: "(no body)"}")
 
         val threadgate = draft.threadgate
-        if (threadgate != null) {
+        // Threadgates apply only to thread roots; never gate a reply.
+        if (threadgate != null && draft.replyTo == null) {
             try {
                 val postUri = output.uri
                 val rkey = extractRkey(postUri.toString())
@@ -221,47 +244,64 @@ class PostingService @Inject constructor(
 
     /**
      * Create a thread (multiple posts linked together).
-     * Returns the URI of the first (root) post.
+     * Returns the URI of the first newly created post (not the conversation root when the
+     * thread is a reply).
      */
     suspend fun createThread(
         posts: List<Pair<DraftPost, List<RichTextFacet>>>,
     ): Result<String> = runCatching {
         require(posts.isNotEmpty()) { "Thread must have at least one post" }
 
-        var rootUri: String? = null
-        var rootCid: String? = null
-        var parentUri: String? = null
-        var parentCid: String? = null
+        val chain = ThreadReplyChain(posts.first().first.replyTo)
 
         for ((index, pair) in posts.withIndex()) {
             val (draft, facets) = pair
-
-            val threadDraft = if (index > 0 && parentUri != null && parentCid != null) {
-                draft.copy(
-                    replyTo = blue.catbird.domain.model.ReplyRef(
-                        parentUri = parentUri!!,
-                        parentCid = parentCid!!,
-                        rootUri = rootUri ?: parentUri!!,
-                        rootCid = rootCid ?: parentCid!!,
-                    )
-                )
-            } else {
-                draft
-            }
-
+            val threadDraft = chain.draftFor(index, draft)
             val response = createPostInternal(threadDraft, facets).getOrThrow()
-            val uri = response.uri.toString()
-            val cid = response.cid.toString()
+            chain.record(response.uri.toString(), response.cid.toString())
+        }
 
-            if (index == 0) {
-                rootUri = uri
-                rootCid = cid
+        chain.firstPostUri ?: throw Exception("Failed to create thread")
+    }
+
+    /**
+     * Tracks reply refs across a multi-post thread. Post 0 keeps its own `replyTo` (if any);
+     * posts 1..N reply to the previous post and keep the conversation root, which is post 0's
+     * `replyTo.root` when the thread is itself a reply, else post 0.
+     */
+    private class ThreadReplyChain(private val firstReplyTo: blue.catbird.domain.model.ReplyRef?) {
+        var firstPostUri: String? = null
+            private set
+        private var rootUri: String? = firstReplyTo?.rootUri
+        private var rootCid: String? = firstReplyTo?.rootCid
+        private var parentUri: String? = null
+        private var parentCid: String? = null
+
+        fun draftFor(index: Int, draft: DraftPost): DraftPost {
+            val pUri = parentUri
+            val pCid = parentCid
+            if (index == 0 || pUri == null || pCid == null) return draft
+            return draft.copy(
+                replyTo = blue.catbird.domain.model.ReplyRef(
+                    parentUri = pUri,
+                    parentCid = pCid,
+                    rootUri = rootUri ?: pUri,
+                    rootCid = rootCid ?: pCid,
+                )
+            )
+        }
+
+        fun record(uri: String, cid: String) {
+            if (firstPostUri == null) {
+                firstPostUri = uri
+                if (rootUri == null || rootCid == null) {
+                    rootUri = uri
+                    rootCid = cid
+                }
             }
             parentUri = uri
             parentCid = cid
         }
-
-        rootUri ?: throw Exception("Failed to create thread")
     }
 
     /**
@@ -327,26 +367,12 @@ class PostingService @Inject constructor(
 
         // Phase 2: Sequential in-memory record assembly, CID chaining, and TID minting
         val writes = mutableListOf<ComAtprotoRepoApplyWritesInputWritesUnion>()
-        var rootUri: String? = null
-        var rootCid: String? = null
-        var parentUri: String? = null
-        var parentCid: String? = null
+        val chain = ThreadReplyChain(posts.first().first.replyTo)
 
         for ((index, pair) in posts.withIndex()) {
             val (draft, providedFacets) = pair
 
-            val threadDraft = if (index > 0 && parentUri != null && parentCid != null) {
-                draft.copy(
-                    replyTo = blue.catbird.domain.model.ReplyRef(
-                        parentUri = parentUri!!,
-                        parentCid = parentCid!!,
-                        rootUri = rootUri ?: parentUri!!,
-                        rootCid = rootCid ?: parentCid!!,
-                    )
-                )
-            } else {
-                draft
-            }
+            val threadDraft = chain.draftFor(index, draft)
 
             val resolvedFacets = providedFacets.ifEmpty { resolvedFacetsPerPost[index].orEmpty() }
             val media = preparedMediaPerPost[index]
@@ -365,12 +391,7 @@ class PostingService @Inject constructor(
 
             val rkey = blue.catbird.util.Tid.next()
             val uri = "at://$did/$COLLECTION_FEED_POST/$rkey"
-            if (index == 0) {
-                rootUri = uri
-                rootCid = cid
-            }
-            parentUri = uri
-            parentCid = cid
+            chain.record(uri, cid)
 
             val recordWithType = addTypeField(recordJson, COLLECTION_FEED_POST)
             writes.add(
@@ -404,8 +425,9 @@ class PostingService @Inject constructor(
                 )
             }
 
-            // Threadgate on root post if non-default
-            if (index == 0) {
+            // Threadgate on root post if non-default. A threadgate only applies to a thread
+            // root, so skip it when post 0 is itself a reply to someone else's conversation.
+            if (index == 0 && threadDraft.replyTo == null) {
                 val tgRules = threadgateSettings ?: threadDraft.threadgate?.let { legacyRules ->
                     legacyRules.mapNotNull { rule ->
                         when (rule) {
@@ -450,7 +472,7 @@ class PostingService @Inject constructor(
             throw Exception("Failed to apply thread writes: HTTP ${response.responseCode} ${response.errorBody ?: "(no body)"}")
         }
 
-        rootUri ?: throw Exception("Failed to create thread")
+        chain.firstPostUri ?: throw Exception("Failed to create thread")
     }.onFailure { if (it is CancellationException) throw it }
 
     /**
@@ -476,14 +498,14 @@ class PostingService @Inject constructor(
             Pair(draft, emptyList<RichTextFacet>())
         }
 
-        val rootUri = createThreadAtomicInternal(
+        val firstPostUri = createThreadAtomicInternal(
             posts = pairs,
             threadgateSettings = request.threadgate,
             quotesDisabled = request.quotesDisabled,
             onStage = request.onStage,
         ).getOrThrow()
 
-        listOf(rootUri)
+        listOf(firstPostUri)
     }.onFailure { if (it is CancellationException) throw it }
 
     /**
