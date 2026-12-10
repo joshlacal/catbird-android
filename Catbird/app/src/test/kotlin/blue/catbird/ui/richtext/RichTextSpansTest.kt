@@ -11,17 +11,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RichTextSpansTest {
-
     private fun bytes(s: String) = s.toByteArray(Charsets.UTF_8).size
 
     /** Facet over [needle] in [text], computed with real UTF-8 byte offsets. */
-    private fun facetOver(text: String, needle: String, feature: FacetFeature): RichTextFacet {
+    private fun facetOver(
+        text: String,
+        needle: String,
+        feature: FacetFeature,
+    ): RichTextFacet {
         val start = text.indexOf(needle)
         val byteStart = bytes(text.substring(0, start))
         return RichTextFacet(byteStart, byteStart + bytes(needle), feature)
     }
 
-    private fun visible(text: String, span: RichTextSpan) = text.substring(span.start, span.end)
+    private fun visible(
+        text: String,
+        span: RichTextSpan,
+    ) = text.substring(span.start, span.end)
 
     @Test
     fun asciiOffsetsMapOneToOne() {
@@ -37,10 +43,11 @@ class RichTextSpansTest {
     fun emojiSurrogatePairsAndCjkShiftIndicesCorrectly() {
         // 👋🏽 = 2 code points, 4 UTF-16 units, 8 UTF-8 bytes; 日本 = 2 units, 6 bytes.
         val text = "👋🏽 日本 #タグ and https://example.com/x"
-        val facets = listOf(
-            facetOver(text, "#タグ", FacetFeature.Hashtag("タグ")),
-            facetOver(text, "https://example.com/x", FacetFeature.Link("https://example.com/x")),
-        )
+        val facets =
+            listOf(
+                facetOver(text, "#タグ", FacetFeature.Hashtag("タグ")),
+                facetOver(text, "https://example.com/x", FacetFeature.Link("https://example.com/x")),
+            )
         val spans = RichTextSpans.fromFacets(text, facets)
         assertEquals(listOf("#タグ", "https://example.com/x"), spans.map { visible(text, it) })
         assertEquals(RichLinkTarget.Hashtag("タグ"), spans[0].target)
@@ -60,13 +67,14 @@ class RichTextSpansTest {
         assertNull(RichTextSpans.utf8ToUtf16Index(text, 2)) // mid-emoji
         assertNull(RichTextSpans.utf8ToUtf16Index(text, -1))
         assertNull(RichTextSpans.utf8ToUtf16Index(text, bytes(text) + 1))
-        val bad = listOf(
-            RichTextFacet(1, 4, FacetFeature.Link("https://a.example")), // starts mid-emoji
-            RichTextFacet(5, 99, FacetFeature.Link("https://b.example")), // past the end
-            RichTextFacet(-3, 2, FacetFeature.Link("https://c.example")),
-            RichTextFacet(5, 5, FacetFeature.Link("https://d.example")), // empty
-            RichTextFacet(7, 5, FacetFeature.Link("https://e.example")), // reversed
-        )
+        val bad =
+            listOf(
+                RichTextFacet(1, 4, FacetFeature.Link("https://a.example")), // starts mid-emoji
+                RichTextFacet(5, 99, FacetFeature.Link("https://b.example")), // past the end
+                RichTextFacet(-3, 2, FacetFeature.Link("https://c.example")),
+                RichTextFacet(5, 5, FacetFeature.Link("https://d.example")), // empty
+                RichTextFacet(7, 5, FacetFeature.Link("https://e.example")), // reversed
+            )
         assertEquals(emptyList<RichTextSpan>(), RichTextSpans.fromFacets(text, bad))
     }
 
@@ -82,10 +90,12 @@ class RichTextSpansTest {
     @Test
     fun linkFacetKeepsRealTargetAndVisibleLabel() {
         val text = "read this: example.com/short…"
-        val span = RichTextSpans.fromFacets(
-            text,
-            listOf(facetOver(text, "example.com/short…", FacetFeature.Link("https://example.com/short/full/path?q=1"))),
-        ).single()
+        val span =
+            RichTextSpans
+                .fromFacets(
+                    text,
+                    listOf(facetOver(text, "example.com/short…", FacetFeature.Link("https://example.com/short/full/path?q=1"))),
+                ).single()
         assertEquals(RichLinkTarget.Url("https://example.com/short/full/path?q=1", "example.com/short…"), span.target)
     }
 
@@ -101,11 +111,12 @@ class RichTextSpansTest {
     @Test
     fun builtTextCarriesClickableLinksOnlyOverSpansAndRoutesTaps() {
         val text = "hi @alice.test and #tag and https://x.example ok"
-        val facets = listOf(
-            facetOver(text, "@alice.test", FacetFeature.Mention("did:plc:alice")),
-            facetOver(text, "#tag", FacetFeature.Hashtag("tag")),
-            facetOver(text, "https://x.example", FacetFeature.Link("https://x.example")),
-        )
+        val facets =
+            listOf(
+                facetOver(text, "@alice.test", FacetFeature.Mention("did:plc:alice")),
+                facetOver(text, "#tag", FacetFeature.Hashtag("tag")),
+                facetOver(text, "https://x.example", FacetFeature.Link("https://x.example")),
+            )
         val tapped = mutableListOf<RichLinkTarget>()
         val annotated = buildRichText(text, RichTextSpans.build(text, facets), SpanStyle(color = Color.Red)) { tapped += it }
 

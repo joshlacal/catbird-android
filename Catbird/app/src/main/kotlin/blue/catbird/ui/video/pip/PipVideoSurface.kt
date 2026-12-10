@@ -37,9 +37,10 @@ fun PipVideoSurface(manager: VideoPipManager) {
         },
         update = { view -> if (view.player !== player) view.player = player },
         onRelease = { view -> view.player = null },
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .semantics { contentDescription = "Picture-in-picture video" },
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .semantics { contentDescription = "Picture-in-picture video" },
     )
 }

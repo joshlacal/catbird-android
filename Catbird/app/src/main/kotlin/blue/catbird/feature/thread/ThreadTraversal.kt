@@ -2,12 +2,16 @@ package blue.catbird.feature.thread
 
 import blue.catbird.domain.model.ThreadItemV2
 
-enum class ThreadSortOption(val wire: String, val queryValue: String) {
+enum class ThreadSortOption(
+    val wire: String,
+    val queryValue: String,
+) {
     HOTNESS("hotness", "top"),
     OLDEST("oldest", "oldest"),
     NEWEST("newest", "newest"),
     MOST_LIKES("most-likes", "top"),
-    RANDOM("random", "top");
+    RANDOM("random", "top"),
+    ;
 
     companion object {
         fun fromWire(v: String?): ThreadSortOption = entries.firstOrNull { it.wire == v } ?: HOTNESS
@@ -39,11 +43,13 @@ data class ThreadNode(
  * Utility algorithms for flat-list tree traversal and subtree slicing.
  */
 object ThreadTreeAlgorithms {
-
     /**
      * Counts all descendants of the item at [startIndex] in a depth-first flattened list.
      */
-    fun countDescendants(items: List<ThreadItemV2>, startIndex: Int): Int {
+    fun countDescendants(
+        items: List<ThreadItemV2>,
+        startIndex: Int,
+    ): Int {
         if (startIndex !in items.indices) return 0
         val rootDepth = items[startIndex].depth
         var count = 0
@@ -117,7 +123,7 @@ sealed interface ThreadDisplayItem {
 
     data class Tombstone(
         override val key: String,
-        val kind: TombstoneKind
+        val kind: TombstoneKind,
     ) : ThreadDisplayItem
 
     data class ReadMore(
@@ -130,15 +136,15 @@ sealed interface ThreadDisplayItem {
 
     data class ReadMoreUp(
         override val key: String,
-        val targetUri: String
+        val targetUri: String,
     ) : ThreadDisplayItem
 
     data class ShowOtherReplies(
-        override val key: String
+        override val key: String,
     ) : ThreadDisplayItem
 
     data class ReplyComposerPrompt(
-        override val key: String
+        override val key: String,
     ) : ThreadDisplayItem
 }
 
@@ -152,7 +158,12 @@ fun effectiveThreadgateHidden(
     locallyHidden: Set<String>,
     locallyUnhidden: Set<String>,
 ): Set<String> {
-    val serverHidden = items.asSequence().filter { it.hiddenByThreadgate }.map { it.uri }.toSet()
+    val serverHidden =
+        items
+            .asSequence()
+            .filter { it.hiddenByThreadgate }
+            .map { it.uri }
+            .toSet()
     return (serverHidden - locallyUnhidden) + locallyHidden
 }
 
@@ -173,8 +184,10 @@ fun buildThreadDisplay(
     val result = mutableListOf<ThreadDisplayItem>()
 
     // Find anchor index
-    val anchorIdx = items.indexOfFirst { it.depth == 0 || it.isAnchor }
-        .takeIf { it >= 0 } ?: 0
+    val anchorIdx =
+        items
+            .indexOfFirst { it.depth == 0 || it.isAnchor }
+            .takeIf { it >= 0 } ?: 0
 
     val parents = if (anchorIdx > 0) items.subList(0, anchorIdx) else emptyList()
     val anchor = items.getOrNull(anchorIdx)
@@ -191,17 +204,24 @@ fun buildThreadDisplay(
         parents.forEachIndexed { _, parentItem ->
             when {
                 parentItem.isBlocked -> result.add(ThreadDisplayItem.Tombstone("parent_blocked_${parentItem.uri}", TombstoneKind.BLOCKED))
-                parentItem.isNotFound -> result.add(ThreadDisplayItem.Tombstone("parent_notfound_${parentItem.uri}", TombstoneKind.NOT_FOUND))
-                parentItem.isNoUnauthenticated -> result.add(ThreadDisplayItem.Tombstone("parent_nounauth_${parentItem.uri}", TombstoneKind.NO_UNAUTHENTICATED))
-                else -> result.add(
-                    ThreadDisplayItem.Post(
-                        key = parentItem.uri,
-                        item = parentItem,
-                        isAnchor = false,
-                        depth = parentItem.depth,
-                        showChildLine = true
+                parentItem.isNotFound ->
+                    result.add(
+                        ThreadDisplayItem.Tombstone("parent_notfound_${parentItem.uri}", TombstoneKind.NOT_FOUND),
                     )
-                )
+                parentItem.isNoUnauthenticated ->
+                    result.add(
+                        ThreadDisplayItem.Tombstone("parent_nounauth_${parentItem.uri}", TombstoneKind.NO_UNAUTHENTICATED),
+                    )
+                else ->
+                    result.add(
+                        ThreadDisplayItem.Post(
+                            key = parentItem.uri,
+                            item = parentItem,
+                            isAnchor = false,
+                            depth = parentItem.depth,
+                            showChildLine = true,
+                        ),
+                    )
             }
         }
     }
@@ -211,7 +231,10 @@ fun buildThreadDisplay(
         when {
             anchor.isBlocked -> result.add(ThreadDisplayItem.Tombstone("anchor_blocked_${anchor.uri}", TombstoneKind.BLOCKED))
             anchor.isNotFound -> result.add(ThreadDisplayItem.Tombstone("anchor_notfound_${anchor.uri}", TombstoneKind.NOT_FOUND))
-            anchor.isNoUnauthenticated -> result.add(ThreadDisplayItem.Tombstone("anchor_nounauth_${anchor.uri}", TombstoneKind.NO_UNAUTHENTICATED))
+            anchor.isNoUnauthenticated ->
+                result.add(
+                    ThreadDisplayItem.Tombstone("anchor_nounauth_${anchor.uri}", TombstoneKind.NO_UNAUTHENTICATED),
+                )
             else -> {
                 result.add(
                     ThreadDisplayItem.Post(
@@ -219,8 +242,8 @@ fun buildThreadDisplay(
                         item = anchor.copy(isAnchor = true),
                         isAnchor = true,
                         depth = 0,
-                        showChildLine = false
-                    )
+                        showChildLine = false,
+                    ),
                 )
                 if (anchor.post?.viewer?.replyDisabled != true) {
                     result.add(ThreadDisplayItem.ReplyComposerPrompt("reply_prompt_${anchor.uri}"))
@@ -230,7 +253,12 @@ fun buildThreadDisplay(
     }
 
     // Replies bucketing
-    val anchorAuthorDid = anchor?.post?.author?.did?.toString()
+    val anchorAuthorDid =
+        anchor
+            ?.post
+            ?.author
+            ?.did
+            ?.toString()
     val mainReplies = mutableListOf<ThreadItemV2>()
     val otherReplies = mutableListOf<ThreadItemV2>()
 
@@ -238,8 +266,17 @@ fun buildThreadDisplay(
     var otherSubtreeRootDepth = 0
 
     for (reply in rawReplies) {
-        val replyAuthorDid = reply.post?.author?.did?.toString()
-        val isMutedAuthor = reply.post?.author?.viewer?.muted == true || reply.mutedByViewer
+        val replyAuthorDid =
+            reply.post
+                ?.author
+                ?.did
+                ?.toString()
+        val isMutedAuthor =
+            reply.post
+                ?.author
+                ?.viewer
+                ?.muted == true ||
+                reply.mutedByViewer
         val isMuted = isMutedAuthor && replyAuthorDid != viewerDid && replyAuthorDid != anchorAuthorDid
         val isThreadgateHidden = reply.uri in threadgateHiddenReplies
         val isHiddenForMe = reply.uri in hiddenPostUris
@@ -281,8 +318,8 @@ fun buildThreadDisplay(
                         item = otherItem,
                         isAnchor = false,
                         depth = otherItem.depth,
-                        showChildLine = false
-                    )
+                        showChildLine = false,
+                    ),
                 )
             }
         }
@@ -309,6 +346,7 @@ internal fun appendMainReplies(
 ) {
     // Continuations wait until their post's subtree ends (innermost first).
     val pendingReadMore = ArrayDeque<ThreadItemV2>()
+
     fun flushReadMore(untilDepth: Int) {
         while (pendingReadMore.isNotEmpty() && pendingReadMore.last().depth >= untilDepth) {
             val owner = pendingReadMore.removeLast()
@@ -318,7 +356,7 @@ internal fun appendMainReplies(
                     targetUri = owner.uri,
                     moreCount = owner.moreReplies,
                     depth = owner.depth,
-                )
+                ),
             )
         }
     }
@@ -340,7 +378,10 @@ internal fun appendMainReplies(
             when {
                 replyItem.isBlocked -> result.add(ThreadDisplayItem.Tombstone("reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED))
                 replyItem.isNotFound -> result.add(ThreadDisplayItem.Tombstone("reply_notfound_${replyItem.uri}", TombstoneKind.NOT_FOUND))
-                replyItem.isNoUnauthenticated -> result.add(ThreadDisplayItem.Tombstone("reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED))
+                replyItem.isNoUnauthenticated ->
+                    result.add(
+                        ThreadDisplayItem.Tombstone("reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED),
+                    )
                 else -> {
                     result.add(
                         ThreadDisplayItem.Post(
@@ -351,8 +392,8 @@ internal fun appendMainReplies(
                             showChildLine = false,
                             isBranchCollapsed = true,
                             collapsedRepliesCount = descendantCount,
-                            hasChildren = true
-                        )
+                            hasChildren = true,
+                        ),
                     )
                     // Render compact collapsed badge directly below
                     result.add(
@@ -360,8 +401,8 @@ internal fun appendMainReplies(
                             key = "collapsed_badge_${replyItem.uri}",
                             rootUri = replyItem.uri,
                             collapsedCount = descendantCount,
-                            depth = replyItem.depth
-                        )
+                            depth = replyItem.depth,
+                        ),
                     )
                 }
             }
@@ -369,28 +410,33 @@ internal fun appendMainReplies(
             i += (descendantCount + 1)
         } else {
             // Expanded / Normal node
-            val showLine = if (view == ThreadViewOption.TREE) {
-                hasChildren
-            } else {
-                i < mainReplies.lastIndex && mainReplies[i + 1].depth >= replyItem.depth
-            }
+            val showLine =
+                if (view == ThreadViewOption.TREE) {
+                    hasChildren
+                } else {
+                    i < mainReplies.lastIndex && mainReplies[i + 1].depth >= replyItem.depth
+                }
 
             when {
                 replyItem.isBlocked -> result.add(ThreadDisplayItem.Tombstone("reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED))
                 replyItem.isNotFound -> result.add(ThreadDisplayItem.Tombstone("reply_notfound_${replyItem.uri}", TombstoneKind.NOT_FOUND))
-                replyItem.isNoUnauthenticated -> result.add(ThreadDisplayItem.Tombstone("reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED))
-                else -> result.add(
-                    ThreadDisplayItem.Post(
-                        key = replyItem.uri,
-                        item = replyItem,
-                        isAnchor = false,
-                        depth = replyItem.depth,
-                        showChildLine = showLine,
-                        isBranchCollapsed = false,
-                        collapsedRepliesCount = 0,
-                        hasChildren = hasChildren
+                replyItem.isNoUnauthenticated ->
+                    result.add(
+                        ThreadDisplayItem.Tombstone("reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED),
                     )
-                )
+                else ->
+                    result.add(
+                        ThreadDisplayItem.Post(
+                            key = replyItem.uri,
+                            item = replyItem,
+                            isAnchor = false,
+                            depth = replyItem.depth,
+                            showChildLine = showLine,
+                            isBranchCollapsed = false,
+                            collapsedRepliesCount = 0,
+                            hasChildren = hasChildren,
+                        ),
+                    )
             }
             if (replyItem.moreReplies > 0 && replyItem.post != null) {
                 pendingReadMore.addLast(replyItem)

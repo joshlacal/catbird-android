@@ -41,7 +41,6 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PreferencesTreeViewPersistenceTest {
-
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val atProtoClient = mockk<ATProtoClient>(relaxed = true)
     private val dao = mockk<PreferencesCacheDao>(relaxed = true)
@@ -56,65 +55,71 @@ class PreferencesTreeViewPersistenceTest {
         coEvery { dao.get(any()) } returns null
         mockkStatic("blue.catbird.petrel.generated.AppBskyActorGetPreferencesKt")
         mockkStatic("blue.catbird.petrel.generated.AppBskyActorPutPreferencesKt")
-        val serverPrefs = listOf<AppBskyActorDefsPreferencesPreferencesUnion>(
-            AppBskyActorDefsPreferencesPreferencesUnion.ThreadViewPref(AppBskyActorDefsThreadViewPref(sort = "oldest")),
-            // A server feed pref marks legacy local-settings migration as already done.
-            AppBskyActorDefsPreferencesPreferencesUnion.FeedViewPref(AppBskyActorDefsFeedViewPref(feed = "home")),
-        )
+        val serverPrefs =
+            listOf<AppBskyActorDefsPreferencesPreferencesUnion>(
+                AppBskyActorDefsPreferencesPreferencesUnion.ThreadViewPref(AppBskyActorDefsThreadViewPref(sort = "oldest")),
+                // A server feed pref marks legacy local-settings migration as already done.
+                AppBskyActorDefsPreferencesPreferencesUnion.FeedViewPref(AppBskyActorDefsFeedViewPref(feed = "home")),
+            )
         coEvery { any<ATProtoClient.App.Bsky.Actor>().getPreferences(any()) } returns
             ATProtoResponse(responseCode = 200, data = AppBskyActorGetPreferencesOutput(preferences = serverPrefs), errorBody = null)
         coEvery { any<ATProtoClient.App.Bsky.Actor>().putPreferences(capture(putSlot)) } returns
             ATProtoResponse(responseCode = 200, data = Unit, errorBody = null)
     }
 
-    private fun newRepo() = PreferencesRepository(
-        context = context,
-        atProtoClient = atProtoClient,
-        dao = dao,
-        authRepository = authRepository,
-        settingsRepository = settingsRepository,
-        scope = TestScope(UnconfinedTestDispatcher()),
-    )
+    private fun newRepo() =
+        PreferencesRepository(
+            context = context,
+            atProtoClient = atProtoClient,
+            dao = dao,
+            authRepository = authRepository,
+            settingsRepository = settingsRepository,
+            scope = TestScope(UnconfinedTestDispatcher()),
+        )
 
     private fun PreferencesRepository.treeView() = preferences.value.threadViewPrefs.treeViewEnabled
 
     @Test
-    fun treeView_survivesRefreshUnrelatedWriteAndRestart() = runTest {
-        val repo = newRepo()
-        assertFalse(repo.treeView())
+    fun treeView_survivesRefreshUnrelatedWriteAndRestart() =
+        runTest {
+            val repo = newRepo()
+            assertFalse(repo.treeView())
 
-        repo.setThreadViewPrefs(treeViewEnabled = true).getOrThrow()
-        assertTrue(repo.treeView())
-        coVerify(exactly = 0) { any<ATProtoClient.App.Bsky.Actor>().putPreferences(any()) }
+            repo.setThreadViewPrefs(treeViewEnabled = true).getOrThrow()
+            assertTrue(repo.treeView())
+            coVerify(exactly = 0) { any<ATProtoClient.App.Bsky.Actor>().putPreferences(any()) }
 
-        repo.refresh().getOrThrow()
-        assertTrue("server refresh must not reset tree view", repo.treeView())
+            repo.refresh().getOrThrow()
+            assertTrue("server refresh must not reset tree view", repo.treeView())
 
-        repo.setThreadViewPrefs(sort = "newest").getOrThrow()
-        assertTrue("unrelated write must not reset tree view", repo.treeView())
-        assertEquals("newest", repo.preferences.value.threadViewPrefs.sort)
-        val writtenThreadPref = putSlot.captured.preferences
-            .filterIsInstance<AppBskyActorDefsPreferencesPreferencesUnion.ThreadViewPref>().single()
-        assertEquals("sort still syncs to the server", "newest", writtenThreadPref.value.sort)
+            repo.setThreadViewPrefs(sort = "newest").getOrThrow()
+            assertTrue("unrelated write must not reset tree view", repo.treeView())
+            assertEquals("newest", repo.preferences.value.threadViewPrefs.sort)
+            val writtenThreadPref =
+                putSlot.captured.preferences
+                    .filterIsInstance<AppBskyActorDefsPreferencesPreferencesUnion.ThreadViewPref>()
+                    .single()
+            assertEquals("sort still syncs to the server", "newest", writtenThreadPref.value.sort)
 
-        // Restart: a fresh repository loads for the same account.
-        val restarted = newRepo()
-        assertTrue("tree view survives restart", restarted.treeView())
-    }
+            // Restart: a fresh repository loads for the same account.
+            val restarted = newRepo()
+            assertTrue("tree view survives restart", restarted.treeView())
+        }
 
     @Test
-    fun treeView_isIsolatedPerAccount() = runTest {
-        val repo = newRepo()
-        repo.setThreadViewPrefs(treeViewEnabled = true).getOrThrow()
-        assertTrue(repo.treeView())
+    fun treeView_isIsolatedPerAccount() =
+        runTest {
+            val repo = newRepo()
+            repo.setThreadViewPrefs(treeViewEnabled = true).getOrThrow()
+            assertTrue(repo.treeView())
 
-        authFlow.value = AuthState.Authenticated(BOB)
-        assertFalse("account B must not inherit account A tree view", repo.treeView())
-        repo.setThreadViewPrefs(treeViewEnabled = false).getOrThrow()
+            authFlow.value = AuthState.Authenticated(BOB)
+            assertFalse("account B must not inherit account A tree view", repo.treeView())
+            repo.setThreadViewPrefs(treeViewEnabled = false).getOrThrow()
 
-        authFlow.value = AuthState.Authenticated(ALICE)
-        assertTrue("switching back restores account A tree view", repo.treeView())
-    }
+            authFlow.value = AuthState.Authenticated(ALICE)
+            assertTrue("switching back restores account A tree view", repo.treeView())
+        }
 
     private companion object {
         const val ALICE = "did:plc:treealice"

@@ -37,12 +37,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.feature.chat.components.ParticipantPickerActionButton
 import blue.catbird.feature.chat.components.ParticipantPickerError
 import blue.catbird.feature.chat.components.ParticipantSearchField
 import blue.catbird.feature.chat.components.ParticipantSearchResults
 import blue.catbird.feature.chat.components.SelectedParticipantChips
-import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -80,10 +80,11 @@ fun NewConversationScreen(
         },
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Segmented control: Encrypted | Bluesky DM
@@ -188,11 +189,12 @@ private fun BlueskySearchResultRow(
     val alpha = if (profile.chatDisabled) 0.5f else 1f
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(alpha)
-            .clickable(enabled = !profile.chatDisabled, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .alpha(alpha)
+                .clickable(enabled = !profile.chatDisabled, onClick = onClick)
+                .padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

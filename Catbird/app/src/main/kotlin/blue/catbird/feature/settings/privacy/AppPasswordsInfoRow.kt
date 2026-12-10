@@ -45,9 +45,10 @@ internal fun AppPasswordsInfoRow(
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -72,11 +73,12 @@ internal fun AppPasswordsInfoRow(
                     contentDescription = null,
                 )
             },
-            modifier = Modifier.clickable(
-                onClickLabel = APP_PASSWORDS_ROW_ACTION_LABEL,
-                role = Role.Button,
-                onClick = onOpenManagePage,
-            ),
+            modifier =
+                Modifier.clickable(
+                    onClickLabel = APP_PASSWORDS_ROW_ACTION_LABEL,
+                    role = Role.Button,
+                    onClick = onOpenManagePage,
+                ),
         )
     }
 }

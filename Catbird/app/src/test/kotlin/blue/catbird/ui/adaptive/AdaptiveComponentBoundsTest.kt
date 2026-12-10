@@ -2,9 +2,6 @@ package blue.catbird.ui.adaptive
 
 import android.content.res.Configuration
 import android.os.Build
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -26,7 +23,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE])
 class AdaptiveComponentBoundsTest {
-
     @get:Rule
     val composeTestRule = createComposeRule()
 
@@ -35,11 +31,12 @@ class AdaptiveComponentBoundsTest {
         var computedHeight = 0.dp
 
         composeTestRule.setContent {
-            val config = Configuration().apply {
-                screenHeightDp = 800
-                screenWidthDp = 400
-                orientation = Configuration.ORIENTATION_PORTRAIT
-            }
+            val config =
+                Configuration().apply {
+                    screenHeightDp = 800
+                    screenWidthDp = 400
+                    orientation = Configuration.ORIENTATION_PORTRAIT
+                }
             CompositionLocalProvider(
                 LocalConfiguration provides config,
                 LocalDensity provides Density(1f),
@@ -57,11 +54,12 @@ class AdaptiveComponentBoundsTest {
         var computedHeight = 0.dp
 
         composeTestRule.setContent {
-            val config = Configuration().apply {
-                screenHeightDp = 360
-                screenWidthDp = 800
-                orientation = Configuration.ORIENTATION_LANDSCAPE
-            }
+            val config =
+                Configuration().apply {
+                    screenHeightDp = 360
+                    screenWidthDp = 800
+                    orientation = Configuration.ORIENTATION_LANDSCAPE
+                }
             CompositionLocalProvider(
                 LocalConfiguration provides config,
                 LocalDensity provides Density(1f),
@@ -80,11 +78,12 @@ class AdaptiveComponentBoundsTest {
         var computedHeight = 0.dp
 
         composeTestRule.setContent {
-            val config = Configuration().apply {
-                screenHeightDp = 400
-                screenWidthDp = 900
-                orientation = Configuration.ORIENTATION_LANDSCAPE
-            }
+            val config =
+                Configuration().apply {
+                    screenHeightDp = 400
+                    screenWidthDp = 900
+                    orientation = Configuration.ORIENTATION_LANDSCAPE
+                }
             CompositionLocalProvider(
                 LocalConfiguration provides config,
                 LocalDensity provides Density(1f),
@@ -117,18 +116,20 @@ class AdaptiveComponentBoundsTest {
     @Test
     fun responsiveSingleImageMaxHeight_inSplitScreen_usesWindowNotScreenHeight() {
         var computedHeight = 0.dp
-        val splitWindow = object : WindowInfo {
-            override val isWindowFocused: Boolean = true
-            override val containerSize: IntSize = IntSize(400, 400)
-        }
+        val splitWindow =
+            object : WindowInfo {
+                override val isWindowFocused: Boolean = true
+                override val containerSize: IntSize = IntSize(400, 400)
+            }
 
         composeTestRule.setContent {
             // Full screen is 800dp tall but the app window is only the 400dp top half.
-            val config = Configuration().apply {
-                screenHeightDp = 800
-                screenWidthDp = 400
-                orientation = Configuration.ORIENTATION_PORTRAIT
-            }
+            val config =
+                Configuration().apply {
+                    screenHeightDp = 800
+                    screenWidthDp = 400
+                    orientation = Configuration.ORIENTATION_PORTRAIT
+                }
             CompositionLocalProvider(
                 LocalConfiguration provides config,
                 LocalDensity provides Density(1f),
@@ -145,10 +146,11 @@ class AdaptiveComponentBoundsTest {
     @Test
     fun responsiveSingleImageMaxHeight_beforeFirstLayout_doesNotCollapse() {
         var computedHeight = 0.dp
-        val unmeasured = object : WindowInfo {
-            override val isWindowFocused: Boolean = true
-            override val containerSize: IntSize = IntSize.Zero
-        }
+        val unmeasured =
+            object : WindowInfo {
+                override val isWindowFocused: Boolean = true
+                override val containerSize: IntSize = IntSize.Zero
+            }
 
         composeTestRule.setContent {
             CompositionLocalProvider(LocalWindowInfo provides unmeasured) {
@@ -160,8 +162,9 @@ class AdaptiveComponentBoundsTest {
     }
 
     /** Window container matching [config] at density 1, as a real (single-window) host reports it. */
-    private fun windowInfoOf(config: Configuration): WindowInfo = object : WindowInfo {
-        override val isWindowFocused: Boolean = true
-        override val containerSize: IntSize = IntSize(config.screenWidthDp, config.screenHeightDp)
-    }
+    private fun windowInfoOf(config: Configuration): WindowInfo =
+        object : WindowInfo {
+            override val isWindowFocused: Boolean = true
+            override val containerSize: IntSize = IntSize(config.screenWidthDp, config.screenHeightDp)
+        }
 }

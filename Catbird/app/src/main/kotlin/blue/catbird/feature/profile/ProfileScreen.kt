@@ -1,7 +1,5 @@
 package blue.catbird.feature.profile
 
-import blue.catbird.ui.components.SectionTabs
-import blue.catbird.ui.adaptive.adaptiveContentWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +34,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -42,8 +42,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.IconButton
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -54,23 +52,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.lists.AddToListsSheet
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.feature.profile.sections.ProfileEmptyState
 import blue.catbird.feature.profile.sections.ProfileFeedsSection
 import blue.catbird.feature.profile.sections.ProfileLabelsSection
 import blue.catbird.feature.profile.sections.ProfileListsSection
 import blue.catbird.feature.profile.sections.ProfileStarterPacksSection
-import blue.catbird.feature.lists.AddToListsSheet
 import blue.catbird.feature.starterpacks.AddToStarterPacksSheet
 import blue.catbird.services.moderation.ModerationContext
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.moderation.ModerationDetailsSheet
@@ -149,16 +149,20 @@ fun ProfileScreen(
         onBack = onBack,
     ) {
         Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing.only(
-                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-            ),
+            contentWindowInsets =
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                ),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
                 FloatingActionButton(
                     onClick = {
-                        val mention = if (!uiState.isOwnProfile && profile.handle != "handle.invalid") {
-                            profile.handle
-                        } else null
+                        val mention =
+                            if (!uiState.isOwnProfile && profile.handle != "handle.invalid") {
+                                profile.handle
+                            } else {
+                                null
+                            }
                         onComposerClick(mention)
                     },
                     modifier = Modifier.displayCutoutPadding(),
@@ -176,7 +180,10 @@ fun ProfileScreen(
             val shouldLoadMore by remember {
                 derivedStateOf {
                     val total = listState.layoutInfo.totalItemsCount
-                    val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    val last =
+                        listState.layoutInfo.visibleItemsInfo
+                            .lastOrNull()
+                            ?.index ?: 0
                     total > 0 && last >= total - 5
                 }
             }
@@ -188,9 +195,10 @@ fun ProfileScreen(
             }
 
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LazyColumn(
@@ -286,18 +294,24 @@ fun ProfileScreen(
                             val posts = uiState.currentPosts
                             if (posts.isEmpty() && !uiState.isLoadingMore) {
                                 item(key = "empty_posts") {
-                                    val (msg, cta) = when (uiState.selectedTab) {
-                                        ProfileTab.POSTS -> "No posts yet" to if (uiState.isOwnProfile) "Write a post" else null
-                                        ProfileTab.REPLIES -> "No replies yet" to null
-                                        ProfileTab.MEDIA -> "No media yet" to if (uiState.isOwnProfile) "Post a photo" else null
-                                        ProfileTab.VIDEOS -> "No video posts yet" to if (uiState.isOwnProfile) "Post a video" else null
-                                        ProfileTab.LIKES -> "No likes yet" to null
-                                        else -> "No content" to null
-                                    }
+                                    val (msg, cta) =
+                                        when (uiState.selectedTab) {
+                                            ProfileTab.POSTS -> "No posts yet" to if (uiState.isOwnProfile) "Write a post" else null
+                                            ProfileTab.REPLIES -> "No replies yet" to null
+                                            ProfileTab.MEDIA -> "No media yet" to if (uiState.isOwnProfile) "Post a photo" else null
+                                            ProfileTab.VIDEOS -> "No video posts yet" to if (uiState.isOwnProfile) "Post a video" else null
+                                            ProfileTab.LIKES -> "No likes yet" to null
+                                            else -> "No content" to null
+                                        }
                                     ProfileEmptyState(
                                         message = msg,
                                         actionLabel = cta,
-                                        onAction = if (cta != null) { { onComposerClick(null) } } else null,
+                                        onAction =
+                                            if (cta != null) {
+                                                { onComposerClick(null) }
+                                            } else {
+                                                null
+                                            },
                                         modifier = Modifier.padding(top = 32.dp),
                                     )
                                 }
@@ -306,9 +320,10 @@ fun ProfileScreen(
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         if (post.isPinned && uiState.selectedTab == ProfileTab.POSTS) {
                                             Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = 16.dp, top = 8.dp, end = 16.dp),
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 16.dp, top = 8.dp, end = 16.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Icon(
@@ -396,9 +411,10 @@ fun ProfileScreen(
                     if (uiState.isLoadingMore) {
                         item(key = "loading_more") {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CircularProgressIndicator()
@@ -424,7 +440,7 @@ fun ProfileScreen(
             onCreateNewPack = {
                 showAddToStarterPacksSheet = false
                 onStarterPackCreate()
-            }
+            },
         )
     }
     if (showModerationDetailsSheet) {
@@ -458,34 +474,39 @@ fun ProfileScreen(
 private fun ProfileLoadingSkeleton(onBack: () -> Unit) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
-        modifier = Modifier
-            .adaptiveContentWidth()
-            .background(MaterialTheme.colorScheme.surface),
+        modifier =
+            Modifier
+                .adaptiveContentWidth()
+                .background(MaterialTheme.colorScheme.surface),
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(190.dp + statusBarTop),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(190.dp + statusBarTop),
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(150.dp + statusBarTop)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(150.dp + statusBarTop)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             )
             Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 16.dp)
-                    .size(80.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp)
+                        .size(80.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             )
         }
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()
@@ -520,10 +541,11 @@ private fun ProfileErrorScreen(
         },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
@@ -532,9 +554,10 @@ private fun ProfileErrorScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

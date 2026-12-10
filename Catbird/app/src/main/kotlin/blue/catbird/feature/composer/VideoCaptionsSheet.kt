@@ -49,27 +49,30 @@ internal fun CaptionBadgeChip(
     modifier: Modifier = Modifier,
 ) {
     val hasCaptions = captionCount > 0
-    val containerColor = if (hasCaptions) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val contentColor = if (hasCaptions) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+    val containerColor =
+        if (hasCaptions) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    val contentColor =
+        if (hasCaptions) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = containerColor,
         contentColor = contentColor,
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clickable(
-                role = Role.Button,
-                onClickLabel = if (hasCaptions) "Edit captions ($captionCount)" else "Add captions",
-                onClick = onClick,
-            ),
+        modifier =
+            modifier
+                .minimumInteractiveComponentSize()
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = if (hasCaptions) "Edit captions ($captionCount)" else "Add captions",
+                    onClick = onClick,
+                ),
     ) {
         Text(
             text = if (hasCaptions) "CC ($captionCount) ✓" else "+ CC",
@@ -106,9 +109,10 @@ internal fun VideoCaptionsSheet(
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
@@ -125,9 +129,10 @@ internal fun VideoCaptionsSheet(
             captions.forEach { caption ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("caption_row_${caption.lang}"),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("caption_row_${caption.lang}"),
                 ) {
                     Icon(
                         Icons.Default.ClosedCaption,
@@ -152,9 +157,10 @@ internal fun VideoCaptionsSheet(
                 label = { Text("Language (BCP-47, e.g. en, pt-BR)") },
                 singleLine = true,
                 enabled = !atLimit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("caption_language_field"),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("caption_language_field"),
             )
             if (error != null) {
                 Text(
@@ -167,9 +173,10 @@ internal fun VideoCaptionsSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
                 OutlinedButton(
@@ -189,5 +196,4 @@ internal fun VideoCaptionsSheet(
     }
 }
 
-private fun displayLanguage(tag: String): String =
-    Locale.forLanguageTag(tag).displayName.ifBlank { tag }
+private fun displayLanguage(tag: String): String = Locale.forLanguageTag(tag).displayName.ifBlank { tag }

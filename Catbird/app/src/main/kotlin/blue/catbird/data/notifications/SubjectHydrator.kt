@@ -26,11 +26,20 @@ class SubjectHydrator<T : Any>(
     private val fetchChunk: suspend (List<String>) -> Map<String, T>?,
 ) {
     /** URIs that were fetched (so absence means deleted) and the subjects found among them. */
-    data class Result<T>(val found: Map<String, T>, val fetched: Set<String>)
+    data class Result<T>(
+        val found: Map<String, T>,
+        val fetched: Set<String>,
+    )
 
     /** `value == null` → fetched and absent (deleted). */
-    private data class Lookup<T>(val value: T?)
-    private data class Entry<T>(val lookup: Lookup<T>, val at: Long)
+    private data class Lookup<T>(
+        val value: T?,
+    )
+
+    private data class Entry<T>(
+        val lookup: Lookup<T>,
+        val at: Long,
+    )
 
     private val permits = Semaphore(maxConcurrentRequests)
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<Lookup<T>?>>()
@@ -40,7 +49,11 @@ class SubjectHydrator<T : Any>(
      * [scope] keys the cache and in-flight map (the account DID), so accounts never share results.
      * [useCache] = false bypasses cached reads (pull-to-refresh) but still dedupes in-flight work.
      */
-    suspend fun hydrate(uris: Collection<String>, scope: String, useCache: Boolean = true): Result<T> {
+    suspend fun hydrate(
+        uris: Collection<String>,
+        scope: String,
+        useCache: Boolean = true,
+    ): Result<T> {
         val unique = uris.distinct()
         if (unique.isEmpty()) return Result(emptyMap(), emptySet())
         val now = clock()
@@ -89,14 +102,15 @@ class SubjectHydrator<T : Any>(
         scope: String,
         owned: Map<String, CompletableDeferred<Lookup<T>?>>,
     ) {
-        val result = try {
-            permits.withPermit { fetchChunk(chunk) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Subject hydration chunk failed (${chunk.size} URIs)")
-            null
-        }
+        val result =
+            try {
+                permits.withPermit { fetchChunk(chunk) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Subject hydration chunk failed (${chunk.size} URIs)")
+                null
+            }
         val at = clock()
         for (uri in chunk) {
             val lookup = result?.let { Lookup(it[uri]) }
@@ -112,7 +126,10 @@ class SubjectHydrator<T : Any>(
         if (cache.size > maxCachedEntries) cache.clear()
     }
 
-    private fun key(scope: String, uri: String) = "$scope|$uri"
+    private fun key(
+        scope: String,
+        uri: String,
+    ) = "$scope|$uri"
 
     companion object {
         const val MAX_CONCURRENT_REQUESTS = 4

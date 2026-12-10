@@ -54,7 +54,6 @@ import java.util.Date
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class ChatComposerRecompositionTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -84,49 +83,54 @@ class ChatComposerRecompositionTest {
 
     @Test
     fun `typing in the Bluesky DM composer recomposes neither the screen root nor message rows`() {
-        val repo = FakeBlueskyConversationRepository().apply {
-            conversations = listOf(
-                BlueskyConvo(
-                    id = "convo-1",
-                    rev = "1",
-                    members = listOf(
-                        BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
-                        BlueskyProfile("did:plc:other", "other.bsky.social", "Other", null),
-                    ),
-                    lastMessage = null,
-                    unreadCount = 0,
-                    muted = false,
-                    status = null,
-                ),
-            )
-            messages = (1..15).map { i ->
-                BlueskyMessage(
-                    id = "m$i",
-                    rev = "$i",
-                    senderDid = if (i % 2 == 0) "did:plc:me" else "did:plc:other",
-                    text = "message $i",
-                    sentAt = Date(1_700_000_000_000L + i * 1_000L),
-                    isFromMe = i % 2 == 0,
-                )
+        val repo =
+            FakeBlueskyConversationRepository().apply {
+                conversations =
+                    listOf(
+                        BlueskyConvo(
+                            id = "convo-1",
+                            rev = "1",
+                            members =
+                                listOf(
+                                    BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
+                                    BlueskyProfile("did:plc:other", "other.bsky.social", "Other", null),
+                                ),
+                            lastMessage = null,
+                            unreadCount = 0,
+                            muted = false,
+                            status = null,
+                        ),
+                    )
+                messages =
+                    (1..15).map { i ->
+                        BlueskyMessage(
+                            id = "m$i",
+                            rev = "$i",
+                            senderDid = if (i % 2 == 0) "did:plc:me" else "did:plc:other",
+                            text = "message $i",
+                            sentAt = Date(1_700_000_000_000L + i * 1_000L),
+                            isFromMe = i % 2 == 0,
+                        )
+                    }
             }
-        }
         val profileRepository: ProfileRepository = mockk(relaxed = true)
         coEvery { profileRepository.getProfile(any()) } returns Result.failure(RuntimeException("n/a"))
         val atProtoClient: ATProtoClient = mockk(relaxed = true)
         every { atProtoClient.getDid() } returns "did:plc:me"
         val sessionManager: SessionManager = mockk(relaxed = true)
         val draftStore = MessageDraftStore()
-        val vm = BskyConversationViewModel(
-            repository = repo,
-            moderationRepository = mockk(relaxed = true),
-            profileRepository = profileRepository,
-            postLookupRepository = mockk<PostLookupRepository>(relaxed = true),
-            chatEventBus = ChatEventBus(repo, sessionManager, busScope, Dispatchers.Unconfined),
-            draftStore = draftStore,
-            currentConvoTracker = CurrentConvoTracker(),
-            atProtoClient = atProtoClient,
-            savedStateHandle = SavedStateHandle(mapOf("convoId" to "convo-1")),
-        )
+        val vm =
+            BskyConversationViewModel(
+                repository = repo,
+                moderationRepository = mockk(relaxed = true),
+                profileRepository = profileRepository,
+                postLookupRepository = mockk<PostLookupRepository>(relaxed = true),
+                chatEventBus = ChatEventBus(repo, sessionManager, busScope, Dispatchers.Unconfined),
+                draftStore = draftStore,
+                currentConvoTracker = CurrentConvoTracker(),
+                atProtoClient = atProtoClient,
+                savedStateHandle = SavedStateHandle(mapOf("convoId" to "convo-1")),
+            )
 
         composeRule.setContent {
             CompositionLocalProvider(LocalChatCompositionProbe provides probe) {
@@ -143,41 +147,44 @@ class ChatComposerRecompositionTest {
     fun `typing in the MLS conversation composer recomposes neither the screen root nor message rows`() {
         val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
         val sessionManager: SessionManager = mockk(relaxed = true)
-        every { sessionManager.getSession() } returns mockk(relaxed = true) {
-            every { did } returns "did:plc:me"
-        }
+        every { sessionManager.getSession() } returns
+            mockk(relaxed = true) {
+                every { did } returns "did:plc:me"
+            }
         every { mlsSdkManager.observeConversation(any()) } returns emptyFlow()
         every { mlsSdkManager.observeReactions(any()) } returns emptyFlow()
         every { mlsSdkManager.getConversationSnapshot(any()) } returns null
-        every { mlsSdkManager.observeMessages(any()) } returns flowOf(
-            (1..15).map { i ->
-                MessageEntity(
-                    messageID = "m$i",
-                    currentUserDID = "did:plc:me",
-                    conversationID = "convo-1",
-                    senderDID = if (i % 2 == 0) "did:plc:me" else "did:plc:other",
-                    plaintext = "message $i",
-                    sentAt = Date(1_700_000_000_000L + i * 1_000L),
-                    epoch = 1L,
-                    sequenceNumber = i.toLong(),
-                )
-            },
-        )
+        every { mlsSdkManager.observeMessages(any()) } returns
+            flowOf(
+                (1..15).map { i ->
+                    MessageEntity(
+                        messageID = "m$i",
+                        currentUserDID = "did:plc:me",
+                        conversationID = "convo-1",
+                        senderDID = if (i % 2 == 0) "did:plc:me" else "did:plc:other",
+                        plaintext = "message $i",
+                        sentAt = Date(1_700_000_000_000L + i * 1_000L),
+                        epoch = 1L,
+                        sequenceNumber = i.toLong(),
+                    )
+                },
+            )
         val draftStore = MessageDraftStore()
-        val vm = ConversationDetailViewModel(
-            savedStateHandle = SavedStateHandle(mapOf("conversationId" to "convo-1")),
-            mlsSdkManager = mlsSdkManager,
-            sessionManager = sessionManager,
-            messageProcessor = mockk<MLSMessageProcessor>(relaxed = true),
-            mlsClient = mockk<MLSClient>(relaxed = true),
-            mlsImageSender = mockk<MLSImageSender>(relaxed = true),
-            mlsImageCache = mockk<MLSImageCache>(relaxed = true),
-            blockCoordinator = mockk<MLSBlockCoordinator>(relaxed = true),
-            moderationRepository = mockk<ModerationRepository>(relaxed = true),
-            ioDispatcher = Dispatchers.Unconfined,
-            applicationScope = busScope,
-            draftStore = draftStore,
-        )
+        val vm =
+            ConversationDetailViewModel(
+                savedStateHandle = SavedStateHandle(mapOf("conversationId" to "convo-1")),
+                mlsSdkManager = mlsSdkManager,
+                sessionManager = sessionManager,
+                messageProcessor = mockk<MLSMessageProcessor>(relaxed = true),
+                mlsClient = mockk<MLSClient>(relaxed = true),
+                mlsImageSender = mockk<MLSImageSender>(relaxed = true),
+                mlsImageCache = mockk<MLSImageCache>(relaxed = true),
+                blockCoordinator = mockk<MLSBlockCoordinator>(relaxed = true),
+                moderationRepository = mockk<ModerationRepository>(relaxed = true),
+                ioDispatcher = Dispatchers.Unconfined,
+                applicationScope = busScope,
+                draftStore = draftStore,
+            )
 
         composeRule.setContent {
             CompositionLocalProvider(LocalChatCompositionProbe provides probe) {

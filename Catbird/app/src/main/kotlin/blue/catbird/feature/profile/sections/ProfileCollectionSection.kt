@@ -50,9 +50,10 @@ internal fun <T> ProfileCollectionSection(
 ) {
     if (isLoading && items.isEmpty()) {
         Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(32.dp),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(32.dp),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()
@@ -66,9 +67,10 @@ internal fun <T> ProfileCollectionSection(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items.forEach { item -> itemContent(item) }
@@ -93,35 +95,40 @@ internal fun ProfileCollectionCard(
     countIcon: ImageVector? = null,
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             verticalAlignment = Alignment.Top,
         ) {
             if (avatarUrl != null) {
                 AsyncImage(
                     model = avatarUrl,
                     contentDescription = title,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp)),
+                    modifier =
+                        Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp)),
                     contentScale = ContentScale.Crop,
                 )
             } else {
                 Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(badgeContainerColor),
+                    modifier =
+                        Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(badgeContainerColor),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -169,7 +176,10 @@ internal fun ProfileCollectionCard(
 }
 
 @Composable
-private fun ProfileCollectionCountPill(label: String, icon: ImageVector?) {
+private fun ProfileCollectionCountPill(
+    label: String,
+    icon: ImageVector?,
+) {
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,

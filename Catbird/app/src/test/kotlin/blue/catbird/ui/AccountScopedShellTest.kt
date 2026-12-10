@@ -40,11 +40,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class AccountScopedShellTest {
-
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    class ProbeVm(val handle: SavedStateHandle) : ViewModel() {
+    class ProbeVm(
+        val handle: SavedStateHandle,
+    ) : ViewModel() {
         var cleared = false
             private set
 
@@ -78,7 +79,12 @@ class AccountScopedShellTest {
                 val currentOwner = LocalViewModelStoreOwner.current
                 // Stand-ins for rememberNavController (remember) and saved tab state (rememberSaveable).
                 val rememberToken = remember { Any() }
-                val saveableToken = rememberSaveable { java.util.UUID.randomUUID().toString() }
+                val saveableToken =
+                    rememberSaveable {
+                        java.util.UUID
+                            .randomUUID()
+                            .toString()
+                    }
                 SideEffect {
                     vm = probe
                     owner = currentOwner

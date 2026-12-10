@@ -20,7 +20,6 @@ import org.junit.Test
 
 /** Server continuation (`moreReplies` / `moreParents`) and server threadgate/mute flags. */
 class ThreadContinuationTest {
-
     private fun item(
         name: String,
         depth: Int,
@@ -34,18 +33,20 @@ class ThreadContinuationTest {
         return ThreadItemV2(
             uri = uri,
             depth = depth,
-            post = AppBskyFeedDefsPostView(
-                uri = ATProtocolURI(uri),
-                cid = CID(recordFixtureCid(uri)),
-                author = AppBskyActorDefsProfileViewBasic(
-                    did = DID.parse(authorDid),
-                    handle = Handle("user.bsky.social"),
-                    viewer = AppBskyActorDefsViewerState(),
+            post =
+                AppBskyFeedDefsPostView(
+                    uri = ATProtocolURI(uri),
+                    cid = CID(recordFixtureCid(uri)),
+                    author =
+                        AppBskyActorDefsProfileViewBasic(
+                            did = DID.parse(authorDid),
+                            handle = Handle("user.bsky.social"),
+                            viewer = AppBskyActorDefsViewerState(),
+                        ),
+                    record = buildJsonObject {},
+                    indexedAt = ATProtocolDate("2026-01-01T00:00:00Z"),
+                    viewer = AppBskyFeedDefsViewerState(),
                 ),
-                record = buildJsonObject {},
-                indexedAt = ATProtocolDate("2026-01-01T00:00:00Z"),
-                viewer = AppBskyFeedDefsViewerState(),
-            ),
             moreReplies = moreReplies,
             moreParents = moreParents,
             hiddenByThreadgate = hiddenByThreadgate,
@@ -176,11 +177,12 @@ class ThreadContinuationTest {
         val a = item("a", 1, hiddenByThreadgate = true)
         val b = item("b", 1, hiddenByThreadgate = true)
         val c = item("c", 1)
-        val result = effectiveThreadgateHidden(
-            items = listOf(a, b, c),
-            locallyHidden = setOf(c.uri),
-            locallyUnhidden = setOf(b.uri),
-        )
+        val result =
+            effectiveThreadgateHidden(
+                items = listOf(a, b, c),
+                locallyHidden = setOf(c.uri),
+                locallyUnhidden = setOf(b.uri),
+            )
         assertEquals(setOf(a.uri, c.uri), result)
     }
 

@@ -87,9 +87,10 @@ fun AppearanceSettingsScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
             contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -104,9 +105,10 @@ fun AppearanceSettingsScreen(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                     ) {
                         Column {
                             ThemeOptionRow(
@@ -146,9 +148,10 @@ fun AppearanceSettingsScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
                         ) {
                             Column {
                                 ThemeOptionRow(
@@ -181,9 +184,10 @@ fun AppearanceSettingsScreen(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                     ) {
                         Column {
                             ThemeOptionRow(
@@ -209,22 +213,24 @@ fun AppearanceSettingsScreen(
             // Accent Color
             item {
                 val context = LocalContext.current
-                val (dynamicSwatchColor, dynamicCheckTint) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val scheme = dynamicLightColorScheme(context)
-                    scheme.primary to scheme.onPrimary
-                } else {
-                    BrandConstants.CatbirdAccentText to BrandConstants.CatbirdOnAccentLight
-                }
-                val brandColors = listOf(
-                    Triple("dynamic", dynamicSwatchColor, dynamicCheckTint to "Dynamic (Material You)"),
-                    Triple("catbird", AccentColor.Catbird.seed, AccentColor.Catbird.onAccentLight to "Catbird Blue"),
-                    Triple("twilight", AccentColor.Twilight.seed, AccentColor.Twilight.onAccentLight to "Twilight Indigo"),
-                    Triple("lavender", AccentColor.Lavender.seed, AccentColor.Lavender.onAccentLight to "Lavender Purple"),
-                    Triple("aurora", AccentColor.Aurora.seed, AccentColor.Aurora.onAccentLight to "Aurora Teal"),
-                    Triple("sunrise", AccentColor.Sunrise.seed, AccentColor.Sunrise.onAccentLight to "Sunrise Orange"),
-                    Triple("dusk", AccentColor.Dusk.seed, AccentColor.Dusk.onAccentLight to "Dusk Rose"),
-                    Triple("midnight", AccentColor.Midnight.seed, AccentColor.Midnight.onAccentLight to "Midnight Slate"),
-                )
+                val (dynamicSwatchColor, dynamicCheckTint) =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val scheme = dynamicLightColorScheme(context)
+                        scheme.primary to scheme.onPrimary
+                    } else {
+                        BrandConstants.CatbirdAccentText to BrandConstants.CatbirdOnAccentLight
+                    }
+                val brandColors =
+                    listOf(
+                        Triple("dynamic", dynamicSwatchColor, dynamicCheckTint to "Dynamic (Material You)"),
+                        Triple("catbird", AccentColor.Catbird.seed, AccentColor.Catbird.onAccentLight to "Catbird Blue"),
+                        Triple("twilight", AccentColor.Twilight.seed, AccentColor.Twilight.onAccentLight to "Twilight Indigo"),
+                        Triple("lavender", AccentColor.Lavender.seed, AccentColor.Lavender.onAccentLight to "Lavender Purple"),
+                        Triple("aurora", AccentColor.Aurora.seed, AccentColor.Aurora.onAccentLight to "Aurora Teal"),
+                        Triple("sunrise", AccentColor.Sunrise.seed, AccentColor.Sunrise.onAccentLight to "Sunrise Orange"),
+                        Triple("dusk", AccentColor.Dusk.seed, AccentColor.Dusk.onAccentLight to "Dusk Rose"),
+                        Triple("midnight", AccentColor.Midnight.seed, AccentColor.Midnight.onAccentLight to "Midnight Slate"),
+                    )
 
                 Column {
                     SettingsSectionHeader(
@@ -235,9 +241,10 @@ fun AppearanceSettingsScreen(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                     ) {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -246,36 +253,37 @@ fun AppearanceSettingsScreen(
                         ) {
                             items(brandColors, key = { it.first }) { (key, color, meta) ->
                                 val (checkTint, name) = meta
-                                val isSelected = when (val choice = uiState.accentColor) {
-                                    is AccentChoice.Dynamic -> key == "dynamic"
-                                    is AccentChoice.Brand -> {
-                                        choice.tokenKey == key ||
-                                            (choice.tokenKey == "blue" && key == "catbird") ||
-                                            (choice.tokenKey == "indigo" && key == "twilight") ||
-                                            (choice.tokenKey == "purple" && key == "lavender") ||
-                                            (choice.tokenKey == "teal" && key == "aurora") ||
-                                            (choice.tokenKey == "orange" && key == "sunrise") ||
-                                            (choice.tokenKey == "pink" && key == "dusk")
+                                val isSelected =
+                                    when (val choice = uiState.accentColor) {
+                                        is AccentChoice.Dynamic -> key == "dynamic"
+                                        is AccentChoice.Brand -> {
+                                            choice.tokenKey == key ||
+                                                (choice.tokenKey == "blue" && key == "catbird") ||
+                                                (choice.tokenKey == "indigo" && key == "twilight") ||
+                                                (choice.tokenKey == "purple" && key == "lavender") ||
+                                                (choice.tokenKey == "teal" && key == "aurora") ||
+                                                (choice.tokenKey == "orange" && key == "sunrise") ||
+                                                (choice.tokenKey == "pink" && key == "dusk")
+                                        }
                                     }
-                                }
 
                                 Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(if (isSelected) RoundedCornerShape(14.dp) else CircleShape)
-                                        .background(color)
-                                        .border(
-                                            width = if (isSelected) 2.5.dp else 1.dp,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
-                                            shape = if (isSelected) RoundedCornerShape(14.dp) else CircleShape,
-                                        )
-                                        .clickable {
-                                            if (key == "dynamic") {
-                                                viewModel.setAccentColor(AccentChoice.Dynamic)
-                                            } else {
-                                                viewModel.setAccentColor(AccentChoice.Brand(key))
-                                            }
-                                        },
+                                    modifier =
+                                        Modifier
+                                            .size(44.dp)
+                                            .clip(if (isSelected) RoundedCornerShape(14.dp) else CircleShape)
+                                            .background(color)
+                                            .border(
+                                                width = if (isSelected) 2.5.dp else 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                                                shape = if (isSelected) RoundedCornerShape(14.dp) else CircleShape,
+                                            ).clickable {
+                                                if (key == "dynamic") {
+                                                    viewModel.setAccentColor(AccentChoice.Dynamic)
+                                                } else {
+                                                    viewModel.setAccentColor(AccentChoice.Brand(key))
+                                                }
+                                            },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (isSelected) {
@@ -304,21 +312,24 @@ fun AppearanceSettingsScreen(
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                     ) {
                         Column {
                             TextSize.entries.forEachIndexed { index, size ->
                                 val selected = uiState.textSize == size
                                 ListItem(
-                                    colors = ListItemDefaults.colors(
-                                        containerColor = if (selected) {
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                                        } else {
-                                            Color.Transparent
-                                        }
-                                    ),
+                                    colors =
+                                        ListItemDefaults.colors(
+                                            containerColor =
+                                                if (selected) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                                                } else {
+                                                    Color.Transparent
+                                                },
+                                        ),
                                     headlineContent = {
                                         Text(
                                             text = size.label,
@@ -352,21 +363,24 @@ fun AppearanceSettingsScreen(
                         padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
                     )
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    modifier =
+                                        Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -392,10 +406,11 @@ fun AppearanceSettingsScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            val previewText = rememberHighlightedPostText(
-                                "This is how post text will look with your current theme, font, and text size settings in @catbird.blue #Material3Expressive",
-                                interactive = false,
-                            )
+                            val previewText =
+                                rememberHighlightedPostText(
+                                    "This is how post text will look with your current theme, font, and text size settings in @catbird.blue #Material3Expressive",
+                                    interactive = false,
+                                )
                             Text(
                                 text = previewText,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -417,13 +432,15 @@ private fun ThemeOptionRow(
     specimenFontFamily: FontFamily? = null,
 ) {
     ListItem(
-        colors = ListItemDefaults.colors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-            } else {
-                Color.Transparent
-            }
-        ),
+        colors =
+            ListItemDefaults.colors(
+                containerColor =
+                    if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                    } else {
+                        Color.Transparent
+                    },
+            ),
         headlineContent = {
             Text(
                 text = title,
@@ -455,4 +472,3 @@ private fun GroupDivider() {
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
     )
 }
-

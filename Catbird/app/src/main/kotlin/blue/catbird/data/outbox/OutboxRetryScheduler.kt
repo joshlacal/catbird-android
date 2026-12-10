@@ -17,10 +17,12 @@ fun interface OutboxRetryScheduler {
 }
 
 @Singleton
-class WorkManagerOutboxRetryScheduler @Inject constructor(
-    @ApplicationContext private val context: Context,
-) : OutboxRetryScheduler {
-    override fun scheduleDrain(delayMs: Long) {
-        OutboxDrainWorker.enqueue(WorkManager.getInstance(context), delayMs)
+class WorkManagerOutboxRetryScheduler
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+    ) : OutboxRetryScheduler {
+        override fun scheduleDrain(delayMs: Long) {
+            OutboxDrainWorker.enqueue(WorkManager.getInstance(context), delayMs)
+        }
     }
-}

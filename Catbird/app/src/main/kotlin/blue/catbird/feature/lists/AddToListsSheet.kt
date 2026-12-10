@@ -72,11 +72,12 @@ fun AddToListsSheet(
                 checked = row.isMember,
                 onToggle = { viewModel.toggle(list.uri) },
                 cornerRadius = 16.dp,
-                containerColor = if (row.isMember) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
+                containerColor =
+                    if (row.isMember) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
                 titleWeight = FontWeight.Medium,
             ) {
                 ListBadge(list)
@@ -90,7 +91,7 @@ fun AddToListsSheet(
             onSubmit = { _, _, _, _, _ ->
                 showCreateSheet = false
                 viewModel.loadLists()
-            }
+            },
         )
     }
 }
@@ -101,23 +102,24 @@ private fun ListBadge(list: AppList) {
         AsyncImage(
             model = list.avatarUrl,
             contentDescription = list.name,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(10.dp)),
-            contentScale = ContentScale.Crop
+            modifier =
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp)),
+            contentScale = ContentScale.Crop,
         )
     } else {
         val isModList = list.purpose == ListPurpose.MOD_LIST
         Surface(
             modifier = Modifier.size(40.dp),
             shape = RoundedCornerShape(10.dp),
-            color = if (isModList) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
+            color = if (isModList) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
         ) {
             Icon(
                 imageVector = if (isModList) Icons.Default.Shield else Icons.AutoMirrored.Filled.List,
                 contentDescription = null,
                 modifier = Modifier.padding(10.dp),
-                tint = if (isModList) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                tint = if (isModList) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
     }

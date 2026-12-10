@@ -24,8 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
-import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
@@ -37,7 +35,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.PushPin
@@ -87,9 +84,10 @@ import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
-import blue.catbird.ui.components.PostCardData
 import blue.catbird.ui.components.rememberHighlightedPostText
 import coil3.compose.AsyncImage
 
@@ -154,7 +152,7 @@ fun ListDetailScreen(
                                 Icon(
                                     imageVector = if (state.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                                     contentDescription = if (state.isPinned) "Unpin" else "Pin to home",
-                                    tint = if (state.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    tint = if (state.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -166,7 +164,7 @@ fun ListDetailScreen(
                                     OutlinedButton(
                                         onClick = { showSubscribeMenu = true },
                                         shape = CircleShape,
-                                        modifier = Modifier.padding(end = 4.dp)
+                                        modifier = Modifier.padding(end = 4.dp),
                                     ) {
                                         Text("Subscribe")
                                     }
@@ -182,7 +180,7 @@ fun ListDetailScreen(
                                             onClick = {
                                                 showSubscribeMenu = false
                                                 showMuteConfirmDialog = true
-                                            }
+                                            },
                                         )
                                         DropdownMenuItem(
                                             text = { Text("Block accounts") },
@@ -190,7 +188,7 @@ fun ListDetailScreen(
                                             onClick = {
                                                 showSubscribeMenu = false
                                                 showBlockConfirmDialog = true
-                                            }
+                                            },
                                         )
                                     }
                                 }
@@ -199,7 +197,7 @@ fun ListDetailScreen(
                                     OutlinedButton(
                                         onClick = { viewModel.toggleMute() },
                                         shape = CircleShape,
-                                        modifier = Modifier.padding(end = 4.dp)
+                                        modifier = Modifier.padding(end = 4.dp),
                                     ) {
                                         Text("Unmute")
                                     }
@@ -208,7 +206,7 @@ fun ListDetailScreen(
                                     OutlinedButton(
                                         onClick = { viewModel.toggleBlock() },
                                         shape = CircleShape,
-                                        modifier = Modifier.padding(end = 4.dp)
+                                        modifier = Modifier.padding(end = 4.dp),
                                     ) {
                                         Text("Unblock")
                                     }
@@ -234,12 +232,13 @@ fun ListDetailScreen(
                                         showOverflowMenu = false
                                         val rkey = state.list.uri.substringAfterLast("/")
                                         val shareUrl = "https://bsky.app/profile/${state.list.creator.did}/lists/$rkey"
-                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, shareUrl)
-                                        }
+                                        val intent =
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, shareUrl)
+                                            }
                                         context.startActivity(Intent.createChooser(intent, "Share List"))
-                                    }
+                                    },
                                 )
 
                                 if (state.savedFeedId != null) {
@@ -248,7 +247,7 @@ fun ListDetailScreen(
                                         onClick = {
                                             showOverflowMenu = false
                                             viewModel.removeFromSavedFeeds()
-                                        }
+                                        },
                                     )
                                 }
 
@@ -259,15 +258,21 @@ fun ListDetailScreen(
                                         onClick = {
                                             showOverflowMenu = false
                                             showEditSheet = true
-                                        }
+                                        },
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Delete list", color = MaterialTheme.colorScheme.error) },
-                                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
                                         onClick = {
                                             showOverflowMenu = false
                                             showDeleteDialog = true
-                                        }
+                                        },
                                     )
                                 } else {
                                     DropdownMenuItem(
@@ -276,13 +281,13 @@ fun ListDetailScreen(
                                         onClick = {
                                             showOverflowMenu = false
                                             showReportSheet = true
-                                        }
+                                        },
                                     )
                                 }
                             }
                         }
                     }
-                }
+                },
             )
         },
         floatingActionButton = {
@@ -295,34 +300,36 @@ fun ListDetailScreen(
                     Icon(Icons.Default.Add, contentDescription = "Create Post")
                 }
             }
-        }
+        },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             when (val state = uiState) {
                 is ListDetailUiState.Loading -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator()
                     }
                 }
                 is ListDetailUiState.Error -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
                         verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
                             text = state.message,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge
+                            style = MaterialTheme.typography.bodyLarge,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         TextButton(onClick = { viewModel.loadList() }) {
@@ -341,7 +348,7 @@ fun ListDetailScreen(
                             onShowAnyway = { viewModel.showAnyway() },
                             onRemoveFromSavedFeeds = { viewModel.removeFromSavedFeeds() },
                             onUnsubscribe = { viewModel.unsubscribe() },
-                            onBack = onBack
+                            onBack = onBack,
                         )
                     } else if (state.list.purpose == ListPurpose.CURATE_LIST) {
                         // Curate list: Tabs for Posts and People
@@ -360,7 +367,7 @@ fun ListDetailScreen(
                             onLoadMoreMembers = { viewModel.loadMoreMembers() },
                             onRemoveMember = { viewModel.removeMember(it) },
                             onOpenAddMember = { showAddMemberDialog = true },
-                            onNavigateToProfile = onNavigateToProfile
+                            onNavigateToProfile = onNavigateToProfile,
                         )
                     } else {
                         // Moderation / Reference list: About layout
@@ -370,7 +377,7 @@ fun ListDetailScreen(
                             onLoadMoreMembers = { viewModel.loadMoreMembers() },
                             onRemoveMember = { viewModel.removeMember(it) },
                             onOpenAddMember = { showAddMemberDialog = true },
-                            onNavigateToProfile = onNavigateToProfile
+                            onNavigateToProfile = onNavigateToProfile,
                         )
                     }
                 }
@@ -388,7 +395,7 @@ fun ListDetailScreen(
                     onClick = {
                         showDeleteDialog = false
                         viewModel.deleteList(onSuccess = onBack)
-                    }
+                    },
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
@@ -397,7 +404,7 @@ fun ListDetailScreen(
                 TextButton(onClick = { showDeleteDialog = false }) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
@@ -411,7 +418,7 @@ fun ListDetailScreen(
                     onClick = {
                         showMuteConfirmDialog = false
                         viewModel.toggleMute()
-                    }
+                    },
                 ) {
                     Text("Mute")
                 }
@@ -420,7 +427,7 @@ fun ListDetailScreen(
                 TextButton(onClick = { showMuteConfirmDialog = false }) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
@@ -431,9 +438,10 @@ fun ListDetailScreen(
             title = { Text("Block accounts on this list?") },
             text = {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
                 ) {
                     Text("Blocking is public. Accounts on this list won't be able to view your posts or interact with you.")
                 }
@@ -443,7 +451,7 @@ fun ListDetailScreen(
                     onClick = {
                         showBlockConfirmDialog = false
                         viewModel.toggleBlock()
-                    }
+                    },
                 ) {
                     Text("Block", color = MaterialTheme.colorScheme.error)
                 }
@@ -452,7 +460,7 @@ fun ListDetailScreen(
                 TextButton(onClick = { showBlockConfirmDialog = false }) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
@@ -470,7 +478,7 @@ fun ListDetailScreen(
                 onDismiss = {
                     showAddMemberDialog = false
                     viewModel.updateSearchQuery("")
-                }
+                },
             )
         }
     }
@@ -480,7 +488,7 @@ fun ListDetailScreen(
         if (state != null) {
             ReportSheet(
                 subject = ReportSubject.Record(uri = state.list.uri, cid = state.list.cid),
-                onDismiss = { showReportSheet = false }
+                onDismiss = { showReportSheet = false },
             )
         }
     }
@@ -500,9 +508,9 @@ fun ListDetailScreen(
                         avatar = avatarBytes,
                         clearAvatar = clearAvatar,
                         onSuccess = { showEditSheet = false },
-                        onFailure = { showEditSheet = false }
+                        onFailure = { showEditSheet = false },
                     )
-                }
+                },
             )
         }
     }
@@ -533,7 +541,10 @@ private fun CurateListContent(
     val shouldLoadMoreFeed by remember {
         derivedStateOf {
             val totalItems = feedListState.layoutInfo.totalItemsCount
-            val lastVisible = feedListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val lastVisible =
+                feedListState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             totalItems > 0 && lastVisible >= totalItems - 5
         }
     }
@@ -544,7 +555,10 @@ private fun CurateListContent(
     val shouldLoadMoreMembers by remember {
         derivedStateOf {
             val totalItems = membersListState.layoutInfo.totalItemsCount
-            val lastVisible = membersListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val lastVisible =
+                membersListState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             totalItems > 0 && lastVisible >= totalItems - 5
         }
     }
@@ -556,9 +570,10 @@ private fun CurateListContent(
         ListHeader(list = state.list, onCreatorClick = { onNavigateToProfile(state.list.creator.did) })
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf(
@@ -568,15 +583,17 @@ private fun CurateListContent(
                 val isSelected = state.selectedTab == tab
                 Surface(
                     shape = CircleShape,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .clickable { onSelectTab(tab) },
+                    color =
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .clickable { onSelectTab(tab) },
                 ) {
                     Box(
                         modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
@@ -586,11 +603,12 @@ private fun CurateListContent(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                         )
                     }
                 }
@@ -600,16 +618,17 @@ private fun CurateListContent(
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
         ) {
             when (state.selectedTab) {
                 ListDetailTab.POSTS -> {
                     if (state.feedPosts.isEmpty() && !state.isFeedLoading) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
@@ -619,7 +638,7 @@ private fun CurateListContent(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier.padding(32.dp)
+                                    modifier = Modifier.padding(32.dp),
                                 ) {
                                     Text(
                                         text = "No posts yet",
@@ -630,7 +649,7 @@ private fun CurateListContent(
                                     Text(
                                         text = if (state.isOwner) "Add people to your list to see posts in this feed." else "This list has no posts yet.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     if (state.isOwner) {
                                         Spacer(modifier = Modifier.height(16.dp))
@@ -648,7 +667,7 @@ private fun CurateListContent(
                         LazyColumn(
                             state = feedListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 80.dp)
+                            contentPadding = PaddingValues(bottom = 80.dp),
                         ) {
                             items(state.feedPosts, key = { it.uri }) { post ->
                                 PostCard(
@@ -671,14 +690,14 @@ private fun CurateListContent(
                         state = membersListState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (state.isOwner) {
                             item(key = "add_people_button") {
                                 OutlinedButton(
                                     onClick = onOpenAddMember,
                                     shape = CircleShape,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Icon(Icons.Default.PersonAdd, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -692,7 +711,7 @@ private fun CurateListContent(
                                 member = member,
                                 isOwner = state.isOwner,
                                 onMemberClick = { onNavigateToProfile(member.did) },
-                                onRemoveClick = { onRemoveMember(member.itemUri) }
+                                onRemoveClick = { onRemoveMember(member.itemUri) },
                             )
                         }
                     }
@@ -717,7 +736,10 @@ private fun ModListAboutContent(
     val shouldLoadMoreMembers by remember {
         derivedStateOf {
             val totalItems = membersListState.layoutInfo.totalItemsCount
-            val lastVisible = membersListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val lastVisible =
+                membersListState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             totalItems > 0 && lastVisible >= totalItems - 5
         }
     }
@@ -728,13 +750,13 @@ private fun ModListAboutContent(
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
             state = membersListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "list_header") {
                 ListHeader(list = state.list, onCreatorClick = { onNavigateToProfile(state.list.creator.did) })
@@ -745,7 +767,7 @@ private fun ModListAboutContent(
                     OutlinedButton(
                         onClick = onOpenAddMember,
                         shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(Icons.Default.PersonAdd, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -759,7 +781,7 @@ private fun ModListAboutContent(
                     text = "Accounts on this list (${state.list.memberCount})",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 )
             }
 
@@ -768,7 +790,7 @@ private fun ModListAboutContent(
                     member = member,
                     isOwner = state.isOwner,
                     onMemberClick = { onNavigateToProfile(member.did) },
-                    onRemoveClick = { onRemoveMember(member.itemUri) }
+                    onRemoveClick = { onRemoveMember(member.itemUri) },
                 )
             }
         }
@@ -782,38 +804,55 @@ private fun ListHeader(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.Top
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            verticalAlignment = Alignment.Top,
         ) {
             if (list.avatarUrl != null) {
                 AsyncImage(
                     model = list.avatarUrl,
                     contentDescription = list.name,
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop
+                    modifier =
+                        Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(16.dp)),
+                    contentScale = ContentScale.Crop,
                 )
             } else {
                 Surface(
                     modifier = Modifier.size(64.dp),
                     shape = RoundedCornerShape(16.dp),
-                    color = if (list.purpose == ListPurpose.MOD_LIST) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
+                    color =
+                        if (list.purpose ==
+                            ListPurpose.MOD_LIST
+                        ) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        },
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.List,
                         contentDescription = null,
                         modifier = Modifier.padding(16.dp),
-                        tint = if (list.purpose == ListPurpose.MOD_LIST) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                        tint =
+                            if (list.purpose ==
+                                ListPurpose.MOD_LIST
+                            ) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
                     )
                 }
             }
@@ -824,20 +863,20 @@ private fun ListHeader(
                 Text(
                     text = list.name,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = "by @${list.creator.handle}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(onClick = onCreatorClick)
+                    modifier = Modifier.clickable(onClick = onCreatorClick),
                 )
                 if (!list.description.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = rememberHighlightedPostText(list.description),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -854,26 +893,29 @@ private fun MemberCard(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onMemberClick),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onMemberClick),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AvatarImage(
                 avatarUrl = member.avatarUrl,
                 displayName = member.displayName ?: member.handle,
                 contentDescription = member.displayName ?: member.handle,
-                size = 44.dp
+                size = 44.dp,
             )
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -884,14 +926,14 @@ private fun MemberCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "@${member.handle}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -900,7 +942,7 @@ private fun MemberCard(
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Remove from list",
-                        tint = MaterialTheme.colorScheme.error
+                        tint = MaterialTheme.colorScheme.error,
                     )
                 }
             }
@@ -925,10 +967,11 @@ private fun ListAddRemoveMemberDialog(
         title = { Text("Add People to List") },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .imePadding()
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .imePadding(),
             ) {
                 OutlinedTextField(
                     value = searchQuery,
@@ -936,7 +979,7 @@ private fun ListAddRemoveMemberDialog(
                     label = { Text("Search users") },
                     placeholder = { Text("Username or handle") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 if (errorMessage != null) {
@@ -944,7 +987,7 @@ private fun ListAddRemoveMemberDialog(
                     Text(
                         text = errorMessage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
 
@@ -953,27 +996,28 @@ private fun ListAddRemoveMemberDialog(
                 if (isSearching) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(28.dp))
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         items(searchResults, key = { it.did }) { profile ->
                             val isAlreadyMember = profile.did in existingMemberDids
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 AvatarImage(
                                     avatarUrl = profile.avatarUrl,
                                     contentDescription = profile.displayName ?: profile.handle,
-                                    size = 36.dp
+                                    size = 36.dp,
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -982,14 +1026,14 @@ private fun ListAddRemoveMemberDialog(
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = "@${profile.handle}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 if (isAlreadyMember) {
@@ -997,12 +1041,12 @@ private fun ListAddRemoveMemberDialog(
                                         text = "Added",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(end = 8.dp)
+                                        modifier = Modifier.padding(end = 8.dp),
                                     )
                                 } else {
                                     Button(
                                         onClick = { onAddMember(profile.did) },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     ) {
                                         Text("Add")
                                     }
@@ -1017,6 +1061,6 @@ private fun ListAddRemoveMemberDialog(
             TextButton(onClick = onDismiss) {
                 Text("Done")
             }
-        }
+        },
     )
 }

@@ -21,32 +21,35 @@ internal const val DM_FACET_DETECT_TIMEOUT_MS = 3_000L
 internal fun AppBskyRichtextFacet.toDomainFacet(): RichTextFacet? {
     val start = index.byteStart.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: return null
     val end = index.byteEnd.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: return null
-    val feature = features.firstNotNullOfOrNull { union ->
-        when (union) {
-            is AppBskyRichtextFacetFeaturesUnion.Mention -> FacetFeature.Mention(union.value.did.toString())
-            is AppBskyRichtextFacetFeaturesUnion.Link -> FacetFeature.Link(union.value.uri.toString())
-            is AppBskyRichtextFacetFeaturesUnion.Tag -> FacetFeature.Hashtag(union.value.tag)
-            is AppBskyRichtextFacetFeaturesUnion.Unexpected -> null
-        }
-    } ?: return null
+    val feature =
+        features.firstNotNullOfOrNull { union ->
+            when (union) {
+                is AppBskyRichtextFacetFeaturesUnion.Mention -> FacetFeature.Mention(union.value.did.toString())
+                is AppBskyRichtextFacetFeaturesUnion.Link -> FacetFeature.Link(union.value.uri.toString())
+                is AppBskyRichtextFacetFeaturesUnion.Tag -> FacetFeature.Hashtag(union.value.tag)
+                is AppBskyRichtextFacetFeaturesUnion.Unexpected -> null
+            }
+        } ?: return null
     return RichTextFacet(start, end, feature)
 }
 
 /** Lexicon facet for sending; null when a DID or URI does not parse (or a mention is unresolved). */
-internal fun RichTextFacet.toLexiconFacet(): AppBskyRichtextFacet? = runCatching {
-    val union = when (val f = feature) {
-        is FacetFeature.Mention -> {
-            if (f.did.isBlank()) return null
-            AppBskyRichtextFacetFeaturesUnion.Mention(AppBskyRichtextFacetMention(did = DID.parse(f.did)))
-        }
-        is FacetFeature.Link -> AppBskyRichtextFacetFeaturesUnion.Link(AppBskyRichtextFacetLink(uri = URI.parse(f.uri)))
-        is FacetFeature.Hashtag -> AppBskyRichtextFacetFeaturesUnion.Tag(AppBskyRichtextFacetTag(tag = f.tag))
-    }
-    AppBskyRichtextFacet(
-        index = AppBskyRichtextFacetByteSlice(byteStart = byteStart.toLong(), byteEnd = byteEnd.toLong()),
-        features = listOf(union),
-    )
-}.getOrNull()
+internal fun RichTextFacet.toLexiconFacet(): AppBskyRichtextFacet? =
+    runCatching {
+        val union =
+            when (val f = feature) {
+                is FacetFeature.Mention -> {
+                    if (f.did.isBlank()) return null
+                    AppBskyRichtextFacetFeaturesUnion.Mention(AppBskyRichtextFacetMention(did = DID.parse(f.did)))
+                }
+                is FacetFeature.Link -> AppBskyRichtextFacetFeaturesUnion.Link(AppBskyRichtextFacetLink(uri = URI.parse(f.uri)))
+                is FacetFeature.Hashtag -> AppBskyRichtextFacetFeaturesUnion.Tag(AppBskyRichtextFacetTag(tag = f.tag))
+            }
+        AppBskyRichtextFacet(
+            index = AppBskyRichtextFacetByteSlice(byteStart = byteStart.toLong(), byteEnd = byteEnd.toLong()),
+            features = listOf(union),
+        )
+    }.getOrNull()
 
 /**
  * Facets (UTF-8 byte offsets) for an outgoing Bluesky DM (`chat.bsky.convo.defs#messageInput`).
@@ -61,14 +64,15 @@ internal suspend fun detectOutgoingDmFacets(
     timeoutMs: Long = DM_FACET_DETECT_TIMEOUT_MS,
 ): List<AppBskyRichtextFacet>? {
     if (text.isBlank()) return null
-    val facets = try {
-        withTimeoutOrNull(timeoutMs) { detect(text) }
-            ?: detectLocal(text).filter { it.feature !is FacetFeature.Mention }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Timber.w(e, "DM facet detection failed; sending without facets")
-        emptyList()
-    }
+    val facets =
+        try {
+            withTimeoutOrNull(timeoutMs) { detect(text) }
+                ?: detectLocal(text).filter { it.feature !is FacetFeature.Mention }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "DM facet detection failed; sending without facets")
+            emptyList()
+        }
     return facets.mapNotNull { it.toLexiconFacet() }.takeIf { it.isNotEmpty() }
 }

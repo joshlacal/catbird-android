@@ -6,7 +6,6 @@ import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.local.entities.OutboxEntity
 import blue.catbird.data.local.entities.OutboxStatus
 import blue.catbird.data.outbox.InteractionOutboxPayload
-import blue.catbird.data.outbox.MessageOutboxPayload
 import blue.catbird.data.outbox.PostOutboxPayload
 import blue.catbird.e2e.infra.E2EMockData
 import blue.catbird.e2e.infra.E2ETestContext
@@ -35,7 +34,6 @@ import java.nio.charset.StandardCharsets
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
 class Tier2Boundary01To04Test {
-
     private lateinit var testContext: E2ETestContext
 
     @Before
@@ -84,7 +82,10 @@ class Tier2Boundary01To04Test {
 
     @Test
     fun testB1_5_OAuthCallbackWithTamperedFragmentParameters() {
-        val tamperedUri = Uri.parse("https://catbird.blue/oauth/callback?code=valid48charslongstringabcdefghijklmnopqrstuvwxyz#access_token=injected")
+        val tamperedUri =
+            Uri.parse(
+                "https://catbird.blue/oauth/callback?code=valid48charslongstringabcdefghijklmnopqrstuvwxyz#access_token=injected",
+            )
         val result = DeepLinkHandler.parseUri(tamperedUri)
         assertNull("OAuth callback with fragment should be rejected", result.oauthCallbackUrl)
     }
@@ -114,28 +115,33 @@ class Tier2Boundary01To04Test {
     }
 
     @Test
-    fun testB2_3_SimultaneousTenantResolutionAcrossCoroutines() = runTest(testContext.testDispatcher) {
-        val jobs = (1..20).map { index ->
-            launch {
-                val did = "did:plc:tenant_$index"
-                val dbFile = testContext.databaseProvider.accountDbFile(did)
-                val key = testContext.keyStoreBridge.loadOrCreateDbKey(
-                    blue.catbird.mls.MlsSdkManager.accountDidHashHex(did)
-                )
-                assertNotNull(dbFile)
-                assertEquals(32, key.size)
-            }
+    fun testB2_3_SimultaneousTenantResolutionAcrossCoroutines() =
+        runTest(testContext.testDispatcher) {
+            val jobs =
+                (1..20).map { index ->
+                    launch {
+                        val did = "did:plc:tenant_$index"
+                        val dbFile = testContext.databaseProvider.accountDbFile(did)
+                        val key =
+                            testContext.keyStoreBridge.loadOrCreateDbKey(
+                                blue.catbird.mls.MlsSdkManager
+                                    .accountDidHashHex(did),
+                            )
+                        assertNotNull(dbFile)
+                        assertEquals(32, key.size)
+                    }
+                }
+            jobs.joinAll()
         }
-        jobs.joinAll()
-    }
 
     @Test
     fun testB2_4_ClearDatabaseDuringActiveLookup() {
         val did = "did:plc:transient"
-        val dbFile = testContext.databaseProvider.accountDbFile(did).apply {
-            parentFile?.mkdirs()
-            writeText("stub")
-        }
+        val dbFile =
+            testContext.databaseProvider.accountDbFile(did).apply {
+                parentFile?.mkdirs()
+                writeText("stub")
+            }
         assertTrue(dbFile.exists())
         testContext.databaseProvider.clearDatabase(did)
         val newDb = testContext.databaseProvider.accountDbFile(did)
@@ -156,90 +162,130 @@ class Tier2Boundary01To04Test {
     // ==========================================
 
     @Test
-    fun testB3_1_CorruptedJsonPayloadInDao() = runTest(testContext.testDispatcher) {
-        val corruptPayload = "{ INVALID JSON CONTENT !!!"
-        val corruptAction = OutboxEntity(
-            id = "corrupt_1",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.CREATE_POST,
-            payloadJson = corruptPayload,
-            createdAt = 100L,
-            scheduledAt = 100L,
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            lastAttemptAt = null,
-            idempotencyKey = "key_corrupt_1"
-        )
-        testContext.outboxDao.insertAction(corruptAction)
-        val stored = testContext.outboxDao.getActionById("corrupt_1")
-        assertNotNull("Corrupt entity should be persisted in Room", stored)
+    fun testB3_1_CorruptedJsonPayloadInDao() =
+        runTest(testContext.testDispatcher) {
+            val corruptPayload = "{ INVALID JSON CONTENT !!!"
+            val corruptAction =
+                OutboxEntity(
+                    id = "corrupt_1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.CREATE_POST,
+                    payloadJson = corruptPayload,
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    lastAttemptAt = null,
+                    idempotencyKey = "key_corrupt_1",
+                )
+            testContext.outboxDao.insertAction(corruptAction)
+            val stored = testContext.outboxDao.getActionById("corrupt_1")
+            assertNotNull("Corrupt entity should be persisted in Room", stored)
 
-        val deserializationResult = runCatching { testContext.json.decodeFromString<PostOutboxPayload>(corruptAction.payloadJson) }
-        assertTrue("Deserializing corrupt json payload must fail safely", deserializationResult.isFailure)
-    }
-
-    @Test
-    fun testB3_2_TerminalFailureOnAuthInvalidToken() = runTest(testContext.testDispatcher) {
-        coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.failure(
-            Exception("HTTP 401 Unauthorized: invalid_token")
-        )
-
-        val action = OutboxEntity(
-            id = "auth_fail",
-            ownerDid = "did:plc:alice",
-            actionType = OutboxActionType.CREATE_POST,
-            payloadJson = testContext.json.encodeToString(PostOutboxPayload("Test text")),
-            createdAt = 100L,
-            scheduledAt = 100L,
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            idempotencyKey = "k_auth"
-        )
-        testContext.outboxDao.insertAction(action)
-
-        val result = testContext.outboxManager.drainQueue("did:plc:alice")
-        advanceUntilIdle()
-
-        val stored = testContext.outboxDao.getActionById("auth_fail")
-        assertNotNull(stored)
-        assertEquals(OutboxStatus.FAILED_TERMINAL, stored!!.status)
-    }
-
-    @Test
-    fun testB3_3_MidDrainNetworkDisconnectAbortsRemaining() = runTest(testContext.testDispatcher) {
-        var callCount = 0
-        coEvery { testContext.postInteractionService.like(any(), any()) } answers {
-            callCount++
-            if (callCount == 2) {
-                testContext.networkMonitor.setOnline(false)
-            }
-            Result.success("at://like/$callCount")
+            val deserializationResult = runCatching { testContext.json.decodeFromString<PostOutboxPayload>(corruptAction.payloadJson) }
+            assertTrue("Deserializing corrupt json payload must fail safely", deserializationResult.isFailure)
         }
 
-        val action1 = OutboxEntity(id = "a1", ownerDid = "did:plc:alice", actionType = OutboxActionType.LIKE_POST, payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("p1", "c1")), createdAt = 100L, scheduledAt = 100L, status = OutboxStatus.PENDING, retryCount = 0, idempotencyKey = "k1")
-        val action2 = OutboxEntity(id = "a2", ownerDid = "did:plc:alice", actionType = OutboxActionType.LIKE_POST, payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("p2", "c2")), createdAt = 200L, scheduledAt = 200L, status = OutboxStatus.PENDING, retryCount = 0, idempotencyKey = "k2")
-        val action3 = OutboxEntity(id = "a3", ownerDid = "did:plc:alice", actionType = OutboxActionType.LIKE_POST, payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("p3", "c3")), createdAt = 300L, scheduledAt = 300L, status = OutboxStatus.PENDING, retryCount = 0, idempotencyKey = "k3")
+    @Test
+    fun testB3_2_TerminalFailureOnAuthInvalidToken() =
+        runTest(testContext.testDispatcher) {
+            coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns
+                Result.failure(
+                    Exception("HTTP 401 Unauthorized: invalid_token"),
+                )
 
-        testContext.outboxDao.insertAction(action1)
-        testContext.outboxDao.insertAction(action2)
-        testContext.outboxDao.insertAction(action3)
+            val action =
+                OutboxEntity(
+                    id = "auth_fail",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.CREATE_POST,
+                    payloadJson = testContext.json.encodeToString(PostOutboxPayload("Test text")),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    idempotencyKey = "k_auth",
+                )
+            testContext.outboxDao.insertAction(action)
 
-        val result = testContext.outboxManager.drainQueue("did:plc:alice")
-        advanceUntilIdle()
+            val result = testContext.outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
 
-        assertTrue("Should process at most 2 actions before halting due to network drop", result.totalProcessed <= 2)
-        assertNotNull("action3 should remain pending", testContext.outboxDao.getActionById("a3"))
-    }
+            val stored = testContext.outboxDao.getActionById("auth_fail")
+            assertNotNull(stored)
+            assertEquals(OutboxStatus.FAILED_TERMINAL, stored!!.status)
+        }
 
     @Test
-    fun testB3_4_DuplicateIdempotencyKeyCollisionHandling() = runTest(testContext.testDispatcher) {
-        val draft = E2EMockData.createDraftPost(text = "Idempotency test")
-        val id1 = testContext.outboxManager.enqueuePost(draft, "did:plc:alice")
-        val id2 = testContext.outboxManager.enqueuePost(draft, "did:plc:alice")
-        advanceUntilIdle()
+    fun testB3_3_MidDrainNetworkDisconnectAbortsRemaining() =
+        runTest(testContext.testDispatcher) {
+            var callCount = 0
+            coEvery { testContext.postInteractionService.like(any(), any()) } answers {
+                callCount++
+                if (callCount == 2) {
+                    testContext.networkMonitor.setOnline(false)
+                }
+                Result.success("at://like/$callCount")
+            }
 
-        assertNotEquals("Each enqueued mutation must receive a unique actionId", id1, id2)
-    }
+            val action1 =
+                OutboxEntity(
+                    id = "a1",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.LIKE_POST,
+                    payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("p1", "c1")),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    idempotencyKey = "k1",
+                )
+            val action2 =
+                OutboxEntity(
+                    id = "a2",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.LIKE_POST,
+                    payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("p2", "c2")),
+                    createdAt = 200L,
+                    scheduledAt = 200L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    idempotencyKey = "k2",
+                )
+            val action3 =
+                OutboxEntity(
+                    id = "a3",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.LIKE_POST,
+                    payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("p3", "c3")),
+                    createdAt = 300L,
+                    scheduledAt = 300L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    idempotencyKey = "k3",
+                )
+
+            testContext.outboxDao.insertAction(action1)
+            testContext.outboxDao.insertAction(action2)
+            testContext.outboxDao.insertAction(action3)
+
+            val result = testContext.outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
+
+            assertTrue("Should process at most 2 actions before halting due to network drop", result.totalProcessed <= 2)
+            assertNotNull("action3 should remain pending", testContext.outboxDao.getActionById("a3"))
+        }
+
+    @Test
+    fun testB3_4_DuplicateIdempotencyKeyCollisionHandling() =
+        runTest(testContext.testDispatcher) {
+            val draft = E2EMockData.createDraftPost(text = "Idempotency test")
+            val id1 = testContext.outboxManager.enqueuePost(draft, "did:plc:alice")
+            val id2 = testContext.outboxManager.enqueuePost(draft, "did:plc:alice")
+            advanceUntilIdle()
+
+            assertNotEquals("Each enqueued mutation must receive a unique actionId", id1, id2)
+        }
 
     @Test
     fun testB3_5_OutboxExponentialBackoffUpperBound() {
@@ -264,48 +310,55 @@ class Tier2Boundary01To04Test {
     // ==========================================
 
     @Test
-    fun testB4_1_HighConcurrencyOutboxInsertion50Coroutines() = runTest(testContext.testDispatcher) {
-        testContext.networkMonitor.setOnline(false)
-        val jobs = (1..50).map { i ->
-            launch {
-                val draft = E2EMockData.createDraftPost(text = "Concurrent post $i")
-                testContext.outboxManager.enqueuePost(draft, "did:plc:alice")
-            }
+    fun testB4_1_HighConcurrencyOutboxInsertion50Coroutines() =
+        runTest(testContext.testDispatcher) {
+            testContext.networkMonitor.setOnline(false)
+            val jobs =
+                (1..50).map { i ->
+                    launch {
+                        val draft = E2EMockData.createDraftPost(text = "Concurrent post $i")
+                        testContext.outboxManager.enqueuePost(draft, "did:plc:alice")
+                    }
+                }
+            jobs.joinAll()
+            advanceUntilIdle()
+
+            val allActions = testContext.outboxDao.getAllActions("did:plc:alice")
+            assertEquals(50, allActions.size)
         }
-        jobs.joinAll()
-        advanceUntilIdle()
-
-        val allActions = testContext.outboxDao.getAllActions("did:plc:alice")
-        assertEquals(50, allActions.size)
-    }
 
     @Test
-    fun testB4_2_ZeroVirtualTimeAdvancement() = runTest(testContext.testDispatcher) {
-        val initialTime = testContext.testDispatcher.scheduler.currentTime
-        testContext.testDispatcher.scheduler.advanceTimeBy(0)
-        assertEquals(initialTime, testContext.testDispatcher.scheduler.currentTime)
-    }
+    fun testB4_2_ZeroVirtualTimeAdvancement() =
+        runTest(testContext.testDispatcher) {
+            val initialTime = testContext.testDispatcher.scheduler.currentTime
+            testContext.testDispatcher.scheduler.advanceTimeBy(0)
+            assertEquals(initialTime, testContext.testDispatcher.scheduler.currentTime)
+        }
 
     @Test
-    fun testB4_3_MaxLongVirtualTimeAdvancementBoundary() = runTest(testContext.testDispatcher) {
-        testContext.testDispatcher.scheduler.advanceTimeBy(1_000_000_000L)
-        assertEquals(1_000_000_000L, testContext.testDispatcher.scheduler.currentTime)
-    }
+    fun testB4_3_MaxLongVirtualTimeAdvancementBoundary() =
+        runTest(testContext.testDispatcher) {
+            testContext.testDispatcher.scheduler.advanceTimeBy(1_000_000_000L)
+            assertEquals(1_000_000_000L, testContext.testDispatcher.scheduler.currentTime)
+        }
 
     @Test
     fun testB4_4_DatabaseCloseAndReopenBoundary() {
-        val freshDb = blue.catbird.data.local.db.AppDatabase.buildInMemoryDatabase(testContext.context)
+        val freshDb =
+            blue.catbird.data.local.db.AppDatabase
+                .buildInMemoryDatabase(testContext.context)
         assertNotNull(freshDb.outboxDao())
         freshDb.close()
         assertFalse(freshDb.isOpen)
     }
 
     @Test
-    fun testB4_5_MultipleCoroutinesEventBusBufferOverflow() = runTest(testContext.testDispatcher) {
-        val sharedFlow = kotlinx.coroutines.flow.MutableSharedFlow<Int>(replay = 1, extraBufferCapacity = 5)
-        for (i in 1..10) {
-            sharedFlow.tryEmit(i)
+    fun testB4_5_MultipleCoroutinesEventBusBufferOverflow() =
+        runTest(testContext.testDispatcher) {
+            val sharedFlow = kotlinx.coroutines.flow.MutableSharedFlow<Int>(replay = 1, extraBufferCapacity = 5)
+            for (i in 1..10) {
+                sharedFlow.tryEmit(i)
+            }
+            assertTrue(true)
         }
-        assertTrue(true)
-    }
 }

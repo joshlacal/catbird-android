@@ -18,8 +18,7 @@ data class VideoFeedPlaybackState(
     fun onPageActiveChanged(active: Boolean): VideoFeedPlaybackState =
         copy(isActivePage = active, userPaused = if (active) userPaused else false)
 
-    fun onTogglePlayPause(): VideoFeedPlaybackState =
-        if (isActivePage) copy(userPaused = !userPaused) else this
+    fun onTogglePlayPause(): VideoFeedPlaybackState = if (isActivePage) copy(userPaused = !userPaused) else this
 
     /** ON_PAUSE / ON_STOP: the app left the foreground, so no audio may keep playing. */
     fun onLifecyclePaused(): VideoFeedPlaybackState = copy(lifecyclePaused = true)

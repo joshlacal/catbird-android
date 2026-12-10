@@ -8,10 +8,11 @@ import kotlinx.serialization.json.Json
  * so it survives SavedStateHandle and is reused at publish time.
  */
 internal object VideoBlobCodec {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
 
     fun encode(blob: Blob): String = json.encodeToString(Blob.serializer(), blob)
 
@@ -21,8 +22,9 @@ internal object VideoBlobCodec {
      */
     fun decode(blobJson: String?): Blob? {
         if (blobJson.isNullOrBlank() || !blobJson.trimStart().startsWith("{")) return null
-        val blob = runCatching { json.decodeFromString(Blob.serializer(), blobJson) }.getOrNull()
-            ?: return null
+        val blob =
+            runCatching { json.decodeFromString(Blob.serializer(), blobJson) }.getOrNull()
+                ?: return null
         val hasRef = !blob.ref?.link.isNullOrBlank() || !blob.cid.isNullOrBlank()
         return if (hasRef && blob.size > 0) blob else null
     }

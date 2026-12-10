@@ -13,19 +13,18 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 class AndroidKeyStoreEncryptedStoreTest {
-
-    private fun testAes256Key(): SecretKey =
-        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private fun testAes256Key(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
     @Test
     fun `encrypts keys and values with randomized IVs and per-entry AAD`() {
         val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
         val key = testAes256Key()
-        val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
-            storeName = "test_auth_store",
-            wrappingKey = key,
-            backing = backing,
-        )
+        val store =
+            AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                storeName = "test_auth_store",
+                wrappingKey = key,
+                backing = backing,
+            )
 
         store.putString("session_did:plc:alice", "gw-secret-uuid-1")
         val rawFirst = backing.rawEntriesSnapshot().values.single()
@@ -49,7 +48,10 @@ class AndroidKeyStoreEncryptedStoreTest {
 
         // Copying valid ciphertext from key A to key B fails AAD verification
         store.putString("session_did:plc:alice", "gw-secret-uuid-1")
-        val validAliceCiphertext = backing.getString("${AndroidKeyStoreEncryptedStore.ENTRY_PREFIX}${AndroidKeyStoreEncryptedStore.hashKey("session_did:plc:alice")}")!!
+        val validAliceCiphertext =
+            backing.getString(
+                "${AndroidKeyStoreEncryptedStore.ENTRY_PREFIX}${AndroidKeyStoreEncryptedStore.hashKey("session_did:plc:alice")}",
+            )!!
         val bobStorageKey = "${AndroidKeyStoreEncryptedStore.ENTRY_PREFIX}${AndroidKeyStoreEncryptedStore.hashKey("session_did:plc:bob")}"
         backing.putString(bobStorageKey, validAliceCiphertext)
         assertTrue(
@@ -58,111 +60,121 @@ class AndroidKeyStoreEncryptedStoreTest {
         )
 
         // Opening the same backing store with a different Keystore key fails closed
-        val wrongKeyStore = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
-            storeName = "test_auth_store",
-            wrappingKey = testAes256Key(),
-            backing = backing,
-        )
+        val wrongKeyStore =
+            AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                storeName = "test_auth_store",
+                wrappingKey = testAes256Key(),
+                backing = backing,
+            )
         assertTrue(
             runCatching { wrongKeyStore.getString("session_did:plc:alice") }.exceptionOrNull() is EncryptedStoreException,
         )
     }
 
     @Test
-    fun `AndroidGatewaySessionStore one-shot upgrade migrates current_did and per-DID sessions and deletes legacy file`() = runTest {
-        val key = testAes256Key()
-        val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
-        var legacyExists = true
-        var legacyReadCount = 0
-        var legacyDeleted = false
-        val legacyData = mapOf(
-            "current_did" to "did:plc:alice",
-            "session_did:plc:alice" to "sess-alice-123",
-            "session_did:plc:bob" to "sess-bob-456",
-        )
+    fun `AndroidGatewaySessionStore one-shot upgrade migrates current_did and per-DID sessions and deletes legacy file`() =
+        runTest {
+            val key = testAes256Key()
+            val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
+            var legacyExists = true
+            var legacyReadCount = 0
+            var legacyDeleted = false
+            val legacyData =
+                mapOf(
+                    "current_did" to "did:plc:alice",
+                    "session_did:plc:alice" to "sess-alice-123",
+                    "session_did:plc:bob" to "sess-bob-456",
+                )
 
-        val migrator = AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
-            legacyFileName = AndroidGatewaySessionStore.LEGACY_PREFS_FILE,
-            legacyExists = { legacyExists },
-            readLegacyEntries = {
-                legacyReadCount += 1
-                legacyData
-            },
-            deleteLegacyFile = {
-                legacyDeleted = true
-                legacyExists = false
-            },
-        )
-        val encryptedStore = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
-            storeName = AndroidGatewaySessionStore.PREFS_FILE_V2,
-            wrappingKey = key,
-            backing = backing,
-            legacyMigrator = migrator,
-        )
-        val gatewayStore = AndroidGatewaySessionStore { encryptedStore }
+            val migrator =
+                AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
+                    legacyFileName = AndroidGatewaySessionStore.LEGACY_PREFS_FILE,
+                    legacyExists = { legacyExists },
+                    readLegacyEntries = {
+                        legacyReadCount += 1
+                        legacyData
+                    },
+                    deleteLegacyFile = {
+                        legacyDeleted = true
+                        legacyExists = false
+                    },
+                )
+            val encryptedStore =
+                AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                    storeName = AndroidGatewaySessionStore.PREFS_FILE_V2,
+                    wrappingKey = key,
+                    backing = backing,
+                    legacyMigrator = migrator,
+                )
+            val gatewayStore = AndroidGatewaySessionStore { encryptedStore }
 
-        // First access triggers one-shot migration
-        assertEquals("did:plc:alice", gatewayStore.getCurrentDid())
-        assertEquals("sess-alice-123", gatewayStore.getSession("did:plc:alice"))
-        assertEquals("sess-bob-456", gatewayStore.getSession("did:plc:bob"))
-        assertEquals("sess-alice-123", gatewayStore.peekSession(null))
-        assertEquals("sess-bob-456", gatewayStore.peekSession("did:plc:bob"))
-        assertEquals(setOf("did:plc:alice", "did:plc:bob"), gatewayStore.getAllDids().toSet())
-        assertEquals(1, legacyReadCount)
-        assertTrue("Legacy file must be deleted after migration commits", legacyDeleted)
-        assertEquals(
-            AndroidKeyStoreEncryptedStore.MIGRATION_DONE_VALUE,
-            backing.getString(AndroidKeyStoreEncryptedStore.MIGRATION_DONE_KEY),
-        )
-
-        // New instance on same backing does NOT re-read legacy store (migration marker committed)
-        val restartedStore = AndroidGatewaySessionStore {
-            AndroidKeyStoreEncryptedStore.inMemoryForTesting(
-                storeName = AndroidGatewaySessionStore.PREFS_FILE_V2,
-                wrappingKey = key,
-                backing = backing,
-                legacyMigrator = migrator,
+            // First access triggers one-shot migration
+            assertEquals("did:plc:alice", gatewayStore.getCurrentDid())
+            assertEquals("sess-alice-123", gatewayStore.getSession("did:plc:alice"))
+            assertEquals("sess-bob-456", gatewayStore.getSession("did:plc:bob"))
+            assertEquals("sess-alice-123", gatewayStore.peekSession(null))
+            assertEquals("sess-bob-456", gatewayStore.peekSession("did:plc:bob"))
+            assertEquals(setOf("did:plc:alice", "did:plc:bob"), gatewayStore.getAllDids().toSet())
+            assertEquals(1, legacyReadCount)
+            assertTrue("Legacy file must be deleted after migration commits", legacyDeleted)
+            assertEquals(
+                AndroidKeyStoreEncryptedStore.MIGRATION_DONE_VALUE,
+                backing.getString(AndroidKeyStoreEncryptedStore.MIGRATION_DONE_KEY),
             )
-        }
-        assertEquals("did:plc:alice", restartedStore.getCurrentDid())
-        assertEquals("sess-bob-456", restartedStore.getSession("did:plc:bob"))
-        assertEquals(1, legacyReadCount)
 
-        // Delete session and clear current_did preserve isolation
-        restartedStore.deleteSession("did:plc:bob")
-        assertNull(restartedStore.getSession("did:plc:bob"))
-        assertEquals(listOf("did:plc:alice"), restartedStore.getAllDids())
-        restartedStore.setCurrentDid(null)
-        assertNull(restartedStore.getCurrentDid())
-        assertNull(restartedStore.peekSession(null))
-    }
+            // New instance on same backing does NOT re-read legacy store (migration marker committed)
+            val restartedStore =
+                AndroidGatewaySessionStore {
+                    AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                        storeName = AndroidGatewaySessionStore.PREFS_FILE_V2,
+                        wrappingKey = key,
+                        backing = backing,
+                        legacyMigrator = migrator,
+                    )
+                }
+            assertEquals("did:plc:alice", restartedStore.getCurrentDid())
+            assertEquals("sess-bob-456", restartedStore.getSession("did:plc:bob"))
+            assertEquals(1, legacyReadCount)
+
+            // Delete session and clear current_did preserve isolation
+            restartedStore.deleteSession("did:plc:bob")
+            assertNull(restartedStore.getSession("did:plc:bob"))
+            assertEquals(listOf("did:plc:alice"), restartedStore.getAllDids())
+            restartedStore.setCurrentDid(null)
+            assertNull(restartedStore.getCurrentDid())
+            assertNull(restartedStore.peekSession(null))
+        }
 
     @Test
     fun `SessionManager one-shot upgrade migrates session and accounts_v2 metadata`() {
         val key = testAes256Key()
         val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
         var legacyDeleted = false
-        val legacyEntries = mapOf(
-            "user_did" to "did:plc:alice",
-            "gateway_session_id" to "gw-alice-999",
-            "handle" to "alice.bsky.social",
-            "accounts_v2" to """[{"did":"did:plc:alice","handle":"alice.bsky.social","avatarUrl":"https://cdn/a.jpg"},{"did":"did:plc:bob","handle":"bob.bsky.social"}]""",
-        )
-
-        val migrator = AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
-            legacyFileName = SessionManager.LEGACY_PREFS_FILENAME,
-            legacyExists = { !legacyDeleted },
-            readLegacyEntries = { legacyEntries },
-            deleteLegacyFile = { legacyDeleted = true },
-        )
-        val sessionManager = SessionManager {
-            AndroidKeyStoreEncryptedStore.inMemoryForTesting(
-                storeName = SessionManager.PREFS_FILENAME_V2,
-                wrappingKey = key,
-                backing = backing,
-                legacyMigrator = migrator,
+        val legacyEntries =
+            mapOf(
+                "user_did" to "did:plc:alice",
+                "gateway_session_id" to "gw-alice-999",
+                "handle" to "alice.bsky.social",
+                "accounts_v2" to
+                    """[{"did":"did:plc:alice","handle":"alice.bsky.social","avatarUrl":"https://cdn/a.jpg"},{"did":"did:plc:bob","handle":"bob.bsky.social"}]""",
             )
-        }
+
+        val migrator =
+            AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
+                legacyFileName = SessionManager.LEGACY_PREFS_FILENAME,
+                legacyExists = { !legacyDeleted },
+                readLegacyEntries = { legacyEntries },
+                deleteLegacyFile = { legacyDeleted = true },
+            )
+        val sessionManager =
+            SessionManager {
+                AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                    storeName = SessionManager.PREFS_FILENAME_V2,
+                    wrappingKey = key,
+                    backing = backing,
+                    legacyMigrator = migrator,
+                )
+            }
 
         val gw = sessionManager.getGatewaySession()
         assertEquals("did:plc:alice", gw?.did)
@@ -177,18 +189,20 @@ class AndroidKeyStoreEncryptedStoreTest {
     fun `Keystore failure during migration fails closed without deleting legacy file or writing plaintext`() {
         val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
         var legacyDeleted = false
-        val migrator = AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
-            legacyFileName = AndroidGatewaySessionStore.LEGACY_PREFS_FILE,
-            legacyExists = { true },
-            readLegacyEntries = { mapOf("current_did" to "did:plc:alice") },
-            deleteLegacyFile = { legacyDeleted = true },
-        )
-        val failingStore = AndroidKeyStoreEncryptedStore(
-            storeName = AndroidGatewaySessionStore.PREFS_FILE_V2,
-            backing = backing,
-            wrappingKeyProvider = { throw GeneralSecurityException("Hardware Keystore locked") },
-            legacyMigrator = migrator,
-        )
+        val migrator =
+            AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
+                legacyFileName = AndroidGatewaySessionStore.LEGACY_PREFS_FILE,
+                legacyExists = { true },
+                readLegacyEntries = { mapOf("current_did" to "did:plc:alice") },
+                deleteLegacyFile = { legacyDeleted = true },
+            )
+        val failingStore =
+            AndroidKeyStoreEncryptedStore(
+                storeName = AndroidGatewaySessionStore.PREFS_FILE_V2,
+                backing = backing,
+                wrappingKeyProvider = { throw GeneralSecurityException("Hardware Keystore locked") },
+                legacyMigrator = migrator,
+            )
 
         val err = runCatching { failingStore.getString("current_did") }.exceptionOrNull()
         assertTrue(err is EncryptedStoreException)
@@ -201,18 +215,20 @@ class AndroidKeyStoreEncryptedStoreTest {
         val key = testAes256Key()
         val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
         var legacyDeleted = false
-        val migrator = AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
-            legacyFileName = SessionManager.LEGACY_PREFS_FILENAME,
-            legacyExists = { !legacyDeleted },
-            readLegacyEntries = { throw GeneralSecurityException("Corrupt legacy Tink keyset") },
-            deleteLegacyFile = { legacyDeleted = true },
-        )
-        val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
-            storeName = SessionManager.PREFS_FILENAME_V2,
-            wrappingKey = key,
-            backing = backing,
-            legacyMigrator = migrator,
-        )
+        val migrator =
+            AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
+                legacyFileName = SessionManager.LEGACY_PREFS_FILENAME,
+                legacyExists = { !legacyDeleted },
+                readLegacyEntries = { throw GeneralSecurityException("Corrupt legacy Tink keyset") },
+                deleteLegacyFile = { legacyDeleted = true },
+            )
+        val store =
+            AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                storeName = SessionManager.PREFS_FILENAME_V2,
+                wrappingKey = key,
+                backing = backing,
+                legacyMigrator = migrator,
+            )
 
         // First read recovers cleanly to null, deletes corrupted legacy file, and records migration done
         assertNull(store.getString("user_did"))
@@ -236,18 +252,20 @@ class AndroidKeyStoreEncryptedStoreTest {
             val key = testAes256Key()
             val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
             var legacyDeleted = false
-            val migrator = AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
-                legacyFileName = SessionManager.LEGACY_PREFS_FILENAME,
-                legacyExists = { !legacyDeleted },
-                readLegacyEntries = { throw err },
-                deleteLegacyFile = { legacyDeleted = true },
-            )
-            val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
-                storeName = SessionManager.PREFS_FILENAME_V2,
-                wrappingKey = key,
-                backing = backing,
-                legacyMigrator = migrator,
-            )
+            val migrator =
+                AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
+                    legacyFileName = SessionManager.LEGACY_PREFS_FILENAME,
+                    legacyExists = { !legacyDeleted },
+                    readLegacyEntries = { throw err },
+                    deleteLegacyFile = { legacyDeleted = true },
+                )
+            val store =
+                AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                    storeName = SessionManager.PREFS_FILENAME_V2,
+                    wrappingKey = key,
+                    backing = backing,
+                    legacyMigrator = migrator,
+                )
 
             assertNull("Legacy error ${err::class.simpleName} must recover cleanly to null", store.getString("user_did"))
             assertTrue("Legacy file must be deleted on ${err::class.simpleName}", legacyDeleted)
@@ -272,24 +290,26 @@ class AndroidKeyStoreEncryptedStoreTest {
         var legacyExists = true
         var legacyReadCount = 0
         var legacyDeleted = false
-        val migrator = AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
-            legacyFileName = AndroidGatewaySessionStore.LEGACY_PREFS_FILE,
-            legacyExists = { legacyExists },
-            readLegacyEntries = {
-                legacyReadCount += 1
-                mapOf("current_did" to "should-not-read")
-            },
-            deleteLegacyFile = {
-                legacyDeleted = true
-                legacyExists = false
-            },
-        )
-        val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(
-            storeName = AndroidGatewaySessionStore.PREFS_FILE_V2,
-            wrappingKey = key,
-            backing = backing,
-            legacyMigrator = migrator,
-        )
+        val migrator =
+            AndroidKeyStoreEncryptedStore.LegacyMigrationSpec(
+                legacyFileName = AndroidGatewaySessionStore.LEGACY_PREFS_FILE,
+                legacyExists = { legacyExists },
+                readLegacyEntries = {
+                    legacyReadCount += 1
+                    mapOf("current_did" to "should-not-read")
+                },
+                deleteLegacyFile = {
+                    legacyDeleted = true
+                    legacyExists = false
+                },
+            )
+        val store =
+            AndroidKeyStoreEncryptedStore.inMemoryForTesting(
+                storeName = AndroidGatewaySessionStore.PREFS_FILE_V2,
+                wrappingKey = key,
+                backing = backing,
+                legacyMigrator = migrator,
+            )
 
         assertNull(store.getString("current_did"))
         assertEquals("Completed migration must never re-read legacy file", 0, legacyReadCount)
@@ -303,12 +323,16 @@ class AndroidKeyStoreEncryptedStoreTest {
      * set, the JCE rejects it at Cipher.init with InvalidKeyException, which is what a
      * KeyPermanentlyInvalidatedException (an InvalidKeyException subclass) looks like.
      */
-    private class RevocableKey(private val delegate: SecretKey) : SecretKey {
+    private class RevocableKey(
+        private val delegate: SecretKey,
+    ) : SecretKey {
         @Volatile
         var invalid = false
 
         override fun getAlgorithm(): String = if (invalid) "DES" else delegate.algorithm
+
         override fun getFormat(): String = delegate.format
+
         override fun getEncoded(): ByteArray? = if (invalid) null else delegate.encoded
     }
 
@@ -316,14 +340,15 @@ class AndroidKeyStoreEncryptedStoreTest {
     fun `wrapping key is resolved once across repeated reads and writes`() {
         val key = testAes256Key()
         var providerCalls = 0
-        val store = AndroidKeyStoreEncryptedStore(
-            storeName = "test_auth_store",
-            backing = AndroidKeyStoreEncryptedStore.InMemoryBacking(),
-            wrappingKeyProvider = {
-                providerCalls++
-                key
-            },
-        )
+        val store =
+            AndroidKeyStoreEncryptedStore(
+                storeName = "test_auth_store",
+                backing = AndroidKeyStoreEncryptedStore.InMemoryBacking(),
+                wrappingKeyProvider = {
+                    providerCalls++
+                    key
+                },
+            )
         repeat(20) { i ->
             store.putString("k$i", "v$i")
             assertEquals("v$i", store.getString("k$i"))
@@ -339,14 +364,15 @@ class AndroidKeyStoreEncryptedStoreTest {
         val stale = RevocableKey(raw)
         val handles = ArrayDeque(listOf<SecretKey>(stale, raw))
         var providerCalls = 0
-        val store = AndroidKeyStoreEncryptedStore(
-            storeName = "test_auth_store",
-            backing = AndroidKeyStoreEncryptedStore.InMemoryBacking(),
-            wrappingKeyProvider = {
-                providerCalls++
-                handles.removeFirst()
-            },
-        )
+        val store =
+            AndroidKeyStoreEncryptedStore(
+                storeName = "test_auth_store",
+                backing = AndroidKeyStoreEncryptedStore.InMemoryBacking(),
+                wrappingKeyProvider = {
+                    providerCalls++
+                    handles.removeFirst()
+                },
+            )
         store.putString("did", "did:plc:alice")
         assertEquals(1, providerCalls)
 
@@ -366,14 +392,15 @@ class AndroidKeyStoreEncryptedStoreTest {
         val reloaded = RevocableKey(raw).apply { invalid = true }
         val handles = ArrayDeque(listOf<SecretKey>(first, reloaded, raw))
         var providerCalls = 0
-        val store = AndroidKeyStoreEncryptedStore(
-            storeName = "test_auth_store",
-            backing = AndroidKeyStoreEncryptedStore.InMemoryBacking(),
-            wrappingKeyProvider = {
-                providerCalls++
-                handles.removeFirst()
-            },
-        )
+        val store =
+            AndroidKeyStoreEncryptedStore(
+                storeName = "test_auth_store",
+                backing = AndroidKeyStoreEncryptedStore.InMemoryBacking(),
+                wrappingKeyProvider = {
+                    providerCalls++
+                    handles.removeFirst()
+                },
+            )
         store.putString("did", "did:plc:alice")
         first.invalid = true
 
@@ -391,14 +418,15 @@ class AndroidKeyStoreEncryptedStoreTest {
         val backing = AndroidKeyStoreEncryptedStore.InMemoryBacking()
         val key = testAes256Key()
         var providerCalls = 0
-        val store = AndroidKeyStoreEncryptedStore(
-            storeName = "test_auth_store",
-            backing = backing,
-            wrappingKeyProvider = {
-                providerCalls++
-                key
-            },
-        )
+        val store =
+            AndroidKeyStoreEncryptedStore(
+                storeName = "test_auth_store",
+                backing = backing,
+                wrappingKeyProvider = {
+                    providerCalls++
+                    key
+                },
+            )
         store.putString("did", "did:plc:alice")
         val (storageKey, value) = backing.rawEntriesSnapshot().entries.single { it.key.startsWith("e:") }
         val bytes = Base64.getDecoder().decode(value)

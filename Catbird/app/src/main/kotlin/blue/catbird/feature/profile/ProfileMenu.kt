@@ -3,6 +3,10 @@ package blue.catbird.feature.profile
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -32,10 +36,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.ProfileDetailed
@@ -90,9 +90,10 @@ fun ProfileMenu(
             title = { Text("Note about sharing") },
             text = {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
                 ) {
                     Text("This profile is only visible to logged-in users. People who aren't signed in won't be able to see it.")
                 }
@@ -102,7 +103,7 @@ fun ProfileMenu(
                     onClick = {
                         showShareWarningDialog = false
                         triggerShare()
-                    }
+                    },
                 ) {
                     Text("Share anyway")
                 }
@@ -111,7 +112,7 @@ fun ProfileMenu(
                 TextButton(onClick = { showShareWarningDialog = false }) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
@@ -136,7 +137,9 @@ fun ProfileMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = { expanded = false },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        shape =
+            androidx.compose.foundation.shape
+                .RoundedCornerShape(18.dp),
         containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         // 1. Share
@@ -150,7 +153,7 @@ fun ProfileMenu(
                 } else {
                     triggerShare()
                 }
-            }
+            },
         )
 
         // 2. Search posts
@@ -160,7 +163,7 @@ fun ProfileMenu(
             onClick = {
                 expanded = false
                 onSearchPosts()
-            }
+            },
         )
 
         if (hasSession && !isMe) {
@@ -178,7 +181,7 @@ fun ProfileMenu(
                     onClick = {
                         expanded = false
                         onActivitySubscription()
-                    }
+                    },
                 )
             }
 
@@ -189,13 +192,13 @@ fun ProfileMenu(
                     leadingIcon = {
                         Icon(
                             if (isFollowing) Icons.Default.PersonRemove else Icons.Default.PersonAdd,
-                            contentDescription = null
+                            contentDescription = null,
                         )
                     },
                     onClick = {
                         expanded = false
                         onToggleFollow()
-                    }
+                    },
                 )
             }
 
@@ -206,7 +209,7 @@ fun ProfileMenu(
                 onClick = {
                     expanded = false
                     onAddToLists()
-                }
+                },
             )
             // 4b. Add to starter packs
             DropdownMenuItem(
@@ -215,9 +218,8 @@ fun ProfileMenu(
                 onClick = {
                     expanded = false
                     onAddToStarterPacks()
-                }
+                },
             )
-
 
             // 5. Verification (if viewer is trusted verifier)
             if (viewerIsVerifier) {
@@ -229,7 +231,7 @@ fun ProfileMenu(
                         onClick = {
                             expanded = false
                             onRemoveVerification()
-                        }
+                        },
                     )
                 } else {
                     DropdownMenuItem(
@@ -238,7 +240,7 @@ fun ProfileMenu(
                         onClick = {
                             expanded = false
                             onVerify()
-                        }
+                        },
                     )
                 }
             }
@@ -251,7 +253,7 @@ fun ProfileMenu(
                     onClick = {
                         expanded = false
                         onMuteReposts(!isMutedOnlyReposts)
-                    }
+                    },
                 )
             }
 
@@ -262,13 +264,13 @@ fun ProfileMenu(
                     leadingIcon = {
                         Icon(
                             if (isMuted) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                            contentDescription = null
+                            contentDescription = null,
                         )
                     },
                     onClick = {
                         expanded = false
                         onToggleMute()
-                    }
+                    },
                 )
             }
 
@@ -280,7 +282,7 @@ fun ProfileMenu(
                     onClick = {
                         expanded = false
                         showBlockConfirmDialog = true
-                    }
+                    },
                 )
             }
 
@@ -291,7 +293,7 @@ fun ProfileMenu(
                 onClick = {
                     expanded = false
                     onReport()
-                }
+                },
             )
         }
 
@@ -303,7 +305,7 @@ fun ProfileMenu(
                 expanded = false
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("DID", profile.did))
-            }
+            },
         )
 
         DropdownMenuItem(
@@ -313,7 +315,7 @@ fun ProfileMenu(
                 expanded = false
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("Handle", profile.handle))
-            }
+            },
         )
     }
 }

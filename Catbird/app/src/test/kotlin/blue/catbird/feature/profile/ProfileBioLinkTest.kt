@@ -8,7 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ProfileBioLinkTest {
-
     private fun targets(bio: String) = RichTextSpans.fromRegex(bio).map { it.target }
 
     @Test

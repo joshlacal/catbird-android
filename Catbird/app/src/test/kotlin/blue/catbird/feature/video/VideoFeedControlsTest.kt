@@ -76,12 +76,16 @@ class VideoFeedControlsTest {
         assertEquals(C.TRACK_TYPE_TEXT, override!!.type)
     }
 
-    private fun group(mime: String, supported: Boolean): Tracks.Group = Tracks.Group(
-        TrackGroup(Format.Builder().setSampleMimeType(mime).build()),
-        false,
-        intArrayOf(if (supported) C.FORMAT_HANDLED else C.FORMAT_UNSUPPORTED_TYPE),
-        booleanArrayOf(false),
-    )
+    private fun group(
+        mime: String,
+        supported: Boolean,
+    ): Tracks.Group =
+        Tracks.Group(
+            TrackGroup(Format.Builder().setSampleMimeType(mime).build()),
+            false,
+            intArrayOf(if (supported) C.FORMAT_HANDLED else C.FORMAT_UNSUPPORTED_TYPE),
+            booleanArrayOf(false),
+        )
 
     private fun tracksOf(vararg groups: Tracks.Group) = Tracks(groups.toList())
 }

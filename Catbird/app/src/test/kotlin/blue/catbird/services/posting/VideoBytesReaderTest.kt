@@ -23,18 +23,24 @@ import java.io.InputStream
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
 class VideoBytesReaderTest {
-
     @get:Rule
     val tmp = TemporaryFolder()
 
     private val resolver = mockk<ContentResolver>()
 
     /** Counts bytes handed out so tests can prove how much was (not) read. */
-    private class CountingStream(private val inner: InputStream) : InputStream() {
+    private class CountingStream(
+        private val inner: InputStream,
+    ) : InputStream() {
         var count = 0L
+
         override fun read(): Int = inner.read().also { if (it >= 0) count++ }
-        override fun read(b: ByteArray, off: Int, len: Int): Int =
-            inner.read(b, off, len).also { if (it > 0) count += it }
+
+        override fun read(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ): Int = inner.read(b, off, len).also { if (it > 0) count += it }
     }
 
     private inline fun <reified T : Throwable> expect(block: () -> Unit): T {

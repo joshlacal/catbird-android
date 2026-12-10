@@ -15,17 +15,17 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AdvancedSearchInputsTest {
-
     // ---- query builder with dates ----
 
     @Test
     fun `date-only since and until go to searchPosts as midnight UTC`() {
-        val params = SearchQueryParser.buildV2Parameters(
-            query = "cats",
-            filters = SearchFilters(since = "2024-01-01", until = "2024-02-01"),
-            sort = "top",
-            cursor = null,
-        )
+        val params =
+            SearchQueryParser.buildV2Parameters(
+                query = "cats",
+                filters = SearchFilters(since = "2024-01-01", until = "2024-02-01"),
+                sort = "top",
+                cursor = null,
+            )
         assertEquals("2024-01-01T00:00:00Z", params.since)
         assertEquals("2024-02-01T00:00:00Z", params.until)
     }
@@ -74,58 +74,67 @@ class AdvancedSearchInputsTest {
     private fun profile(handle: String) = TypeaheadProfile("did:plc:$handle", handle, null, null)
 
     @Test
-    fun `typeahead debounces keystrokes into one lookup for the latest prefix`() = runTest {
-        val calls = mutableListOf<String>()
-        val controller = HandleTypeaheadController(backgroundScope, { q -> calls += q; listOf(profile(q)) })
+    fun `typeahead debounces keystrokes into one lookup for the latest prefix`() =
+        runTest {
+            val calls = mutableListOf<String>()
+            val controller =
+                HandleTypeaheadController(backgroundScope, { q ->
+                    calls += q
+                    listOf(profile(q))
+                })
 
-        controller.onQueryChange("a")
-        advanceTimeBy(100)
-        controller.onQueryChange("al")
-        advanceTimeBy(100)
-        controller.onQueryChange("@ali")
-        advanceTimeBy(HandleTypeaheadController.DEFAULT_DEBOUNCE_MILLIS - 1)
-        runCurrent()
-        assertTrue(calls.isEmpty())
+            controller.onQueryChange("a")
+            advanceTimeBy(100)
+            controller.onQueryChange("al")
+            advanceTimeBy(100)
+            controller.onQueryChange("@ali")
+            advanceTimeBy(HandleTypeaheadController.DEFAULT_DEBOUNCE_MILLIS - 1)
+            runCurrent()
+            assertTrue(calls.isEmpty())
 
-        advanceTimeBy(2)
-        runCurrent()
-        assertEquals(listOf("ali"), calls)
-        assertEquals(listOf(profile("ali")), controller.suggestions.value)
-    }
-
-    @Test
-    fun `stale in-flight lookup never overwrites newer suggestions`() = runTest {
-        val slow = CompletableDeferred<List<TypeaheadProfile>>()
-        val controller = HandleTypeaheadController(backgroundScope, { q ->
-            if (q == "bo") slow.await() else listOf(profile(q))
-        })
-
-        controller.onQueryChange("bo")
-        advanceTimeBy(HandleTypeaheadController.DEFAULT_DEBOUNCE_MILLIS + 1)
-        runCurrent() // "bo" lookup now in flight
-        controller.onQueryChange("bob")
-        settle()
-        assertEquals(listOf(profile("bob")), controller.suggestions.value)
-
-        slow.complete(listOf(profile("bo-stale")))
-        settle()
-        assertEquals(listOf(profile("bob")), controller.suggestions.value)
-    }
+            advanceTimeBy(2)
+            runCurrent()
+            assertEquals(listOf("ali"), calls)
+            assertEquals(listOf(profile("ali")), controller.suggestions.value)
+        }
 
     @Test
-    fun `blank query clears suggestions and failures fall back to manual entry`() = runTest {
-        val controller = HandleTypeaheadController(backgroundScope, { q ->
-            if (q == "err") error("offline") else listOf(profile(q))
-        })
-        controller.onQueryChange("al")
-        settle()
-        assertEquals(1, controller.suggestions.value.size)
+    fun `stale in-flight lookup never overwrites newer suggestions`() =
+        runTest {
+            val slow = CompletableDeferred<List<TypeaheadProfile>>()
+            val controller =
+                HandleTypeaheadController(backgroundScope, { q ->
+                    if (q == "bo") slow.await() else listOf(profile(q))
+                })
 
-        controller.onQueryChange("  ")
-        assertTrue(controller.suggestions.value.isEmpty())
+            controller.onQueryChange("bo")
+            advanceTimeBy(HandleTypeaheadController.DEFAULT_DEBOUNCE_MILLIS + 1)
+            runCurrent() // "bo" lookup now in flight
+            controller.onQueryChange("bob")
+            settle()
+            assertEquals(listOf(profile("bob")), controller.suggestions.value)
 
-        controller.onQueryChange("err")
-        settle()
-        assertTrue(controller.suggestions.value.isEmpty())
-    }
+            slow.complete(listOf(profile("bo-stale")))
+            settle()
+            assertEquals(listOf(profile("bob")), controller.suggestions.value)
+        }
+
+    @Test
+    fun `blank query clears suggestions and failures fall back to manual entry`() =
+        runTest {
+            val controller =
+                HandleTypeaheadController(backgroundScope, { q ->
+                    if (q == "err") error("offline") else listOf(profile(q))
+                })
+            controller.onQueryChange("al")
+            settle()
+            assertEquals(1, controller.suggestions.value.size)
+
+            controller.onQueryChange("  ")
+            assertTrue(controller.suggestions.value.isEmpty())
+
+            controller.onQueryChange("err")
+            settle()
+            assertTrue(controller.suggestions.value.isEmpty())
+        }
 }

@@ -5,20 +5,16 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchHistoryRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.FeedAuthor
-import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.PostSearchPage
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.SearchResults
-import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
-import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationDecision
 import blue.catbird.services.moderation.ModerationEngine
-import blue.catbird.services.moderation.ModerationUi
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -41,7 +37,6 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
-
     private val testDispatcher = StandardTestDispatcher()
     private val searchRepository: SearchRepository = mockk(relaxed = true)
     private val historyRepository: SearchHistoryRepository = mockk(relaxed = true)
@@ -83,23 +78,26 @@ class SearchViewModelTest {
         every { moderationEngine.moderatePost(any()) } returns ModerationDecision(emptyList(), isMe = false)
         coEvery { searchRepository.getProfiles(any()) } returns Result.success(emptyList())
 
-        coEvery { searchRepository.searchPosts(any(), any(), any(), any()) } returns Result.success(
-            PostSearchPage(
-                posts = listOf(makePost("at://did:plc:1/post/1")),
-                cursor = "cursor1",
-                hasMore = true,
-                detectedQueryLanguages = listOf("ja"),
-            )
-        )
-        coEvery { searchRepository.searchActors(any(), any()) } returns Result.success(
-            SearchResults(
-                items = listOf(
-                    ProfileView("did:plc:1", "user1", "User 1", null, null, false, null, false)
+        coEvery { searchRepository.searchPosts(any(), any(), any(), any()) } returns
+            Result.success(
+                PostSearchPage(
+                    posts = listOf(makePost("at://did:plc:1/post/1")),
+                    cursor = "cursor1",
+                    hasMore = true,
+                    detectedQueryLanguages = listOf("ja"),
                 ),
-                cursor = "actor-cursor",
-                hasMore = true,
             )
-        )
+        coEvery { searchRepository.searchActors(any(), any()) } returns
+            Result.success(
+                SearchResults(
+                    items =
+                        listOf(
+                            ProfileView("did:plc:1", "user1", "User 1", null, null, false, null, false),
+                        ),
+                    cursor = "actor-cursor",
+                    hasMore = true,
+                ),
+            )
     }
 
     @After
@@ -108,91 +106,104 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun `post-only filter hides people and feeds tabs and clamps selection`() = runTest {
-        val vm = SearchViewModel(
-            searchRepository,
-            historyRepository,
-            moderationEngine,
-            postShadowManager,
-            postInteractionService,
-            profileRepository,
-            SavedStateHandle(),
-        )
+    fun `post-only filter hides people and feeds tabs and clamps selection`() =
+        runTest {
+            val vm =
+                SearchViewModel(
+                    searchRepository,
+                    historyRepository,
+                    moderationEngine,
+                    postShadowManager,
+                    postInteractionService,
+                    profileRepository,
+                    SavedStateHandle(),
+                )
 
-        vm.submitSearch("cats")
-        advanceUntilIdle()
-        vm.selectTab(SearchTab.PEOPLE)
-        advanceUntilIdle()
-        assertEquals(SearchTab.PEOPLE, vm.uiState.value.selectedTab)
+            vm.submitSearch("cats")
+            advanceUntilIdle()
+            vm.selectTab(SearchTab.PEOPLE)
+            advanceUntilIdle()
+            assertEquals(SearchTab.PEOPLE, vm.uiState.value.selectedTab)
 
-        vm.applyFilters(SearchFilters(media = true))
-        advanceUntilIdle()
-        val state = vm.uiState.value
-        assertEquals(listOf(SearchTab.TOP, SearchTab.LATEST), state.visibleTabs)
-        assertEquals(SearchTab.TOP, state.selectedTab)
-    }
-
-    @Test
-    fun `updateInput triggers typeahead with 250ms debounce`() = runTest {
-        coEvery { searchRepository.searchActorsTypeahead("ali") } returns Result.success(
-            listOf(TypeaheadProfile("did:plc:ali", "alice", "Alice", null))
-        )
-        val vm = SearchViewModel(
-            searchRepository,
-            historyRepository,
-            moderationEngine,
-            postShadowManager,
-            postInteractionService,
-            profileRepository,
-            SavedStateHandle(),
-        )
-
-        vm.updateInput("ali")
-        advanceTimeBy(100)
-        coVerify(exactly = 0) { searchRepository.searchActorsTypeahead(any()) }
-
-        advanceTimeBy(200)
-        advanceUntilIdle()
-        coVerify(exactly = 1) { searchRepository.searchActorsTypeahead("ali") }
-        assertEquals(1, vm.uiState.value.typeahead.size)
-        assertEquals("alice", vm.uiState.value.typeahead.first().handle)
-    }
+            vm.applyFilters(SearchFilters(media = true))
+            advanceUntilIdle()
+            val state = vm.uiState.value
+            assertEquals(listOf(SearchTab.TOP, SearchTab.LATEST), state.visibleTabs)
+            assertEquals(SearchTab.TOP, state.selectedTab)
+        }
 
     @Test
-    fun `fixedAuthor locks visible tabs to TOP and LATEST, pins author filter, and skips history`() = runTest {
-        val handle = SavedStateHandle(mapOf("fixedAuthor" to "did:plc:fixedUser"))
-        val vm = SearchViewModel(
-            searchRepository,
-            historyRepository,
-            moderationEngine,
-            postShadowManager,
-            postInteractionService,
-            profileRepository,
-            handle,
-        )
+    fun `updateInput triggers typeahead with 250ms debounce`() =
+        runTest {
+            coEvery { searchRepository.searchActorsTypeahead("ali") } returns
+                Result.success(
+                    listOf(TypeaheadProfile("did:plc:ali", "alice", "Alice", null)),
+                )
+            val vm =
+                SearchViewModel(
+                    searchRepository,
+                    historyRepository,
+                    moderationEngine,
+                    postShadowManager,
+                    postInteractionService,
+                    profileRepository,
+                    SavedStateHandle(),
+                )
 
-        val state = vm.uiState.value
-        assertEquals("did:plc:fixedUser", state.filters.author)
-        assertEquals(listOf(SearchTab.TOP, SearchTab.LATEST), state.visibleTabs)
+            vm.updateInput("ali")
+            advanceTimeBy(100)
+            coVerify(exactly = 0) { searchRepository.searchActorsTypeahead(any()) }
 
-        vm.applyFilters(SearchFilters(media = true))
-        advanceUntilIdle()
-        assertEquals("did:plc:fixedUser", vm.uiState.value.filters.author)
-        assertTrue(vm.uiState.value.filters.media)
-        coVerify(exactly = 0) { historyRepository.recordSearch(any(), any()) }
-    }
+            advanceTimeBy(200)
+            advanceUntilIdle()
+            coVerify(exactly = 1) { searchRepository.searchActorsTypeahead("ali") }
+            assertEquals(1, vm.uiState.value.typeahead.size)
+            assertEquals(
+                "alice",
+                vm.uiState.value.typeahead
+                    .first()
+                    .handle,
+            )
+        }
+
+    @Test
+    fun `fixedAuthor locks visible tabs to TOP and LATEST, pins author filter, and skips history`() =
+        runTest {
+            val handle = SavedStateHandle(mapOf("fixedAuthor" to "did:plc:fixedUser"))
+            val vm =
+                SearchViewModel(
+                    searchRepository,
+                    historyRepository,
+                    moderationEngine,
+                    postShadowManager,
+                    postInteractionService,
+                    profileRepository,
+                    handle,
+                )
+
+            val state = vm.uiState.value
+            assertEquals("did:plc:fixedUser", state.filters.author)
+            assertEquals(listOf(SearchTab.TOP, SearchTab.LATEST), state.visibleTabs)
+
+            vm.applyFilters(SearchFilters(media = true))
+            advanceUntilIdle()
+            assertEquals("did:plc:fixedUser", vm.uiState.value.filters.author)
+            assertTrue(vm.uiState.value.filters.media)
+            coVerify(exactly = 0) { historyRepository.recordSearch(any(), any()) }
+        }
 
     @Test
     fun `buildShareUrl produces expected URL`() {
-        val vm = SearchViewModel(
-            searchRepository,
-            historyRepository,
-            moderationEngine,
-            postShadowManager,
-            postInteractionService,
-            profileRepository,
-            SavedStateHandle(),
-        )
+        val vm =
+            SearchViewModel(
+                searchRepository,
+                historyRepository,
+                moderationEngine,
+                postShadowManager,
+                postInteractionService,
+                profileRepository,
+                SavedStateHandle(),
+            )
 
         vm.submitSearch("cats", SearchFilters(media = true, lang = "ja"))
         val url = vm.buildShareUrl()
@@ -202,55 +213,59 @@ class SearchViewModelTest {
         assertTrue(url.contains("lang=ja"))
     }
 
-    private fun newVm() = SearchViewModel(
-        searchRepository,
-        historyRepository,
-        moderationEngine,
-        postShadowManager,
-        postInteractionService,
-        profileRepository,
-        SavedStateHandle(),
-    )
+    private fun newVm() =
+        SearchViewModel(
+            searchRepository,
+            historyRepository,
+            moderationEngine,
+            postShadowManager,
+            postInteractionService,
+            profileRepository,
+            SavedStateHandle(),
+        )
 
     @Test
-    fun `beginScopedSearch selects the tab without firing a search, then submit keeps it`() = runTest {
-        coEvery { searchRepository.searchFeeds(any(), any()) } returns Result.success(SearchResults(emptyList(), null, false))
-        val vm = newVm()
-        advanceUntilIdle()
+    fun `beginScopedSearch selects the tab without firing a search, then submit keeps it`() =
+        runTest {
+            coEvery { searchRepository.searchFeeds(any(), any()) } returns Result.success(SearchResults(emptyList(), null, false))
+            val vm = newVm()
+            advanceUntilIdle()
 
-        vm.beginScopedSearch(SearchTab.FEEDS)
-        advanceUntilIdle()
-        assertEquals(SearchTab.FEEDS, vm.uiState.value.selectedTab)
-        assertFalse(vm.uiState.value.showResults)
-        coVerify(exactly = 0) { searchRepository.searchFeeds(any(), any()) }
+            vm.beginScopedSearch(SearchTab.FEEDS)
+            advanceUntilIdle()
+            assertEquals(SearchTab.FEEDS, vm.uiState.value.selectedTab)
+            assertFalse(vm.uiState.value.showResults)
+            coVerify(exactly = 0) { searchRepository.searchFeeds(any(), any()) }
 
-        vm.submitSearch("art")
-        advanceUntilIdle()
-        assertEquals(SearchTab.FEEDS, vm.uiState.value.selectedTab)
-        coVerify { searchRepository.searchFeeds("art", any()) }
-    }
-
-    @Test
-    fun `beginScopedSearch resets post-only filters so People is reachable`() = runTest {
-        val vm = newVm()
-        vm.submitSearch("cats", SearchFilters(media = true))
-        advanceUntilIdle()
-        assertFalse(SearchTab.PEOPLE in vm.uiState.value.visibleTabs)
-
-        vm.beginScopedSearch(SearchTab.PEOPLE)
-        advanceUntilIdle()
-        assertEquals(SearchTab.PEOPLE, vm.uiState.value.selectedTab)
-    }
+            vm.submitSearch("art")
+            advanceUntilIdle()
+            assertEquals(SearchTab.FEEDS, vm.uiState.value.selectedTab)
+            coVerify { searchRepository.searchFeeds("art", any()) }
+        }
 
     @Test
-    fun `searchActorsTypeahead trims and falls back to empty on failure`() = runTest {
-        val alice = TypeaheadProfile("did:plc:a", "alice.bsky.social", "Alice", null)
-        coEvery { searchRepository.searchActorsTypeahead("ali", any()) } returns Result.success(listOf(alice))
-        coEvery { searchRepository.searchActorsTypeahead("err", any()) } returns Result.failure(IllegalStateException("x"))
-        val vm = newVm()
+    fun `beginScopedSearch resets post-only filters so People is reachable`() =
+        runTest {
+            val vm = newVm()
+            vm.submitSearch("cats", SearchFilters(media = true))
+            advanceUntilIdle()
+            assertFalse(SearchTab.PEOPLE in vm.uiState.value.visibleTabs)
 
-        assertEquals(listOf(alice), vm.searchActorsTypeahead("  ali "))
-        assertEquals(emptyList<TypeaheadProfile>(), vm.searchActorsTypeahead("err"))
-        assertEquals(emptyList<TypeaheadProfile>(), vm.searchActorsTypeahead("   "))
-    }
+            vm.beginScopedSearch(SearchTab.PEOPLE)
+            advanceUntilIdle()
+            assertEquals(SearchTab.PEOPLE, vm.uiState.value.selectedTab)
+        }
+
+    @Test
+    fun `searchActorsTypeahead trims and falls back to empty on failure`() =
+        runTest {
+            val alice = TypeaheadProfile("did:plc:a", "alice.bsky.social", "Alice", null)
+            coEvery { searchRepository.searchActorsTypeahead("ali", any()) } returns Result.success(listOf(alice))
+            coEvery { searchRepository.searchActorsTypeahead("err", any()) } returns Result.failure(IllegalStateException("x"))
+            val vm = newVm()
+
+            assertEquals(listOf(alice), vm.searchActorsTypeahead("  ali "))
+            assertEquals(emptyList<TypeaheadProfile>(), vm.searchActorsTypeahead("err"))
+            assertEquals(emptyList<TypeaheadProfile>(), vm.searchActorsTypeahead("   "))
+        }
 }

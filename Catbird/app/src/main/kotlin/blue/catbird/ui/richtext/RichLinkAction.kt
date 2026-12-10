@@ -7,13 +7,19 @@ import blue.catbird.util.LinkWarningHelper
 
 /** What a tap on a rich-text span does. */
 sealed interface RichLinkAction {
-    data class Navigate(val route: String) : RichLinkAction
+    data class Navigate(
+        val route: String,
+    ) : RichLinkAction
 
     /** Open in the browser without asking. */
-    data class OpenUrl(val url: String) : RichLinkAction
+    data class OpenUrl(
+        val url: String,
+    ) : RichLinkAction
 
     /** Show the link warning first; [url] opens only after the user confirms. */
-    data class ConfirmUrl(val url: String) : RichLinkAction
+    data class ConfirmUrl(
+        val url: String,
+    ) : RichLinkAction
 }
 
 /**
@@ -26,15 +32,16 @@ fun resolveRichLinkAction(
     target: RichLinkTarget,
     requiresWarning: (url: String, label: String) -> Boolean = LinkWarningHelper::linkRequiresWarning,
     inAppRoute: (url: String) -> String? = ::deepLinkRouteFor,
-): RichLinkAction = when (target) {
-    is RichLinkTarget.Mention -> RichLinkAction.Navigate(Routes.profile(target.didOrHandle))
-    is RichLinkTarget.Hashtag -> RichLinkAction.Navigate(Routes.hashtag(target.tag))
-    is RichLinkTarget.Url -> when {
-        requiresWarning(target.url, target.label) -> RichLinkAction.ConfirmUrl(target.url)
-        else -> inAppRoute(target.url)?.let { RichLinkAction.Navigate(it) } ?: RichLinkAction.OpenUrl(target.url)
+): RichLinkAction =
+    when (target) {
+        is RichLinkTarget.Mention -> RichLinkAction.Navigate(Routes.profile(target.didOrHandle))
+        is RichLinkTarget.Hashtag -> RichLinkAction.Navigate(Routes.hashtag(target.tag))
+        is RichLinkTarget.Url ->
+            when {
+                requiresWarning(target.url, target.label) -> RichLinkAction.ConfirmUrl(target.url)
+                else -> inAppRoute(target.url)?.let { RichLinkAction.Navigate(it) } ?: RichLinkAction.OpenUrl(target.url)
+            }
     }
-}
 
 /** In-app route for a Bluesky / Catbird web link, never an OAuth callback. */
-internal fun deepLinkRouteFor(url: String): String? =
-    runCatching { DeepLinkHandler.parseUri(url.toUri()).route }.getOrNull()
+internal fun deepLinkRouteFor(url: String): String? = runCatching { DeepLinkHandler.parseUri(url.toUri()).route }.getOrNull()

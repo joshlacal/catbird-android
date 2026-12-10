@@ -19,81 +19,82 @@ import javax.inject.Singleton
  * Sentinel-capped at 100 ("more than 99").
  */
 @Singleton
-class UnreadCountsHolder @Inject constructor(
-  private val repo: BlueskyConversationRepository,
-  private val bus: ChatEventBus,
-  @ApplicationScope private val scope: CoroutineScope,
-  private val accountManager: AccountManager? = null,
-) {
+class UnreadCountsHolder
+    @Inject
+    constructor(
+        private val repo: BlueskyConversationRepository,
+        private val bus: ChatEventBus,
+        @ApplicationScope private val scope: CoroutineScope,
+        private val accountManager: AccountManager? = null,
+    ) {
+        private val _counts = MutableStateFlow(UnreadCounts(accepted = 0, requests = 0))
+        val counts: StateFlow<UnreadCounts> = _counts.asStateFlow()
 
-  private val _counts = MutableStateFlow(UnreadCounts(accepted = 0, requests = 0))
-  val counts: StateFlow<UnreadCounts> = _counts.asStateFlow()
-
-  init {
-    refresh()
-    accountManager?.let { manager ->
-      scope.launch {
-        var lastDid = manager.currentDid.value
-        manager.currentDid.collect { did ->
-          if (did != lastDid) {
-            lastDid = did
-            onAccountChanged(did)
-          }
+        init {
+            refresh()
+            accountManager?.let { manager ->
+                scope.launch {
+                    var lastDid = manager.currentDid.value
+                    manager.currentDid.collect { did ->
+                        if (did != lastDid) {
+                            lastDid = did
+                            onAccountChanged(did)
+                        }
+                    }
+                }
+            }
+            scope.launch {
+                bus.events.collect { event ->
+                    if (event is ChatEventBus.BusEvent.Logs || event is ChatEventBus.BusEvent.Connected) {
+                        refresh()
+                    }
+                }
+            }
         }
-      }
+
+        fun refresh() {
+            scope.launch {
+                repo.getUnreadCounts().fold(
+                    onSuccess = { unread ->
+                        _counts.value = unread
+                    },
+                    onFailure = { err ->
+                        Timber.w(err, "Failed to refresh unread counts")
+                    },
+                )
+            }
+        }
+
+        /**
+         * The active account changed: the previous account's badge must not show for even one
+         * frame. Zero the counts, restart the chat log cursor for the new account (its first
+         * poll emits Connected, which refreshes again), and fetch the new account's counts.
+         */
+        internal fun onAccountChanged(did: String?) {
+            _counts.value = UnreadCounts(accepted = 0, requests = 0)
+            bus.resetForAccountChange()
+            if (did != null) refresh()
+        }
+
+        fun optimisticConvoRead(status: String?) {
+            _counts.update { current ->
+                if (status == "request") {
+                    if (current.requests < UnreadCounts.CAP && current.requests > 0) {
+                        current.copy(requests = current.requests - 1)
+                    } else {
+                        current
+                    }
+                } else {
+                    if (current.accepted < UnreadCounts.CAP && current.accepted > 0) {
+                        current.copy(accepted = current.accepted - 1)
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
+
+        internal fun setForTest(counts: UnreadCounts) {
+            _counts.value = counts
+        }
     }
-    scope.launch {
-      bus.events.collect { event ->
-        if (event is ChatEventBus.BusEvent.Logs || event is ChatEventBus.BusEvent.Connected) {
-          refresh()
-        }
-      }
-    }
-  }
-
-  fun refresh() {
-    scope.launch {
-      repo.getUnreadCounts().fold(
-        onSuccess = { unread ->
-          _counts.value = unread
-        },
-        onFailure = { err ->
-          Timber.w(err, "Failed to refresh unread counts")
-        }
-      )
-    }
-  }
-
-  /**
-   * The active account changed: the previous account's badge must not show for even one
-   * frame. Zero the counts, restart the chat log cursor for the new account (its first
-   * poll emits Connected, which refreshes again), and fetch the new account's counts.
-   */
-  internal fun onAccountChanged(did: String?) {
-    _counts.value = UnreadCounts(accepted = 0, requests = 0)
-    bus.resetForAccountChange()
-    if (did != null) refresh()
-  }
-
-  fun optimisticConvoRead(status: String?) {
-    _counts.update { current ->
-      if (status == "request") {
-        if (current.requests < UnreadCounts.CAP && current.requests > 0) {
-          current.copy(requests = current.requests - 1)
-        } else {
-          current
-        }
-      } else {
-        if (current.accepted < UnreadCounts.CAP && current.accepted > 0) {
-          current.copy(accepted = current.accepted - 1)
-        } else {
-          current
-        }
-      }
-    }
-  }
-
-  internal fun setForTest(counts: UnreadCounts) {
-    _counts.value = counts
-  }
-}

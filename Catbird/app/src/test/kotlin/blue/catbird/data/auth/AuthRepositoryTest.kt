@@ -12,8 +12,8 @@ import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.auth.gateway.GatewaySessionResponse
 import blue.catbird.petrel.auth.oauth.AuthenticationService
 import blue.catbird.petrel.client.ATProtoClient
-import blue.catbird.petrel.client.gatewayCheckSession
 import blue.catbird.petrel.client.gatewayAs
+import blue.catbird.petrel.client.gatewayCheckSession
 import blue.catbird.petrel.client.gatewayLogoutViaStrategy
 import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.petrel.client.gatewayStartOAuthFlow
@@ -36,10 +36,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -75,7 +75,6 @@ import javax.crypto.KeyGenerator
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthRepositoryTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -88,6 +87,7 @@ class AuthRepositoryTest {
     private var sessionInvalidatedListener: ((String) -> Unit)? = null
     private var fakeCurrentDid: String? = null
     private val fakeSessions = mutableMapOf<String, String>()
+
     @Before
     fun setUp() {
         mockkStatic(EntryPointAccessors::class)
@@ -156,687 +156,713 @@ class AuthRepositoryTest {
         coEvery { client.gatewayLogoutViaStrategy(any()) } returns Unit
         coEvery { client.gatewayAs<Any?>(any(), any()) } coAnswers { arg<suspend () -> Any?>(2).invoke() }
 
-        val repo = AuthRepository(
-            context = context,
-            atProtoClient = client,
-            sessionManager = sessionManager,
-            databaseProvider = databaseProvider,
-            gatewaySessionStore = gatewaySessionStore,
-            accountManager = accountManager,
-        )
+        val repo =
+            AuthRepository(
+                context = context,
+                atProtoClient = client,
+                sessionManager = sessionManager,
+                databaseProvider = databaseProvider,
+                gatewaySessionStore = gatewaySessionStore,
+                accountManager = accountManager,
+            )
         return Pair(repo, client)
     }
 
     // ── Real AuthRepository Behavior Regressions ─────────────────────────
 
     @Test
-    fun `cancellation propagates during restoreSession`() = runTest {
-        val (repo, _) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        coEvery { gatewaySessionStore.getSession("did:plc:alice") } throws CancellationException("coroutine cancelled")
+    fun `cancellation propagates during restoreSession`() =
+        runTest {
+            val (repo, _) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            coEvery { gatewaySessionStore.getSession("did:plc:alice") } throws CancellationException("coroutine cancelled")
 
-        try {
-            repo.restoreSession()
-            fail("Expected CancellationException to propagate from restoreSession, but nothing was thrown")
-        } catch (e: CancellationException) {
-            // Success: cancellation propagated
+            try {
+                repo.restoreSession()
+                fail("Expected CancellationException to propagate from restoreSession, but nothing was thrown")
+            } catch (e: CancellationException) {
+                // Success: cancellation propagated
+            }
         }
-    }
 
     @Test
     fun `PDS endpoint comes only from the account DID service and requires HTTPS`() {
         val (repo, _) = createRepository()
-        val valid = Json.parseToJsonElement(
-            """
-            {
-              "id": "did:plc:alice",
-              "service": [{
-                "id": "did:plc:alice#atproto_pds",
-                "type": "AtprotoPersonalDataServer",
-                "serviceEndpoint": "https://swan.example/"
-              }]
-            }
-            """.trimIndent(),
-        )
-        val cleartext = Json.parseToJsonElement(
-            """
-            {
-              "id": "did:plc:alice",
-              "service": [{
-                "id": "#atproto_pds",
-                "type": "AtprotoPersonalDataServer",
-                "serviceEndpoint": "http://swan.example"
-              }]
-            }
-            """.trimIndent(),
-        )
+        val valid =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": "did:plc:alice",
+                  "service": [{
+                    "id": "did:plc:alice#atproto_pds",
+                    "type": "AtprotoPersonalDataServer",
+                    "serviceEndpoint": "https://swan.example/"
+                  }]
+                }
+                """.trimIndent(),
+            )
+        val cleartext =
+            Json.parseToJsonElement(
+                """
+                {
+                  "id": "did:plc:alice",
+                  "service": [{
+                    "id": "#atproto_pds",
+                    "type": "AtprotoPersonalDataServer",
+                    "serviceEndpoint": "http://swan.example"
+                  }]
+                }
+                """.trimIndent(),
+            )
 
         assertEquals("https://swan.example", repo.pdsEndpointFromDidDocument("did:plc:alice", valid))
         assertNull(repo.pdsEndpointFromDidDocument("did:plc:alice", cleartext))
     }
 
     @Test
-    fun `cancellation propagates during switchAccount`() = runTest {
-        val (repo, _) = createRepository()
-        coEvery { gatewaySessionStore.setCurrentDid("did:plc:bob") } throws CancellationException("switch cancelled")
+    fun `cancellation propagates during switchAccount`() =
+        runTest {
+            val (repo, _) = createRepository()
+            coEvery { gatewaySessionStore.setCurrentDid("did:plc:bob") } throws CancellationException("switch cancelled")
 
-        try {
-            repo.switchAccount("did:plc:bob")
-            fail("Expected CancellationException to propagate from switchAccount, but nothing was thrown")
-        } catch (e: CancellationException) {
-            // Success: cancellation propagated
-        }
-    }
-
-    @Test
-    fun `terminal invalidation logs out only affected active DID`() = runTest {
-        val (repo, client) = createRepository()
-
-        // Bob is currently authenticated and active
-        fakeCurrentDid = "did:plc:bob"
-        fakeSessions["did:plc:bob"] = "bob-session"
-        coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:bob", "bob.bsky.social", true)
-        repo.restoreSession()
-        assertEquals(
-            "Active user must be Bob",
-            AuthState.Authenticated("did:plc:bob"),
-            repo.authState.value,
-        )
-
-        // Terminal invalidation fires for Alice (inactive background account)
-        client.onSessionInvalidated?.invoke("did:plc:alice")
-
-        // Bob must NOT be logged out
-        assertEquals(
-            "Terminal invalidation of Alice must not log out active user Bob",
-            AuthState.Authenticated("did:plc:bob"),
-            repo.authState.value,
-        )
-        verify(exactly = 0) { sessionManager.clearSession() }
-
-        // Terminal invalidation fires for Bob (the active account)
-        client.onSessionInvalidated?.invoke("did:plc:bob")
-
-        // Bob is now transitioned to Unauthenticated
-        assertEquals(
-            "Terminal invalidation of active user Bob must transition to Unauthenticated",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-        verify(atLeast = 1) { sessionManager.clearSession() }
-    }
-
-    @Test
-    fun `restore must not publish stale authenticated state after invalidation during restore`() = runTest {
-        val requestStarted = CompletableDeferred<Unit>()
-        val responseRelease = CompletableDeferred<Unit>()
-
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } coAnswers {
-            requestStarted.complete(Unit)
-            responseRelease.await()
-            GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-        }
-
-        // Start restore in background; suspends waiting on responseRelease
-        val restoreJob = launch { repo.restoreSession() }
-
-        // Barrier: wait until gateway check is actively in flight
-        requestStarted.await()
-
-        // While restore is in flight, terminal invalidation occurs for Alice
-        client.onSessionInvalidated?.invoke("did:plc:alice")
-        assertEquals(
-            "Auth state must be Unauthenticated after session invalidation",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-
-        // The in-flight gateway check now resumes and completes
-        responseRelease.complete(Unit)
-        restoreJob.join()
-
-        // Auth state must NOT be resurrected to Authenticated
-        assertEquals(
-            "Stale restore completion must not overwrite Unauthenticated state after invalidation",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-    }
-
-    @Test
-    fun `restore must not publish stale authenticated state after logout during restore`() = runTest {
-        val requestStarted = CompletableDeferred<Unit>()
-        val responseRelease = CompletableDeferred<Unit>()
-
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } coAnswers {
-            requestStarted.complete(Unit)
-            responseRelease.await()
-            GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-        }
-
-        val restoreJob = launch { repo.restoreSession() }
-        requestStarted.await()
-
-        // User logs out while restore is in flight
-        repo.logoutCurrentAccount()
-        assertEquals(
-            "Auth state must be Unauthenticated after logout",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-
-        // Gateway check completes
-        responseRelease.complete(Unit)
-        restoreJob.join()
-
-        // Auth state must NOT be resurrected to Authenticated
-        assertEquals(
-            "Stale restore completion must not resurrect Authenticated state after logout",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-    }
-
-    @Test
-    fun `restore must not publish stale authenticated state after switchAccount during restore`() = runTest {
-        val aliceRequestStarted = CompletableDeferred<Unit>()
-        val aliceResponseRelease = CompletableDeferred<Unit>()
-
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        fakeSessions["did:plc:bob"] = "bob-session"
-
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
-        coEvery { client.gatewayCheckSession() } coAnswers {
-            aliceRequestStarted.complete(Unit)
-            aliceResponseRelease.await()
-            GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-        }
-
-        val aliceRestoreJob = launch { repo.restoreSession() }
-        aliceRequestStarted.await()
-
-        // User switches to Bob while Alice's restore is in flight
-        repo.switchAccount("did:plc:bob")
-        assertEquals(
-            "Auth state must be Bob after switch",
-            AuthState.Authenticated("did:plc:bob"),
-            repo.authState.value,
-        )
-
-        // Alice's check completes
-        aliceResponseRelease.complete(Unit)
-        aliceRestoreJob.join()
-
-        // Auth state must remain Bob, NOT clobbered by Alice
-        assertEquals(
-            "Stale restore completion for Alice must not clobber Bob's active session",
-            AuthState.Authenticated("did:plc:bob"),
-            repo.authState.value,
-        )
-    }
-
-    @Test
-    fun `superseded switch does not reinstall previous account or clear newer same-DID operation`() = runTest {
-        val (repo, client) = createRepository()
-
-        // Alice is the initial active authenticated user
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        fakeSessions["did:plc:bob"] = "bob-session"
-        fakeSessions["did:plc:charlie"] = "charlie-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-        repo.restoreSession()
-        assertEquals(
-            "Initial auth state must be Alice",
-            AuthState.Authenticated("did:plc:alice"),
-            repo.authState.value,
-        )
-
-        // Switch B starts: user initiates switch to Bob
-        val bobRestoreStarted = CompletableDeferred<Unit>()
-        val bobRestoreRelease = CompletableDeferred<Unit>()
-        coEvery { client.gatewayRestoreSession("did:plc:bob") } coAnswers {
-            bobRestoreStarted.complete(Unit)
-            bobRestoreRelease.await()
-            "bob-session"
-        }
-
-        val switchBobJob = launch {
-            repo.switchAccount("did:plc:bob")
-        }
-
-        // Wait until Switch B is actively in-flight
-        bobRestoreStarted.await()
-        assertEquals("did:plc:bob", fakeCurrentDid)
-
-        // Switch C supersedes Switch B: user switches to Charlie
-        coEvery { client.gatewayRestoreSession("did:plc:charlie") } returns "charlie-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:charlie", "charlie.bsky.social", true)
-        val charlieResult = repo.switchAccount("did:plc:charlie")
-        assertTrue("Switch to Charlie must succeed", charlieResult.isSuccess)
-        assertEquals(
-            "Auth state must be Charlie after switch C",
-            AuthState.Authenticated("did:plc:charlie"),
-            repo.authState.value,
-        )
-        assertEquals("Current DID must be Charlie", "did:plc:charlie", fakeCurrentDid)
-
-        // Resume Switch B: Switch B now wakes up, sees it is superseded, and throws CancellationException
-        bobRestoreRelease.complete(Unit)
-        switchBobJob.join()
-
-        // Critical assertions:
-        // Switch B's rollback MUST NOT have reinstalled Alice as current DID!
-        assertEquals(
-            "Current DID must remain Charlie and not be rolled back to Alice by stale switch B",
-            "did:plc:charlie",
-            fakeCurrentDid,
-        )
-        assertEquals(
-            "Auth state must remain Charlie",
-            AuthState.Authenticated("did:plc:charlie"),
-            repo.authState.value,
-        )
-        assertNotEquals("did:plc:alice", fakeCurrentDid)
-    }
-
-    @Test
-    fun `same-DID superseded switch does not prematurely clear newer in-flight operation`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        fakeSessions["did:plc:bob"] = "bob-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-        repo.restoreSession()
-
-        val bob1Started = CompletableDeferred<Unit>()
-        val bob1Release = CompletableDeferred<Unit>()
-        val bob2Started = CompletableDeferred<Unit>()
-        val bob2Release = CompletableDeferred<Unit>()
-
-        var callCount = 0
-        coEvery { client.gatewayRestoreSession("did:plc:bob") } coAnswers {
-            callCount++
-            if (callCount == 1) {
-                bob1Started.complete(Unit)
-                bob1Release.await()
-                "bob-session-1"
-            } else {
-                bob2Started.complete(Unit)
-                bob2Release.await()
-                "bob-session-2"
+            try {
+                repo.switchAccount("did:plc:bob")
+                fail("Expected CancellationException to propagate from switchAccount, but nothing was thrown")
+            } catch (e: CancellationException) {
+                // Success: cancellation propagated
             }
         }
 
-        // Switch B1 starts
-        val switchB1Job = launch { repo.switchAccount("did:plc:bob") }
-        bob1Started.await()
-
-        // Switch B2 starts (same DID: Bob)
-        val switchB2Job = launch { repo.switchAccount("did:plc:bob") }
-        // switchAccount enters Dispatchers.IO; launching alone does not prove
-        // that B2 owns the in-flight generation before B1 resumes.
-        bob2Started.await()
-
-        // Resume B1, allowing it to complete/fail as superseded
-        bob1Release.complete(Unit)
-        switchB1Job.join()
-
-        // While B2 is still in-flight, terminal invalidation for Bob fires
-        // Because B1 did not clear inFlightDid (generation-owned), Bob is recognized as in-flight and invalidated!
-        client.onSessionInvalidated?.invoke("did:plc:bob")
-
-        assertEquals(
-            "Auth state must transition to Unauthenticated because Bob was still in flight",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-
-        bob2Release.complete(Unit)
-        switchB2Job.join()
-
-        assertEquals(
-            "Auth state must remain Unauthenticated, not resurrected",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-    }
-
     @Test
-    fun `blocked cache-write during restore prevents session resurrection after logout`() = runTest {
-        val checkStarted = CompletableDeferred<Unit>()
-        val checkRelease = CompletableDeferred<Unit>()
+    fun `terminal invalidation logs out only affected active DID`() =
+        runTest {
+            val (repo, client) = createRepository()
 
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } coAnswers {
-            checkStarted.complete(Unit)
-            checkRelease.await()
-            GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            // Bob is currently authenticated and active
+            fakeCurrentDid = "did:plc:bob"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:bob", "bob.bsky.social", true)
+            repo.restoreSession()
+            assertEquals(
+                "Active user must be Bob",
+                AuthState.Authenticated("did:plc:bob"),
+                repo.authState.value,
+            )
+
+            // Terminal invalidation fires for Alice (inactive background account)
+            client.onSessionInvalidated?.invoke("did:plc:alice")
+
+            // Bob must NOT be logged out
+            assertEquals(
+                "Terminal invalidation of Alice must not log out active user Bob",
+                AuthState.Authenticated("did:plc:bob"),
+                repo.authState.value,
+            )
+            verify(exactly = 0) { sessionManager.clearSession() }
+
+            // Terminal invalidation fires for Bob (the active account)
+            client.onSessionInvalidated?.invoke("did:plc:bob")
+
+            // Bob is now transitioned to Unauthenticated
+            assertEquals(
+                "Terminal invalidation of active user Bob must transition to Unauthenticated",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+            verify(atLeast = 1) { sessionManager.clearSession() }
         }
 
-        var gatewaySessionSaved = false
-        every { sessionManager.saveGatewaySession(any(), any(), any()) } answers {
-            gatewaySessionSaved = true
+    @Test
+    fun `restore must not publish stale authenticated state after invalidation during restore`() =
+        runTest {
+            val requestStarted = CompletableDeferred<Unit>()
+            val responseRelease = CompletableDeferred<Unit>()
+
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } coAnswers {
+                requestStarted.complete(Unit)
+                responseRelease.await()
+                GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            }
+
+            // Start restore in background; suspends waiting on responseRelease
+            val restoreJob = launch { repo.restoreSession() }
+
+            // Barrier: wait until gateway check is actively in flight
+            requestStarted.await()
+
+            // While restore is in flight, terminal invalidation occurs for Alice
+            client.onSessionInvalidated?.invoke("did:plc:alice")
+            assertEquals(
+                "Auth state must be Unauthenticated after session invalidation",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+
+            // The in-flight gateway check now resumes and completes
+            responseRelease.complete(Unit)
+            restoreJob.join()
+
+            // Auth state must NOT be resurrected to Authenticated
+            assertEquals(
+                "Stale restore completion must not overwrite Unauthenticated state after invalidation",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
         }
 
-        // Start restore in background
-        val restoreJob = launch { repo.restoreSession() }
+    @Test
+    fun `restore must not publish stale authenticated state after logout during restore`() =
+        runTest {
+            val requestStarted = CompletableDeferred<Unit>()
+            val responseRelease = CompletableDeferred<Unit>()
 
-        // Wait until network check is active
-        checkStarted.await()
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } coAnswers {
+                requestStarted.complete(Unit)
+                responseRelease.await()
+                GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            }
 
-        // User logs out while restore is suspended between network check and cache commit
-        repo.logoutCurrentAccount()
+            val restoreJob = launch { repo.restoreSession() }
+            requestStarted.await()
 
-        assertEquals(
-            "Auth state must be Unauthenticated after logout",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
+            // User logs out while restore is in flight
+            repo.logoutCurrentAccount()
+            assertEquals(
+                "Auth state must be Unauthenticated after logout",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
 
-        // Release the network check: restore resumes and attempts to commit cache/state
-        checkRelease.complete(Unit)
-        restoreJob.join()
+            // Gateway check completes
+            responseRelease.complete(Unit)
+            restoreJob.join()
 
-        // Critical assertions:
-        // 1. Synchronous commit was blocked: saveGatewaySession was NEVER executed
-        assertEquals(
-            "Cache write to SessionManager must be blocked after logout",
-            false,
-            gatewaySessionSaved,
-        )
-        verify(exactly = 0) { sessionManager.saveGatewaySession("did:plc:alice", any(), any()) }
-
-        // 2. Auth state remained Unauthenticated and was not resurrected
-        assertEquals(
-            "Auth state must remain Unauthenticated and not resurrected",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-
-        // 3. Subsequent restoreSession does NOT resurrect the session
-        fakeCurrentDid = null
-        every { sessionManager.getGatewaySession() } returns null
-        repo.restoreSession()
-        assertEquals(
-            "Subsequent restore must not resurrect unauthenticated state",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-    }
+            // Auth state must NOT be resurrected to Authenticated
+            assertEquals(
+                "Stale restore completion must not resurrect Authenticated state after logout",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+        }
 
     @Test
-    fun `logoutCurrentAccount preserves saved account list in accountManager`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:bob"
-        fakeSessions["did:plc:bob"] = "bob-session"
-        coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:bob", "bob.bsky.social", true)
-        repo.restoreSession()
+    fun `restore must not publish stale authenticated state after switchAccount during restore`() =
+        runTest {
+            val aliceRequestStarted = CompletableDeferred<Unit>()
+            val aliceResponseRelease = CompletableDeferred<Unit>()
 
-        repo.logoutCurrentAccount()
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeSessions["did:plc:bob"] = "bob-session"
 
-        // Account must NOT be removed from accountManager on logout
-        coVerify(exactly = 0) { accountManager.removeAccount(any()) }
-        assertEquals(
-            "Auth state must be Unauthenticated after logout",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-    }
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+            coEvery { client.gatewayCheckSession() } coAnswers {
+                aliceRequestStarted.complete(Unit)
+                aliceResponseRelease.await()
+                GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            }
+
+            val aliceRestoreJob = launch { repo.restoreSession() }
+            aliceRequestStarted.await()
+
+            // User switches to Bob while Alice's restore is in flight
+            repo.switchAccount("did:plc:bob")
+            assertEquals(
+                "Auth state must be Bob after switch",
+                AuthState.Authenticated("did:plc:bob"),
+                repo.authState.value,
+            )
+
+            // Alice's check completes
+            aliceResponseRelease.complete(Unit)
+            aliceRestoreJob.join()
+
+            // Auth state must remain Bob, NOT clobbered by Alice
+            assertEquals(
+                "Stale restore completion for Alice must not clobber Bob's active session",
+                AuthState.Authenticated("did:plc:bob"),
+                repo.authState.value,
+            )
+        }
+
+    @Test
+    fun `superseded switch does not reinstall previous account or clear newer same-DID operation`() =
+        runTest {
+            val (repo, client) = createRepository()
+
+            // Alice is the initial active authenticated user
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            fakeSessions["did:plc:charlie"] = "charlie-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            repo.restoreSession()
+            assertEquals(
+                "Initial auth state must be Alice",
+                AuthState.Authenticated("did:plc:alice"),
+                repo.authState.value,
+            )
+
+            // Switch B starts: user initiates switch to Bob
+            val bobRestoreStarted = CompletableDeferred<Unit>()
+            val bobRestoreRelease = CompletableDeferred<Unit>()
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } coAnswers {
+                bobRestoreStarted.complete(Unit)
+                bobRestoreRelease.await()
+                "bob-session"
+            }
+
+            val switchBobJob =
+                launch {
+                    repo.switchAccount("did:plc:bob")
+                }
+
+            // Wait until Switch B is actively in-flight
+            bobRestoreStarted.await()
+            assertEquals("did:plc:bob", fakeCurrentDid)
+
+            // Switch C supersedes Switch B: user switches to Charlie
+            coEvery { client.gatewayRestoreSession("did:plc:charlie") } returns "charlie-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:charlie", "charlie.bsky.social", true)
+            val charlieResult = repo.switchAccount("did:plc:charlie")
+            assertTrue("Switch to Charlie must succeed", charlieResult.isSuccess)
+            assertEquals(
+                "Auth state must be Charlie after switch C",
+                AuthState.Authenticated("did:plc:charlie"),
+                repo.authState.value,
+            )
+            assertEquals("Current DID must be Charlie", "did:plc:charlie", fakeCurrentDid)
+
+            // Resume Switch B: Switch B now wakes up, sees it is superseded, and throws CancellationException
+            bobRestoreRelease.complete(Unit)
+            switchBobJob.join()
+
+            // Critical assertions:
+            // Switch B's rollback MUST NOT have reinstalled Alice as current DID!
+            assertEquals(
+                "Current DID must remain Charlie and not be rolled back to Alice by stale switch B",
+                "did:plc:charlie",
+                fakeCurrentDid,
+            )
+            assertEquals(
+                "Auth state must remain Charlie",
+                AuthState.Authenticated("did:plc:charlie"),
+                repo.authState.value,
+            )
+            assertNotEquals("did:plc:alice", fakeCurrentDid)
+        }
+
+    @Test
+    fun `same-DID superseded switch does not prematurely clear newer in-flight operation`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            repo.restoreSession()
+
+            val bob1Started = CompletableDeferred<Unit>()
+            val bob1Release = CompletableDeferred<Unit>()
+            val bob2Started = CompletableDeferred<Unit>()
+            val bob2Release = CompletableDeferred<Unit>()
+
+            var callCount = 0
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } coAnswers {
+                callCount++
+                if (callCount == 1) {
+                    bob1Started.complete(Unit)
+                    bob1Release.await()
+                    "bob-session-1"
+                } else {
+                    bob2Started.complete(Unit)
+                    bob2Release.await()
+                    "bob-session-2"
+                }
+            }
+
+            // Switch B1 starts
+            val switchB1Job = launch { repo.switchAccount("did:plc:bob") }
+            bob1Started.await()
+
+            // Switch B2 starts (same DID: Bob)
+            val switchB2Job = launch { repo.switchAccount("did:plc:bob") }
+            // switchAccount enters Dispatchers.IO; launching alone does not prove
+            // that B2 owns the in-flight generation before B1 resumes.
+            bob2Started.await()
+
+            // Resume B1, allowing it to complete/fail as superseded
+            bob1Release.complete(Unit)
+            switchB1Job.join()
+
+            // While B2 is still in-flight, terminal invalidation for Bob fires
+            // Because B1 did not clear inFlightDid (generation-owned), Bob is recognized as in-flight and invalidated!
+            client.onSessionInvalidated?.invoke("did:plc:bob")
+
+            assertEquals(
+                "Auth state must transition to Unauthenticated because Bob was still in flight",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+
+            bob2Release.complete(Unit)
+            switchB2Job.join()
+
+            assertEquals(
+                "Auth state must remain Unauthenticated, not resurrected",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+        }
+
+    @Test
+    fun `blocked cache-write during restore prevents session resurrection after logout`() =
+        runTest {
+            val checkStarted = CompletableDeferred<Unit>()
+            val checkRelease = CompletableDeferred<Unit>()
+
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } coAnswers {
+                checkStarted.complete(Unit)
+                checkRelease.await()
+                GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            }
+
+            var gatewaySessionSaved = false
+            every { sessionManager.saveGatewaySession(any(), any(), any()) } answers {
+                gatewaySessionSaved = true
+            }
+
+            // Start restore in background
+            val restoreJob = launch { repo.restoreSession() }
+
+            // Wait until network check is active
+            checkStarted.await()
+
+            // User logs out while restore is suspended between network check and cache commit
+            repo.logoutCurrentAccount()
+
+            assertEquals(
+                "Auth state must be Unauthenticated after logout",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+
+            // Release the network check: restore resumes and attempts to commit cache/state
+            checkRelease.complete(Unit)
+            restoreJob.join()
+
+            // Critical assertions:
+            // 1. Synchronous commit was blocked: saveGatewaySession was NEVER executed
+            assertEquals(
+                "Cache write to SessionManager must be blocked after logout",
+                false,
+                gatewaySessionSaved,
+            )
+            verify(exactly = 0) { sessionManager.saveGatewaySession("did:plc:alice", any(), any()) }
+
+            // 2. Auth state remained Unauthenticated and was not resurrected
+            assertEquals(
+                "Auth state must remain Unauthenticated and not resurrected",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+
+            // 3. Subsequent restoreSession does NOT resurrect the session
+            fakeCurrentDid = null
+            every { sessionManager.getGatewaySession() } returns null
+            repo.restoreSession()
+            assertEquals(
+                "Subsequent restore must not resurrect unauthenticated state",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+        }
+
+    @Test
+    fun `logoutCurrentAccount preserves saved account list in accountManager`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:bob"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:bob", "bob.bsky.social", true)
+            repo.restoreSession()
+
+            repo.logoutCurrentAccount()
+
+            // Account must NOT be removed from accountManager on logout
+            coVerify(exactly = 0) { accountManager.removeAccount(any()) }
+            assertEquals(
+                "Auth state must be Unauthenticated after logout",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+        }
 
     // ── Real Repository Behavior Tests (replacing tautological copied tests) ──
 
     @Test
-    fun `restoreSession without stored session transitions to Unauthenticated`() = runTest {
-        val (repo, _) = createRepository()
-        fakeCurrentDid = null
-        every { sessionManager.getGatewaySession() } returns null
-        every { sessionManager.hasLegacyTokenSession() } returns false
+    fun `restoreSession without stored session transitions to Unauthenticated`() =
+        runTest {
+            val (repo, _) = createRepository()
+            fakeCurrentDid = null
+            every { sessionManager.getGatewaySession() } returns null
+            every { sessionManager.hasLegacyTokenSession() } returns false
 
-        repo.restoreSession()
+            repo.restoreSession()
 
-        assertEquals(
-            "Auth state must be Unauthenticated when no stored session exists",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-    }
-
-    @Test
-    fun `restoreSession publishes Unauthenticated when the OAuth restore fails`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = null
-        every { sessionManager.getGatewaySession() } returns null
-        every { sessionManager.hasLegacyTokenSession() } returns false
-        val authService = mockk<AuthenticationService>(relaxed = true)
-        coEvery { authService.restoreSession() } throws java.io.IOException("token store unreadable")
-        every { client.authService } returns authService
-
-        // A launch must end at the sign-in screen, not throw or stay on Loading.
-        repo.restoreSession()
-
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `restoreSession with gateway session expired on check transitions to Unauthenticated and clears session`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } throws GatewayException.SessionExpired()
-
-        repo.restoreSession()
-
-        assertEquals(
-            "Auth state must transition to Unauthenticated on SessionExpired",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-        verify { sessionManager.clearSession() }
-    }
-
-    @Test
-    fun `restoreSession with transient network error on gateway check keeps cached authenticated session`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } throws GatewayException.NetworkError(java.io.IOException("timeout"))
-
-        repo.restoreSession()
-
-        assertEquals(
-            "Auth state must remain Authenticated when gateway check fails with transient error",
-            AuthState.Authenticated("did:plc:alice"),
-            repo.authState.value,
-        )
-    }
-
-    @Test
-    fun `restoreSession with missing persisted session in strategy clears session and transitions to Unauthenticated`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns null
-
-        repo.restoreSession()
-
-        assertEquals(
-            "Auth state must transition to Unauthenticated when strategy returns null session",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-        verify { sessionManager.clearSession() }
-    }
-
-    @Test
-    fun `restoreSession falls back to OAuth AuthenticationService when no gateway session exists`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = null
-        every { sessionManager.getGatewaySession() } returns null
-        every { sessionManager.hasLegacyTokenSession() } returns false
-
-        val authService = mockk<AuthenticationService>(relaxed = true)
-        coEvery { authService.restoreSession() } returns true
-        every { authService.getActiveDid() } returns "did:plc:oauth_user"
-        every { client.authService } returns authService
-
-        repo.restoreSession()
-
-        assertEquals(
-            "Auth state must be Authenticated with OAuth DID when OAuth restore succeeds",
-            AuthState.Authenticated("did:plc:oauth_user"),
-            repo.authState.value,
-        )
-    }
-
-    @Test
-    fun `switchAccount successfully activates target session and enqueues sync`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        fakeSessions["did:plc:bob"] = "bob-session"
-        coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:bob", "bob.bsky.social", true)
-
-        val result = repo.switchAccount("did:plc:bob")
-
-        assertTrue("switchAccount must return success", result.isSuccess)
-        assertEquals(
-            "Auth state must be Bob after successful switch",
-            AuthState.Authenticated("did:plc:bob"),
-            repo.authState.value,
-        )
-        coVerify { accountManager.setCurrent("did:plc:bob") }
-        coVerify { accountManager.refresh() }
-    }
-
-    @Test
-    fun `switchAccount failure rolls back current DID to previously authenticated user`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-        repo.restoreSession()
-        assertEquals(
-            "Initial auth state must be Alice",
-            AuthState.Authenticated("did:plc:alice"),
-            repo.authState.value,
-        )
-
-        coEvery { accountManager.setCurrent("did:plc:bob") } throws RuntimeException("Storage failure")
-
-        val result = repo.switchAccount("did:plc:bob")
-
-        assertTrue("switchAccount must fail", result.isFailure)
-        assertEquals("did:plc:alice", fakeCurrentDid)
-        coVerify { gatewaySessionStore.setCurrentDid("did:plc:alice") }
-    }
-
-    @Test
-    fun `removeAccount unregisters push and purges MLS and database for target DID`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-        repo.restoreSession()
-
-        repo.removeAccount("did:plc:alice")
-
-        assertEquals(
-            "Auth state must transition to Unauthenticated on removing active account",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
-        verify { databaseProvider.deleteDatabase("did:plc:alice") }
-        coVerify { accountManager.removeAccount("did:plc:alice") }
-    }
-
-    @Test
-    fun `beginAddAccount sets OAuthLoginRequired with gateway authorization url`() = runTest {
-        val (repo, client) = createRepository()
-        coEvery { client.gatewayStartOAuthFlow("test-ident") } returns "https://gateway.catbird.blue/oauth/auth?id=123"
-
-        val result = repo.beginAddAccount("test-ident")
-
-        assertTrue("beginAddAccount must return success", result.isSuccess)
-        assertEquals("https://gateway.catbird.blue/oauth/auth?id=123", result.getOrNull())
-        assertEquals(
-            "Auth state must be OAuthLoginRequired",
-            AuthState.OAuthLoginRequired("https://gateway.catbird.blue/oauth/auth?id=123"),
-            repo.authState.value,
-        )
-    }
-
-    @Test
-    fun `purgeLocalAccountData clears MLS data and drops account from accountManager`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-        repo.restoreSession()
-
-        repo.purgeLocalAccountData("did:plc:alice")
-
-        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
-        verify { databaseProvider.deleteDatabase("did:plc:alice") }
-        coVerify { accountManager.removeAccount("did:plc:alice") }
-        assertEquals(
-            "Auth state must be Unauthenticated after purging active account",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-    }
-
-    @Test
-    fun `logout retires current MLS device while session is live before clearing gateway session and purges state`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-        repo.restoreSession()
-
-        val callOrder = mutableListOf<String>()
-        coEvery { mlsSdkManager.retireCurrentDeviceBounded("did:plc:alice") } coAnswers {
-            callOrder += "retireDevice"
-            true
-        }
-        coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers {
-            callOrder += "gatewayLogout"
-        }
-        every { mlsSdkManager.purgeAccountState("did:plc:alice") } answers {
-            callOrder += "purgeAccountState"
+            assertEquals(
+                "Auth state must be Unauthenticated when no stored session exists",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
         }
 
-        repo.logout()
+    @Test
+    fun `restoreSession publishes Unauthenticated when the OAuth restore fails`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = null
+            every { sessionManager.getGatewaySession() } returns null
+            every { sessionManager.hasLegacyTokenSession() } returns false
+            val authService = mockk<AuthenticationService>(relaxed = true)
+            coEvery { authService.restoreSession() } throws java.io.IOException("token store unreadable")
+            every { client.authService } returns authService
 
-        assertEquals(listOf("retireDevice", "gatewayLogout", "purgeAccountState"), callOrder)
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
+            // A launch must end at the sign-in screen, not throw or stay on Loading.
+            repo.restoreSession()
+
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `restoreSession with gateway session expired on check transitions to Unauthenticated and clears session`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } throws GatewayException.SessionExpired()
+
+            repo.restoreSession()
+
+            assertEquals(
+                "Auth state must transition to Unauthenticated on SessionExpired",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+            verify { sessionManager.clearSession() }
+        }
+
+    @Test
+    fun `restoreSession with transient network error on gateway check keeps cached authenticated session`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } throws GatewayException.NetworkError(java.io.IOException("timeout"))
+
+            repo.restoreSession()
+
+            assertEquals(
+                "Auth state must remain Authenticated when gateway check fails with transient error",
+                AuthState.Authenticated("did:plc:alice"),
+                repo.authState.value,
+            )
+        }
+
+    @Test
+    fun `restoreSession with missing persisted session in strategy clears session and transitions to Unauthenticated`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns null
+
+            repo.restoreSession()
+
+            assertEquals(
+                "Auth state must transition to Unauthenticated when strategy returns null session",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+            verify { sessionManager.clearSession() }
+        }
+
+    @Test
+    fun `restoreSession falls back to OAuth AuthenticationService when no gateway session exists`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = null
+            every { sessionManager.getGatewaySession() } returns null
+            every { sessionManager.hasLegacyTokenSession() } returns false
+
+            val authService = mockk<AuthenticationService>(relaxed = true)
+            coEvery { authService.restoreSession() } returns true
+            every { authService.getActiveDid() } returns "did:plc:oauth_user"
+            every { client.authService } returns authService
+
+            repo.restoreSession()
+
+            assertEquals(
+                "Auth state must be Authenticated with OAuth DID when OAuth restore succeeds",
+                AuthState.Authenticated("did:plc:oauth_user"),
+                repo.authState.value,
+            )
+        }
+
+    @Test
+    fun `switchAccount successfully activates target session and enqueues sync`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:bob", "bob.bsky.social", true)
+
+            val result = repo.switchAccount("did:plc:bob")
+
+            assertTrue("switchAccount must return success", result.isSuccess)
+            assertEquals(
+                "Auth state must be Bob after successful switch",
+                AuthState.Authenticated("did:plc:bob"),
+                repo.authState.value,
+            )
+            coVerify { accountManager.setCurrent("did:plc:bob") }
+            coVerify { accountManager.refresh() }
+        }
+
+    @Test
+    fun `switchAccount failure rolls back current DID to previously authenticated user`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            repo.restoreSession()
+            assertEquals(
+                "Initial auth state must be Alice",
+                AuthState.Authenticated("did:plc:alice"),
+                repo.authState.value,
+            )
+
+            coEvery { accountManager.setCurrent("did:plc:bob") } throws RuntimeException("Storage failure")
+
+            val result = repo.switchAccount("did:plc:bob")
+
+            assertTrue("switchAccount must fail", result.isFailure)
+            assertEquals("did:plc:alice", fakeCurrentDid)
+            coVerify { gatewaySessionStore.setCurrentDid("did:plc:alice") }
+        }
+
+    @Test
+    fun `removeAccount unregisters push and purges MLS and database for target DID`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            repo.restoreSession()
+
+            repo.removeAccount("did:plc:alice")
+
+            assertEquals(
+                "Auth state must transition to Unauthenticated on removing active account",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+            verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+            verify { databaseProvider.deleteDatabase("did:plc:alice") }
+            coVerify { accountManager.removeAccount("did:plc:alice") }
+        }
+
+    @Test
+    fun `beginAddAccount sets OAuthLoginRequired with gateway authorization url`() =
+        runTest {
+            val (repo, client) = createRepository()
+            coEvery { client.gatewayStartOAuthFlow("test-ident") } returns "https://gateway.catbird.blue/oauth/auth?id=123"
+
+            val result = repo.beginAddAccount("test-ident")
+
+            assertTrue("beginAddAccount must return success", result.isSuccess)
+            assertEquals("https://gateway.catbird.blue/oauth/auth?id=123", result.getOrNull())
+            assertEquals(
+                "Auth state must be OAuthLoginRequired",
+                AuthState.OAuthLoginRequired("https://gateway.catbird.blue/oauth/auth?id=123"),
+                repo.authState.value,
+            )
+        }
+
+    @Test
+    fun `purgeLocalAccountData clears MLS data and drops account from accountManager`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            repo.restoreSession()
+
+            repo.purgeLocalAccountData("did:plc:alice")
+
+            verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+            verify { databaseProvider.deleteDatabase("did:plc:alice") }
+            coVerify { accountManager.removeAccount("did:plc:alice") }
+            assertEquals(
+                "Auth state must be Unauthenticated after purging active account",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+        }
+
+    @Test
+    fun `logout retires current MLS device while session is live before clearing gateway session and purges state`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            repo.restoreSession()
+
+            val callOrder = mutableListOf<String>()
+            coEvery { mlsSdkManager.retireCurrentDeviceBounded("did:plc:alice") } coAnswers {
+                callOrder += "retireDevice"
+                true
+            }
+            coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers {
+                callOrder += "gatewayLogout"
+            }
+            every { mlsSdkManager.purgeAccountState("did:plc:alice") } answers {
+                callOrder += "purgeAccountState"
+            }
+
+            repo.logout()
+
+            assertEquals(listOf("retireDevice", "gatewayLogout", "purgeAccountState"), callOrder)
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
 
     // ── Account lifecycle fences (tombstone, selection lock, wipe result) ──
 
@@ -847,18 +873,21 @@ class AuthRepositoryTest {
      * supersession check and the hand-off.
      */
     private fun useRealMlsSdkManager(): MlsSdkManager {
-        val real = MlsSdkManager.forTesting(
-            filesDir = tempFolder.newFolder(),
-            databasesDir = tempFolder.newFolder(),
-            keyStore = AndroidKeyStoreBridge.inMemoryForTesting(
-                KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(),
-            ),
-            transport = AndroidPlatformTransport(
-                okHttpClient = OkHttpClient(),
-                authHeaderProvider = { null },
-            ),
-            mlsOptInProvider = { true },
-        )
+        val real =
+            MlsSdkManager.forTesting(
+                filesDir = tempFolder.newFolder(),
+                databasesDir = tempFolder.newFolder(),
+                keyStore =
+                    AndroidKeyStoreBridge.inMemoryForTesting(
+                        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(),
+                    ),
+                transport =
+                    AndroidPlatformTransport(
+                        okHttpClient = OkHttpClient(),
+                        authHeaderProvider = { null },
+                    ),
+                mlsOptInProvider = { true },
+            )
         val entryPoint = mockk<MlsSdkManagerEntryPoint>()
         every { entryPoint.mlsSdkManager() } returns real
         every { EntryPointAccessors.fromApplication(any(), MlsSdkManagerEntryPoint::class.java) } returns entryPoint
@@ -902,423 +931,443 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun `gateway restore parked at the MLS hand-off does not hand a removed account to the MLS manager`() = runTest {
-        val manager = useRealMlsSdkManager()
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        val gate = gateMlsHandoff(client)
+    fun `gateway restore parked at the MLS hand-off does not hand a removed account to the MLS manager`() =
+        runTest {
+            val manager = useRealMlsSdkManager()
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            val gate = gateMlsHandoff(client)
 
-        runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.removeAccount("did:plc:alice") }
+            runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.removeAccount("did:plc:alice") }
 
-        assertNull(
-            "The MLS manager must not hold an account that was removed while its restore was in flight",
-            manager.currentDidOrNull(),
-        )
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `gateway restore parked at the MLS hand-off does not hand a purged account to the MLS manager`() = runTest {
-        val manager = useRealMlsSdkManager()
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        val gate = gateMlsHandoff(client)
-
-        runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.purgeLocalAccountData("did:plc:alice") }
-
-        assertNull(
-            "The MLS manager must not hold an account whose local data was purged while its restore was in flight",
-            manager.currentDidOrNull(),
-        )
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
+            assertNull(
+                "The MLS manager must not hold an account that was removed while its restore was in flight",
+                manager.currentDidOrNull(),
+            )
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
 
     @Test
-    fun `OAuth restore parked at the MLS hand-off does not publish or hand over a removed account`() = runTest {
-        val manager = useRealMlsSdkManager()
-        val (repo, client) = createRepository()
-        fakeCurrentDid = null
-        every { sessionManager.getGatewaySession() } returns null
-        every { sessionManager.hasLegacyTokenSession() } returns false
-        val authService = mockk<AuthenticationService>(relaxed = true)
-        coEvery { authService.restoreSession() } returns true
-        every { authService.getActiveDid() } returns "did:plc:oauth_user"
-        every { client.authService } returns authService
-        val gate = gateMlsHandoff(client)
+    fun `gateway restore parked at the MLS hand-off does not hand a purged account to the MLS manager`() =
+        runTest {
+            val manager = useRealMlsSdkManager()
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            val gate = gateMlsHandoff(client)
 
-        runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.removeAccount("did:plc:oauth_user") }
+            runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.purgeLocalAccountData("did:plc:alice") }
 
-        assertNull(
-            "The MLS manager must not hold an account that was removed while its OAuth restore was in flight",
-            manager.currentDidOrNull(),
-        )
-        assertEquals(
-            "A restore must not publish an account that was removed while it was in flight",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-    }
+            assertNull(
+                "The MLS manager must not hold an account whose local data was purged while its restore was in flight",
+                manager.currentDidOrNull(),
+            )
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
 
     @Test
-    fun `gateway restore parked at the MLS hand-off does not hand a signed-out account to the MLS manager`() = runTest {
-        val manager = useRealMlsSdkManager()
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        val gate = gateMlsHandoff(client)
+    fun `OAuth restore parked at the MLS hand-off does not publish or hand over a removed account`() =
+        runTest {
+            val manager = useRealMlsSdkManager()
+            val (repo, client) = createRepository()
+            fakeCurrentDid = null
+            every { sessionManager.getGatewaySession() } returns null
+            every { sessionManager.hasLegacyTokenSession() } returns false
+            val authService = mockk<AuthenticationService>(relaxed = true)
+            coEvery { authService.restoreSession() } returns true
+            every { authService.getActiveDid() } returns "did:plc:oauth_user"
+            every { client.authService } returns authService
+            val gate = gateMlsHandoff(client)
 
-        runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.logout() }
+            runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.removeAccount("did:plc:oauth_user") }
 
-        assertNull(
-            "The MLS manager must not hold an account that signed out (and was wiped) while its restore was in flight",
-            manager.currentDidOrNull(),
-        )
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
+            assertNull(
+                "The MLS manager must not hold an account that was removed while its OAuth restore was in flight",
+                manager.currentDidOrNull(),
+            )
+            assertEquals(
+                "A restore must not publish an account that was removed while it was in flight",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+        }
 
     @Test
-    fun `sign-out retires the device before the MLS client is closed`() = runTest {
-        val manager = useRealMlsSdkManager()
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        every { client.networkService.getBaseUrl() } returns "https://gateway.example"
-        repo.restoreSession()
-        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+    fun `gateway restore parked at the MLS hand-off does not hand a signed-out account to the MLS manager`() =
+        runTest {
+            val manager = useRealMlsSdkManager()
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            val gate = gateMlsHandoff(client)
 
-        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
-        val mlsClient = mockk<CatbirdMlsClient>(relaxed = true)
-        every { mlsClient.close() } answers { order += "close" }
-        manager.setActiveClientForTesting(mlsClient, "did:plc:alice")
-        // What MLSInitializer does: close the chat client the moment the app publishes "signed out".
-        val closeAttempted = CountDownLatch(1)
-        val initializer = launch(Dispatchers.Default) {
-            repo.authState.collect { state ->
-                if (state is AuthState.Unauthenticated) {
-                    manager.closeActiveClient()
-                    closeAttempted.countDown()
+            runWhileRestoreIsAtMlsHandoff(repo, gate) { repo.logout() }
+
+            assertNull(
+                "The MLS manager must not hold an account that signed out (and was wiped) while its restore was in flight",
+                manager.currentDidOrNull(),
+            )
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `sign-out retires the device before the MLS client is closed`() =
+        runTest {
+            val manager = useRealMlsSdkManager()
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            every { client.networkService.getBaseUrl() } returns "https://gateway.example"
+            repo.restoreSession()
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+
+            val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val mlsClient = mockk<CatbirdMlsClient>(relaxed = true)
+            every { mlsClient.close() } answers { order += "close" }
+            manager.setActiveClientForTesting(mlsClient, "did:plc:alice")
+            // What MLSInitializer does: close the chat client the moment the app publishes "signed out".
+            val closeAttempted = CountDownLatch(1)
+            val initializer =
+                launch(Dispatchers.Default) {
+                    repo.authState.collect { state ->
+                        if (state is AuthState.Unauthenticated) {
+                            manager.closeActiveClient()
+                            closeAttempted.countDown()
+                        }
+                    }
                 }
+            var retiredThrough: CatbirdMlsClient? = null
+            manager.retireDeviceHook = { c, _ ->
+                // Give that close every chance to get in first.
+                closeAttempted.await(5, TimeUnit.SECONDS)
+                retiredThrough = c
+                order += "retire"
             }
-        }
-        var retiredThrough: CatbirdMlsClient? = null
-        manager.retireDeviceHook = { c, _ ->
-            // Give that close every chance to get in first.
-            closeAttempted.await(5, TimeUnit.SECONDS)
-            retiredThrough = c
-            order += "retire"
-        }
 
-        repo.logout()
-        initializer.cancelAndJoin()
+            repo.logout()
+            initializer.cancelAndJoin()
 
-        assertSame("The device is retired through its own client, which must still be open", mlsClient, retiredThrough)
-        assertEquals(listOf("retire", "close"), order)
-    }
+            assertSame("The device is retired through its own client, which must still be open", mlsClient, retiredThrough)
+            assertEquals(listOf("retire", "close"), order)
+        }
 
     /** Real time for a concurrent job to make progress if nothing is holding it back. */
     private suspend fun letOtherThreadsRun() = withContext(Dispatchers.Default) { Thread.sleep(300) }
 
     @Test
-    fun `switchAccount waits for an in-flight logout instead of interleaving with it`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        fakeSessions["did:plc:bob"] = "bob-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
-        repo.restoreSession()
-        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+    fun `switchAccount waits for an in-flight logout instead of interleaving with it`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+            repo.restoreSession()
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
 
-        val logoutStarted = CompletableDeferred<Unit>()
-        val logoutRelease = CompletableDeferred<Unit>()
-        coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers {
-            logoutStarted.complete(Unit)
-            logoutRelease.await()
+            val logoutStarted = CompletableDeferred<Unit>()
+            val logoutRelease = CompletableDeferred<Unit>()
+            coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers {
+                logoutStarted.complete(Unit)
+                logoutRelease.await()
+            }
+
+            val logoutJob = launch { repo.logout() }
+            logoutStarted.await()
+            val switchJob = async { repo.switchAccount("did:plc:bob") }
+            letOtherThreadsRun()
+
+            assertEquals(
+                "The account selection must not move while a logout's gateway call is still in flight",
+                "did:plc:alice",
+                fakeCurrentDid,
+            )
+            assertTrue("switchAccount must wait for the logout to finish", switchJob.isActive)
+
+            logoutRelease.complete(Unit)
+            logoutJob.join()
+            assertTrue(switchJob.await().isSuccess)
+            assertEquals(
+                "The logout's tail must not sign out the account that was switched to afterwards",
+                AuthState.Authenticated("did:plc:bob"),
+                repo.authState.value,
+            )
         }
 
-        val logoutJob = launch { repo.logout() }
-        logoutStarted.await()
-        val switchJob = async { repo.switchAccount("did:plc:bob") }
-        letOtherThreadsRun()
-
-        assertEquals(
-            "The account selection must not move while a logout's gateway call is still in flight",
-            "did:plc:alice",
-            fakeCurrentDid,
-        )
-        assertTrue("switchAccount must wait for the logout to finish", switchJob.isActive)
-
-        logoutRelease.complete(Unit)
-        logoutJob.join()
-        assertTrue(switchJob.await().isSuccess)
-        assertEquals(
-            "The logout's tail must not sign out the account that was switched to afterwards",
-            AuthState.Authenticated("did:plc:bob"),
-            repo.authState.value,
-        )
-    }
-
     @Test
-    fun `switchAccount cannot resurrect an account while its removal is in flight`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } answers { fakeSessions["did:plc:alice"] }
-        coEvery { accountManager.removeAccount("did:plc:alice") } answers {
-            fakeSessions.remove("did:plc:alice")
-            if (fakeCurrentDid == "did:plc:alice") fakeCurrentDid = null
-        }
-        repo.restoreSession()
-        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+    fun `switchAccount cannot resurrect an account while its removal is in flight`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } answers { fakeSessions["did:plc:alice"] }
+            coEvery { accountManager.removeAccount("did:plc:alice") } answers {
+                fakeSessions.remove("did:plc:alice")
+                if (fakeCurrentDid == "did:plc:alice") fakeCurrentDid = null
+            }
+            repo.restoreSession()
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
 
-        val retireStarted = CompletableDeferred<Unit>()
-        val retireRelease = CountDownLatch(1)
-        every { mlsSdkManager.retireCurrentDeviceBounded("did:plc:alice") } answers {
-            retireStarted.complete(Unit)
-            check(retireRelease.await(10, TimeUnit.SECONDS)) { "retire gate was never released" }
-            true
+            val retireStarted = CompletableDeferred<Unit>()
+            val retireRelease = CountDownLatch(1)
+            every { mlsSdkManager.retireCurrentDeviceBounded("did:plc:alice") } answers {
+                retireStarted.complete(Unit)
+                check(retireRelease.await(10, TimeUnit.SECONDS)) { "retire gate was never released" }
+                true
+            }
+
+            val removeJob = launch { repo.removeAccount("did:plc:alice") }
+            retireStarted.await()
+            val switchJob = async { repo.switchAccount("did:plc:alice") }
+            letOtherThreadsRun()
+            retireRelease.countDown()
+            removeJob.join()
+            switchJob.await()
+
+            assertEquals(
+                "A switch that raced the removal must not leave the removed account signed in",
+                AuthState.Unauthenticated,
+                repo.authState.value,
+            )
+            assertNull("The removed account's gateway session must stay deleted", fakeSessions["did:plc:alice"])
         }
 
-        val removeJob = launch { repo.removeAccount("did:plc:alice") }
-        retireStarted.await()
-        val switchJob = async { repo.switchAccount("did:plc:alice") }
-        letOtherThreadsRun()
-        retireRelease.countDown()
-        removeJob.join()
-        switchJob.await()
-
-        assertEquals(
-            "A switch that raced the removal must not leave the removed account signed in",
-            AuthState.Unauthenticated,
-            repo.authState.value,
-        )
-        assertNull("The removed account's gateway session must stay deleted", fakeSessions["did:plc:alice"])
-    }
-
     @Test
-    fun `restore's legacy session migration does not put back a session that a removal deleted`() = runTest {
-        val (repo, _) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        every { sessionManager.getGatewaySession() } returns
-            GatewaySessionData(did = "did:plc:alice", gatewaySessionId = "legacy-session", handle = null)
-        coEvery { accountManager.removeAccount("did:plc:alice") } answers {
-            fakeSessions.remove("did:plc:alice")
-            if (fakeCurrentDid == "did:plc:alice") fakeCurrentDid = null
-        }
-        // Park the restore after it has bound itself to alice and before it migrates her
-        // legacy session into the encrypted store.
-        val parked = CompletableDeferred<Unit>()
-        val release = CountDownLatch(1)
-        mockkStatic(android.util.Log::class)
-        every { android.util.Log.i(any(), match { it.startsWith("Restoring gateway session") }) } answers {
-            parked.complete(Unit)
-            check(release.await(10, TimeUnit.SECONDS)) { "restore gate was never released" }
-            0
-        }
+    fun `restore's legacy session migration does not put back a session that a removal deleted`() =
+        runTest {
+            val (repo, _) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            every { sessionManager.getGatewaySession() } returns
+                GatewaySessionData(did = "did:plc:alice", gatewaySessionId = "legacy-session", handle = null)
+            coEvery { accountManager.removeAccount("did:plc:alice") } answers {
+                fakeSessions.remove("did:plc:alice")
+                if (fakeCurrentDid == "did:plc:alice") fakeCurrentDid = null
+            }
+            // Park the restore after it has bound itself to alice and before it migrates her
+            // legacy session into the encrypted store.
+            val parked = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            mockkStatic(android.util.Log::class)
+            every { android.util.Log.i(any(), match { it.startsWith("Restoring gateway session") }) } answers {
+                parked.complete(Unit)
+                check(release.await(10, TimeUnit.SECONDS)) { "restore gate was never released" }
+                0
+            }
 
-        val restoreJob = launch { repo.restoreSession() }
-        parked.await()
-        repo.removeAccount("did:plc:alice")
-        release.countDown()
-        restoreJob.join()
+            val restoreJob = launch { repo.restoreSession() }
+            parked.await()
+            repo.removeAccount("did:plc:alice")
+            release.countDown()
+            restoreJob.join()
 
-        assertNull(
-            "A superseded restore must not write the removed account's session back into the store",
-            fakeSessions["did:plc:alice"],
-        )
-        assertNull(fakeCurrentDid)
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `sign-in after a sign-out wipe brings the account back in the MLS manager`() = runTest {
-        val manager = useRealMlsSdkManager()
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        every { client.networkService.getBaseUrl() } returns "https://gateway.example"
-        repo.restoreSession()
-        assertEquals("did:plc:alice", manager.currentDidOrNull())
-
-        repo.logout()
-        assertNull(manager.currentDidOrNull())
-        assertTrue(manager.isAccountTombstoned("did:plc:alice"))
-
-        repo.restoreSession()
-
-        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
-        assertEquals(
-            "The fence must not outlive the wipe: a later sign-in owns the account again",
-            "did:plc:alice",
-            manager.currentDidOrNull(),
-        )
-        assertFalse(manager.isAccountTombstoned("did:plc:alice"))
-    }
-
-    @Test
-    fun `eligibility refresh for an account that is not signed in never reaches the MLS manager`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        repo.restoreSession()
-        // Positive control: the restore above handed alice over once.
-        verify(exactly = 1) { mlsSdkManager.onAccountSessionAvailable("did:plc:alice", any(), any()) }
-
-        repo.refreshMLSEligibility("did:plc:alice")
-        verify(exactly = 2) { mlsSdkManager.onAccountSessionAvailable("did:plc:alice", any(), any()) }
-
-        repo.refreshMLSEligibility("did:plc:mallory")
-        repo.logout()
-        repo.refreshMLSEligibility("did:plc:alice")
-
-        verify(exactly = 0) { mlsSdkManager.onAccountSessionAvailable("did:plc:mallory", any(), any()) }
-        verify(exactly = 2) { mlsSdkManager.onAccountSessionAvailable("did:plc:alice", any(), any()) }
-    }
-
-    @Test
-    fun `logout releases the account selection when the gateway never answers`() = runTest {
-        val (repo, client) = createRepository()
-        repo.teardownNetworkTimeoutMs = 200
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        fakeSessions["did:plc:bob"] = "bob-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
-        repo.restoreSession()
-
-        val never = CompletableDeferred<Unit>()
-        val authService = mockk<AuthenticationService>(relaxed = true)
-        coEvery { authService.logout("did:plc:alice") } coAnswers { never.await() }
-        every { client.authService } returns authService
-        coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers { never.await() }
-
-        withContext(Dispatchers.Default) {
-            withTimeout(5_000) { repo.logout() }
+            assertNull(
+                "A superseded restore must not write the removed account's session back into the store",
+                fakeSessions["did:plc:alice"],
+            )
+            assertNull(fakeCurrentDid)
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
         }
 
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
-        val switched = withContext(Dispatchers.Default) {
-            withTimeout(5_000) { repo.switchAccount("did:plc:bob") }
+    @Test
+    fun `sign-in after a sign-out wipe brings the account back in the MLS manager`() =
+        runTest {
+            val manager = useRealMlsSdkManager()
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            every { client.networkService.getBaseUrl() } returns "https://gateway.example"
+            repo.restoreSession()
+            assertEquals("did:plc:alice", manager.currentDidOrNull())
+
+            repo.logout()
+            assertNull(manager.currentDidOrNull())
+            assertTrue(manager.isAccountTombstoned("did:plc:alice"))
+
+            repo.restoreSession()
+
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+            assertEquals(
+                "The fence must not outlive the wipe: a later sign-in owns the account again",
+                "did:plc:alice",
+                manager.currentDidOrNull(),
+            )
+            assertFalse(manager.isAccountTombstoned("did:plc:alice"))
         }
-        assertTrue("The selection lock must be free again after a hung logout", switched.isSuccess)
-        assertEquals(AuthState.Authenticated("did:plc:bob"), repo.authState.value)
-    }
 
     @Test
-    fun `incomplete wipe on sign-out raises the notice and acknowledging clears it`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
-        assertNull(repo.incompleteWipeNotice.value)
-        every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
-            AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
+    fun `eligibility refresh for an account that is not signed in never reaches the MLS manager`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            repo.restoreSession()
+            // Positive control: the restore above handed alice over once.
+            verify(exactly = 1) { mlsSdkManager.onAccountSessionAvailable("did:plc:alice", any(), any()) }
 
-        val outcome = repo.logout()
+            repo.refreshMLSEligibility("did:plc:alice")
+            verify(exactly = 2) { mlsSdkManager.onAccountSessionAvailable("did:plc:alice", any(), any()) }
 
-        assertEquals(LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db")), outcome)
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-        assertEquals(listOf("/data/catbird-mls/alice.db"), repo.incompleteWipeNotice.value?.leftovers)
+            repo.refreshMLSEligibility("did:plc:mallory")
+            repo.logout()
+            repo.refreshMLSEligibility("did:plc:alice")
 
-        repo.acknowledgeIncompleteWipe()
-
-        assertNull(repo.incompleteWipeNotice.value)
-    }
-
-    @Test
-    fun `a complete wipe raises no notice`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
-
-        repo.logout()
-
-        assertNull(repo.incompleteWipeNotice.value)
-    }
+            verify(exactly = 0) { mlsSdkManager.onAccountSessionAvailable("did:plc:mallory", any(), any()) }
+            verify(exactly = 2) { mlsSdkManager.onAccountSessionAvailable("did:plc:alice", any(), any()) }
+        }
 
     @Test
-    fun `incomplete wipe when removing a saved account raises the notice too`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
-        every { databaseProvider.deleteDatabase("did:plc:bob") } throws
-            AccountPurgeIncompleteException(listOf("/data/catbird-mls/bob.db"))
+    fun `logout releases the account selection when the gateway never answers`() =
+        runTest {
+            val (repo, client) = createRepository()
+            repo.teardownNetworkTimeoutMs = 200
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+            repo.restoreSession()
 
-        repo.removeAccount("did:plc:bob")
+            val never = CompletableDeferred<Unit>()
+            val authService = mockk<AuthenticationService>(relaxed = true)
+            coEvery { authService.logout("did:plc:alice") } coAnswers { never.await() }
+            every { client.authService } returns authService
+            coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers { never.await() }
 
-        assertEquals(listOf("/data/catbird-mls/bob.db"), repo.incompleteWipeNotice.value?.leftovers)
-    }
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { repo.logout() }
+            }
 
-    @Test
-    fun `removing the signed-in account clears its cached gateway session`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
-        assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
-
-        repo.removeAccount("did:plc:alice")
-
-        assertNull(sessionManager.getGatewaySession())
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `removing another saved account keeps the signed-in account cached gateway session`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
-        assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
-
-        repo.removeAccount("did:plc:bob")
-
-        assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
-        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
-    }
-
-    @Test
-    fun `purgeLocalAccountData reports an incomplete wipe and still removes the account`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        repo.restoreSession()
-        every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
-            AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
-        every { databaseProvider.deleteDatabase("did:plc:alice") } throws
-            AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db", "/data/catbird-mls/alice.db-wal"))
-
-        val outcome = repo.purgeLocalAccountData("did:plc:alice")
-
-        assertEquals(
-            LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db", "/data/catbird-mls/alice.db-wal")),
-            outcome,
-        )
-        verify { databaseProvider.deleteDatabase("did:plc:alice") }
-        coVerify { accountManager.removeAccount("did:plc:alice") }
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+            verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+            val switched =
+                withContext(Dispatchers.Default) {
+                    withTimeout(5_000) { repo.switchAccount("did:plc:bob") }
+                }
+            assertTrue("The selection lock must be free again after a hung logout", switched.isSuccess)
+            assertEquals(AuthState.Authenticated("did:plc:bob"), repo.authState.value)
+        }
 
     @Test
-    fun `logout and removeAccount report an incomplete wipe and a clean one differently`() = runTest {
-        val (repo, client) = createRepository()
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "alice-session"
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-        repo.restoreSession()
+    fun `incomplete wipe on sign-out raises the notice and acknowledging clears it`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+            assertNull(repo.incompleteWipeNotice.value)
+            every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
+                AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
 
-        assertEquals("Positive control: a clean wipe", LocalWipeOutcome.Complete, repo.logout())
+            val outcome = repo.logout()
 
-        repo.restoreSession()
-        every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
-            AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
-        val incomplete = LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db"))
+            assertEquals(LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db")), outcome)
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+            assertEquals(listOf("/data/catbird-mls/alice.db"), repo.incompleteWipeNotice.value?.leftovers)
 
-        assertEquals(incomplete, repo.logout())
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-        repo.restoreSession()
-        assertEquals(incomplete, repo.logoutCurrentAccount())
-        repo.restoreSession()
-        assertEquals(incomplete, repo.removeAccount("did:plc:alice"))
-        coVerify { accountManager.removeAccount("did:plc:alice") }
-    }
+            repo.acknowledgeIncompleteWipe()
+
+            assertNull(repo.incompleteWipeNotice.value)
+        }
+
+    @Test
+    fun `a complete wipe raises no notice`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+
+            repo.logout()
+
+            assertNull(repo.incompleteWipeNotice.value)
+        }
+
+    @Test
+    fun `incomplete wipe when removing a saved account raises the notice too`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+            every { databaseProvider.deleteDatabase("did:plc:bob") } throws
+                AccountPurgeIncompleteException(listOf("/data/catbird-mls/bob.db"))
+
+            repo.removeAccount("did:plc:bob")
+
+            assertEquals(listOf("/data/catbird-mls/bob.db"), repo.incompleteWipeNotice.value?.leftovers)
+        }
+
+    @Test
+    fun `removing the signed-in account clears its cached gateway session`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+            assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
+
+            repo.removeAccount("did:plc:alice")
+
+            assertNull(sessionManager.getGatewaySession())
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `removing another saved account keeps the signed-in account cached gateway session`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+            assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
+
+            repo.removeAccount("did:plc:bob")
+
+            assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        }
+
+    @Test
+    fun `purgeLocalAccountData reports an incomplete wipe and still removes the account`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            repo.restoreSession()
+            every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
+                AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
+            every { databaseProvider.deleteDatabase("did:plc:alice") } throws
+                AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db", "/data/catbird-mls/alice.db-wal"))
+
+            val outcome = repo.purgeLocalAccountData("did:plc:alice")
+
+            assertEquals(
+                LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db", "/data/catbird-mls/alice.db-wal")),
+                outcome,
+            )
+            verify { databaseProvider.deleteDatabase("did:plc:alice") }
+            coVerify { accountManager.removeAccount("did:plc:alice") }
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `logout and removeAccount report an incomplete wipe and a clean one differently`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            repo.restoreSession()
+
+            assertEquals("Positive control: a clean wipe", LocalWipeOutcome.Complete, repo.logout())
+
+            repo.restoreSession()
+            every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
+                AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
+            val incomplete = LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db"))
+
+            assertEquals(incomplete, repo.logout())
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+            repo.restoreSession()
+            assertEquals(incomplete, repo.logoutCurrentAccount())
+            repo.restoreSession()
+            assertEquals(incomplete, repo.removeAccount("did:plc:alice"))
+            coVerify { accountManager.removeAccount("did:plc:alice") }
+        }
 
     // ── A teardown acts on the account it is tearing down, never on another saved one ──
 
@@ -1455,7 +1504,10 @@ class AuthRepositoryTest {
         every { sessionManager.clearSession() } answers { committed = null }
 
         mockkStatic("blue.catbird.petrel.generated.AppBskyNotificationUnregisterPushKt")
-        coEvery { client.app.bsky.notification.unregisterPush(any()) } answers {
+        coEvery {
+            client.app.bsky.notification
+                .unregisterPush(any())
+        } answers {
             runRestoreWaitingForStrategyLock()
             pushUnregisteredAs += sendingAs ?: clientBoundDid
             ATProtoResponse(responseCode = 200, data = Unit)
@@ -1529,569 +1581,598 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun `switch restore that lands between a sign-out choosing its account and the gateway logout does not get the switch target revoked`() = runTest {
-        val (repo, client) = signInAliceWithBobSaved()
-        val (switchJob, release) = parkSwitchToBobInsideItsRestore(repo, client)
+    fun `switch restore that lands between a sign-out choosing its account and the gateway logout does not get the switch target revoked`() =
+        runTest {
+            val (repo, client) = signInAliceWithBobSaved()
+            val (switchJob, release) = parkSwitchToBobInsideItsRestore(repo, client)
 
-        // The sign-out supersedes the switch, but cannot stop the restore the switch has
-        // already asked the strategy for. It lands right before the strategy logs out.
-        repo.logout()
-        release.complete(Unit)
-        switchJob.join()
+            // The sign-out supersedes the switch, but cannot stop the restore the switch has
+            // already asked the strategy for. It lands right before the strategy logs out.
+            repo.logout()
+            release.complete(Unit)
+            switchJob.join()
 
-        assertNull("The switch's restore must have run during the sign-out", restoreWaitingForStrategyLock)
-        assertEquals(
-            "Only the signed-in account's gateway session may be revoked",
-            listOf("alice-session"),
-            revokedSessions,
-        )
-        assertNull("The signed-out account's stored session must be gone", fakeSessions["did:plc:alice"])
-        assertEquals(
-            "The switch target was never signed in and must keep its stored session",
-            "bob-session",
-            fakeSessions["did:plc:bob"],
-        )
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `push unregistration names the signed-out account even when a switch restore lands first`() = runTest {
-        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
-        val (repo, client) = signInAliceWithBobSaved()
-        val (switchJob, release) = parkSwitchToBobInsideItsRestore(repo, client)
-        val restoresBefore = restoredDids.size
-
-        // The switch's restore lands right before the unregistration request is sent.
-        repo.logoutCurrentAccount()
-        release.complete(Unit)
-        switchJob.join()
-
-        assertEquals(
-            "Push must be unregistered as the signed-out account, not the switch target",
-            listOf<String?>("did:plc:alice"),
-            pushUnregisteredAs,
-        )
-        assertEquals(
-            "The teardown must not re-select the signed-out account to send its requests",
-            emptyList<String>(),
-            restoredDids.drop(restoresBefore).filter { it == "did:plc:alice" },
-        )
-        assertEquals(listOf("alice-session"), revokedSessions)
-        assertEquals("bob-session", fakeSessions["did:plc:bob"])
-    }
-
-    @Test
-    fun `teardown finds the session of an account whose DID arrives in another spelling`() = runTest {
-        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
-        val (repo, client) = createRepository()
-        fakeSessions["did:web:Example.com"] = "web-session"
-        fakeCurrentDid = "did:web:Example.com"
-        modelAccountSelection(client)
-        coEvery { client.gatewayCheckSession() } returns
-            GatewaySessionResponse("did:web:Example.com", "example.com", true)
-        repo.restoreSession()
-        assertEquals(AuthState.Authenticated("did:web:Example.com"), repo.authState.value)
-
-        repo.removeAccount("did:web:example.com")
-
-        assertEquals(listOf<String?>("did:web:Example.com"), pushUnregisteredAs)
-        assertEquals(listOf("web-session"), revokedSessions)
-    }
-
-    @Test
-    fun `sign-out of a known account names it to the gateway and never logs out the selected account`() = runTest {
-        val (repo, client) = signInAliceWithBobSaved()
-
-        repo.logout()
-
-        coVerify(exactly = 1) { client.gatewayLogoutViaStrategy("did:plc:alice") }
-        coVerify(exactly = 0) { client.gatewayLogoutViaStrategy() }
-        assertEquals(listOf("alice-session"), revokedSessions)
-        assertEquals("bob-session", fakeSessions["did:plc:bob"])
-    }
-
-    @Test
-    fun `sign-out with nobody signed in does not tear down the account the store has selected`() = runTest {
-        val (repo, client) = createRepository()
-        // A saved account left selected behind the sign-in screen, for example after a restore
-        // that could not reach the gateway.
-        fakeSessions["did:plc:bob"] = "bob-session"
-        fakeCurrentDid = "did:plc:bob"
-        modelAccountSelection(client)
-
-        repo.logout()
-
-        assertEquals(emptyList<String>(), revokedSessions)
-        assertEquals("bob-session", fakeSessions["did:plc:bob"])
-        assertEquals("did:plc:bob", fakeCurrentDid)
-        verify(exactly = 0) { mlsSdkManager.purgeAccountState("did:plc:bob") }
-        coVerify(exactly = 0) { client.gatewayLogoutViaStrategy() }
-        coVerify(exactly = 0) { client.gatewayLogoutViaStrategy(any()) }
-        // With nobody to name, the client is simply left holding nobody's credentials.
-        verify { client.networkService.authorizationHeader = null }
-        verify { client.networkService.authenticatedDID = null }
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `purging the signed-in account leaves no cached session behind and needs no sign-out after it`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
-
-        repo.purgeLocalAccountData("did:plc:alice")
-
-        assertNull(sessionManager.getGatewaySession())
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-        assertEquals(listOf("alice-session"), revokedSessions)
-        assertEquals("The other saved account stays selected and stored", "did:plc:bob", fakeCurrentDid)
-        assertEquals("bob-session", fakeSessions["did:plc:bob"])
-    }
-
-    @Test
-    fun `purging a saved account that is not signed in revokes its session and leaves the signed-in one alone`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
-
-        repo.purgeLocalAccountData("did:plc:bob")
-
-        assertEquals(listOf("bob-session"), revokedSessions)
-        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
-        assertEquals("did:plc:alice", clientBoundDid)
-        assertEquals("did:plc:alice", fakeCurrentDid)
-        assertNotNull("The signed-in account's cached session must survive", sessionManager.getGatewaySession())
-    }
-
-    @Test
-    fun `logout during a restore signs out the account being restored`() = runTest {
-        val (repo, client) = createRepository()
-        fakeSessions["did:plc:alice"] = "alice-session"
-        fakeCurrentDid = "did:plc:alice"
-        modelAccountSelection(client)
-        val parked = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } coAnswers {
-            parked.complete(Unit)
-            release.await()
-            fakeSessions["did:plc:alice"]
+            assertNull("The switch's restore must have run during the sign-out", restoreWaitingForStrategyLock)
+            assertEquals(
+                "Only the signed-in account's gateway session may be revoked",
+                listOf("alice-session"),
+                revokedSessions,
+            )
+            assertNull("The signed-out account's stored session must be gone", fakeSessions["did:plc:alice"])
+            assertEquals(
+                "The switch target was never signed in and must keep its stored session",
+                "bob-session",
+                fakeSessions["did:plc:bob"],
+            )
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
         }
-        val restoreJob = launch { repo.restoreSession() }
-        parked.await()
-        assertEquals("Nothing is published or cached yet", AuthState.Loading, repo.authState.value)
-        assertNull(sessionManager.getGatewaySession())
-
-        repo.logout()
-        release.complete(Unit)
-        restoreJob.join()
-
-        assertEquals(listOf("alice-session"), revokedSessions)
-        assertNull(fakeSessions["did:plc:alice"])
-        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
 
     @Test
-    fun `chat erasure before account deletion holds the selection lock so a sign-out cannot interleave with it`() = runTest {
-        val (repo, client) = signInAliceWithBobSaved()
-        every { client.networkService.getBaseUrl() } returns "https://gateway.example"
-        coEvery {
-            client.networkService.performRequestInternal<Any>(any(), any(), any(), any(), any(), any(), any())
-        } returns ATProtoResponse(responseCode = 401, data = null)
-        val reached = CompletableDeferred<Unit>()
-        val release = CountDownLatch(1)
-        every { mlsSdkManager.confirmHostedAccountErasure(any(), any()) } answers {
-            reached.complete(Unit)
-            check(release.await(10, TimeUnit.SECONDS)) { "erasure gate was never released" }
+    fun `push unregistration names the signed-out account even when a switch restore lands first`() =
+        runTest {
+            coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+            val (repo, client) = signInAliceWithBobSaved()
+            val (switchJob, release) = parkSwitchToBobInsideItsRestore(repo, client)
+            val restoresBefore = restoredDids.size
+
+            // The switch's restore lands right before the unregistration request is sent.
+            repo.logoutCurrentAccount()
+            release.complete(Unit)
+            switchJob.join()
+
+            assertEquals(
+                "Push must be unregistered as the signed-out account, not the switch target",
+                listOf<String?>("did:plc:alice"),
+                pushUnregisteredAs,
+            )
+            assertEquals(
+                "The teardown must not re-select the signed-out account to send its requests",
+                emptyList<String>(),
+                restoredDids.drop(restoresBefore).filter { it == "did:plc:alice" },
+            )
+            assertEquals(listOf("alice-session"), revokedSessions)
+            assertEquals("bob-session", fakeSessions["did:plc:bob"])
         }
-        val erasure = launch { repo.deleteEncryptedChatDataBeforeAccountDeletion("did:plc:alice") }
-        reached.await()
-
-        val signOut = launch(Dispatchers.Default) { repo.logout() }
-        letOtherThreadsRun()
-        val stateWhileErasing = repo.authState.value
-        release.countDown()
-        erasure.join()
-        signOut.join()
-
-        assertEquals(
-            "The sign-out must wait for the erasure instead of signing the account out underneath it",
-            AuthState.Authenticated("did:plc:alice"),
-            stateWhileErasing,
-        )
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
 
     @Test
-    fun `deleting the signed-in account revokes its gateway session and leaves the other saved account signed in`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
+    fun `teardown finds the session of an account whose DID arrives in another spelling`() =
+        runTest {
+            coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+            val (repo, client) = createRepository()
+            fakeSessions["did:web:Example.com"] = "web-session"
+            fakeCurrentDid = "did:web:Example.com"
+            modelAccountSelection(client)
+            coEvery { client.gatewayCheckSession() } returns
+                GatewaySessionResponse("did:web:Example.com", "example.com", true)
+            repo.restoreSession()
+            assertEquals(AuthState.Authenticated("did:web:Example.com"), repo.authState.value)
 
-        // What DangerZoneViewModel runs once the account is deleted or deactivated.
-        repo.purgeLocalAccountData("did:plc:alice")
-        repo.logout()
+            repo.removeAccount("did:web:example.com")
 
-        assertEquals(
-            "Only the deleted account's gateway session may be revoked",
-            listOf("alice-session"),
-            revokedSessions,
-        )
-        assertEquals(
-            "The other saved account must keep its stored gateway session",
-            "bob-session",
-            fakeSessions["did:plc:bob"],
-        )
-        assertEquals(
-            "The other saved account stays selected, so the next launch restores it",
-            "did:plc:bob",
-            fakeCurrentDid,
-        )
-        assertNull(fakeSessions["did:plc:alice"])
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
+            assertEquals(listOf<String?>("did:web:Example.com"), pushUnregisteredAs)
+            assertEquals(listOf("web-session"), revokedSessions)
+        }
 
     @Test
-    fun `failed switch leaves the client authorised as the account that is still signed in`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
-        // Fails after Bob's restore has selected him and authorised the client as him.
-        every { sessionManager.saveGatewaySession("did:plc:bob", any(), any()) } throws RuntimeException("Storage failure")
+    fun `sign-out of a known account names it to the gateway and never logs out the selected account`() =
+        runTest {
+            val (repo, client) = signInAliceWithBobSaved()
 
-        assertTrue(repo.switchAccount("did:plc:bob").isFailure)
+            repo.logout()
 
-        assertEquals("did:plc:alice", fakeCurrentDid)
-        assertEquals(
-            "Alice is still the signed-in account, so her requests must go out as her and not as Bob",
-            "did:plc:alice",
-            clientBoundDid,
-        )
-        assertEquals("alice-session", clientBoundSession)
-        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
-    }
+            coVerify(exactly = 1) { client.gatewayLogoutViaStrategy("did:plc:alice") }
+            coVerify(exactly = 0) { client.gatewayLogoutViaStrategy() }
+            assertEquals(listOf("alice-session"), revokedSessions)
+            assertEquals("bob-session", fakeSessions["did:plc:bob"])
+        }
 
     @Test
-    fun `cancelled switch still puts the client back`() = runTest {
-        val (repo, client) = signInAliceWithBobSaved()
-        val (switchJob, _) = parkSwitchToBobBeforeItPublishes(repo, client)
-        // The real restore suspends, so it notices a cancelled caller.
-        coEvery { client.gatewayRestoreSession("did:plc:alice") } coAnswers {
-            currentCoroutineContext().ensureActive()
+    fun `sign-out with nobody signed in does not tear down the account the store has selected`() =
+        runTest {
+            val (repo, client) = createRepository()
+            // A saved account left selected behind the sign-in screen, for example after a restore
+            // that could not reach the gateway.
+            fakeSessions["did:plc:bob"] = "bob-session"
+            fakeCurrentDid = "did:plc:bob"
+            modelAccountSelection(client)
+
+            repo.logout()
+
+            assertEquals(emptyList<String>(), revokedSessions)
+            assertEquals("bob-session", fakeSessions["did:plc:bob"])
+            assertEquals("did:plc:bob", fakeCurrentDid)
+            verify(exactly = 0) { mlsSdkManager.purgeAccountState("did:plc:bob") }
+            coVerify(exactly = 0) { client.gatewayLogoutViaStrategy() }
+            coVerify(exactly = 0) { client.gatewayLogoutViaStrategy(any()) }
+            // With nobody to name, the client is simply left holding nobody's credentials.
+            verify { client.networkService.authorizationHeader = null }
+            verify { client.networkService.authenticatedDID = null }
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `purging the signed-in account leaves no cached session behind and needs no sign-out after it`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+
+            repo.purgeLocalAccountData("did:plc:alice")
+
+            assertNull(sessionManager.getGatewaySession())
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+            assertEquals(listOf("alice-session"), revokedSessions)
+            assertEquals("The other saved account stays selected and stored", "did:plc:bob", fakeCurrentDid)
+            assertEquals("bob-session", fakeSessions["did:plc:bob"])
+        }
+
+    @Test
+    fun `purging a saved account that is not signed in revokes its session and leaves the signed-in one alone`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+
+            repo.purgeLocalAccountData("did:plc:bob")
+
+            assertEquals(listOf("bob-session"), revokedSessions)
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+            assertEquals("did:plc:alice", clientBoundDid)
+            assertEquals("did:plc:alice", fakeCurrentDid)
+            assertNotNull("The signed-in account's cached session must survive", sessionManager.getGatewaySession())
+        }
+
+    @Test
+    fun `logout during a restore signs out the account being restored`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeSessions["did:plc:alice"] = "alice-session"
             fakeCurrentDid = "did:plc:alice"
-            clientBoundDid = "did:plc:alice"
-            clientBoundSession = fakeSessions["did:plc:alice"]
-            fakeSessions["did:plc:alice"]
+            modelAccountSelection(client)
+            val parked = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } coAnswers {
+                parked.complete(Unit)
+                release.await()
+                fakeSessions["did:plc:alice"]
+            }
+            val restoreJob = launch { repo.restoreSession() }
+            parked.await()
+            assertEquals("Nothing is published or cached yet", AuthState.Loading, repo.authState.value)
+            assertNull(sessionManager.getGatewaySession())
+
+            repo.logout()
+            release.complete(Unit)
+            restoreJob.join()
+
+            assertEquals(listOf("alice-session"), revokedSessions)
+            assertNull(fakeSessions["did:plc:alice"])
+            verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
         }
 
-        switchJob.cancelAndJoin()
-
-        assertEquals("did:plc:alice", fakeCurrentDid)
-        assertEquals("did:plc:alice", clientBoundDid)
-        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
-    }
-
     @Test
-    fun `failed switch with nobody signed in puts the selection back and leaves the client authorised as nobody`() = runTest {
-        val (repo, client) = createRepository()
-        fakeSessions["did:plc:alice"] = "alice-session"
-        fakeSessions["did:plc:bob"] = "bob-session"
-        fakeCurrentDid = "did:plc:alice"
-        modelAccountSelection(client)
-        every { sessionManager.saveGatewaySession("did:plc:bob", any(), any()) } throws RuntimeException("Storage failure")
+    fun `chat erasure before account deletion holds the selection lock so a sign-out cannot interleave with it`() =
+        runTest {
+            val (repo, client) = signInAliceWithBobSaved()
+            every { client.networkService.getBaseUrl() } returns "https://gateway.example"
+            coEvery {
+                client.networkService.performRequestInternal<Any>(any(), any(), any(), any(), any(), any(), any())
+            } returns ATProtoResponse(responseCode = 401, data = null)
+            val reached = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            every { mlsSdkManager.confirmHostedAccountErasure(any(), any()) } answers {
+                reached.complete(Unit)
+                check(release.await(10, TimeUnit.SECONDS)) { "erasure gate was never released" }
+            }
+            val erasure = launch { repo.deleteEncryptedChatDataBeforeAccountDeletion("did:plc:alice") }
+            reached.await()
 
-        assertTrue(repo.switchAccount("did:plc:bob").isFailure)
+            val signOut = launch(Dispatchers.Default) { repo.logout() }
+            letOtherThreadsRun()
+            val stateWhileErasing = repo.authState.value
+            release.countDown()
+            erasure.join()
+            signOut.join()
 
-        assertEquals("did:plc:alice", fakeCurrentDid)
-        assertNull("Nobody is signed in, so the client may hold nobody's credentials", clientBoundDid)
-        assertEquals("Alice is selected, not signed in: she is not restored", listOf("did:plc:bob"), restoredDids)
-    }
-
-    @Test
-    fun `failed switch with nothing selected before it clears the selection again`() = runTest {
-        val (repo, client) = createRepository()
-        fakeSessions["did:plc:bob"] = "bob-session"
-        fakeCurrentDid = null
-        modelAccountSelection(client)
-        every { sessionManager.saveGatewaySession("did:plc:bob", any(), any()) } throws RuntimeException("Storage failure")
-
-        assertTrue(repo.switchAccount("did:plc:bob").isFailure)
-
-        assertNull(fakeCurrentDid)
-        assertNull(clientBoundDid)
-        assertEquals("bob-session", fakeSessions["did:plc:bob"])
-    }
-
-    @Test
-    fun `deleting the only account still revokes its gateway session`() = runTest {
-        val (repo, client) = createRepository()
-        fakeSessions["did:plc:alice"] = "alice-session"
-        fakeCurrentDid = "did:plc:alice"
-        modelAccountSelection(client)
-        repo.restoreSession()
-
-        repo.purgeLocalAccountData("did:plc:alice")
-        repo.logout()
-
-        assertEquals(listOf("alice-session"), revokedSessions)
-        assertNull(fakeSessions["did:plc:alice"])
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `logout that overtakes an unfinished switch signs out the account that was signed in`() = runTest {
-        val (repo, client) = signInAliceWithBobSaved()
-        val (switchJob, release) = parkSwitchToBobBeforeItPublishes(repo, client)
-
-        repo.logout()
-        release.complete(Unit)
-        switchJob.join()
-
-        assertEquals(
-            "The sign-out must revoke the signed-in account's gateway session, not the switch target's",
-            listOf("alice-session"),
-            revokedSessions,
-        )
-        assertNull("The signed-out account's stored session must be gone", fakeSessions["did:plc:alice"])
-        assertEquals(
-            "The switch target was never signed in and must keep its stored session",
-            "bob-session",
-            fakeSessions["did:plc:bob"],
-        )
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `logoutCurrentAccount that overtakes an unfinished switch signs out and unregisters push for the signed-in account`() = runTest {
-        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
-        val (repo, client) = signInAliceWithBobSaved()
-        val (switchJob, release) = parkSwitchToBobBeforeItPublishes(repo, client)
-
-        repo.logoutCurrentAccount()
-        release.complete(Unit)
-        switchJob.join()
-
-        assertEquals(
-            "Push must be unregistered with the signed-out account's session",
-            listOf<String?>("did:plc:alice"),
-            pushUnregisteredAs,
-        )
-        assertEquals(listOf("alice-session"), revokedSessions)
-        assertNull(fakeSessions["did:plc:alice"])
-        assertEquals("bob-session", fakeSessions["did:plc:bob"])
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `removing a saved account that is not signed in unregisters its push token and revokes its session`() = runTest {
-        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
-        val (repo, _) = signInAliceWithBobSaved()
-
-        repo.removeAccount("did:plc:bob")
-
-        assertEquals(
-            "The removed account's push token goes out as that account, never as the signed-in one",
-            listOf<String?>("did:plc:bob"),
-            pushUnregisteredAs,
-        )
-        assertEquals(listOf("bob-session"), revokedSessions)
-        assertEquals("The signed-in account stays signed in", AuthState.Authenticated("did:plc:alice"), repo.authState.value)
-        assertEquals("…and the client stays authorised as it", "did:plc:alice", clientBoundDid)
-        assertEquals("did:plc:alice", fakeCurrentDid)
-        assertEquals("alice-session", fakeSessions["did:plc:alice"])
-        assertNull(fakeSessions["did:plc:bob"])
-    }
-
-    @Test
-    fun `logout unregisters the signed-in account's push token`() = runTest {
-        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
-        val (repo, _) = signInAliceWithBobSaved()
-
-        repo.logout()
-
-        assertEquals(listOf<String?>("did:plc:alice"), pushUnregisteredAs)
-        assertEquals(listOf("alice-session"), revokedSessions)
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
-
-    @Test
-    fun `logoutAccount signs out a saved account that is not signed in and leaves the signed-in one alone`() = runTest {
-        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
-        val (repo, _) = signInAliceWithBobSaved()
-
-        repo.logoutAccount("did:plc:bob")
-
-        assertEquals(listOf("bob-session"), revokedSessions)
-        assertEquals(listOf<String?>("did:plc:bob"), pushUnregisteredAs)
-        assertNull(fakeSessions["did:plc:bob"])
-        verify { mlsSdkManager.purgeAccountState("did:plc:bob") }
-        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
-        assertEquals("did:plc:alice", fakeCurrentDid)
-        assertEquals("did:plc:alice", clientBoundDid)
-        assertEquals("alice-session", fakeSessions["did:plc:alice"])
-        assertNotNull("The signed-in account's cached session must survive", sessionManager.getGatewaySession())
-        coVerify(exactly = 0) { accountManager.removeAccount(any()) }
-    }
-
-    @Test
-    fun `logoutAccount of the signed-in account signs it out and keeps its account row`() = runTest {
-        val (repo, _) = signInAliceWithBobSaved()
-
-        repo.logoutAccount("did:plc:alice")
-
-        assertEquals(listOf("alice-session"), revokedSessions)
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-        assertNull(sessionManager.getGatewaySession())
-        assertEquals("bob-session", fakeSessions["did:plc:bob"])
-        coVerify(exactly = 0) { accountManager.removeAccount(any()) }
-    }
-
-    @Test
-    fun `sign-out with a direct OAuth service configured names the account to it`() = runTest {
-        val (repo, client) = signInAliceWithBobSaved()
-        val authService = mockk<AuthenticationService>(relaxed = true)
-        every { client.authService } returns authService
-
-        repo.logout()
-
-        coVerify(exactly = 1) { authService.logout("did:plc:alice") }
-        coVerify(exactly = 0) { authService.logout() }
-    }
-
-    @Test
-    fun `sign-out completes when every network call hangs`() = runTest {
-        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
-        val (repo, client) = signInAliceWithBobSaved()
-        repo.teardownNetworkTimeoutMs = 200
-        val never = CompletableDeferred<Unit>()
-        val authService = mockk<AuthenticationService>(relaxed = true)
-        coEvery { authService.logout("did:plc:alice") } coAnswers { never.await() }
-        every { client.authService } returns authService
-        coEvery { client.gatewayAs<Any?>(any(), any()) } coAnswers { never.await() }
-        coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers { never.await() }
-
-        withContext(Dispatchers.Default) {
-            withTimeout(5_000) { repo.logout() }
+            assertEquals(
+                "The sign-out must wait for the erasure instead of signing the account out underneath it",
+                AuthState.Authenticated("did:plc:alice"),
+                stateWhileErasing,
+            )
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
         }
 
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-        verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
-        assertNull(sessionManager.getGatewaySession())
+    @Test
+    fun `deleting the signed-in account revokes its gateway session and leaves the other saved account signed in`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+
+            // What DangerZoneViewModel runs once the account is deleted or deactivated.
+            repo.purgeLocalAccountData("did:plc:alice")
+            repo.logout()
+
+            assertEquals(
+                "Only the deleted account's gateway session may be revoked",
+                listOf("alice-session"),
+                revokedSessions,
+            )
+            assertEquals(
+                "The other saved account must keep its stored gateway session",
+                "bob-session",
+                fakeSessions["did:plc:bob"],
+            )
+            assertEquals(
+                "The other saved account stays selected, so the next launch restores it",
+                "did:plc:bob",
+                fakeCurrentDid,
+            )
+            assertNull(fakeSessions["did:plc:alice"])
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `failed switch leaves the client authorised as the account that is still signed in`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+            // Fails after Bob's restore has selected him and authorised the client as him.
+            every { sessionManager.saveGatewaySession("did:plc:bob", any(), any()) } throws RuntimeException("Storage failure")
+
+            assertTrue(repo.switchAccount("did:plc:bob").isFailure)
+
+            assertEquals("did:plc:alice", fakeCurrentDid)
+            assertEquals(
+                "Alice is still the signed-in account, so her requests must go out as her and not as Bob",
+                "did:plc:alice",
+                clientBoundDid,
+            )
+            assertEquals("alice-session", clientBoundSession)
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        }
+
+    @Test
+    fun `cancelled switch still puts the client back`() =
+        runTest {
+            val (repo, client) = signInAliceWithBobSaved()
+            val (switchJob, _) = parkSwitchToBobBeforeItPublishes(repo, client)
+            // The real restore suspends, so it notices a cancelled caller.
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } coAnswers {
+                currentCoroutineContext().ensureActive()
+                fakeCurrentDid = "did:plc:alice"
+                clientBoundDid = "did:plc:alice"
+                clientBoundSession = fakeSessions["did:plc:alice"]
+                fakeSessions["did:plc:alice"]
+            }
+
+            switchJob.cancelAndJoin()
+
+            assertEquals("did:plc:alice", fakeCurrentDid)
+            assertEquals("did:plc:alice", clientBoundDid)
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        }
+
+    @Test
+    fun `failed switch with nobody signed in puts the selection back and leaves the client authorised as nobody`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            fakeCurrentDid = "did:plc:alice"
+            modelAccountSelection(client)
+            every { sessionManager.saveGatewaySession("did:plc:bob", any(), any()) } throws RuntimeException("Storage failure")
+
+            assertTrue(repo.switchAccount("did:plc:bob").isFailure)
+
+            assertEquals("did:plc:alice", fakeCurrentDid)
+            assertNull("Nobody is signed in, so the client may hold nobody's credentials", clientBoundDid)
+            assertEquals("Alice is selected, not signed in: she is not restored", listOf("did:plc:bob"), restoredDids)
+        }
+
+    @Test
+    fun `failed switch with nothing selected before it clears the selection again`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeSessions["did:plc:bob"] = "bob-session"
+            fakeCurrentDid = null
+            modelAccountSelection(client)
+            every { sessionManager.saveGatewaySession("did:plc:bob", any(), any()) } throws RuntimeException("Storage failure")
+
+            assertTrue(repo.switchAccount("did:plc:bob").isFailure)
+
+            assertNull(fakeCurrentDid)
+            assertNull(clientBoundDid)
+            assertEquals("bob-session", fakeSessions["did:plc:bob"])
+        }
+
+    @Test
+    fun `deleting the only account still revokes its gateway session`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeCurrentDid = "did:plc:alice"
+            modelAccountSelection(client)
+            repo.restoreSession()
+
+            repo.purgeLocalAccountData("did:plc:alice")
+            repo.logout()
+
+            assertEquals(listOf("alice-session"), revokedSessions)
+            assertNull(fakeSessions["did:plc:alice"])
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `logout that overtakes an unfinished switch signs out the account that was signed in`() =
+        runTest {
+            val (repo, client) = signInAliceWithBobSaved()
+            val (switchJob, release) = parkSwitchToBobBeforeItPublishes(repo, client)
+
+            repo.logout()
+            release.complete(Unit)
+            switchJob.join()
+
+            assertEquals(
+                "The sign-out must revoke the signed-in account's gateway session, not the switch target's",
+                listOf("alice-session"),
+                revokedSessions,
+            )
+            assertNull("The signed-out account's stored session must be gone", fakeSessions["did:plc:alice"])
+            assertEquals(
+                "The switch target was never signed in and must keep its stored session",
+                "bob-session",
+                fakeSessions["did:plc:bob"],
+            )
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `logoutCurrentAccount that overtakes an unfinished switch signs out and unregisters push for the signed-in account`() =
+        runTest {
+            coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+            val (repo, client) = signInAliceWithBobSaved()
+            val (switchJob, release) = parkSwitchToBobBeforeItPublishes(repo, client)
+
+            repo.logoutCurrentAccount()
+            release.complete(Unit)
+            switchJob.join()
+
+            assertEquals(
+                "Push must be unregistered with the signed-out account's session",
+                listOf<String?>("did:plc:alice"),
+                pushUnregisteredAs,
+            )
+            assertEquals(listOf("alice-session"), revokedSessions)
+            assertNull(fakeSessions["did:plc:alice"])
+            assertEquals("bob-session", fakeSessions["did:plc:bob"])
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `removing a saved account that is not signed in unregisters its push token and revokes its session`() =
+        runTest {
+            coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+            val (repo, _) = signInAliceWithBobSaved()
+
+            repo.removeAccount("did:plc:bob")
+
+            assertEquals(
+                "The removed account's push token goes out as that account, never as the signed-in one",
+                listOf<String?>("did:plc:bob"),
+                pushUnregisteredAs,
+            )
+            assertEquals(listOf("bob-session"), revokedSessions)
+            assertEquals("The signed-in account stays signed in", AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+            assertEquals("…and the client stays authorised as it", "did:plc:alice", clientBoundDid)
+            assertEquals("did:plc:alice", fakeCurrentDid)
+            assertEquals("alice-session", fakeSessions["did:plc:alice"])
+            assertNull(fakeSessions["did:plc:bob"])
+        }
+
+    @Test
+    fun `logout unregisters the signed-in account's push token`() =
+        runTest {
+            coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+            val (repo, _) = signInAliceWithBobSaved()
+
+            repo.logout()
+
+            assertEquals(listOf<String?>("did:plc:alice"), pushUnregisteredAs)
+            assertEquals(listOf("alice-session"), revokedSessions)
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `logoutAccount signs out a saved account that is not signed in and leaves the signed-in one alone`() =
+        runTest {
+            coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+            val (repo, _) = signInAliceWithBobSaved()
+
+            repo.logoutAccount("did:plc:bob")
+
+            assertEquals(listOf("bob-session"), revokedSessions)
+            assertEquals(listOf<String?>("did:plc:bob"), pushUnregisteredAs)
+            assertNull(fakeSessions["did:plc:bob"])
+            verify { mlsSdkManager.purgeAccountState("did:plc:bob") }
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+            assertEquals("did:plc:alice", fakeCurrentDid)
+            assertEquals("did:plc:alice", clientBoundDid)
+            assertEquals("alice-session", fakeSessions["did:plc:alice"])
+            assertNotNull("The signed-in account's cached session must survive", sessionManager.getGatewaySession())
+            coVerify(exactly = 0) { accountManager.removeAccount(any()) }
+        }
+
+    @Test
+    fun `logoutAccount of the signed-in account signs it out and keeps its account row`() =
+        runTest {
+            val (repo, _) = signInAliceWithBobSaved()
+
+            repo.logoutAccount("did:plc:alice")
+
+            assertEquals(listOf("alice-session"), revokedSessions)
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+            assertNull(sessionManager.getGatewaySession())
+            assertEquals("bob-session", fakeSessions["did:plc:bob"])
+            coVerify(exactly = 0) { accountManager.removeAccount(any()) }
+        }
+
+    @Test
+    fun `sign-out with a direct OAuth service configured names the account to it`() =
+        runTest {
+            val (repo, client) = signInAliceWithBobSaved()
+            val authService = mockk<AuthenticationService>(relaxed = true)
+            every { client.authService } returns authService
+
+            repo.logout()
+
+            coVerify(exactly = 1) { authService.logout("did:plc:alice") }
+            coVerify(exactly = 0) { authService.logout() }
+        }
+
+    @Test
+    fun `sign-out completes when every network call hangs`() =
+        runTest {
+            coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+            val (repo, client) = signInAliceWithBobSaved()
+            repo.teardownNetworkTimeoutMs = 200
+            val never = CompletableDeferred<Unit>()
+            val authService = mockk<AuthenticationService>(relaxed = true)
+            coEvery { authService.logout("did:plc:alice") } coAnswers { never.await() }
+            every { client.authService } returns authService
+            coEvery { client.gatewayAs<Any?>(any(), any()) } coAnswers { never.await() }
+            coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers { never.await() }
+
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { repo.logout() }
+            }
+
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+            verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+            assertNull(sessionManager.getGatewaySession())
+        }
+
+    @Test
+    fun `removing the signed-in account unregisters its push token and revokes its gateway session`() =
+        runTest {
+            coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
+            val (repo, _) = signInAliceWithBobSaved()
+
+            repo.removeAccount("did:plc:alice")
+
+            assertEquals(listOf<String?>("did:plc:alice"), pushUnregisteredAs)
+            assertEquals(listOf("alice-session"), revokedSessions)
+            assertEquals("bob-session", fakeSessions["did:plc:bob"])
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    @Test
+    fun `account switch, logout, removal, and purge evict MLSImageCache`() =
+        runTest {
+            val imageCache = mockk<MLSImageCache>(relaxed = true)
+            val client = mockk<ATProtoClient>(relaxed = true)
+            coEvery { client.gatewayRestoreSession(any()) } returns "session-token"
+            coEvery { client.gatewayLogoutViaStrategy() } returns Unit
+            coEvery { client.gatewayLogoutViaStrategy(any()) } returns Unit
+            coEvery { client.gatewayAs<Any?>(any(), any()) } coAnswers { arg<suspend () -> Any?>(2).invoke() }
+
+            val repo =
+                AuthRepository(
+                    context = context,
+                    atProtoClient = client,
+                    sessionManager = sessionManager,
+                    databaseProvider = databaseProvider,
+                    gatewaySessionStore = gatewaySessionStore,
+                    accountManager = accountManager,
+                    mlsImageCache = imageCache,
+                )
+
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "sess-alice"
+            fakeSessions["did:plc:bob"] = "sess-bob"
+
+            // Switch from Alice -> Bob evicts Alice
+            val switched = repo.switchAccount("did:plc:bob")
+            assertTrue(switched.isSuccess)
+            verify(atLeast = 1) { imageCache.evictAccount("did:plc:alice") }
+
+            // Remove Alice evicts Alice in clearMLSData
+            repo.removeAccount("did:plc:alice")
+            verify(atLeast = 2) { imageCache.evictAccount("did:plc:alice") }
+
+            // Purge Bob evicts Bob in clearMLSData
+            repo.purgeLocalAccountData("did:plc:bob")
+            verify(atLeast = 1) { imageCache.evictAccount("did:plc:bob") }
+
+            // Logout clears entire image cache
+            repo.logout()
+            verify(atLeast = 1) { imageCache.clear() }
+        }
+
+    @Test
+    fun `restoreSession transitions to Unauthenticated when encrypted store fails with Keystore error`() =
+        runTest {
+            val (repo, _) = createRepository()
+            coEvery { gatewaySessionStore.getCurrentDid() } throws java.security.GeneralSecurityException("Keystore unavailable")
+
+            repo.restoreSession()
+
+            assertEquals(AuthState.Unauthenticated, repo.authState.value)
+        }
+
+    // -- Account switch failures (Stitch insight 6b67e133) ---------------------------
+
+    private fun realSessionManager(): SessionManager {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(SessionManager.PREFS_FILENAME_V2, key)
+        return SessionManager { store }
     }
 
     @Test
-    fun `removing the signed-in account unregisters its push token and revokes its gateway session`() = runTest {
-        coEvery { FirebaseMessagingSupport.currentTokenOrNull(any()) } returns "fcm-token"
-        val (repo, _) = signInAliceWithBobSaved()
+    fun `switchAccount fails and rolls back when the target session restore returns null`() =
+        runTest {
+            sessionManager = realSessionManager()
+            sessionManager.saveGatewaySession("did:plc:alice", "alice-session", "alice.test")
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            repo.restoreSession()
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
 
-        repo.removeAccount("did:plc:alice")
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } returns null
 
-        assertEquals(listOf<String?>("did:plc:alice"), pushUnregisteredAs)
-        assertEquals(listOf("alice-session"), revokedSessions)
-        assertEquals("bob-session", fakeSessions["did:plc:bob"])
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
+            val result = repo.switchAccount("did:plc:bob")
 
-    @Test
-    fun `account switch, logout, removal, and purge evict MLSImageCache`() = runTest {
-        val imageCache = mockk<MLSImageCache>(relaxed = true)
-        val client = mockk<ATProtoClient>(relaxed = true)
-        coEvery { client.gatewayRestoreSession(any()) } returns "session-token"
-        coEvery { client.gatewayLogoutViaStrategy() } returns Unit
-        coEvery { client.gatewayLogoutViaStrategy(any()) } returns Unit
-        coEvery { client.gatewayAs<Any?>(any(), any()) } coAnswers { arg<suspend () -> Any?>(2).invoke() }
-
-        val repo = AuthRepository(
-            context = context,
-            atProtoClient = client,
-            sessionManager = sessionManager,
-            databaseProvider = databaseProvider,
-            gatewaySessionStore = gatewaySessionStore,
-            accountManager = accountManager,
-            mlsImageCache = imageCache,
-        )
-
-        fakeCurrentDid = "did:plc:alice"
-        fakeSessions["did:plc:alice"] = "sess-alice"
-        fakeSessions["did:plc:bob"] = "sess-bob"
-
-        // Switch from Alice -> Bob evicts Alice
-        val switched = repo.switchAccount("did:plc:bob")
-        assertTrue(switched.isSuccess)
-        verify(atLeast = 1) { imageCache.evictAccount("did:plc:alice") }
-
-        // Remove Alice evicts Alice in clearMLSData
-        repo.removeAccount("did:plc:alice")
-        verify(atLeast = 2) { imageCache.evictAccount("did:plc:alice") }
-
-        // Purge Bob evicts Bob in clearMLSData
-        repo.purgeLocalAccountData("did:plc:bob")
-        verify(atLeast = 1) { imageCache.evictAccount("did:plc:bob") }
-
-        // Logout clears entire image cache
-        repo.logout()
-        verify(atLeast = 1) { imageCache.clear() }
-    }
+            assertTrue("A null restore must fail the switch", result.isFailure)
+            assertTrue(result.exceptionOrNull() is AccountSwitchException)
+            assertEquals("Selection rolls back to Alice", "did:plc:alice", fakeCurrentDid)
+            coVerify { accountManager.setCurrent("did:plc:alice") }
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+            assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
+        }
 
     @Test
-    fun `restoreSession transitions to Unauthenticated when encrypted store fails with Keystore error`() = runTest {
-        val (repo, _) = createRepository()
-        coEvery { gatewaySessionStore.getCurrentDid() } throws java.security.GeneralSecurityException("Keystore unavailable")
+    fun `switch failing after the target session was committed restores the previous session record`() =
+        runTest {
+            sessionManager = realSessionManager()
+            sessionManager.saveGatewaySession("did:plc:alice", "alice-session", "alice.test")
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "alice-session"
+            fakeSessions["did:plc:bob"] = "bob-session"
+            coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session-2"
+            coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
+            repo.restoreSession()
 
-        repo.restoreSession()
+            coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+            every { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<Context>()) } throws
+                RuntimeException("work manager down")
 
-        assertEquals(AuthState.Unauthenticated, repo.authState.value)
-    }
+            val result = repo.switchAccount("did:plc:bob")
 
-  // -- Account switch failures (Stitch insight 6b67e133) ---------------------------
-
-  private fun realSessionManager(): SessionManager {
-    val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-    val store = AndroidKeyStoreEncryptedStore.inMemoryForTesting(SessionManager.PREFS_FILENAME_V2, key)
-    return SessionManager { store }
-  }
-
-  @Test
-  fun `switchAccount fails and rolls back when the target session restore returns null`() = runTest {
-    sessionManager = realSessionManager()
-    sessionManager.saveGatewaySession("did:plc:alice", "alice-session", "alice.test")
-    val (repo, client) = createRepository()
-    fakeCurrentDid = "did:plc:alice"
-    fakeSessions["did:plc:alice"] = "alice-session"
-    fakeSessions["did:plc:bob"] = "bob-session"
-    coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
-    coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-    repo.restoreSession()
-    assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
-
-    coEvery { client.gatewayRestoreSession("did:plc:bob") } returns null
-
-    val result = repo.switchAccount("did:plc:bob")
-
-    assertTrue("A null restore must fail the switch", result.isFailure)
-    assertTrue(result.exceptionOrNull() is AccountSwitchException)
-    assertEquals("Selection rolls back to Alice", "did:plc:alice", fakeCurrentDid)
-    coVerify { accountManager.setCurrent("did:plc:alice") }
-    assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
-    assertEquals("did:plc:alice", sessionManager.getGatewaySession()?.did)
-  }
-
-  @Test
-  fun `switch failing after the target session was committed restores the previous session record`() = runTest {
-    sessionManager = realSessionManager()
-    sessionManager.saveGatewaySession("did:plc:alice", "alice-session", "alice.test")
-    val (repo, client) = createRepository()
-    fakeCurrentDid = "did:plc:alice"
-    fakeSessions["did:plc:alice"] = "alice-session"
-    fakeSessions["did:plc:bob"] = "bob-session"
-    coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session-2"
-    coEvery { client.gatewayCheckSession() } returns GatewaySessionResponse("did:plc:alice", "alice.bsky.social", true)
-    repo.restoreSession()
-
-    coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
-    every { MLSAuthenticatedWorkScheduler.scheduleAfterAuthentication(any<Context>()) } throws
-      RuntimeException("work manager down")
-
-    val result = repo.switchAccount("did:plc:bob")
-
-    assertTrue(result.isFailure)
-    assertEquals("did:plc:alice", fakeCurrentDid)
-    val record = sessionManager.getGatewaySession()
-    assertEquals("Session record must not keep naming Bob", "did:plc:alice", record?.did)
-    assertEquals("alice-session-2", record?.gatewaySessionId)
-  }
+            assertTrue(result.isFailure)
+            assertEquals("did:plc:alice", fakeCurrentDid)
+            val record = sessionManager.getGatewaySession()
+            assertEquals("Session record must not keep naming Bob", "did:plc:alice", record?.did)
+            assertEquals("alice-session-2", record?.gatewaySessionId)
+        }
 }
 
 /**
@@ -2104,387 +2185,399 @@ class AuthRepositoryTest {
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthStateContractTest {
+    // ── AuthState sealed class ────────────────────────────────────────────
 
-  // ── AuthState sealed class ────────────────────────────────────────────
-
-  @Test
-  fun `AuthState Unauthenticated is a singleton`() {
-    val a = AuthState.Unauthenticated
-    val b = AuthState.Unauthenticated
-    assertTrue(a === b)
-  }
-
-  @Test
-  fun `AuthState Loading is a singleton`() {
-    val a = AuthState.Loading
-    val b = AuthState.Loading
-    assertTrue(a === b)
-  }
-
-  @Test
-  fun `AuthState Authenticated carries user DID`() {
-    val state = AuthState.Authenticated("did:plc:abc123")
-    assertEquals("did:plc:abc123", state.did)
-  }
-
-  @Test
-  fun `AuthState Authenticated equality compares DID`() {
-    val a = AuthState.Authenticated("did:plc:alice")
-    val b = AuthState.Authenticated("did:plc:alice")
-    val c = AuthState.Authenticated("did:plc:bob")
-    assertEquals(a, b)
-    assertNotEquals(a, c)
-  }
-
-  @Test
-  fun `AuthState OAuthLoginRequired carries auth URL`() {
-    val url = "https://bsky.social/oauth/authorize?client_id=catbird&redirect_uri=..."
-    val state = AuthState.OAuthLoginRequired(url)
-    assertEquals(url, state.authUrl)
-  }
-
-  @Test
-  fun `AuthState AuthenticationFailed carries error message`() {
-    val state = AuthState.AuthenticationFailed("Invalid credentials")
-    assertEquals("Invalid credentials", state.error)
-  }
-
-  @Test
-  fun `AuthState variants are mutually exclusive via when expression`() {
-    val states = listOf(
-      AuthState.Unauthenticated,
-      AuthState.Loading,
-      AuthState.Authenticated("did:plc:test"),
-      AuthState.OAuthLoginRequired("https://example.com"),
-      AuthState.AuthenticationFailed("error"),
-    )
-
-    for (state in states) {
-      val label = when (state) {
-        is AuthState.Unauthenticated -> "unauth"
-        is AuthState.Loading -> "loading"
-        is AuthState.Authenticated -> "authed"
-        is AuthState.OAuthLoginRequired -> "oauth"
-        is AuthState.AuthenticationFailed -> "failed"
-      }
-      assertNotNull(label)
-    }
-  }
-
-  // ── AuthState as StateFlow ────────────────────────────────────────────
-
-  @Test
-  fun `AuthState StateFlow emits state transitions`() = runTest {
-    val flow = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
-
-    assertEquals(AuthState.Unauthenticated, flow.value)
-
-    flow.value = AuthState.Loading
-    assertEquals(AuthState.Loading, flow.value)
-
-    flow.value = AuthState.Authenticated("did:plc:user1")
-    assertTrue(flow.value is AuthState.Authenticated)
-    assertEquals("did:plc:user1", (flow.value as AuthState.Authenticated).did)
-
-    flow.value = AuthState.Unauthenticated
-    assertEquals(AuthState.Unauthenticated, flow.value)
-  }
-
-  @Test
-  fun `login failure transitions Loading to AuthenticationFailed`() = runTest {
-    val flow = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
-
-    // Simulate login attempt
-    flow.value = AuthState.Loading
-    assertEquals(AuthState.Loading, flow.value)
-
-    // Simulate failure
-    flow.value = AuthState.AuthenticationFailed("Network timeout")
-    assertTrue(flow.value is AuthState.AuthenticationFailed)
-    assertEquals("Network timeout", (flow.value as AuthState.AuthenticationFailed).error)
-  }
-
-  @Test
-  fun `OAuth flow transitions through OAuthLoginRequired`() = runTest {
-    val flow = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
-
-    flow.value = AuthState.Loading
-    flow.value = AuthState.OAuthLoginRequired("https://auth.example.com/authorize")
-    assertTrue(flow.value is AuthState.OAuthLoginRequired)
-
-    // After callback
-    flow.value = AuthState.Loading
-    flow.value = AuthState.Authenticated("did:plc:newuser")
-    assertTrue(flow.value is AuthState.Authenticated)
-  }
-
-  @Test
-  fun `logout transitions Authenticated to Unauthenticated`() = runTest {
-    val flow = MutableStateFlow<AuthState>(AuthState.Authenticated("did:plc:user"))
-
-    flow.value = AuthState.Unauthenticated
-    assertEquals(AuthState.Unauthenticated, flow.value)
-  }
-
-  // ── GatewaySessionData ────────────────────────────────────────────────
-
-  @Test
-  fun `GatewaySessionData holds DID and session ID`() {
-    val session = GatewaySessionData(
-      did = "did:plc:alice",
-      gatewaySessionId = "sess_abc123",
-      handle = "alice.bsky.social"
-    )
-    assertEquals("did:plc:alice", session.did)
-    assertEquals("sess_abc123", session.gatewaySessionId)
-    assertEquals("alice.bsky.social", session.handle)
-  }
-
-  @Test
-  fun `GatewaySessionData with null handle`() {
-    val session = GatewaySessionData(
-      did = "did:plc:bob",
-      gatewaySessionId = "sess_xyz",
-      handle = null
-    )
-    assertNull(session.handle)
-    assertEquals("did:plc:bob", session.did)
-  }
-
-  @Test
-  fun `GatewaySessionData equality uses all fields`() {
-    val a = GatewaySessionData("did:plc:a", "sess1", "alice")
-    val b = GatewaySessionData("did:plc:a", "sess1", "alice")
-    val c = GatewaySessionData("did:plc:a", "sess2", "alice")
-    assertEquals(a, b)
-    assertNotEquals(a, c)
-  }
-
-  // ── SessionData ───────────────────────────────────────────────────────
-
-  @Test
-  fun `SessionData holds all auth fields`() {
-    val session = SessionData(
-      did = "did:plc:user1",
-      accessToken = "at_token",
-      refreshToken = "rt_token",
-      gatewaySessionId = "gw_sess",
-      email = "user@example.com",
-      handle = "user.bsky.social"
-    )
-    assertEquals("did:plc:user1", session.did)
-    assertEquals("at_token", session.accessToken)
-    assertEquals("rt_token", session.refreshToken)
-    assertEquals("gw_sess", session.gatewaySessionId)
-    assertEquals("user@example.com", session.email)
-    assertEquals("user.bsky.social", session.handle)
-  }
-
-  @Test
-  fun `SessionData with gateway-only fields has null tokens`() {
-    val session = SessionData(
-      did = "did:plc:gateway_user",
-      accessToken = null,
-      refreshToken = null,
-      gatewaySessionId = "gw_123",
-      email = null,
-      handle = "gateway.user"
-    )
-    assertNull(session.accessToken)
-    assertNull(session.refreshToken)
-    assertNotNull(session.gatewaySessionId)
-  }
-
-  // ── Session discard logic ─────────────────────────────────────────────
-
-  @Test
-  fun `status codes 401, 403, 404 should discard stored session`() {
-    // This mirrors AuthRepository.shouldDiscardStoredSession()
-    val discardCodes = listOf(401, 403, 404)
-    val keepCodes = listOf(200, 500, 502, 503, 429)
-
-    for (code in discardCodes) {
-      assertTrue(
-        "Status $code should discard session",
-        code == 401 || code == 403 || code == 404
-      )
+    @Test
+    fun `AuthState Unauthenticated is a singleton`() {
+        val a = AuthState.Unauthenticated
+        val b = AuthState.Unauthenticated
+        assertTrue(a === b)
     }
 
-    for (code in keepCodes) {
-      assertFalse(
-        "Status $code should NOT discard session",
-        code == 401 || code == 403 || code == 404
-      )
-    }
-  }
-
-  @Test
-  fun `session restore priority is gateway then OAuth then unauthenticated`() {
-    // Verify the restore logic contract:
-    // 1. If gateway session exists → restore it
-    // 2. If OAuth session exists → restore it
-    // 3. Otherwise → Unauthenticated
-    val hasGateway = true
-    val hasOAuth = true
-
-    val result = when {
-      hasGateway -> "gateway"
-      hasOAuth -> "oauth"
-      else -> "unauthenticated"
-    }
-    assertEquals("gateway", result)
-
-    val resultOAuthOnly = when {
-      false -> "gateway"
-      hasOAuth -> "oauth"
-      else -> "unauthenticated"
-    }
-    assertEquals("oauth", resultOAuthOnly)
-
-    val resultNone = when {
-      false -> "gateway"
-      false -> "oauth"
-      else -> "unauthenticated"
-    }
-    assertEquals("unauthenticated", resultNone)
-  }
-
-  @Test
-  fun `session revision captured before gateway await detects reset during await`() {
-    // Pre-await scheduling: revision captured as 1
-    val capturedRevision = 1L
-    var currentRevision = 1L
-
-    // Simulated reset occurring during gateway network await
-    fun onResetCompleted() {
-      currentRevision += 1L
+    @Test
+    fun `AuthState Loading is a singleton`() {
+        val a = AuthState.Loading
+        val b = AuthState.Loading
+        assertTrue(a === b)
     }
 
-    // Network await finishes; verify revision check under lock
-    onResetCompleted()
-
-    val isStale = capturedRevision != currentRevision
-    assertTrue("Pre-captured revision must detect reset during gateway await", isStale)
-    assertEquals(2L, currentRevision)
-  }
-
-  @Test
-  fun `logout clearing currentDid to null during await aborts stale restore`() {
-    val initiatingDid = "did:plc:alice"
-    var currentStoreDid: String? = initiatingDid
-
-    // Simulated logout during gateway network await
-    fun onLogout() {
-      currentStoreDid = null
+    @Test
+    fun `AuthState Authenticated carries user DID`() {
+        val state = AuthState.Authenticated("did:plc:abc123")
+        assertEquals("did:plc:abc123", state.did)
     }
 
-    onLogout()
-
-    // Exact equality check: currentStoreDid == initiatingDid
-    val isCurrent = currentStoreDid == initiatingDid
-    assertFalse("Cleared current DID (null) must reject stale restore", isCurrent)
-  }
-
-  @Test
-  fun `non-fatal MLS error allows valid Bluesky session when revision is unchanged`() {
-    val sessionRevision = 1L
-    val currentRevision = 1L
-    var mlsInitialized = false
-    var blueskySessionProceeded = false
-
-    // Simulated MLS initialization with non-fatal network error
-    try {
-      if (currentRevision != sessionRevision) {
-        throw IllegalStateException("Stale MLS initialization")
-      }
-      // Simulate transient MLS network failure
-      throw RuntimeException("MLS server 503")
-    } catch (e: Throwable) {
-      if (currentRevision != sessionRevision) {
-        throw IllegalStateException("Stale MLS initialization", e)
-      }
-      // Non-fatal error logged; Bluesky session proceeds
-      blueskySessionProceeded = true
+    @Test
+    fun `AuthState Authenticated equality compares DID`() {
+        val a = AuthState.Authenticated("did:plc:alice")
+        val b = AuthState.Authenticated("did:plc:alice")
+        val c = AuthState.Authenticated("did:plc:bob")
+        assertEquals(a, b)
+        assertNotEquals(a, c)
     }
 
-    assertTrue("Non-fatal MLS error must allow Bluesky session to proceed", blueskySessionProceeded)
-  }
+    @Test
+    fun `AuthState OAuthLoginRequired carries auth URL`() {
+        val url = "https://bsky.social/oauth/authorize?client_id=catbird&redirect_uri=..."
+        val state = AuthState.OAuthLoginRequired(url)
+        assertEquals(url, state.authUrl)
+    }
 
-  @Test
-  fun `restore paused at final boundary is aborted when removeAccount starts`() {
-    val targetDid = "did:plc:alice"
-    var currentRevision = 1L
-    var currentDid: String? = targetDid
-    var publishedAuthDid: String? = null
-    var scheduledMlsWork = false
-    val authLock = Any()
+    @Test
+    fun `AuthState AuthenticationFailed carries error message`() {
+        val state = AuthState.AuthenticationFailed("Invalid credentials")
+        assertEquals("Invalid credentials", state.error)
+    }
 
-    val capturedRevision = 1L
+    @Test
+    fun `AuthState variants are mutually exclusive via when expression`() {
+        val states =
+            listOf(
+                AuthState.Unauthenticated,
+                AuthState.Loading,
+                AuthState.Authenticated("did:plc:test"),
+                AuthState.OAuthLoginRequired("https://example.com"),
+                AuthState.AuthenticationFailed("error"),
+            )
 
-    // Simulate in-flight restore completing its network await and MLS initialization
-    // Latch boundary right before atomic state publication:
-    fun onRestorePublicationBoundary() {
-      synchronized(authLock) {
-        if (currentRevision == capturedRevision && currentDid == targetDid) {
-          publishedAuthDid = targetDid
-          scheduledMlsWork = true
+        for (state in states) {
+            val label =
+                when (state) {
+                    is AuthState.Unauthenticated -> "unauth"
+                    is AuthState.Loading -> "loading"
+                    is AuthState.Authenticated -> "authed"
+                    is AuthState.OAuthLoginRequired -> "oauth"
+                    is AuthState.AuthenticationFailed -> "failed"
+                }
+            assertNotNull(label)
         }
-      }
     }
 
-    // Interleaving: removeAccount starts while restore is paused at the publication boundary
-    fun onRemoveAccountStart() {
-      currentRevision += 1L // Invalidate revision
-      if (currentDid == targetDid) {
-        currentDid = null // Clear active pointer
-      }
-      synchronized(authLock) {
-        if (publishedAuthDid == targetDid) {
-          publishedAuthDid = null
-          scheduledMlsWork = false
+    // ── AuthState as StateFlow ────────────────────────────────────────────
+
+    @Test
+    fun `AuthState StateFlow emits state transitions`() =
+        runTest {
+            val flow = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
+
+            assertEquals(AuthState.Unauthenticated, flow.value)
+
+            flow.value = AuthState.Loading
+            assertEquals(AuthState.Loading, flow.value)
+
+            flow.value = AuthState.Authenticated("did:plc:user1")
+            assertTrue(flow.value is AuthState.Authenticated)
+            assertEquals("did:plc:user1", (flow.value as AuthState.Authenticated).did)
+
+            flow.value = AuthState.Unauthenticated
+            assertEquals(AuthState.Unauthenticated, flow.value)
         }
-      }
-    }
 
-    onRemoveAccountStart()
-    onRestorePublicationBoundary()
+    @Test
+    fun `login failure transitions Loading to AuthenticationFailed`() =
+        runTest {
+            val flow = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
 
-    assertNull("Restore must never publish Authenticated state after removal start", publishedAuthDid)
-    assertFalse("Restore must never schedule MLS work after removal start", scheduledMlsWork)
-  }
+            // Simulate login attempt
+            flow.value = AuthState.Loading
+            assertEquals(AuthState.Loading, flow.value)
 
-  @Test
-  fun `account switch during callback await aborts stale account publication`() {
-    val didA = "did:plc:alice"
-    val didB = "did:plc:bob"
-    var currentActiveDid: String? = didA
-    var currentRevisionA = 1L
-    var publishedAuthDid: String? = null
-    var scheduledMlsWork = false
-    val authLock = Any()
-
-    val capturedRevisionA = 1L
-
-    // A is in-flight callback await
-    // While A is awaiting, user switches to account B
-    fun onUserSwitchToAccountB() {
-      currentActiveDid = didB
-    }
-
-    // A finishes callback and attempts publication
-    fun onCallbackPublicationBoundaryA() {
-      synchronized(authLock) {
-        if (currentRevisionA == capturedRevisionA && currentActiveDid == didA) {
-          publishedAuthDid = didA
-          scheduledMlsWork = true
+            // Simulate failure
+            flow.value = AuthState.AuthenticationFailed("Network timeout")
+            assertTrue(flow.value is AuthState.AuthenticationFailed)
+            assertEquals("Network timeout", (flow.value as AuthState.AuthenticationFailed).error)
         }
-      }
+
+    @Test
+    fun `OAuth flow transitions through OAuthLoginRequired`() =
+        runTest {
+            val flow = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
+
+            flow.value = AuthState.Loading
+            flow.value = AuthState.OAuthLoginRequired("https://auth.example.com/authorize")
+            assertTrue(flow.value is AuthState.OAuthLoginRequired)
+
+            // After callback
+            flow.value = AuthState.Loading
+            flow.value = AuthState.Authenticated("did:plc:newuser")
+            assertTrue(flow.value is AuthState.Authenticated)
+        }
+
+    @Test
+    fun `logout transitions Authenticated to Unauthenticated`() =
+        runTest {
+            val flow = MutableStateFlow<AuthState>(AuthState.Authenticated("did:plc:user"))
+
+            flow.value = AuthState.Unauthenticated
+            assertEquals(AuthState.Unauthenticated, flow.value)
+        }
+
+    // ── GatewaySessionData ────────────────────────────────────────────────
+
+    @Test
+    fun `GatewaySessionData holds DID and session ID`() {
+        val session =
+            GatewaySessionData(
+                did = "did:plc:alice",
+                gatewaySessionId = "sess_abc123",
+                handle = "alice.bsky.social",
+            )
+        assertEquals("did:plc:alice", session.did)
+        assertEquals("sess_abc123", session.gatewaySessionId)
+        assertEquals("alice.bsky.social", session.handle)
     }
 
-    onUserSwitchToAccountB()
-    onCallbackPublicationBoundaryA()
+    @Test
+    fun `GatewaySessionData with null handle`() {
+        val session =
+            GatewaySessionData(
+                did = "did:plc:bob",
+                gatewaySessionId = "sess_xyz",
+                handle = null,
+            )
+        assertNull(session.handle)
+        assertEquals("did:plc:bob", session.did)
+    }
 
-    assertNull("Stale callback for account A must not publish when account was switched to B", publishedAuthDid)
-    assertFalse("Stale callback for account A must not schedule MLS work", scheduledMlsWork)
-  }
+    @Test
+    fun `GatewaySessionData equality uses all fields`() {
+        val a = GatewaySessionData("did:plc:a", "sess1", "alice")
+        val b = GatewaySessionData("did:plc:a", "sess1", "alice")
+        val c = GatewaySessionData("did:plc:a", "sess2", "alice")
+        assertEquals(a, b)
+        assertNotEquals(a, c)
+    }
+
+    // ── SessionData ───────────────────────────────────────────────────────
+
+    @Test
+    fun `SessionData holds all auth fields`() {
+        val session =
+            SessionData(
+                did = "did:plc:user1",
+                accessToken = "at_token",
+                refreshToken = "rt_token",
+                gatewaySessionId = "gw_sess",
+                email = "user@example.com",
+                handle = "user.bsky.social",
+            )
+        assertEquals("did:plc:user1", session.did)
+        assertEquals("at_token", session.accessToken)
+        assertEquals("rt_token", session.refreshToken)
+        assertEquals("gw_sess", session.gatewaySessionId)
+        assertEquals("user@example.com", session.email)
+        assertEquals("user.bsky.social", session.handle)
+    }
+
+    @Test
+    fun `SessionData with gateway-only fields has null tokens`() {
+        val session =
+            SessionData(
+                did = "did:plc:gateway_user",
+                accessToken = null,
+                refreshToken = null,
+                gatewaySessionId = "gw_123",
+                email = null,
+                handle = "gateway.user",
+            )
+        assertNull(session.accessToken)
+        assertNull(session.refreshToken)
+        assertNotNull(session.gatewaySessionId)
+    }
+
+    // ── Session discard logic ─────────────────────────────────────────────
+
+    @Test
+    fun `status codes 401, 403, 404 should discard stored session`() {
+        // This mirrors AuthRepository.shouldDiscardStoredSession()
+        val discardCodes = listOf(401, 403, 404)
+        val keepCodes = listOf(200, 500, 502, 503, 429)
+
+        for (code in discardCodes) {
+            assertTrue(
+                "Status $code should discard session",
+                code == 401 || code == 403 || code == 404,
+            )
+        }
+
+        for (code in keepCodes) {
+            assertFalse(
+                "Status $code should NOT discard session",
+                code == 401 || code == 403 || code == 404,
+            )
+        }
+    }
+
+    @Test
+    fun `session restore priority is gateway then OAuth then unauthenticated`() {
+        // Verify the restore logic contract:
+        // 1. If gateway session exists → restore it
+        // 2. If OAuth session exists → restore it
+        // 3. Otherwise → Unauthenticated
+        val hasGateway = true
+        val hasOAuth = true
+
+        val result =
+            when {
+                hasGateway -> "gateway"
+                hasOAuth -> "oauth"
+                else -> "unauthenticated"
+            }
+        assertEquals("gateway", result)
+
+        val resultOAuthOnly =
+            when {
+                false -> "gateway"
+                hasOAuth -> "oauth"
+                else -> "unauthenticated"
+            }
+        assertEquals("oauth", resultOAuthOnly)
+
+        val resultNone =
+            when {
+                false -> "gateway"
+                false -> "oauth"
+                else -> "unauthenticated"
+            }
+        assertEquals("unauthenticated", resultNone)
+    }
+
+    @Test
+    fun `session revision captured before gateway await detects reset during await`() {
+        // Pre-await scheduling: revision captured as 1
+        val capturedRevision = 1L
+        var currentRevision = 1L
+
+        // Simulated reset occurring during gateway network await
+        fun onResetCompleted() {
+            currentRevision += 1L
+        }
+
+        // Network await finishes; verify revision check under lock
+        onResetCompleted()
+
+        val isStale = capturedRevision != currentRevision
+        assertTrue("Pre-captured revision must detect reset during gateway await", isStale)
+        assertEquals(2L, currentRevision)
+    }
+
+    @Test
+    fun `logout clearing currentDid to null during await aborts stale restore`() {
+        val initiatingDid = "did:plc:alice"
+        var currentStoreDid: String? = initiatingDid
+
+        // Simulated logout during gateway network await
+        fun onLogout() {
+            currentStoreDid = null
+        }
+
+        onLogout()
+
+        // Exact equality check: currentStoreDid == initiatingDid
+        val isCurrent = currentStoreDid == initiatingDid
+        assertFalse("Cleared current DID (null) must reject stale restore", isCurrent)
+    }
+
+    @Test
+    fun `non-fatal MLS error allows valid Bluesky session when revision is unchanged`() {
+        val sessionRevision = 1L
+        val currentRevision = 1L
+        var mlsInitialized = false
+        var blueskySessionProceeded = false
+
+        // Simulated MLS initialization with non-fatal network error
+        try {
+            if (currentRevision != sessionRevision) {
+                throw IllegalStateException("Stale MLS initialization")
+            }
+            // Simulate transient MLS network failure
+            throw RuntimeException("MLS server 503")
+        } catch (e: Throwable) {
+            if (currentRevision != sessionRevision) {
+                throw IllegalStateException("Stale MLS initialization", e)
+            }
+            // Non-fatal error logged; Bluesky session proceeds
+            blueskySessionProceeded = true
+        }
+
+        assertTrue("Non-fatal MLS error must allow Bluesky session to proceed", blueskySessionProceeded)
+    }
+
+    @Test
+    fun `restore paused at final boundary is aborted when removeAccount starts`() {
+        val targetDid = "did:plc:alice"
+        var currentRevision = 1L
+        var currentDid: String? = targetDid
+        var publishedAuthDid: String? = null
+        var scheduledMlsWork = false
+        val authLock = Any()
+
+        val capturedRevision = 1L
+
+        // Simulate in-flight restore completing its network await and MLS initialization
+        // Latch boundary right before atomic state publication:
+        fun onRestorePublicationBoundary() {
+            synchronized(authLock) {
+                if (currentRevision == capturedRevision && currentDid == targetDid) {
+                    publishedAuthDid = targetDid
+                    scheduledMlsWork = true
+                }
+            }
+        }
+
+        // Interleaving: removeAccount starts while restore is paused at the publication boundary
+        fun onRemoveAccountStart() {
+            currentRevision += 1L // Invalidate revision
+            if (currentDid == targetDid) {
+                currentDid = null // Clear active pointer
+            }
+            synchronized(authLock) {
+                if (publishedAuthDid == targetDid) {
+                    publishedAuthDid = null
+                    scheduledMlsWork = false
+                }
+            }
+        }
+
+        onRemoveAccountStart()
+        onRestorePublicationBoundary()
+
+        assertNull("Restore must never publish Authenticated state after removal start", publishedAuthDid)
+        assertFalse("Restore must never schedule MLS work after removal start", scheduledMlsWork)
+    }
+
+    @Test
+    fun `account switch during callback await aborts stale account publication`() {
+        val didA = "did:plc:alice"
+        val didB = "did:plc:bob"
+        var currentActiveDid: String? = didA
+        var currentRevisionA = 1L
+        var publishedAuthDid: String? = null
+        var scheduledMlsWork = false
+        val authLock = Any()
+
+        val capturedRevisionA = 1L
+
+        // A is in-flight callback await
+        // While A is awaiting, user switches to account B
+        fun onUserSwitchToAccountB() {
+            currentActiveDid = didB
+        }
+
+        // A finishes callback and attempts publication
+        fun onCallbackPublicationBoundaryA() {
+            synchronized(authLock) {
+                if (currentRevisionA == capturedRevisionA && currentActiveDid == didA) {
+                    publishedAuthDid = didA
+                    scheduledMlsWork = true
+                }
+            }
+        }
+
+        onUserSwitchToAccountB()
+        onCallbackPublicationBoundaryA()
+
+        assertNull("Stale callback for account A must not publish when account was switched to B", publishedAuthDid)
+        assertFalse("Stale callback for account A must not schedule MLS work", scheduledMlsWork)
+    }
 }

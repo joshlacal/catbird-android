@@ -1,21 +1,12 @@
 package blue.catbird.e2e.tier5
 
-import android.content.Context
-import android.content.SharedPreferences
 import android.os.Build
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
-import androidx.test.core.app.ApplicationProvider
-import javax.crypto.KeyGenerator
-import blue.catbird.data.auth.SessionData
 import blue.catbird.data.local.db.AppDatabase
 import blue.catbird.data.local.db.entity.BlueskyConversationEntity
 import blue.catbird.data.local.db.migration.AppDatabaseMigrations
@@ -33,11 +24,8 @@ import blue.catbird.mls.AndroidKeyStoreBridge
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricStatus
-import blue.catbird.theme.CatbirdTypography
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.video.FeedPlaybackCoordinator
 import io.mockk.*
-import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -51,10 +39,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 import java.io.IOException
-import java.util.Date
-import java.util.UUID
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Tier 5: Adversarial Coverage Hardening & Final Test Matrix.
@@ -70,7 +57,6 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
 class Tier5AdversarialHardeningTest {
-
     private lateinit var testContext: E2ETestContext
 
     @Before
@@ -100,45 +86,49 @@ class Tier5AdversarialHardeningTest {
         runTest(testContext.testDispatcher) {
             val userDids = (1..5).map { "did:plc:user$it" }
             val dao = testContext.blueskyConversationDao
-            val tenantKeys = userDids.associateWith { did ->
-                val hash = MlsSdkManager.accountDidHashHex(did)
-                testContext.keyStoreBridge.loadOrCreateDbKey(hash)
-            }
+            val tenantKeys =
+                userDids.associateWith { did ->
+                    val hash = MlsSdkManager.accountDidHashHex(did)
+                    testContext.keyStoreBridge.loadOrCreateDbKey(hash)
+                }
 
             // Seed each tenant with 50 unique conversation cache rows in AppDatabase
             for (did in userDids) {
-                val items = (1..50).map { i ->
-                    BlueskyConversationEntity(
-                        convoId = "convo_$i",
-                        ownerDid = did,
-                        title = "Tenant $did Chat $i",
-                        lastMessagePreview = "Secret preview $i for $did",
-                        lastActivityAt = 1000L + i,
-                        unreadCount = i % 3,
-                        avatarUrl = null,
-                        isMuted = false,
-                        convoJson = "{}",
-                        updatedAt = 1000L + i,
-                    )
-                }
+                val items =
+                    (1..50).map { i ->
+                        BlueskyConversationEntity(
+                            convoId = "convo_$i",
+                            ownerDid = did,
+                            title = "Tenant $did Chat $i",
+                            lastMessagePreview = "Secret preview $i for $did",
+                            lastActivityAt = 1000L + i,
+                            unreadCount = i % 3,
+                            avatarUrl = null,
+                            isMuted = false,
+                            convoJson = "{}",
+                            updatedAt = 1000L + i,
+                        )
+                    }
                 dao.upsertAll(items)
             }
 
             // Launch 20 concurrent query routines cycling through accounts + keystore lookups
-            val jobs = (1..20).map { workerId ->
-                async(testContext.testDispatcher) {
-                    for (iteration in 1..10) {
-                        val targetDid = userDids[(workerId + iteration) % userDids.size]
-                        val rows = dao.getConversations(targetDid).first()
-                        assertEquals(50, rows.size)
-                        assertTrue(rows.all { it.ownerDid == targetDid })
-                        val loadedKey = testContext.keyStoreBridge.loadDbKey(
-                            MlsSdkManager.accountDidHashHex(targetDid)
-                        )
-                        assertTrue(loadedKey.contentEquals(tenantKeys.getValue(targetDid)))
+            val jobs =
+                (1..20).map { workerId ->
+                    async(testContext.testDispatcher) {
+                        for (iteration in 1..10) {
+                            val targetDid = userDids[(workerId + iteration) % userDids.size]
+                            val rows = dao.getConversations(targetDid).first()
+                            assertEquals(50, rows.size)
+                            assertTrue(rows.all { it.ownerDid == targetDid })
+                            val loadedKey =
+                                testContext.keyStoreBridge.loadDbKey(
+                                    MlsSdkManager.accountDidHashHex(targetDid),
+                                )
+                            assertTrue(loadedKey.contentEquals(tenantKeys.getValue(targetDid)))
+                        }
                     }
                 }
-            }
 
             jobs.awaitAll()
         }
@@ -172,7 +162,7 @@ class Tier5AdversarialHardeningTest {
             (1..10).forEach { i ->
                 testContext.outboxManager.enqueuePost(
                     E2EMockData.createDraftPost(text = "Alice queued post $i"),
-                    "did:plc:alice"
+                    "did:plc:alice",
                 )
             }
             advanceUntilIdle()
@@ -181,9 +171,10 @@ class Tier5AdversarialHardeningTest {
 
             // Midway through drain, switch account to Bob
             testContext.networkMonitor.setOnline(true)
-            val drainJob = async(testContext.testDispatcher) {
-                testContext.outboxManager.drainQueue("did:plc:alice")
-            }
+            val drainJob =
+                async(testContext.testDispatcher) {
+                    testContext.outboxManager.drainQueue("did:plc:alice")
+                }
 
             // Concurrently switch active account
             testContext.switchAccount("did:plc:bob")
@@ -266,23 +257,26 @@ class Tier5AdversarialHardeningTest {
     @Test
     fun testADV2_2_SqliteFileCorruptionAndDestructiveRecoveryResilience() {
         runTest(testContext.testDispatcher) {
-            val db = Room.inMemoryDatabaseBuilder(testContext.context, AppDatabase::class.java)
-                .allowMainThreadQueries()
-                .fallbackToDestructiveMigration()
-                .build()
+            val db =
+                Room
+                    .inMemoryDatabaseBuilder(testContext.context, AppDatabase::class.java)
+                    .allowMainThreadQueries()
+                    .fallbackToDestructiveMigration()
+                    .build()
             try {
-                val convo = BlueskyConversationEntity(
-                    convoId = "conv_rec_1",
-                    ownerDid = "did:plc:recovery_test",
-                    title = "Recovered Chat",
-                    lastMessagePreview = "hello",
-                    lastActivityAt = 100L,
-                    unreadCount = 0,
-                    avatarUrl = null,
-                    isMuted = false,
-                    convoJson = "{}",
-                    updatedAt = 100L,
-                )
+                val convo =
+                    BlueskyConversationEntity(
+                        convoId = "conv_rec_1",
+                        ownerDid = "did:plc:recovery_test",
+                        title = "Recovered Chat",
+                        lastMessagePreview = "hello",
+                        lastActivityAt = 100L,
+                        unreadCount = 0,
+                        avatarUrl = null,
+                        isMuted = false,
+                        convoJson = "{}",
+                        updatedAt = 100L,
+                    )
                 db.blueskyConversationDao().upsert(convo)
 
                 val loaded = db.blueskyConversationDao().getByConvoId("did:plc:recovery_test", "conv_rec_1")
@@ -293,10 +287,12 @@ class Tier5AdversarialHardeningTest {
             }
 
             // Re-open fresh database simulating post-recovery recreation
-            val freshDb = Room.inMemoryDatabaseBuilder(testContext.context, AppDatabase::class.java)
-                .allowMainThreadQueries()
-                .fallbackToDestructiveMigration()
-                .build()
+            val freshDb =
+                Room
+                    .inMemoryDatabaseBuilder(testContext.context, AppDatabase::class.java)
+                    .allowMainThreadQueries()
+                    .fallbackToDestructiveMigration()
+                    .build()
             try {
                 val emptyList = freshDb.blueskyConversationDao().getConversations("did:plc:recovery_test").first()
                 assertEquals(0, emptyList.size)
@@ -313,13 +309,21 @@ class Tier5AdversarialHardeningTest {
      */
     @Test
     fun testADV2_3_SchemaMigration16To17IdempotentReplay() {
-        val config = SupportSQLiteOpenHelper.Configuration.builder(testContext.context)
-            .name(null)
-            .callback(object : SupportSQLiteOpenHelper.Callback(4) {
-                override fun onCreate(db: SupportSQLiteDatabase) {}
-                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
-            })
-            .build()
+        val config =
+            SupportSQLiteOpenHelper.Configuration
+                .builder(testContext.context)
+                .name(null)
+                .callback(
+                    object : SupportSQLiteOpenHelper.Callback(4) {
+                        override fun onCreate(db: SupportSQLiteDatabase) {}
+
+                        override fun onUpgrade(
+                            db: SupportSQLiteDatabase,
+                            oldVersion: Int,
+                            newVersion: Int,
+                        ) {}
+                    },
+                ).build()
 
         val helper = FrameworkSQLiteOpenHelperFactory().create(config)
         val db = helper.writableDatabase
@@ -334,9 +338,10 @@ class Tier5AdversarialHardeningTest {
         assertTrue(columnNames.contains("ownerDid"))
         assertTrue(columnNames.contains("convoJson"))
 
-        val replayResult = runCatching {
-            AppDatabaseMigrations.MIGRATION_4_5.migrate(db)
-        }
+        val replayResult =
+            runCatching {
+                AppDatabaseMigrations.MIGRATION_4_5.migrate(db)
+            }
         assertTrue("Idempotent MIGRATION_4_5 replay must succeed safely", replayResult.isSuccess)
         db.close()
     }
@@ -348,10 +353,11 @@ class Tier5AdversarialHardeningTest {
     @Test
     fun testADV2_4_SequencerReceiptConflictUnderEquivocation() {
         var nowMs = 1_000_000L
-        val bridge = AndroidKeyStoreBridge.inMemoryForTesting(
-            wrappingKey = SecretKeySpec(ByteArray(32) { (it + 19).toByte() }, "AES"),
-            clockMs = { nowMs },
-        )
+        val bridge =
+            AndroidKeyStoreBridge.inMemoryForTesting(
+                wrappingKey = SecretKeySpec(ByteArray(32) { (it + 19).toByte() }, "AES"),
+                clockMs = { nowMs },
+            )
         val hashAlice = MlsSdkManager.accountDidHashHex("did:plc:alice")
         val hashBob = MlsSdkManager.accountDidHashHex("did:plc:bob")
 
@@ -391,12 +397,13 @@ class Tier5AdversarialHardeningTest {
             }
 
             testContext.networkMonitor.setOnline(false)
-            val actionIds = (1..50).map { i ->
-                testContext.outboxManager.enqueuePost(
-                    E2EMockData.createDraftPost(text = "Flap test post $i"),
-                    "did:plc:alice"
-                )
-            }
+            val actionIds =
+                (1..50).map { i ->
+                    testContext.outboxManager.enqueuePost(
+                        E2EMockData.createDraftPost(text = "Flap test post $i"),
+                        "did:plc:alice",
+                    )
+                }
             advanceUntilIdle()
 
             assertEquals(50, testContext.outboxDao.getAllActions("did:plc:alice").size)
@@ -428,17 +435,18 @@ class Tier5AdversarialHardeningTest {
             testContext.networkMonitor.setOnline(true)
             coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } throws IOException("500 Internal Server Error")
 
-            val action = OutboxEntity(
-                id = "retry_cap_test",
-                ownerDid = "did:plc:alice",
-                actionType = OutboxActionType.CREATE_POST,
-                payloadJson = testContext.json.encodeToString(PostOutboxPayload("Retry backoff post")),
-                createdAt = 100L,
-                scheduledAt = System.currentTimeMillis() - 1000L,
-                status = OutboxStatus.PENDING,
-                retryCount = 0,
-                idempotencyKey = "k_retry_cap"
-            )
+            val action =
+                OutboxEntity(
+                    id = "retry_cap_test",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.CREATE_POST,
+                    payloadJson = testContext.json.encodeToString(PostOutboxPayload("Retry backoff post")),
+                    createdAt = 100L,
+                    scheduledAt = System.currentTimeMillis() - 1000L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    idempotencyKey = "k_retry_cap",
+                )
             testContext.outboxDao.insertAction(action)
 
             // Execute retries up to MAX_RETRIES (5)
@@ -451,7 +459,7 @@ class Tier5AdversarialHardeningTest {
                     retryCount = stored.retryCount,
                     scheduledAt = System.currentTimeMillis() - 1000L,
                     errorMessage = null,
-                    lastAttemptAt = null
+                    lastAttemptAt = null,
                 )
                 testContext.outboxManager.drainQueue("did:plc:alice")
                 advanceUntilIdle()
@@ -471,35 +479,39 @@ class Tier5AdversarialHardeningTest {
     @Test
     fun testADV3_3_IdempotentDeduplicationOnConflictServerResponse() {
         runTest(testContext.testDispatcher) {
-            coEvery { testContext.postInteractionService.like(any(), any()) } returns Result.failure(
-                Exception("HTTP 400 Bad Request: duplicateRecord")
-            )
-            coEvery { testContext.postInteractionService.repost(any(), any()) } returns Result.failure(
-                Exception("HTTP 409 Conflict: already exists")
-            )
+            coEvery { testContext.postInteractionService.like(any(), any()) } returns
+                Result.failure(
+                    Exception("HTTP 400 Bad Request: duplicateRecord"),
+                )
+            coEvery { testContext.postInteractionService.repost(any(), any()) } returns
+                Result.failure(
+                    Exception("HTTP 409 Conflict: already exists"),
+                )
 
-            val likeAction = OutboxEntity(
-                id = "idem_like",
-                ownerDid = "did:plc:alice",
-                actionType = OutboxActionType.LIKE_POST,
-                payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("at://post/1", "cid1")),
-                createdAt = 100L,
-                scheduledAt = 100L,
-                status = OutboxStatus.PENDING,
-                retryCount = 0,
-                idempotencyKey = "k_idem_1"
-            )
-            val repostAction = OutboxEntity(
-                id = "idem_repost",
-                ownerDid = "did:plc:alice",
-                actionType = OutboxActionType.REPOST,
-                payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("at://post/2", "cid2")),
-                createdAt = 100L,
-                scheduledAt = 100L,
-                status = OutboxStatus.PENDING,
-                retryCount = 0,
-                idempotencyKey = "k_idem_2"
-            )
+            val likeAction =
+                OutboxEntity(
+                    id = "idem_like",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.LIKE_POST,
+                    payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("at://post/1", "cid1")),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    idempotencyKey = "k_idem_1",
+                )
+            val repostAction =
+                OutboxEntity(
+                    id = "idem_repost",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.REPOST,
+                    payloadJson = testContext.json.encodeToString(InteractionOutboxPayload("at://post/2", "cid2")),
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    idempotencyKey = "k_idem_2",
+                )
             testContext.outboxDao.insertAction(likeAction)
             testContext.outboxDao.insertAction(repostAction)
 
@@ -529,21 +541,29 @@ class Tier5AdversarialHardeningTest {
                 for (i in 1..20) {
                     testContext.outboxManager.enqueuePost(
                         E2EMockData.createDraftPost(text = "Concurrent post $i from $did"),
-                        did
+                        did,
                     )
                 }
             }
             advanceUntilIdle()
 
-            val pendingBefore = accounts.sumOf { did -> testContext.outboxDao.getPendingActions(did, System.currentTimeMillis() + 1000).size }
+            val pendingBefore =
+                accounts.sumOf { did ->
+                    testContext.outboxDao
+                        .getPendingActions(
+                            did,
+                            System.currentTimeMillis() + 1000,
+                        ).size
+                }
             assertEquals(60, pendingBefore)
 
             testContext.networkMonitor.setOnline(true)
-            val jobs = accounts.map { did ->
-                async(testContext.testDispatcher) {
-                    testContext.outboxManager.drainQueue(did)
+            val jobs =
+                accounts.map { did ->
+                    async(testContext.testDispatcher) {
+                        testContext.outboxManager.drainQueue(did)
+                    }
                 }
-            }
 
             val results = jobs.awaitAll()
             advanceUntilIdle()
@@ -624,11 +644,12 @@ class Tier5AdversarialHardeningTest {
      */
     @Test
     fun testADV5_1_SubMillisecondGracePeriodTimeoutBoundaryTesting() {
-        val settingsRepo: SettingsRepository = mockk(relaxed = true) {
-            every { isAppLockEnabled } returns true
-            every { lockScope } returns LockScope.ENTIRE_APP
-            every { appLockTimeout } returns AppLockTimeout.ONE_MINUTE // 60,000ms
-        }
+        val settingsRepo: SettingsRepository =
+            mockk(relaxed = true) {
+                every { isAppLockEnabled } returns true
+                every { lockScope } returns LockScope.ENTIRE_APP
+                every { appLockTimeout } returns AppLockTimeout.ONE_MINUTE // 60,000ms
+            }
 
         val authManager = BiometricAuthManager(testContext.context, settingsRepo)
         val backgroundTimestamp = 100_000L
@@ -650,9 +671,10 @@ class Tier5AdversarialHardeningTest {
      */
     @Test
     fun testADV5_2_BiometricHardwareLockoutFallbackToDeviceCredentials() {
-        val settingsRepo: SettingsRepository = mockk(relaxed = true) {
-            every { isAppLockEnabled } returns true
-        }
+        val settingsRepo: SettingsRepository =
+            mockk(relaxed = true) {
+                every { isAppLockEnabled } returns true
+            }
         val authManager = BiometricAuthManager(testContext.context, settingsRepo)
 
         // Verify status mapping handles hardware states gracefully
@@ -660,10 +682,10 @@ class Tier5AdversarialHardeningTest {
         assertNotNull(status)
         assertTrue(
             status is BiometricStatus.Available ||
-            status is BiometricStatus.NotEnrolled ||
-            status is BiometricStatus.NoHardware ||
-            status is BiometricStatus.HardwareUnavailable ||
-            status is BiometricStatus.SecurityUpdateRequired
+                status is BiometricStatus.NotEnrolled ||
+                status is BiometricStatus.NoHardware ||
+                status is BiometricStatus.HardwareUnavailable ||
+                status is BiometricStatus.SecurityUpdateRequired,
         )
     }
 
@@ -674,12 +696,13 @@ class Tier5AdversarialHardeningTest {
      */
     @Test
     fun testADV5_3_PrivateChatScopingIsolationOnAppResume() {
-        val settingsRepo: SettingsRepository = mockk(relaxed = true) {
-            every { isAppLockEnabled } returns true
-            every { lockScope } returns LockScope.PRIVATE_CHATS_ONLY
-            every { isMlsChatLockEnabled } returns true
-            every { appLockTimeout } returns AppLockTimeout.IMMEDIATELY
-        }
+        val settingsRepo: SettingsRepository =
+            mockk(relaxed = true) {
+                every { isAppLockEnabled } returns true
+                every { lockScope } returns LockScope.PRIVATE_CHATS_ONLY
+                every { isMlsChatLockEnabled } returns true
+                every { appLockTimeout } returns AppLockTimeout.IMMEDIATELY
+            }
 
         val authManager = BiometricAuthManager(testContext.context, settingsRepo)
         authManager.onAppBackgrounded(100_000L)
@@ -696,7 +719,10 @@ class Tier5AdversarialHardeningTest {
 
         // Unlock chat
         authManager.unlockChat()
-        assertFalse("Private MLS conversation must be unlocked after authentication", authManager.isConversationLocked("conv_mls_sec", isMls = true))
+        assertFalse(
+            "Private MLS conversation must be unlocked after authentication",
+            authManager.isConversationLocked("conv_mls_sec", isMls = true),
+        )
     }
 
     // =========================================================================
@@ -711,10 +737,11 @@ class Tier5AdversarialHardeningTest {
     @Test
     fun testADV6_1_RapidFeedScrollElectionDebouncing() {
         runTest(testContext.testDispatcher) {
-            val settingsRepo: SettingsRepository = mockk(relaxed = true) {
-                every { autoplayDisabled } returns false
-                every { observeAutoplayDisabled() } returns MutableStateFlow(false)
-            }
+            val settingsRepo: SettingsRepository =
+                mockk(relaxed = true) {
+                    every { autoplayDisabled } returns false
+                    every { observeAutoplayDisabled() } returns MutableStateFlow(false)
+                }
 
             val coordinator = FeedPlaybackCoordinator(testContext.context, settingsRepo, testContext.testDispatcher)
 

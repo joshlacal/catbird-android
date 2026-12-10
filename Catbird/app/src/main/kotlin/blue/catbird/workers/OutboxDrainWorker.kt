@@ -23,39 +23,44 @@ import java.util.concurrent.TimeUnit
  * drains, so a worker run and a foreground drain never send the same action concurrently.
  */
 @HiltWorker
-class OutboxDrainWorker @AssistedInject constructor(
-    @Assisted context: Context,
-    @Assisted params: WorkerParameters,
-    private val outboxManager: OutboxManager,
-) : CoroutineWorker(context, params) {
+class OutboxDrainWorker
+    @AssistedInject
+    constructor(
+        @Assisted context: Context,
+        @Assisted params: WorkerParameters,
+        private val outboxManager: OutboxManager,
+    ) : CoroutineWorker(context, params) {
+        override suspend fun doWork(): Result =
+            try {
+                val result = outboxManager.drainQueue()
+                Timber.d("OutboxDrainWorker drained: $result")
+                Result.success()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "OutboxDrainWorker drain failed; WorkManager will retry")
+                Result.retry()
+            }
 
-    override suspend fun doWork(): Result = try {
-        val result = outboxManager.drainQueue()
-        Timber.d("OutboxDrainWorker drained: $result")
-        Result.success()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Timber.w(e, "OutboxDrainWorker drain failed; WorkManager will retry")
-        Result.retry()
-    }
+        companion object {
+            const val WORK_NAME = "outbox_drain_work"
 
-    companion object {
-        const val WORK_NAME = "outbox_drain_work"
+            internal fun buildRequest(delayMs: Long): OneTimeWorkRequest =
+                OneTimeWorkRequestBuilder<OutboxDrainWorker>()
+                    .setInitialDelay(delayMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+                    .setConstraints(
+                        Constraints
+                            .Builder()
+                            .setRequiredNetworkType(NetworkType.CONNECTED)
+                            .build(),
+                    ).build()
 
-        internal fun buildRequest(delayMs: Long): OneTimeWorkRequest =
-            OneTimeWorkRequestBuilder<OutboxDrainWorker>()
-                .setInitialDelay(delayMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build(),
-                )
-                .build()
-
-        /** REPLACE: the newest schedule reflects the earliest waiting action. */
-        internal fun enqueue(workManager: WorkManager, delayMs: Long) {
-            workManager.enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, buildRequest(delayMs))
+            /** REPLACE: the newest schedule reflects the earliest waiting action. */
+            internal fun enqueue(
+                workManager: WorkManager,
+                delayMs: Long,
+            ) {
+                workManager.enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, buildRequest(delayMs))
+            }
         }
     }
-}

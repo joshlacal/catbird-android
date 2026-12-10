@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -88,7 +87,6 @@ class AccountSwitcherViewModel internal constructor(
     private val accountManager: AccountManager,
     private val switchAction: AccountSwitchAction,
 ) : ViewModel() {
-
     @Inject
     constructor(
         accountManager: AccountManager,
@@ -97,37 +95,43 @@ class AccountSwitcherViewModel internal constructor(
 
     private val progress = MutableStateFlow(SwitchProgress())
 
-    val uiState: StateFlow<AccountSwitcherUiState> = combine(
-        accountManager.accounts,
-        accountManager.currentDid,
-        progress,
-    ) { accounts, currentDid, p ->
-        AccountSwitcherUiState(accounts, currentDid, p.switchingDid, p.errorMessage, p.failedDid)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = AccountSwitcherUiState(
-            accounts = accountManager.accounts.value,
-            currentDid = accountManager.currentDid.value,
-        ),
-    )
+    val uiState: StateFlow<AccountSwitcherUiState> =
+        combine(
+            accountManager.accounts,
+            accountManager.currentDid,
+            progress,
+        ) { accounts, currentDid, p ->
+            AccountSwitcherUiState(accounts, currentDid, p.switchingDid, p.errorMessage, p.failedDid)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue =
+                AccountSwitcherUiState(
+                    accounts = accountManager.accounts.value,
+                    currentDid = accountManager.currentDid.value,
+                ),
+        )
 
     /**
      * Starts a switch unless one is already running. [onSwitched] runs only when the new
      * account is active; on failure the sheet stays open with an error and Try again.
      */
-    fun switchAccount(did: String, onSwitched: () -> Unit) {
+    fun switchAccount(
+        did: String,
+        onSwitched: () -> Unit,
+    ) {
         if (progress.value.switchingDid != null) return
         progress.value = SwitchProgress(switchingDid = did)
         viewModelScope.launch {
-            val result = try {
-                switchAction.switchTo(did)
-            } catch (e: CancellationException) {
-                progress.value = SwitchProgress()
-                throw e
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
+            val result =
+                try {
+                    switchAction.switchTo(did)
+                } catch (e: CancellationException) {
+                    progress.value = SwitchProgress()
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
             if (result.isSuccess) {
                 progress.value = SwitchProgress()
                 onSwitched()
@@ -162,23 +166,27 @@ fun AccountSwitcherSheet(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isSwitching = uiState.isSwitching
-    val sheetState = rememberModalBottomSheetState(
-        // Block swipe-to-dismiss while a switch is in flight.
-        confirmValueChange = { target -> target != SheetValue.Hidden || !viewModel.uiState.value.isSwitching },
-    )
+    val sheetState =
+        rememberModalBottomSheetState(
+            // Block swipe-to-dismiss while a switch is in flight.
+            confirmValueChange = { target -> target != SheetValue.Hidden || !viewModel.uiState.value.isSwitching },
+        )
 
     ModalBottomSheet(
         onDismissRequest = { if (!isSwitching) onDismiss() },
         sheetState = sheetState,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape =
+            androidx.compose.foundation.shape
+                .RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -196,29 +204,36 @@ fun AccountSwitcherSheet(
                     val isSwitchingTo = account.did == uiState.switchingDid
 
                     Surface(
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-                        color = if (isCurrent) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                            .clickable(enabled = !isSwitching) {
-                                if (!isCurrent) {
-                                    viewModel.switchAccount(account.did) {
+                        shape =
+                            androidx.compose.foundation.shape
+                                .RoundedCornerShape(18.dp),
+                        color =
+                            if (isCurrent) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(
+                                    androidx.compose.foundation.shape
+                                        .RoundedCornerShape(18.dp),
+                                ).clickable(enabled = !isSwitching) {
+                                    if (!isCurrent) {
+                                        viewModel.switchAccount(account.did) {
+                                            onDismiss()
+                                        }
+                                    } else {
                                         onDismiss()
                                     }
-                                } else {
-                                    onDismiss()
-                                }
-                            },
+                                },
                     ) {
                         ListItem(
-                            colors = androidx.compose.material3.ListItemDefaults.colors(
-                                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                            ),
+                            colors =
+                                androidx.compose.material3.ListItemDefaults.colors(
+                                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                                ),
                             headlineContent = {
                                 Text(
                                     text = account.handle?.let { "@$it" } ?: account.did,
@@ -231,9 +246,10 @@ fun AccountSwitcherSheet(
                                         model = account.avatarUrl,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape),
+                                        modifier =
+                                            Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape),
                                     )
                                 } else {
                                     Surface(
@@ -254,9 +270,10 @@ fun AccountSwitcherSheet(
                                 if (isSwitchingTo) {
                                     CircularProgressIndicator(
                                         strokeWidth = 2.dp,
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .semantics { contentDescription = "Switching account" },
+                                        modifier =
+                                            Modifier
+                                                .size(24.dp)
+                                                .semantics { contentDescription = "Switching account" },
                                     )
                                 } else if (isCurrent) {
                                     Icon(
@@ -290,9 +307,10 @@ fun AccountSwitcherSheet(
                     onAddAccount()
                 },
                 shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -308,11 +326,14 @@ private fun AccountSwitchErrorCard(
     onRetry: () -> Unit,
 ) {
     Surface(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        shape =
+            androidx.compose.foundation.shape
+                .RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.errorContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

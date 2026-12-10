@@ -45,7 +45,6 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PostComposerVideoDraftReconcileTest {
-
     private val testDispatcher = StandardTestDispatcher()
     private val postingService = mockk<PostingService>(relaxed = true)
     private val draftRepository = mockk<DraftRepository>(relaxed = true)
@@ -77,109 +76,136 @@ class PostComposerVideoDraftReconcileTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = PostComposerViewModel(
-        savedStateHandle = saved,
-        postingService = postingService,
-        searchRepository = mockk(relaxed = true),
-        linkResolver = mockk(relaxed = true),
-        gifRepository = mockk(relaxed = true),
-        draftRepository = draftRepository,
-        settingsRepository = mockk(relaxed = true),
-        preferencesRepository = mockk(relaxed = true),
-        languageSuggester = mockk(relaxed = true),
-        atProtoClient = mockk(relaxed = true),
-        sessionManager = mockk(relaxed = true),
-        context = mockk<Context>(relaxed = true),
-        ioDispatcher = testDispatcher,
-        videoMetadataExtractor = videoMetadataExtractor,
-        videoUploadManager = videoUploadManager,
-    )
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) =
+        PostComposerViewModel(
+            savedStateHandle = saved,
+            postingService = postingService,
+            searchRepository = mockk(relaxed = true),
+            linkResolver = mockk(relaxed = true),
+            gifRepository = mockk(relaxed = true),
+            draftRepository = draftRepository,
+            settingsRepository = mockk(relaxed = true),
+            preferencesRepository = mockk(relaxed = true),
+            languageSuggester = mockk(relaxed = true),
+            atProtoClient = mockk(relaxed = true),
+            sessionManager = mockk(relaxed = true),
+            context = mockk<Context>(relaxed = true),
+            ioDispatcher = testDispatcher,
+            videoMetadataExtractor = videoMetadataExtractor,
+            videoUploadManager = videoUploadManager,
+        )
 
-    private fun threadWith(video: ComposerVideoState, ref: String? = null) = ComposerThreadState(
+    private fun threadWith(
+        video: ComposerVideoState,
+        ref: String? = null,
+    ) = ComposerThreadState(
         posts = listOf(ComposerPostDraft(id = "p1", text = "clip", video = video, videoLocalRefPath = ref)),
         draftId = "draft-1",
     )
 
     @Test
-    fun `every unfinished video restored without a job publishes after its upload`() = runTest(testDispatcher) {
-        val unfinished = listOf(
-            ComposerVideoState.Idle("file:///v.mp4"),
-            ComposerVideoState.Transcoding("file:///v.mp4", 0.2f),
-            ComposerVideoState.Uploading("file:///v.mp4", 0.6f),
-            ComposerVideoState.Processing("file:///v.mp4", "job", 0.9f),
-        )
-        for (state in unfinished) {
-            gate = CompletableDeferred()
-            requestSlot.clear()
-            val saved = SavedStateHandle(mapOf("composerState" to Json.encodeToString(ComposerThreadState.serializer(), threadWith(state))))
-            val vm = viewModel(saved) // process-restored composer
+    fun `every unfinished video restored without a job publishes after its upload`() =
+        runTest(testDispatcher) {
+            val unfinished =
+                listOf(
+                    ComposerVideoState.Idle("file:///v.mp4"),
+                    ComposerVideoState.Transcoding("file:///v.mp4", 0.2f),
+                    ComposerVideoState.Uploading("file:///v.mp4", 0.6f),
+                    ComposerVideoState.Processing("file:///v.mp4", "job", 0.9f),
+                )
+            for (state in unfinished) {
+                gate = CompletableDeferred()
+                requestSlot.clear()
+                val saved =
+                    SavedStateHandle(
+                        mapOf(
+                            "composerState" to Json.encodeToString(ComposerThreadState.serializer(), threadWith(state)),
+                        ),
+                    )
+                val vm = viewModel(saved) // process-restored composer
+                advanceUntilIdle()
+
+                vm.publish()
+                advanceUntilIdle()
+                assertTrue("$state: queued while uploading", vm.uiState.value.publishQueued)
+                assertFalse(requestSlot.isCaptured)
+
+                gate.complete(Unit) // upload finishes: queued publish must fire (it never did before)
+                advanceUntilIdle()
+                assertTrue("$state: published", requestSlot.isCaptured)
+                assertFalse(vm.uiState.value.publishQueued)
+            }
+        }
+
+    @Test
+    fun `reopened video draft uploads once, publishes with that blob, and deletes its media`() =
+        runTest(testDispatcher) {
+            coEvery { draftRepository.loadDraftState(any()) } returns
+                threadWith(ComposerVideoState.Idle("file:///draft/v.mp4"), ref = "video:stable")
+            val vm = viewModel()
             advanceUntilIdle()
+
+            vm.selectDraft(mockk(relaxed = true))
+            advanceUntilIdle()
+            verify(exactly = 1) { videoUploadManager.processAndUploadVideo(Uri.parse("file:///draft/v.mp4"), "p1") }
+
+            vm.publish()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            val video =
+                requestSlot.captured.posts
+                    .single()
+                    .video
+            assertNotNull(video)
+            assertEquals(uploadedBlob, video!!.preUploadedBlob)
+            verify(exactly = 1) { videoUploadManager.processAndUploadVideo(any(), any()) }
+            coVerify { draftRepository.delete("draft-1", setOf("video:stable")) }
+        }
+
+    @Test
+    fun `attach, save draft twice, publish uploads once and keeps one media ref`() =
+        runTest(testDispatcher) {
+            val resolver = mockk<ContentResolver>(relaxed = true)
+            val uri = Uri.parse("content://video/9")
+            coEvery { videoMetadataExtractor.extract(uri, resolver) } returns
+                ExtractedVideoMetadata(
+                    durationMs = 10_000L,
+                    width = 1080,
+                    height = 1920,
+                    sizeBytes = 1_000_000L,
+                    mimeType = "video/mp4",
+                    thumbnailUri = null,
+                )
+            val saved = mutableListOf<ComposerThreadState>()
+            coEvery { draftRepository.save(capture(saved), any()) } returns Result.success("draft-9")
+            val vm = viewModel()
+            vm.addVideo(uri, resolver)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.activePost.video is ComposerVideoState.Done)
+
+            vm.saveDraft(closeOnSuccess = false)
+            advanceUntilIdle()
+            vm.saveDraft(closeOnSuccess = false)
+            advanceUntilIdle()
+            val refs = saved.map { it.posts.first().videoLocalRefPath }
+            assertTrue("saved at least twice, got ${refs.size}", refs.size >= 2)
+            assertNotNull(refs[0])
+            assertEquals("every save reuses one DraftMediaStore key", setOf(refs[0]), refs.toSet())
 
             vm.publish()
             advanceUntilIdle()
-            assertTrue("$state: queued while uploading", vm.uiState.value.publishQueued)
-            assertFalse(requestSlot.isCaptured)
-
-            gate.complete(Unit) // upload finishes: queued publish must fire (it never did before)
-            advanceUntilIdle()
-            assertTrue("$state: published", requestSlot.isCaptured)
-            assertFalse(vm.uiState.value.publishQueued)
+            assertEquals(
+                uploadedBlob,
+                requestSlot.captured.posts
+                    .single()
+                    .video!!
+                    .preUploadedBlob,
+            )
+            verify(exactly = 1) { videoUploadManager.processAndUploadVideo(any(), any()) }
+            coVerify(exactly = 0) { postingService.uploadVideo(any(), any()) }
         }
-    }
-
-    @Test
-    fun `reopened video draft uploads once, publishes with that blob, and deletes its media`() = runTest(testDispatcher) {
-        coEvery { draftRepository.loadDraftState(any()) } returns
-            threadWith(ComposerVideoState.Idle("file:///draft/v.mp4"), ref = "video:stable")
-        val vm = viewModel()
-        advanceUntilIdle()
-
-        vm.selectDraft(mockk(relaxed = true))
-        advanceUntilIdle()
-        verify(exactly = 1) { videoUploadManager.processAndUploadVideo(Uri.parse("file:///draft/v.mp4"), "p1") }
-
-        vm.publish()
-        gate.complete(Unit)
-        advanceUntilIdle()
-
-        val video = requestSlot.captured.posts.single().video
-        assertNotNull(video)
-        assertEquals(uploadedBlob, video!!.preUploadedBlob)
-        verify(exactly = 1) { videoUploadManager.processAndUploadVideo(any(), any()) }
-        coVerify { draftRepository.delete("draft-1", setOf("video:stable")) }
-    }
-
-    @Test
-    fun `attach, save draft twice, publish uploads once and keeps one media ref`() = runTest(testDispatcher) {
-        val resolver = mockk<ContentResolver>(relaxed = true)
-        val uri = Uri.parse("content://video/9")
-        coEvery { videoMetadataExtractor.extract(uri, resolver) } returns ExtractedVideoMetadata(
-            durationMs = 10_000L, width = 1080, height = 1920, sizeBytes = 1_000_000L,
-            mimeType = "video/mp4", thumbnailUri = null,
-        )
-        val saved = mutableListOf<ComposerThreadState>()
-        coEvery { draftRepository.save(capture(saved), any()) } returns Result.success("draft-9")
-        val vm = viewModel()
-        vm.addVideo(uri, resolver)
-        gate.complete(Unit)
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.activePost.video is ComposerVideoState.Done)
-
-        vm.saveDraft(closeOnSuccess = false)
-        advanceUntilIdle()
-        vm.saveDraft(closeOnSuccess = false)
-        advanceUntilIdle()
-        val refs = saved.map { it.posts.first().videoLocalRefPath }
-        assertTrue("saved at least twice, got ${refs.size}", refs.size >= 2)
-        assertNotNull(refs[0])
-        assertEquals("every save reuses one DraftMediaStore key", setOf(refs[0]), refs.toSet())
-
-        vm.publish()
-        advanceUntilIdle()
-        assertEquals(uploadedBlob, requestSlot.captured.posts.single().video!!.preUploadedBlob)
-        verify(exactly = 1) { videoUploadManager.processAndUploadVideo(any(), any()) }
-        coVerify(exactly = 0) { postingService.uploadVideo(any(), any()) }
-    }
 
     @Test
     fun `draft round trip keeps media refs and saved state keeps the blob`() {

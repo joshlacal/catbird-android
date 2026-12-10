@@ -38,600 +38,650 @@ import kotlin.math.min
  * idempotency resolution.
  */
 @Singleton
-class OutboxManagerImpl @Inject constructor(
-    private val outboxDao: OutboxDao,
-    private val networkMonitor: NetworkMonitor,
-    private val sessionManager: SessionManager,
-    private val postingService: Provider<PostingService>,
-    private val postInteractionService: Provider<PostInteractionService>,
-    private val mlsMessageProcessor: Provider<MLSMessageProcessor>,
-    private val blueskyRepository: Provider<BlueskyConversationRepository>,
-    private val json: Json,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope,
-    private val postShadowManager: PostShadowManager = PostShadowManager(),
-    private val retryScheduler: OutboxRetryScheduler = OutboxRetryScheduler.None,
-    private val mediaStore: OutboxMediaStore? = null,
-) : OutboxManager {
-
-    companion object {
-        const val MAX_RETRIES = 5
-        const val BASE_BACKOFF_MS = 1_000L // 1 second
-        const val MAX_BACKOFF_MS = 300_000L // 5 minutes
-        const val RATE_LIMIT_DELAY_MS = 300L // 300ms throttling between requests to protect against HTTP 429
-    }
-
-    private val drainMutex = Mutex()
-
-    /** Serializes "read the earliest waiting action, then schedule" (see [scheduleNextDrain]). */
-    private val scheduleMutex = Mutex()
-
-    init {
-        // Re-arm the background drain for anything left from a previous process (waiting
-        // retries, or rows stranded IN_FLIGHT by process death).
-        applicationScope.launch {
-            runCatching { scheduleNextDrain(resolveOwnerDid(null)) }
-                .onFailure { Timber.w(it, "Failed to schedule outbox drain at startup") }
+class OutboxManagerImpl
+    @Inject
+    constructor(
+        private val outboxDao: OutboxDao,
+        private val networkMonitor: NetworkMonitor,
+        private val sessionManager: SessionManager,
+        private val postingService: Provider<PostingService>,
+        private val postInteractionService: Provider<PostInteractionService>,
+        private val mlsMessageProcessor: Provider<MLSMessageProcessor>,
+        private val blueskyRepository: Provider<BlueskyConversationRepository>,
+        private val json: Json,
+        @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+        @ApplicationScope private val applicationScope: CoroutineScope,
+        private val postShadowManager: PostShadowManager = PostShadowManager(),
+        private val retryScheduler: OutboxRetryScheduler = OutboxRetryScheduler.None,
+        private val mediaStore: OutboxMediaStore? = null,
+    ) : OutboxManager {
+        companion object {
+            const val MAX_RETRIES = 5
+            const val BASE_BACKOFF_MS = 1_000L // 1 second
+            const val MAX_BACKOFF_MS = 300_000L // 5 minutes
+            const val RATE_LIMIT_DELAY_MS = 300L // 300ms throttling between requests to protect against HTTP 429
         }
-        // Observe network transitions: automatically drain pending actions when network is restored
-        applicationScope.launch {
-            networkMonitor.isOnline.collect { isOnline ->
-                if (isOnline) {
-                    Timber.d("Network connected: triggering auto-drain of outbox")
-                    drainQueue()
-                }
-            }
-        }
-    }
 
-    private fun resolveOwnerDid(explicitOwnerDid: String?): String {
-        return explicitOwnerDid
-            ?: sessionManager.getSession()?.did
-            ?: "anonymous"
-    }
+        private val drainMutex = Mutex()
 
-    override suspend fun enqueuePost(draft: DraftPost, ownerDid: String?): String = withContext(ioDispatcher) {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        val actionId = UUID.randomUUID().toString()
-        // Copy images out of cacheDir / content:// into filesDir so a queued post survives
-        // cache eviction and process death.
-        val durableDraft = mediaStore?.let { store ->
-            val durableUris = store.persist(actionId, draft.images.map { it.uri })
-            draft.copy(images = draft.images.zip(durableUris) { image, uri -> image.copy(uri = uri) })
-        } ?: draft
-        val payload = PostOutboxPayload.fromDraftPost(durableDraft)
-            .copy(recordRkey = blue.catbird.util.Tid.next())
-        val payloadJson = json.encodeToString(payload)
-        val idempotencyKey = "post_${effectiveOwner}_${draft.text.hashCode()}_${System.currentTimeMillis()}_${UUID.randomUUID()}"
+        /** Serializes "read the earliest waiting action, then schedule" (see [scheduleNextDrain]). */
+        private val scheduleMutex = Mutex()
 
-        val entity = OutboxEntity(
-            id = actionId,
-            ownerDid = effectiveOwner,
-            actionType = OutboxActionType.CREATE_POST,
-            payloadJson = payloadJson,
-            createdAt = System.currentTimeMillis(),
-            scheduledAt = System.currentTimeMillis(),
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            idempotencyKey = idempotencyKey,
-        )
-
-        outboxDao.insertAction(entity)
-        triggerDrainIfOnline(effectiveOwner)
-        actionId
-    }
-
-    override suspend fun enqueueLike(postUri: String, postCid: String, ownerDid: String?): String = withContext(ioDispatcher) {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        val actionId = UUID.randomUUID().toString()
-        val payload = InteractionOutboxPayload(postUri = postUri, postCid = postCid)
-        val payloadJson = json.encodeToString(payload)
-        val idempotencyKey = "like_${effectiveOwner}_${postUri}"
-
-        val entity = OutboxEntity(
-            id = actionId,
-            ownerDid = effectiveOwner,
-            actionType = OutboxActionType.LIKE_POST,
-            payloadJson = payloadJson,
-            createdAt = System.currentTimeMillis(),
-            scheduledAt = System.currentTimeMillis(),
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            idempotencyKey = idempotencyKey,
-        )
-
-        outboxDao.insertAction(entity)
-        triggerDrainIfOnline(effectiveOwner)
-        actionId
-    }
-
-    override suspend fun enqueueUnlike(
-        likeUri: String,
-        ownerDid: String?,
-        postUri: String,
-    ): String = withContext(ioDispatcher) {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        val actionId = UUID.randomUUID().toString()
-        val payload = InteractionOutboxPayload(postUri = postUri, recordUri = likeUri)
-        val payloadJson = json.encodeToString(payload)
-        val idempotencyKey = "unlike_${effectiveOwner}_${likeUri}"
-
-        val entity = OutboxEntity(
-            id = actionId,
-            ownerDid = effectiveOwner,
-            actionType = OutboxActionType.UNLIKE_POST,
-            payloadJson = payloadJson,
-            createdAt = System.currentTimeMillis(),
-            scheduledAt = System.currentTimeMillis(),
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            idempotencyKey = idempotencyKey,
-        )
-
-        outboxDao.insertAction(entity)
-        triggerDrainIfOnline(effectiveOwner)
-        actionId
-    }
-
-    override suspend fun enqueueRepost(postUri: String, postCid: String, ownerDid: String?): String = withContext(ioDispatcher) {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        val actionId = UUID.randomUUID().toString()
-        val payload = InteractionOutboxPayload(postUri = postUri, postCid = postCid)
-        val payloadJson = json.encodeToString(payload)
-        val idempotencyKey = "repost_${effectiveOwner}_${postUri}"
-
-        val entity = OutboxEntity(
-            id = actionId,
-            ownerDid = effectiveOwner,
-            actionType = OutboxActionType.REPOST,
-            payloadJson = payloadJson,
-            createdAt = System.currentTimeMillis(),
-            scheduledAt = System.currentTimeMillis(),
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            idempotencyKey = idempotencyKey,
-        )
-
-        outboxDao.insertAction(entity)
-        triggerDrainIfOnline(effectiveOwner)
-        actionId
-    }
-
-    override suspend fun enqueueUnrepost(
-        repostUri: String,
-        ownerDid: String?,
-        postUri: String,
-    ): String = withContext(ioDispatcher) {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        val actionId = UUID.randomUUID().toString()
-        val payload = InteractionOutboxPayload(postUri = postUri, recordUri = repostUri)
-        val payloadJson = json.encodeToString(payload)
-        val idempotencyKey = "unrepost_${effectiveOwner}_${repostUri}"
-
-        val entity = OutboxEntity(
-            id = actionId,
-            ownerDid = effectiveOwner,
-            actionType = OutboxActionType.UNREPOST,
-            payloadJson = payloadJson,
-            createdAt = System.currentTimeMillis(),
-            scheduledAt = System.currentTimeMillis(),
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            idempotencyKey = idempotencyKey,
-        )
-
-        outboxDao.insertAction(entity)
-        triggerDrainIfOnline(effectiveOwner)
-        actionId
-    }
-
-    override suspend fun enqueueMessage(
-        conversationId: String,
-        text: String,
-        replyToId: String?,
-        ownerDid: String?
-    ): String = withContext(ioDispatcher) {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        val actionId = UUID.randomUUID().toString()
-        val payload = MessageOutboxPayload(conversationId = conversationId, text = text, replyToId = replyToId)
-        val payloadJson = json.encodeToString(payload)
-        val idempotencyKey = "msg_${effectiveOwner}_${conversationId}_${System.currentTimeMillis()}_${UUID.randomUUID()}"
-
-        val entity = OutboxEntity(
-            id = actionId,
-            ownerDid = effectiveOwner,
-            actionType = OutboxActionType.SEND_MLS_MESSAGE,
-            payloadJson = payloadJson,
-            createdAt = System.currentTimeMillis(),
-            scheduledAt = System.currentTimeMillis(),
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            idempotencyKey = idempotencyKey,
-        )
-
-        outboxDao.insertAction(entity)
-        triggerDrainIfOnline(effectiveOwner)
-        actionId
-    }
-
-    override suspend fun enqueueBskyMessage(
-        conversationId: String,
-        text: String,
-        replyToId: String?,
-        ownerDid: String?
-    ): String = withContext(ioDispatcher) {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        val actionId = UUID.randomUUID().toString()
-        val payload = MessageOutboxPayload(conversationId = conversationId, text = text, replyToId = replyToId)
-        val payloadJson = json.encodeToString(payload)
-        val idempotencyKey = "bsky_msg_${effectiveOwner}_${conversationId}_${System.currentTimeMillis()}_${UUID.randomUUID()}"
-
-        val entity = OutboxEntity(
-            id = actionId,
-            ownerDid = effectiveOwner,
-            actionType = OutboxActionType.SEND_BSKY_DM,
-            payloadJson = payloadJson,
-            createdAt = System.currentTimeMillis(),
-            scheduledAt = System.currentTimeMillis(),
-            status = OutboxStatus.PENDING,
-            retryCount = 0,
-            idempotencyKey = idempotencyKey,
-        )
-
-        outboxDao.insertAction(entity)
-        triggerDrainIfOnline(effectiveOwner)
-        actionId
-    }
-
-    private fun triggerDrainIfOnline(ownerDid: String) {
-        if (networkMonitor.isCurrentlyOnline()) {
+        init {
+            // Re-arm the background drain for anything left from a previous process (waiting
+            // retries, or rows stranded IN_FLIGHT by process death).
             applicationScope.launch {
-                drainQueue(ownerDid)
+                runCatching { scheduleNextDrain(resolveOwnerDid(null)) }
+                    .onFailure { Timber.w(it, "Failed to schedule outbox drain at startup") }
             }
-        } else {
-            // Offline: WorkManager runs the drain once connectivity returns, even if the app
-            // has been backgrounded or killed by then. Scheduled through scheduleNextDrain so
-            // a concurrent re-arm cannot replace this drain with a later one.
+            // Observe network transitions: automatically drain pending actions when network is restored
             applicationScope.launch {
-                runCatching { scheduleNextDrain(ownerDid, whenNothingWaitsMs = 0L) }
-                    .onFailure {
-                        Timber.w(it, "Failed to schedule offline outbox drain; scheduling immediately")
-                        retryScheduler.scheduleDrain(0L)
+                networkMonitor.isOnline.collect { isOnline ->
+                    if (isOnline) {
+                        Timber.d("Network connected: triggering auto-drain of outbox")
+                        drainQueue()
                     }
+                }
             }
         }
-    }
 
-    /**
-     * Schedules a drain for the earliest waiting action of [ownerDid]. Without this a
-     * FAILED_RETRYABLE row only moved again on a network transition or a new enqueue.
-     */
-    private suspend fun scheduleNextDrain(ownerDid: String, whenNothingWaitsMs: Long? = null) {
-        // The drain is unique work enqueued with REPLACE, so the last schedule wins. Reading
-        // and scheduling under one lock means the last schedule always comes from the newest
-        // read; otherwise a caller holding an older read could push a just-queued action
-        // back to an older row's backoff time.
-        scheduleMutex.withLock {
-            val earliest = outboxDao.getEarliestScheduledAt(ownerDid)
-            val delayMs = if (earliest != null) {
-                (earliest - System.currentTimeMillis()).coerceAtLeast(0L)
+        private fun resolveOwnerDid(explicitOwnerDid: String?): String {
+            return explicitOwnerDid
+                ?: sessionManager.getSession()?.did
+                ?: "anonymous"
+        }
+
+        override suspend fun enqueuePost(
+            draft: DraftPost,
+            ownerDid: String?,
+        ): String =
+            withContext(ioDispatcher) {
+                val effectiveOwner = resolveOwnerDid(ownerDid)
+                val actionId = UUID.randomUUID().toString()
+                // Copy images out of cacheDir / content:// into filesDir so a queued post survives
+                // cache eviction and process death.
+                val durableDraft =
+                    mediaStore?.let { store ->
+                        val durableUris = store.persist(actionId, draft.images.map { it.uri })
+                        draft.copy(images = draft.images.zip(durableUris) { image, uri -> image.copy(uri = uri) })
+                    } ?: draft
+                val payload =
+                    PostOutboxPayload
+                        .fromDraftPost(durableDraft)
+                        .copy(
+                            recordRkey =
+                                blue.catbird.util.Tid
+                                    .next(),
+                        )
+                val payloadJson = json.encodeToString(payload)
+                val idempotencyKey = "post_${effectiveOwner}_${draft.text.hashCode()}_${System.currentTimeMillis()}_${UUID.randomUUID()}"
+
+                val entity =
+                    OutboxEntity(
+                        id = actionId,
+                        ownerDid = effectiveOwner,
+                        actionType = OutboxActionType.CREATE_POST,
+                        payloadJson = payloadJson,
+                        createdAt = System.currentTimeMillis(),
+                        scheduledAt = System.currentTimeMillis(),
+                        status = OutboxStatus.PENDING,
+                        retryCount = 0,
+                        idempotencyKey = idempotencyKey,
+                    )
+
+                outboxDao.insertAction(entity)
+                triggerDrainIfOnline(effectiveOwner)
+                actionId
+            }
+
+        override suspend fun enqueueLike(
+            postUri: String,
+            postCid: String,
+            ownerDid: String?,
+        ): String =
+            withContext(ioDispatcher) {
+                val effectiveOwner = resolveOwnerDid(ownerDid)
+                val actionId = UUID.randomUUID().toString()
+                val payload = InteractionOutboxPayload(postUri = postUri, postCid = postCid)
+                val payloadJson = json.encodeToString(payload)
+                val idempotencyKey = "like_${effectiveOwner}_$postUri"
+
+                val entity =
+                    OutboxEntity(
+                        id = actionId,
+                        ownerDid = effectiveOwner,
+                        actionType = OutboxActionType.LIKE_POST,
+                        payloadJson = payloadJson,
+                        createdAt = System.currentTimeMillis(),
+                        scheduledAt = System.currentTimeMillis(),
+                        status = OutboxStatus.PENDING,
+                        retryCount = 0,
+                        idempotencyKey = idempotencyKey,
+                    )
+
+                outboxDao.insertAction(entity)
+                triggerDrainIfOnline(effectiveOwner)
+                actionId
+            }
+
+        override suspend fun enqueueUnlike(
+            likeUri: String,
+            ownerDid: String?,
+            postUri: String,
+        ): String =
+            withContext(ioDispatcher) {
+                val effectiveOwner = resolveOwnerDid(ownerDid)
+                val actionId = UUID.randomUUID().toString()
+                val payload = InteractionOutboxPayload(postUri = postUri, recordUri = likeUri)
+                val payloadJson = json.encodeToString(payload)
+                val idempotencyKey = "unlike_${effectiveOwner}_$likeUri"
+
+                val entity =
+                    OutboxEntity(
+                        id = actionId,
+                        ownerDid = effectiveOwner,
+                        actionType = OutboxActionType.UNLIKE_POST,
+                        payloadJson = payloadJson,
+                        createdAt = System.currentTimeMillis(),
+                        scheduledAt = System.currentTimeMillis(),
+                        status = OutboxStatus.PENDING,
+                        retryCount = 0,
+                        idempotencyKey = idempotencyKey,
+                    )
+
+                outboxDao.insertAction(entity)
+                triggerDrainIfOnline(effectiveOwner)
+                actionId
+            }
+
+        override suspend fun enqueueRepost(
+            postUri: String,
+            postCid: String,
+            ownerDid: String?,
+        ): String =
+            withContext(ioDispatcher) {
+                val effectiveOwner = resolveOwnerDid(ownerDid)
+                val actionId = UUID.randomUUID().toString()
+                val payload = InteractionOutboxPayload(postUri = postUri, postCid = postCid)
+                val payloadJson = json.encodeToString(payload)
+                val idempotencyKey = "repost_${effectiveOwner}_$postUri"
+
+                val entity =
+                    OutboxEntity(
+                        id = actionId,
+                        ownerDid = effectiveOwner,
+                        actionType = OutboxActionType.REPOST,
+                        payloadJson = payloadJson,
+                        createdAt = System.currentTimeMillis(),
+                        scheduledAt = System.currentTimeMillis(),
+                        status = OutboxStatus.PENDING,
+                        retryCount = 0,
+                        idempotencyKey = idempotencyKey,
+                    )
+
+                outboxDao.insertAction(entity)
+                triggerDrainIfOnline(effectiveOwner)
+                actionId
+            }
+
+        override suspend fun enqueueUnrepost(
+            repostUri: String,
+            ownerDid: String?,
+            postUri: String,
+        ): String =
+            withContext(ioDispatcher) {
+                val effectiveOwner = resolveOwnerDid(ownerDid)
+                val actionId = UUID.randomUUID().toString()
+                val payload = InteractionOutboxPayload(postUri = postUri, recordUri = repostUri)
+                val payloadJson = json.encodeToString(payload)
+                val idempotencyKey = "unrepost_${effectiveOwner}_$repostUri"
+
+                val entity =
+                    OutboxEntity(
+                        id = actionId,
+                        ownerDid = effectiveOwner,
+                        actionType = OutboxActionType.UNREPOST,
+                        payloadJson = payloadJson,
+                        createdAt = System.currentTimeMillis(),
+                        scheduledAt = System.currentTimeMillis(),
+                        status = OutboxStatus.PENDING,
+                        retryCount = 0,
+                        idempotencyKey = idempotencyKey,
+                    )
+
+                outboxDao.insertAction(entity)
+                triggerDrainIfOnline(effectiveOwner)
+                actionId
+            }
+
+        override suspend fun enqueueMessage(
+            conversationId: String,
+            text: String,
+            replyToId: String?,
+            ownerDid: String?,
+        ): String =
+            withContext(ioDispatcher) {
+                val effectiveOwner = resolveOwnerDid(ownerDid)
+                val actionId = UUID.randomUUID().toString()
+                val payload = MessageOutboxPayload(conversationId = conversationId, text = text, replyToId = replyToId)
+                val payloadJson = json.encodeToString(payload)
+                val idempotencyKey = "msg_${effectiveOwner}_${conversationId}_${System.currentTimeMillis()}_${UUID.randomUUID()}"
+
+                val entity =
+                    OutboxEntity(
+                        id = actionId,
+                        ownerDid = effectiveOwner,
+                        actionType = OutboxActionType.SEND_MLS_MESSAGE,
+                        payloadJson = payloadJson,
+                        createdAt = System.currentTimeMillis(),
+                        scheduledAt = System.currentTimeMillis(),
+                        status = OutboxStatus.PENDING,
+                        retryCount = 0,
+                        idempotencyKey = idempotencyKey,
+                    )
+
+                outboxDao.insertAction(entity)
+                triggerDrainIfOnline(effectiveOwner)
+                actionId
+            }
+
+        override suspend fun enqueueBskyMessage(
+            conversationId: String,
+            text: String,
+            replyToId: String?,
+            ownerDid: String?,
+        ): String =
+            withContext(ioDispatcher) {
+                val effectiveOwner = resolveOwnerDid(ownerDid)
+                val actionId = UUID.randomUUID().toString()
+                val payload = MessageOutboxPayload(conversationId = conversationId, text = text, replyToId = replyToId)
+                val payloadJson = json.encodeToString(payload)
+                val idempotencyKey = "bsky_msg_${effectiveOwner}_${conversationId}_${System.currentTimeMillis()}_${UUID.randomUUID()}"
+
+                val entity =
+                    OutboxEntity(
+                        id = actionId,
+                        ownerDid = effectiveOwner,
+                        actionType = OutboxActionType.SEND_BSKY_DM,
+                        payloadJson = payloadJson,
+                        createdAt = System.currentTimeMillis(),
+                        scheduledAt = System.currentTimeMillis(),
+                        status = OutboxStatus.PENDING,
+                        retryCount = 0,
+                        idempotencyKey = idempotencyKey,
+                    )
+
+                outboxDao.insertAction(entity)
+                triggerDrainIfOnline(effectiveOwner)
+                actionId
+            }
+
+        private fun triggerDrainIfOnline(ownerDid: String) {
+            if (networkMonitor.isCurrentlyOnline()) {
+                applicationScope.launch {
+                    drainQueue(ownerDid)
+                }
             } else {
-                whenNothingWaitsMs ?: return
-            }
-            retryScheduler.scheduleDrain(delayMs)
-        }
-    }
-
-    override suspend fun drainQueue(ownerDid: String?): OutboxDrainResult = withContext(ioDispatcher) {
-        // Re-arm the background drain once this one ends. Launched (not awaited) so it runs
-        // outside drainMutex and outside a calling OutboxDrainWorker, whose unique work the
-        // REPLACE policy would otherwise cancel mid-run.
-        val scheduleOwner = resolveOwnerDid(ownerDid)
-        try {
-            drainLocked(ownerDid)
-        } finally {
-            applicationScope.launch {
-                runCatching { scheduleNextDrain(scheduleOwner) }
-                    .onFailure { Timber.w(it, "Failed to schedule next outbox drain") }
+                // Offline: WorkManager runs the drain once connectivity returns, even if the app
+                // has been backgrounded or killed by then. Scheduled through scheduleNextDrain so
+                // a concurrent re-arm cannot replace this drain with a later one.
+                applicationScope.launch {
+                    runCatching { scheduleNextDrain(ownerDid, whenNothingWaitsMs = 0L) }
+                        .onFailure {
+                            Timber.w(it, "Failed to schedule offline outbox drain; scheduling immediately")
+                            retryScheduler.scheduleDrain(0L)
+                        }
+                }
             }
         }
-    }
 
-    private suspend fun drainLocked(ownerDid: String?): OutboxDrainResult =
-        drainMutex.withLock {
-            val effectiveOwner = resolveOwnerDid(ownerDid)
-            var totalProcessed = 0
-            var succeeded = 0
-            var failedRetryable = 0
-            var failedTerminal = 0
+        /**
+         * Schedules a drain for the earliest waiting action of [ownerDid]. Without this a
+         * FAILED_RETRYABLE row only moved again on a network transition or a new enqueue.
+         */
+        private suspend fun scheduleNextDrain(
+            ownerDid: String,
+            whenNothingWaitsMs: Long? = null,
+        ) {
+            // The drain is unique work enqueued with REPLACE, so the last schedule wins. Reading
+            // and scheduling under one lock means the last schedule always comes from the newest
+            // read; otherwise a caller holding an older read could push a just-queued action
+            // back to an older row's backoff time.
+            scheduleMutex.withLock {
+                val earliest = outboxDao.getEarliestScheduledAt(ownerDid)
+                val delayMs =
+                    if (earliest != null) {
+                        (earliest - System.currentTimeMillis()).coerceAtLeast(0L)
+                    } else {
+                        whenNothingWaitsMs ?: return
+                    }
+                retryScheduler.scheduleDrain(delayMs)
+            }
+        }
 
-            // Includes IN_FLIGHT rows: inside the mutex none is really in flight, so those were
-            // stranded by a drain that died with its process and are sent again here.
-            val readyActions = outboxDao.getDrainableActions(effectiveOwner, System.currentTimeMillis())
-            if (readyActions.isEmpty()) {
-                return@withLock OutboxDrainResult()
+        override suspend fun drainQueue(ownerDid: String?): OutboxDrainResult =
+            withContext(ioDispatcher) {
+                // Re-arm the background drain once this one ends. Launched (not awaited) so it runs
+                // outside drainMutex and outside a calling OutboxDrainWorker, whose unique work the
+                // REPLACE policy would otherwise cancel mid-run.
+                val scheduleOwner = resolveOwnerDid(ownerDid)
+                try {
+                    drainLocked(ownerDid)
+                } finally {
+                    applicationScope.launch {
+                        runCatching { scheduleNextDrain(scheduleOwner) }
+                            .onFailure { Timber.w(it, "Failed to schedule next outbox drain") }
+                    }
+                }
             }
 
-            Timber.d("Starting outbox drain for $effectiveOwner (${readyActions.size} actions ready)")
+        private suspend fun drainLocked(ownerDid: String?): OutboxDrainResult =
+            drainMutex.withLock {
+                val effectiveOwner = resolveOwnerDid(ownerDid)
+                var totalProcessed = 0
+                var succeeded = 0
+                var failedRetryable = 0
+                var failedTerminal = 0
 
-            for (action in readyActions) {
-                // If device lost connectivity mid-drain, abort gracefully
-                if (!networkMonitor.isCurrentlyOnline()) {
-                    Timber.d("Network disconnected mid-drain; pausing outbox replay")
-                    break
+                // Includes IN_FLIGHT rows: inside the mutex none is really in flight, so those were
+                // stranded by a drain that died with its process and are sent again here.
+                val readyActions = outboxDao.getDrainableActions(effectiveOwner, System.currentTimeMillis())
+                if (readyActions.isEmpty()) {
+                    return@withLock OutboxDrainResult()
                 }
 
-                totalProcessed++
-                outboxDao.updateStatus(action.id, OutboxStatus.IN_FLIGHT, null, System.currentTimeMillis())
+                Timber.d("Starting outbox drain for $effectiveOwner (${readyActions.size} actions ready)")
 
-                try {
-                    val createdRecordUri = executeAction(action)
-                    reconcileShadowOnSuccess(action, createdRecordUri)
-                    // Succeeded: remove from outbox
-                    outboxDao.deleteAction(action.id)
-                    mediaStore?.delete(action.id)
-                    succeeded++
-                    Timber.d("Outbox action ${action.id} (${action.actionType}) completed successfully")
-                } catch (e: Exception) {
-                    Timber.w(e, "Outbox action ${action.id} (${action.actionType}) failed")
+                for (action in readyActions) {
+                    // If device lost connectivity mid-drain, abort gracefully
+                    if (!networkMonitor.isCurrentlyOnline()) {
+                        Timber.d("Network disconnected mid-drain; pausing outbox replay")
+                        break
+                    }
 
-                    if (isIdempotencySuccess(action.actionType, e)) {
-                        // Action was already applied or redundant on server -> treat as success
-                        reconcileShadowOnSuccess(action, null)
+                    totalProcessed++
+                    outboxDao.updateStatus(action.id, OutboxStatus.IN_FLIGHT, null, System.currentTimeMillis())
+
+                    try {
+                        val createdRecordUri = executeAction(action)
+                        reconcileShadowOnSuccess(action, createdRecordUri)
+                        // Succeeded: remove from outbox
                         outboxDao.deleteAction(action.id)
                         mediaStore?.delete(action.id)
                         succeeded++
-                        Timber.i("Outbox action ${action.id} recognized as already completed on server (idempotent)")
-                    } else if (isTerminalError(e) || action.retryCount + 1 >= MAX_RETRIES) {
-                        reconcileShadowOnTerminalFailure(action)
-                        outboxDao.updateStatus(
-                            id = action.id,
-                            status = OutboxStatus.FAILED_TERMINAL,
-                            errorMessage = e.message ?: "Terminal failure",
-                            lastAttemptAt = System.currentTimeMillis()
-                        )
-                        failedTerminal++
-                    } else {
-                        val nextRetry = action.retryCount + 1
-                        val backoffMs = calculateExponentialBackoff(nextRetry)
-                        val nextScheduledAt = System.currentTimeMillis() + backoffMs
+                        Timber.d("Outbox action ${action.id} (${action.actionType}) completed successfully")
+                    } catch (e: Exception) {
+                        Timber.w(e, "Outbox action ${action.id} (${action.actionType}) failed")
 
-                        outboxDao.updateRetry(
-                            id = action.id,
-                            status = OutboxStatus.FAILED_RETRYABLE,
-                            retryCount = nextRetry,
-                            scheduledAt = nextScheduledAt,
-                            errorMessage = e.message ?: "Transient network failure",
-                            lastAttemptAt = System.currentTimeMillis()
-                        )
-                        failedRetryable++
+                        if (isIdempotencySuccess(action.actionType, e)) {
+                            // Action was already applied or redundant on server -> treat as success
+                            reconcileShadowOnSuccess(action, null)
+                            outboxDao.deleteAction(action.id)
+                            mediaStore?.delete(action.id)
+                            succeeded++
+                            Timber.i("Outbox action ${action.id} recognized as already completed on server (idempotent)")
+                        } else if (isTerminalError(e) || action.retryCount + 1 >= MAX_RETRIES) {
+                            reconcileShadowOnTerminalFailure(action)
+                            outboxDao.updateStatus(
+                                id = action.id,
+                                status = OutboxStatus.FAILED_TERMINAL,
+                                errorMessage = e.message ?: "Terminal failure",
+                                lastAttemptAt = System.currentTimeMillis(),
+                            )
+                            failedTerminal++
+                        } else {
+                            val nextRetry = action.retryCount + 1
+                            val backoffMs = calculateExponentialBackoff(nextRetry)
+                            val nextScheduledAt = System.currentTimeMillis() + backoffMs
+
+                            outboxDao.updateRetry(
+                                id = action.id,
+                                status = OutboxStatus.FAILED_RETRYABLE,
+                                retryCount = nextRetry,
+                                scheduledAt = nextScheduledAt,
+                                errorMessage = e.message ?: "Transient network failure",
+                                lastAttemptAt = System.currentTimeMillis(),
+                            )
+                            failedRetryable++
+                        }
+                    }
+
+                    // Rate limiting delay between consecutive requests to prevent HTTP 429
+                    if (RATE_LIMIT_DELAY_MS > 0) {
+                        delay(RATE_LIMIT_DELAY_MS)
                     }
                 }
 
-                // Rate limiting delay between consecutive requests to prevent HTTP 429
-                if (RATE_LIMIT_DELAY_MS > 0) {
-                    delay(RATE_LIMIT_DELAY_MS)
-                }
-            }
-
-            OutboxDrainResult(
-                totalProcessed = totalProcessed,
-                succeeded = succeeded,
-                failedRetryable = failedRetryable,
-                failedTerminal = failedTerminal
-            )
-        }
-
-    private suspend fun executeAction(action: OutboxEntity): String? {
-        return when (action.actionType) {
-            OutboxActionType.CREATE_POST -> {
-                val payload = json.decodeFromString<PostOutboxPayload>(action.payloadJson)
-                val service = postingService.get()
-                val draft = payload.toDraftPost().let { d ->
-                    val reply = d.replyTo
-                    if (payload.needsReplyRootHealing && reply != null) {
-                        d.copy(replyTo = service.healLegacyReplyRoot(reply))
-                    } else {
-                        d
-                    }
-                }
-                val rkey = payload.recordRkey
-                // Idempotency: a previous attempt (lastAttemptAt set, including one stranded
-                // IN_FLIGHT by process death) may have created the record and lost the ack.
-                // The record key is fixed at enqueue time, so look before re-sending.
-                if (rkey != null && action.lastAttemptAt != null) {
-                    service.findExistingPostUri(rkey)?.takeIf { it.isNotBlank() }?.let { existing ->
-                        Timber.i("Outbox post ${action.id} already published at $existing; not re-sending")
-                        return existing
-                    }
-                }
-                val result = service.createPost(draft, rkey = rkey)
-                result.getOrThrow()
-            }
-            OutboxActionType.LIKE_POST -> {
-                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                val result = postInteractionService.get().like(payload.postUri, payload.postCid)
-                result.getOrThrow()
-            }
-            OutboxActionType.UNLIKE_POST -> {
-                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                val uri = payload.recordUri ?: payload.postUri
-                val result = postInteractionService.get().unlike(uri)
-                result.getOrThrow()
-                null
-            }
-            OutboxActionType.REPOST -> {
-                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                val result = postInteractionService.get().repost(payload.postUri, payload.postCid)
-                result.getOrThrow()
-            }
-            OutboxActionType.UNREPOST -> {
-                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                val uri = payload.recordUri ?: payload.postUri
-                val result = postInteractionService.get().unrepost(uri)
-                result.getOrThrow()
-                null
-            }
-            OutboxActionType.SEND_MLS_MESSAGE -> {
-                val payload = json.decodeFromString<MessageOutboxPayload>(action.payloadJson)
-                mlsMessageProcessor.get().sendMessage(payload.conversationId, payload.text)
-                null
-            }
-            OutboxActionType.DELETE_POST -> {
-                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                val uri = payload.recordUri ?: payload.postUri
-                val result = postInteractionService.get().deletePost(uri)
-                result.getOrThrow()
-                null
-            }
-            OutboxActionType.SEND_BSKY_DM -> {
-                val payload = json.decodeFromString<MessageOutboxPayload>(action.payloadJson)
-                val result = blueskyRepository.get().sendMessage(
-                    convoId = payload.conversationId,
-                    text = payload.text,
-                    replyToMessageId = payload.replyToId,
+                OutboxDrainResult(
+                    totalProcessed = totalProcessed,
+                    succeeded = succeeded,
+                    failedRetryable = failedRetryable,
+                    failedTerminal = failedTerminal,
                 )
-                result.getOrThrow()
-                null
+            }
+
+        private suspend fun executeAction(action: OutboxEntity): String? {
+            return when (action.actionType) {
+                OutboxActionType.CREATE_POST -> {
+                    val payload = json.decodeFromString<PostOutboxPayload>(action.payloadJson)
+                    val service = postingService.get()
+                    val draft =
+                        payload.toDraftPost().let { d ->
+                            val reply = d.replyTo
+                            if (payload.needsReplyRootHealing && reply != null) {
+                                d.copy(replyTo = service.healLegacyReplyRoot(reply))
+                            } else {
+                                d
+                            }
+                        }
+                    val rkey = payload.recordRkey
+                    // Idempotency: a previous attempt (lastAttemptAt set, including one stranded
+                    // IN_FLIGHT by process death) may have created the record and lost the ack.
+                    // The record key is fixed at enqueue time, so look before re-sending.
+                    if (rkey != null && action.lastAttemptAt != null) {
+                        service.findExistingPostUri(rkey)?.takeIf { it.isNotBlank() }?.let { existing ->
+                            Timber.i("Outbox post ${action.id} already published at $existing; not re-sending")
+                            return existing
+                        }
+                    }
+                    val result = service.createPost(draft, rkey = rkey)
+                    result.getOrThrow()
+                }
+                OutboxActionType.LIKE_POST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    val result = postInteractionService.get().like(payload.postUri, payload.postCid)
+                    result.getOrThrow()
+                }
+                OutboxActionType.UNLIKE_POST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    val uri = payload.recordUri ?: payload.postUri
+                    val result = postInteractionService.get().unlike(uri)
+                    result.getOrThrow()
+                    null
+                }
+                OutboxActionType.REPOST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    val result = postInteractionService.get().repost(payload.postUri, payload.postCid)
+                    result.getOrThrow()
+                }
+                OutboxActionType.UNREPOST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    val uri = payload.recordUri ?: payload.postUri
+                    val result = postInteractionService.get().unrepost(uri)
+                    result.getOrThrow()
+                    null
+                }
+                OutboxActionType.SEND_MLS_MESSAGE -> {
+                    val payload = json.decodeFromString<MessageOutboxPayload>(action.payloadJson)
+                    mlsMessageProcessor.get().sendMessage(payload.conversationId, payload.text)
+                    null
+                }
+                OutboxActionType.DELETE_POST -> {
+                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                    val uri = payload.recordUri ?: payload.postUri
+                    val result = postInteractionService.get().deletePost(uri)
+                    result.getOrThrow()
+                    null
+                }
+                OutboxActionType.SEND_BSKY_DM -> {
+                    val payload = json.decodeFromString<MessageOutboxPayload>(action.payloadJson)
+                    val result =
+                        blueskyRepository.get().sendMessage(
+                            convoId = payload.conversationId,
+                            text = payload.text,
+                            replyToMessageId = payload.replyToId,
+                        )
+                    result.getOrThrow()
+                    null
+                }
             }
         }
-    }
 
-    private fun reconcileShadowOnSuccess(action: OutboxEntity, createdRecordUri: String?) {
-        runCatching {
-            when (action.actionType) {
-                OutboxActionType.LIKE_POST -> {
-                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                    if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
-                        postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Set(createdRecordUri)) }
-                    }
-                }
-                OutboxActionType.UNLIKE_POST -> {
-                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                    if (payload.postUri.isNotBlank()) {
-                        postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Cleared) }
-                    }
-                }
-                OutboxActionType.REPOST -> {
-                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                    if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
-                        postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Set(createdRecordUri)) }
-                    }
-                }
-                OutboxActionType.UNREPOST -> {
-                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                    if (payload.postUri.isNotBlank()) {
-                        postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Cleared) }
-                    }
-                }
-                else -> {}
-            }
-        }.onFailure { Timber.w(it, "Failed to reconcile shadow on success for ${action.id}") }
-    }
-
-    private fun reconcileShadowOnTerminalFailure(action: OutboxEntity) {
-        runCatching {
-            when (action.actionType) {
-                OutboxActionType.LIKE_POST -> {
-                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                    if (payload.postUri.isNotBlank()) {
-                        postShadowManager.update(payload.postUri) { it.copy(likeUri = null) }
-                    }
-                }
-                OutboxActionType.UNLIKE_POST -> {
-                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                    if (payload.postUri.isNotBlank()) {
-                        postShadowManager.update(payload.postUri) {
-                            it.copy(likeUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
+        private fun reconcileShadowOnSuccess(
+            action: OutboxEntity,
+            createdRecordUri: String?,
+        ) {
+            runCatching {
+                when (action.actionType) {
+                    OutboxActionType.LIKE_POST -> {
+                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                        if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
+                            postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Set(createdRecordUri)) }
                         }
                     }
-                }
-                OutboxActionType.REPOST -> {
-                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                    if (payload.postUri.isNotBlank()) {
-                        postShadowManager.update(payload.postUri) { it.copy(repostUri = null) }
-                    }
-                }
-                OutboxActionType.UNREPOST -> {
-                    val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                    if (payload.postUri.isNotBlank()) {
-                        postShadowManager.update(payload.postUri) {
-                            it.copy(repostUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
+                    OutboxActionType.UNLIKE_POST -> {
+                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                        if (payload.postUri.isNotBlank()) {
+                            postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Cleared) }
                         }
                     }
+                    OutboxActionType.REPOST -> {
+                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                        if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
+                            postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Set(createdRecordUri)) }
+                        }
+                    }
+                    OutboxActionType.UNREPOST -> {
+                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                        if (payload.postUri.isNotBlank()) {
+                            postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Cleared) }
+                        }
+                    }
+                    else -> {}
                 }
-                else -> {}
-            }
-        }.onFailure { Timber.w(it, "Failed to reconcile shadow on terminal failure for ${action.id}") }
-    }
+            }.onFailure { Timber.w(it, "Failed to reconcile shadow on success for ${action.id}") }
+        }
 
-    private fun isIdempotencySuccess(actionType: OutboxActionType, error: Throwable): Boolean {
-        val msg = error.message?.lowercase() ?: ""
-        return when (actionType) {
-            OutboxActionType.LIKE_POST, OutboxActionType.REPOST -> {
-                msg.contains("duplicaterecord") ||
+        private fun reconcileShadowOnTerminalFailure(action: OutboxEntity) {
+            runCatching {
+                when (action.actionType) {
+                    OutboxActionType.LIKE_POST -> {
+                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                        if (payload.postUri.isNotBlank()) {
+                            postShadowManager.update(payload.postUri) { it.copy(likeUri = null) }
+                        }
+                    }
+                    OutboxActionType.UNLIKE_POST -> {
+                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                        if (payload.postUri.isNotBlank()) {
+                            postShadowManager.update(payload.postUri) {
+                                it.copy(likeUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
+                            }
+                        }
+                    }
+                    OutboxActionType.REPOST -> {
+                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                        if (payload.postUri.isNotBlank()) {
+                            postShadowManager.update(payload.postUri) { it.copy(repostUri = null) }
+                        }
+                    }
+                    OutboxActionType.UNREPOST -> {
+                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                        if (payload.postUri.isNotBlank()) {
+                            postShadowManager.update(payload.postUri) {
+                                it.copy(repostUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
+                            }
+                        }
+                    }
+                    else -> {}
+                }
+            }.onFailure { Timber.w(it, "Failed to reconcile shadow on terminal failure for ${action.id}") }
+        }
+
+        private fun isIdempotencySuccess(
+            actionType: OutboxActionType,
+            error: Throwable,
+        ): Boolean {
+            val msg = error.message?.lowercase() ?: ""
+            return when (actionType) {
+                OutboxActionType.LIKE_POST, OutboxActionType.REPOST -> {
+                    msg.contains("duplicaterecord") ||
                         msg.contains("already exists") ||
-                        msg.contains("400") && msg.contains("duplicate")
-            }
-            OutboxActionType.UNLIKE_POST, OutboxActionType.UNREPOST, OutboxActionType.DELETE_POST -> {
-                msg.contains("recordnotfound") ||
+                        msg.contains("400") &&
+                        msg.contains("duplicate")
+                }
+                OutboxActionType.UNLIKE_POST, OutboxActionType.UNREPOST, OutboxActionType.DELETE_POST -> {
+                    msg.contains("recordnotfound") ||
                         msg.contains("404") ||
                         msg.contains("not found")
+                }
+                else -> false
             }
-            else -> false
         }
-    }
 
-    private fun isTerminalError(error: Throwable): Boolean {
-        val msg = error.message?.lowercase() ?: ""
-        return msg.contains("invalid_token") ||
+        private fun isTerminalError(error: Throwable): Boolean {
+            val msg = error.message?.lowercase() ?: ""
+            return msg.contains("invalid_token") ||
                 msg.contains("expired_token") ||
                 msg.contains("bad request") ||
                 (msg.contains("400") && !msg.contains("duplicate")) ||
                 msg.contains("invalidrequest")
-    }
-
-    private fun calculateExponentialBackoff(retryCount: Int): Long {
-        val shift = min(retryCount, 8)
-        val exponential = BASE_BACKOFF_MS * (1L shl shift)
-        return min(MAX_BACKOFF_MS, exponential)
-    }
-
-    override fun observePendingCount(ownerDid: String?): Flow<Int> {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        return outboxDao.observePendingCount(effectiveOwner)
-    }
-
-    override fun observeOutbox(ownerDid: String?): Flow<List<OutboxEntity>> {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        return outboxDao.observeOutbox(effectiveOwner)
-    }
-
-    override suspend fun removeAction(id: String): Unit = withContext(ioDispatcher) {
-        outboxDao.deleteAction(id)
-        mediaStore?.delete(id)
-    }
-
-    override suspend fun retryAction(id: String) = withContext(ioDispatcher) {
-        val action = outboxDao.getActionById(id) ?: return@withContext
-        val resetRetryCount = if (action.status == OutboxStatus.FAILED_TERMINAL) 0 else action.retryCount
-        outboxDao.updateRetry(
-            id = id,
-            status = OutboxStatus.PENDING,
-            retryCount = resetRetryCount,
-            scheduledAt = System.currentTimeMillis(),
-            errorMessage = null,
-            lastAttemptAt = action.lastAttemptAt
-        )
-        if (networkMonitor.isCurrentlyOnline()) {
-            applicationScope.launch {
-                drainQueue(action.ownerDid)
-            }
         }
-    }
 
-    override suspend fun clearCompleted(ownerDid: String?) = withContext(ioDispatcher) {
-        val effectiveOwner = resolveOwnerDid(ownerDid)
-        outboxDao.deleteCompleted(effectiveOwner)
+        private fun calculateExponentialBackoff(retryCount: Int): Long {
+            val shift = min(retryCount, 8)
+            val exponential = BASE_BACKOFF_MS * (1L shl shift)
+            return min(MAX_BACKOFF_MS, exponential)
+        }
+
+        override fun observePendingCount(ownerDid: String?): Flow<Int> {
+            val effectiveOwner = resolveOwnerDid(ownerDid)
+            return outboxDao.observePendingCount(effectiveOwner)
+        }
+
+        override fun observeOutbox(ownerDid: String?): Flow<List<OutboxEntity>> {
+            val effectiveOwner = resolveOwnerDid(ownerDid)
+            return outboxDao.observeOutbox(effectiveOwner)
+        }
+
+        override suspend fun removeAction(id: String): Unit =
+            withContext(ioDispatcher) {
+                outboxDao.deleteAction(id)
+                mediaStore?.delete(id)
+            }
+
+        override suspend fun retryAction(id: String) =
+            withContext(ioDispatcher) {
+                val action = outboxDao.getActionById(id) ?: return@withContext
+                val resetRetryCount = if (action.status == OutboxStatus.FAILED_TERMINAL) 0 else action.retryCount
+                outboxDao.updateRetry(
+                    id = id,
+                    status = OutboxStatus.PENDING,
+                    retryCount = resetRetryCount,
+                    scheduledAt = System.currentTimeMillis(),
+                    errorMessage = null,
+                    lastAttemptAt = action.lastAttemptAt,
+                )
+                if (networkMonitor.isCurrentlyOnline()) {
+                    applicationScope.launch {
+                        drainQueue(action.ownerDid)
+                    }
+                }
+            }
+
+        override suspend fun clearCompleted(ownerDid: String?) =
+            withContext(ioDispatcher) {
+                val effectiveOwner = resolveOwnerDid(ownerDid)
+                outboxDao.deleteCompleted(effectiveOwner)
+            }
     }
-}

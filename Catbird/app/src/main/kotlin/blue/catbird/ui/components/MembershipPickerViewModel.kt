@@ -45,7 +45,6 @@ abstract class MembershipPickerViewModel<T>(
     savedStateHandle: SavedStateHandle,
     private val messages: MembershipPickerMessages,
 ) : ViewModel() {
-
     val targetDid: String = checkNotNull(savedStateHandle["targetDid"]) { "targetDid argument required" }
 
     private val _uiState = MutableStateFlow(MembershipPickerUiState<T>(isLoading = true))
@@ -62,32 +61,38 @@ abstract class MembershipPickerViewModel<T>(
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             fetchMembership(targetDid).fold(
                 onSuccess = { (items, cursor) ->
-                    _uiState.value = MembershipPickerUiState(
-                        rows = items.map { (item, membershipItemUri) ->
-                            MembershipPickerRow(
-                                item = item,
-                                isMember = membershipItemUri != null,
-                                membershipItemUri = membershipItemUri,
-                            )
-                        },
-                        cursor = cursor,
-                        hasMore = cursor != null,
-                        isLoading = false,
-                    )
+                    _uiState.value =
+                        MembershipPickerUiState(
+                            rows =
+                                items.map { (item, membershipItemUri) ->
+                                    MembershipPickerRow(
+                                        item = item,
+                                        isMember = membershipItemUri != null,
+                                        membershipItemUri = membershipItemUri,
+                                    )
+                                },
+                            cursor = cursor,
+                            hasMore = cursor != null,
+                            isLoading = false,
+                        )
                 },
                 onFailure = { e ->
                     Timber.e(e, messages.loadLog)
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        error = e.message ?: messages.loadError,
-                    )
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isLoading = false,
+                            error = e.message ?: messages.loadError,
+                        )
                 },
             )
         }
     }
 
     /** Toggles membership of the row keyed [key]; adds go to the backing list at [listUri]. */
-    protected fun toggleRow(key: String, listUri: String) {
+    protected fun toggleRow(
+        key: String,
+        listUri: String,
+    ) {
         val currentRows = _uiState.value.rows
         val rowIndex = currentRows.indexOfFirst { keyOf(it.item) == key }
         if (rowIndex == -1) return
@@ -102,11 +107,12 @@ abstract class MembershipPickerViewModel<T>(
 
         viewModelScope.launch {
             val removeUri = targetRow.membershipItemUri
-            val result: Result<String?> = if (wasMember && removeUri != null) {
-                listRepository.removeMember(removeUri).map { null }
-            } else {
-                listRepository.addMember(listUri, targetDid)
-            }
+            val result: Result<String?> =
+                if (wasMember && removeUri != null) {
+                    listRepository.removeMember(removeUri).map { null }
+                } else {
+                    listRepository.addMember(listUri, targetDid)
+                }
             result.fold(
                 onSuccess = { newItemUri ->
                     updateRow(key) { it.copy(isMember = newItemUri != null, membershipItemUri = newItemUri) }

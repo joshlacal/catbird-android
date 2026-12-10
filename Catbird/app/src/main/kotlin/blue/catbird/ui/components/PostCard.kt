@@ -1,24 +1,20 @@
 package blue.catbird.ui.components
 
-import blue.catbird.domain.model.adjustDisplayCount
-import android.graphics.Bitmap
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import blue.catbird.theme.CatbirdMotion
-import blue.catbird.theme.LocalCatbirdSemanticColors
-import blue.catbird.theme.accentTextColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,15 +26,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.BorderStroke
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,20 +48,28 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.ui.graphics.Color
-import blue.catbird.ui.icons.CatbirdIcons
-import blue.catbird.ui.delight.FeedbackMoment
-import blue.catbird.ui.delight.rememberCatbirdFeedback
-import blue.catbird.ui.adaptive.rememberResponsiveSingleImageMaxHeight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
-import blue.catbird.util.InAppBrowser
-import blue.catbird.util.LinkWarningHelper
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -80,54 +78,49 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.data.settings.ExternalEmbedPref
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.ExternalLink
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedImage
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
 import blue.catbird.domain.model.QuotePost
+import blue.catbird.domain.model.RichTextFacet
+import blue.catbird.domain.model.adjustDisplayCount
+import blue.catbird.services.media.MediaShareService
+import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.theme.accentTextColor
+import blue.catbird.ui.adaptive.rememberResponsiveSingleImageMaxHeight
+import blue.catbird.ui.delight.FeedbackMoment
+import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.embed.ExternalEmbedPlayer
+import blue.catbird.ui.icons.CatbirdIcons
 import blue.catbird.ui.lightbox.LightboxImage
 import blue.catbird.ui.lightbox.LightboxPrefetcher
 import blue.catbird.ui.lightbox.LightboxRequest
 import blue.catbird.ui.lightbox.LocalLightboxController
-import blue.catbird.ui.video.FeedVideoEmbed
-import blue.catbird.ui.video.GifEmbedPlayer
-import blue.catbird.ui.embed.ExternalEmbedPlayer
-import blue.catbird.util.embed.EmbedPlayerParser
-import blue.catbird.util.embed.parseAltFromGifDescription
-import blue.catbird.data.settings.SettingsRepository
-import blue.catbird.data.settings.ExternalEmbedPref
-import blue.catbird.services.media.MediaShareService
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import blue.catbird.domain.model.RichTextFacet
 import blue.catbird.ui.richtext.LocalRichTextLinkHandler
 import blue.catbird.ui.richtext.RichTextSpans
 import blue.catbird.ui.richtext.buildRichText
+import blue.catbird.ui.video.FeedVideoEmbed
+import blue.catbird.ui.video.GifEmbedPlayer
+import blue.catbird.util.InAppBrowser
+import blue.catbird.util.LinkWarningHelper
+import blue.catbird.util.embed.EmbedPlayerParser
+import blue.catbird.util.embed.parseAltFromGifDescription
 import coil3.compose.AsyncImage
-import coil3.request.crossfade
 import coil3.request.ImageRequest
-import androidx.compose.ui.graphics.painter.ColorPainter
+import coil3.request.crossfade
+import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 
@@ -159,7 +152,11 @@ data class PostCardData(
     val uri: String get() = postUri
 }
 
-fun buildPostA11yDescription(post: PostCardData, timeAgo: String, isBookmarked: Boolean): String {
+fun buildPostA11yDescription(
+    post: PostCardData,
+    timeAgo: String,
+    isBookmarked: Boolean,
+): String {
     return buildString {
         append("Post by ${post.authorName}, @${post.authorHandle}, $timeAgo. ")
         if (post.text.isNotBlank()) {
@@ -200,20 +197,40 @@ fun buildPostA11yDescription(post: PostCardData, timeAgo: String, isBookmarked: 
     }.trim()
 }
 
-private val FACET_HIGHLIGHT_REGEX = Regex(
-    """(?<![\p{L}\p{M}\p{N}_@])(@[a-zA-Z0-9._-]+|#[\p{L}\p{M}\p{N}_]+|https?://\S+|\b[a-zA-Z0-9-]{2,}(?:\.[a-zA-Z0-9-]+)*\.[a-z]{2,12}(?:[/?#]\S*)?)"""
-)
+private val FACET_HIGHLIGHT_REGEX =
+    Regex(
+        """(?<![\p{L}\p{M}\p{N}_@])(@[a-zA-Z0-9._-]+|#[\p{L}\p{M}\p{N}_]+|https?://\S+|\b[a-zA-Z0-9-]{2,}(?:\.[a-zA-Z0-9-]+)*\.[a-z]{2,12}(?:[/?#]\S*)?)""",
+    )
 
-private val NON_DOMAIN_ABBREVIATIONS = setOf(
-    "e.g", "i.e", "etc", "vs", "fig", "dr", "mr", "mrs", "ms", "jr", "sr", "st", "inc", "ltd"
-)
+private val NON_DOMAIN_ABBREVIATIONS =
+    setOf(
+        "e.g",
+        "i.e",
+        "etc",
+        "vs",
+        "fig",
+        "dr",
+        "mr",
+        "mrs",
+        "ms",
+        "jr",
+        "sr",
+        "st",
+        "inc",
+        "ltd",
+    )
 
 private const val TRAILING_PUNCTUATION = ".,!?;:'\"’”)]}>"
 
 enum class HighlightKind { URL, MENTION, HASHTAG }
 
 /** A highlightable token in plain text: [start] inclusive, [end] exclusive. */
-data class HighlightToken(val start: Int, val end: Int, val kind: HighlightKind, val text: String)
+data class HighlightToken(
+    val start: Int,
+    val end: Int,
+    val kind: HighlightKind,
+    val text: String,
+)
 
 /**
  * Finds the URL, `@mention` and `#hashtag` tokens that [rememberHighlightedPostText] styles,
@@ -237,26 +254,27 @@ fun findHighlightTokens(text: String): List<HighlightToken> {
         if (end <= start + 1) continue
         val token = text.substring(start, end)
 
-        val kind = when {
-            token.startsWith("#") -> {
-                val tagBody = token.substring(1)
-                // Hashtags must contain at least one non-digit character
-                if (tagBody.isEmpty() || tagBody.all { it.isDigit() }) continue
-                HighlightKind.HASHTAG
+        val kind =
+            when {
+                token.startsWith("#") -> {
+                    val tagBody = token.substring(1)
+                    // Hashtags must contain at least one non-digit character
+                    if (tagBody.isEmpty() || tagBody.all { it.isDigit() }) continue
+                    HighlightKind.HASHTAG
+                }
+                token.startsWith("@") -> {
+                    val handleBody = token.substring(1)
+                    if (handleBody.isEmpty() || handleBody.all { it == '.' || it == '_' || it == '-' }) continue
+                    HighlightKind.MENTION
+                }
+                !token.startsWith("http://") && !token.startsWith("https://") -> {
+                    val lower = token.lowercase()
+                    if (lower in NON_DOMAIN_ABBREVIATIONS) continue
+                    if (token.all { it.isDigit() || it == '.' }) continue
+                    HighlightKind.URL
+                }
+                else -> HighlightKind.URL
             }
-            token.startsWith("@") -> {
-                val handleBody = token.substring(1)
-                if (handleBody.isEmpty() || handleBody.all { it == '.' || it == '_' || it == '-' }) continue
-                HighlightKind.MENTION
-            }
-            !token.startsWith("http://") && !token.startsWith("https://") -> {
-                val lower = token.lowercase()
-                if (lower in NON_DOMAIN_ABBREVIATIONS) continue
-                if (token.all { it.isDigit() || it == '.' }) continue
-                HighlightKind.URL
-            }
-            else -> HighlightKind.URL
-        }
         tokens.add(HighlightToken(start, end, kind, token))
     }
     return tokens
@@ -329,27 +347,34 @@ fun PostCard(
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
     val postActionController = LocalPostActionController.current
-    val effectiveOverflowClick: (() -> Unit)? = onOverflowClick ?: if (postActionController != null && post.postUri.isNotBlank()) {
-        {
-            postActionController.openMenu(
-                PostMenuRequest(
-                    target = post.toPostMenuTarget(),
-                    onShowMore = onShowMoreClick,
-                    onShowLess = onShowLessClick,
+    val effectiveOverflowClick: (() -> Unit)? =
+        onOverflowClick ?: if (postActionController != null && post.postUri.isNotBlank()) {
+            {
+                postActionController.openMenu(
+                    PostMenuRequest(
+                        target = post.toPostMenuTarget(),
+                        onShowMore = onShowMoreClick,
+                        onShowLess = onShowLessClick,
+                    ),
                 )
-            )
+            }
+        } else {
+            null
         }
-    } else null
-    val effectiveShareClick: (() -> Unit)? = onShareClick ?: if (postActionController != null && post.postUri.isNotBlank()) {
-        { postActionController.openShare(post.toPostMenuTarget()) }
-    } else null
+    val effectiveShareClick: (() -> Unit)? =
+        onShareClick ?: if (postActionController != null && post.postUri.isNotBlank()) {
+            { postActionController.openShare(post.toPostMenuTarget()) }
+        } else {
+            null
+        }
     val hapticController = rememberHapticFeedbackController()
     val feedback = rememberCatbirdFeedback()
     val view = LocalView.current
     val timeAgo = post.formattedTimeAgo
-    val a11yDescription = remember(post, timeAgo, isBookmarked) {
-        buildPostA11yDescription(post, timeAgo, isBookmarked)
-    }
+    val a11yDescription =
+        remember(post, timeAgo, isBookmarked) {
+            buildPostA11yDescription(post, timeAgo, isBookmarked)
+        }
     val cardInteractionSource = remember { MutableInteractionSource() }
     val isCardPressed by cardInteractionSource.collectIsPressedAsState()
     val cardScale by animateFloatAsState(
@@ -360,106 +385,109 @@ fun PostCard(
 
     Column(modifier = modifier) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("post_card")
-                .semantics(mergeDescendants = true) {
-                    contentDescription = a11yDescription
-                    customActions = listOfNotNull(
-                        CustomAccessibilityAction(
-                            label = if (!post.viewerReplyDisabled) "Reply to ${post.authorName}" else "Reply disabled",
-                            action = {
-                                if (!post.viewerReplyDisabled) {
-                                    hapticController.performTap()
-                                    onReplyClick()
-                                    true
-                                } else false
-                            }
-                        ),
-                        CustomAccessibilityAction(
-                            label = if (post.likeUri != null) "Unlike post" else "Like post",
-                            action = {
-                                feedback.play(
-                                    if (post.likeUri != null) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
-                                    view = view,
-                                    hapticHelper = hapticController,
-                                )
-                                onLikeClick()
-                                true
-                            }
-                        ),
-                        CustomAccessibilityAction(
-                            label = if (post.repostUri != null) "Undo repost" else "Repost",
-                            action = {
-                                feedback.play(
-                                    if (post.repostUri != null) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
-                                    view = view,
-                                    hapticHelper = hapticController,
-                                )
-                                onRepostClick()
-                                true
-                            }
-                        ),
-                        if (!post.viewerEmbeddingDisabled) {
-                            CustomAccessibilityAction(
-                                label = "Quote post",
-                                action = {
-                                    hapticController.performTap()
-                                    onQuoteClick()
-                                    true
-                                }
-                            )
-                        } else null,
-                        onBookmarkClick?.let { bookmarkAction ->
-                            CustomAccessibilityAction(
-                                label = if (isBookmarked) "Remove bookmark" else "Bookmark post",
-                                action = {
-                                    hapticController.performTap()
-                                    bookmarkAction()
-                                    true
-                                }
-                            )
-                        },
-                        effectiveShareClick?.let { shareAction ->
-                            CustomAccessibilityAction(
-                                label = "Share post",
-                                action = {
-                                    hapticController.performTap()
-                                    shareAction()
-                                    true
-                                }
-                            )
-                        },
-                        CustomAccessibilityAction(
-                            label = "View profile of ${post.authorName}",
-                            action = {
-                                onAuthorClick()
-                                true
-                            }
-                        ),
-                        CustomAccessibilityAction(
-                            label = "More post options",
-                            action = {
-                                if (effectiveOverflowClick != null) {
-                                    effectiveOverflowClick()
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("post_card")
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = a11yDescription
+                        customActions =
+                            listOfNotNull(
+                                CustomAccessibilityAction(
+                                    label = if (!post.viewerReplyDisabled) "Reply to ${post.authorName}" else "Reply disabled",
+                                    action = {
+                                        if (!post.viewerReplyDisabled) {
+                                            hapticController.performTap()
+                                            onReplyClick()
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    },
+                                ),
+                                CustomAccessibilityAction(
+                                    label = if (post.likeUri != null) "Unlike post" else "Like post",
+                                    action = {
+                                        feedback.play(
+                                            if (post.likeUri != null) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
+                                            view = view,
+                                            hapticHelper = hapticController,
+                                        )
+                                        onLikeClick()
+                                        true
+                                    },
+                                ),
+                                CustomAccessibilityAction(
+                                    label = if (post.repostUri != null) "Undo repost" else "Repost",
+                                    action = {
+                                        feedback.play(
+                                            if (post.repostUri != null) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                                            view = view,
+                                            hapticHelper = hapticController,
+                                        )
+                                        onRepostClick()
+                                        true
+                                    },
+                                ),
+                                if (!post.viewerEmbeddingDisabled) {
+                                    CustomAccessibilityAction(
+                                        label = "Quote post",
+                                        action = {
+                                            hapticController.performTap()
+                                            onQuoteClick()
+                                            true
+                                        },
+                                    )
                                 } else {
-                                    showOverflowMenu = true
-                                }
-                                true
-                            }
-                        ),
-                    )
-                }
-                .graphicsLayer {
-                    scaleX = cardScale
-                    scaleY = cardScale
-                }
-                .clickable(
-                    interactionSource = cardInteractionSource,
-                    indication = null,
-                    onClick = onPostClick,
-                )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    null
+                                },
+                                onBookmarkClick?.let { bookmarkAction ->
+                                    CustomAccessibilityAction(
+                                        label = if (isBookmarked) "Remove bookmark" else "Bookmark post",
+                                        action = {
+                                            hapticController.performTap()
+                                            bookmarkAction()
+                                            true
+                                        },
+                                    )
+                                },
+                                effectiveShareClick?.let { shareAction ->
+                                    CustomAccessibilityAction(
+                                        label = "Share post",
+                                        action = {
+                                            hapticController.performTap()
+                                            shareAction()
+                                            true
+                                        },
+                                    )
+                                },
+                                CustomAccessibilityAction(
+                                    label = "View profile of ${post.authorName}",
+                                    action = {
+                                        onAuthorClick()
+                                        true
+                                    },
+                                ),
+                                CustomAccessibilityAction(
+                                    label = "More post options",
+                                    action = {
+                                        if (effectiveOverflowClick != null) {
+                                            effectiveOverflowClick()
+                                        } else {
+                                            showOverflowMenu = true
+                                        }
+                                        true
+                                    },
+                                ),
+                            )
+                    }.graphicsLayer {
+                        scaleX = cardScale
+                        scaleY = cardScale
+                    }.clickable(
+                        interactionSource = cardInteractionSource,
+                        indication = null,
+                        onClick = onPostClick,
+                    ).padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val connectorColor = MaterialTheme.colorScheme.outlineVariant
@@ -467,12 +495,13 @@ fun PostCard(
                 if (threadConnectorAbove) {
                     // Span the Row's 12dp top padding so the line meets the parent row.
                     Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset(y = (-12).dp)
-                            .width(2.dp)
-                            .height(12.dp)
-                            .background(connectorColor),
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .offset(y = (-12).dp)
+                                .width(2.dp)
+                                .height(12.dp)
+                                .background(connectorColor),
                     )
                 }
                 AvatarImage(
@@ -679,9 +708,10 @@ fun PostCard(
                     )
                     if (postActionController != null && post.postUri.isNotBlank()) {
                         val translationService = postActionController.translationService
-                        val translationFlow = remember(translationService, post.postUri) {
-                            translationService.observeState(post.postUri)
-                        }
+                        val translationFlow =
+                            remember(translationService, post.postUri) {
+                                translationService.observeState(post.postUri)
+                            }
                         val translationState by translationFlow.collectAsStateWithLifecycle(
                             initialValue = translationService.currentState(post.postUri),
                         )
@@ -702,9 +732,10 @@ fun PostCard(
                 )
                 // M3 Expressive social action row (5 clean slots)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -782,11 +813,12 @@ fun PostCard(
                         }
                     }
                     val isLiked = post.likeUri != null
-                    val (likeIcon, likeColor) = if (isLiked) {
-                        Icons.Filled.Favorite to semanticColors.like
-                    } else {
-                        CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+                    val (likeIcon, likeColor) =
+                        if (isLiked) {
+                            Icons.Filled.Favorite to semanticColors.like
+                        } else {
+                            CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     ActionButton(
                         icon = likeIcon,
                         count = post.likeCount,
@@ -901,18 +933,24 @@ fun PostCard(
 ) {
     val cardData = precomputedCardData ?: remember(post) { post.toPostCardData() }
     val postActionController = LocalPostActionController.current
-    val resolvedOverflow = onOverflow ?: if (postActionController != null && post.uri.isNotBlank()) {
-        {
-            postActionController.openMenu(
-                post = post,
-                onShowMore = onShowMore,
-                onShowLess = onShowLess,
-            )
+    val resolvedOverflow =
+        onOverflow ?: if (postActionController != null && post.uri.isNotBlank()) {
+            {
+                postActionController.openMenu(
+                    post = post,
+                    onShowMore = onShowMore,
+                    onShowLess = onShowLess,
+                )
+            }
+        } else {
+            null
         }
-    } else null
-    val resolvedShare = onShare ?: if (postActionController != null && post.uri.isNotBlank()) {
-        { postActionController.openShare(post) }
-    } else null
+    val resolvedShare =
+        onShare ?: if (postActionController != null && post.uri.isNotBlank()) {
+            { postActionController.openShare(post) }
+        } else {
+            null
+        }
     PostCard(
         post = cardData,
         onPostClick = onPostClick ?: onClick ?: NoOpAction,
@@ -941,9 +979,10 @@ fun PostCard(
 @Composable
 internal fun RepostHeader(repost: FeedReason.Repost) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -1001,12 +1040,13 @@ internal fun ActionButton(
         targetValue = tint,
         label = "action_button_tint",
     )
-    val targetBgColor = when {
-        isActive && activeContainerColor != Color.Transparent -> activeContainerColor
-        isPressed -> MaterialTheme.colorScheme.surfaceContainerHigh
-        count > 0 -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.24f)
-    }
+    val targetBgColor =
+        when {
+            isActive && activeContainerColor != Color.Transparent -> activeContainerColor
+            isPressed -> MaterialTheme.colorScheme.surfaceContainerHigh
+            count > 0 -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
+            else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.24f)
+        }
     val animatedBgColor by animateColorAsState(
         targetValue = targetBgColor,
         label = "action_button_bg",
@@ -1015,26 +1055,24 @@ internal fun ActionButton(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .background(animatedBgColor, CircleShape)
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                this.contentDescription = fullDescription
-            }
-            .graphicsLayer {
-                val s = pressScale * emphasisScale.value
-                scaleX = s
-                scaleY = s
-            }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick,
-            )
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+        modifier =
+            Modifier
+                .minimumInteractiveComponentSize()
+                .clip(CircleShape)
+                .background(animatedBgColor, CircleShape)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    this.contentDescription = fullDescription
+                }.graphicsLayer {
+                    val s = pressScale * emphasisScale.value
+                    scaleX = s
+                    scaleY = s
+                }.clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    enabled = enabled,
+                    onClick = onClick,
+                ).padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Icon(
             imageVector = icon,
@@ -1068,11 +1106,12 @@ fun PostEmbed(
         }
         is FeedEmbed.External -> ExternalEmbed(link = embed.link, modifier = modifier)
         is FeedEmbed.Video -> VideoEmbed(video = embed, postUri = postUri, modifier = modifier)
-        is FeedEmbed.Record -> QuoteEmbedCard(
-            quote = embed.post,
-            onClick = { onQuotePostClick(embed.post.uri) },
-            modifier = modifier,
-        )
+        is FeedEmbed.Record ->
+            QuoteEmbedCard(
+                quote = embed.post,
+                onClick = { onQuotePostClick(embed.post.uri) },
+                modifier = modifier,
+            )
         // record-with-media: media on top, then the nested quote card below it.
         is FeedEmbed.RecordWithMedia -> {
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1086,6 +1125,7 @@ fun PostEmbed(
         else -> Unit
     }
 }
+
 /**
  * Quote-post card (QA-4): a nested expressive tonal card showing the quoted post's author,
  * text (up to 6 lines), and a compact media thumbnail row when the quoted post
@@ -1098,18 +1138,20 @@ private fun QuoteEmbedCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val placeholder = when {
-        quote.isNotFound -> "Post not found"
-        quote.isBlocked -> "Blocked post"
-        quote.isDetached -> "Removed by author"
-        else -> null
-    }
+    val placeholder =
+        when {
+            quote.isNotFound -> "Post not found"
+            quote.isBlocked -> "Blocked post"
+            quote.isDetached -> "Removed by author"
+            else -> null
+        }
     if (placeholder != null) {
         OutlinedCard(
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.outlinedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
+            colors =
+                CardDefaults.outlinedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             modifier = modifier.fillMaxWidth(),
         ) {
@@ -1125,14 +1167,16 @@ private fun QuoteEmbedCard(
 
     OutlinedCard(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        colors =
+            CardDefaults.outlinedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1196,54 +1240,64 @@ private fun QuoteMediaThumbnails(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 for (img in embed.images.take(4)) {
-                    val request = remember(img.thumb) {
-                        ImageRequest.Builder(ctx)
-                            .data(img.thumb)
-                            .crossfade(true)
-                            .build()
-                    }
+                    val request =
+                        remember(img.thumb) {
+                            ImageRequest
+                                .Builder(ctx)
+                                .data(img.thumb)
+                                .crossfade(true)
+                                .build()
+                        }
                     AsyncImage(
                         model = request,
                         contentDescription = img.alt.ifBlank { null },
-                        placeholder = remember(placeholderColor) {
-                            ColorPainter(placeholderColor)
-                        },
-                        error = remember(placeholderColor) {
-                            ColorPainter(placeholderColor)
-                        },
+                        placeholder =
+                            remember(placeholderColor) {
+                                ColorPainter(placeholderColor)
+                            },
+                        error =
+                            remember(placeholderColor) {
+                                ColorPainter(placeholderColor)
+                            },
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(shape)
-                            .background(placeholderColor, shape),
+                        modifier =
+                            Modifier
+                                .size(64.dp)
+                                .clip(shape)
+                                .background(placeholderColor, shape),
                     )
                 }
             }
         }
         is FeedEmbed.Video -> {
             Box(
-                modifier = modifier
-                    .size(96.dp)
-                    .clip(shape)
-                    .background(Color.Black),
+                modifier =
+                    modifier
+                        .size(96.dp)
+                        .clip(shape)
+                        .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
                 if (!embed.thumbnail.isNullOrBlank()) {
-                    val request = remember(embed.thumbnail) {
-                        ImageRequest.Builder(ctx)
-                            .data(embed.thumbnail)
-                            .crossfade(true)
-                            .build()
-                    }
+                    val request =
+                        remember(embed.thumbnail) {
+                            ImageRequest
+                                .Builder(ctx)
+                                .data(embed.thumbnail)
+                                .crossfade(true)
+                                .build()
+                        }
                     AsyncImage(
                         model = request,
                         contentDescription = embed.alt?.ifBlank { null },
-                        placeholder = remember(placeholderColor) {
-                            ColorPainter(placeholderColor)
-                        },
-                        error = remember(placeholderColor) {
-                            ColorPainter(placeholderColor)
-                        },
+                        placeholder =
+                            remember(placeholderColor) {
+                                ColorPainter(placeholderColor)
+                            },
+                        error =
+                            remember(placeholderColor) {
+                                ColorPainter(placeholderColor)
+                            },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -1270,62 +1324,70 @@ private fun ImageEmbed(
     val lightbox = LocalLightboxController.current
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
-    val lightboxImages = remember(images) {
-        images.map { img ->
-            LightboxImage(
-                fullsizeUri = img.fullsize,
-                thumbUri = img.thumb,
-                alt = img.alt.ifBlank { null },
-                aspectRatio = img.aspectRatio,
-            )
+    val lightboxImages =
+        remember(images) {
+            images.map { img ->
+                LightboxImage(
+                    fullsizeUri = img.fullsize,
+                    thumbUri = img.thumb,
+                    alt = img.alt.ifBlank { null },
+                    aspectRatio = img.aspectRatio,
+                )
+            }
         }
-    }
 
     when (images.size) {
         1 -> {
             val img = images[0]
             val ratio = img.aspectRatio?.let { (w, h) -> w.toFloat() / h.toFloat() } ?: (16f / 9f)
-            val request = remember(img.thumb) {
-                ImageRequest.Builder(ctx)
-                    .data(img.thumb)
-                    .crossfade(true)
-                    .build()
-            }
+            val request =
+                remember(img.thumb) {
+                    ImageRequest
+                        .Builder(ctx)
+                        .data(img.thumb)
+                        .crossfade(true)
+                        .build()
+                }
             val maxImageHeight = rememberResponsiveSingleImageMaxHeight()
             Box(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxImageHeight),
+                modifier =
+                    modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxImageHeight),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier
-                        .aspectRatio(ratio.coerceIn(0.5f, 3f), matchHeightConstraintsFirst = true)
-                        .clip(shape)
-                        .background(placeholderColor, shape)
-                        .clickable {
-                            LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
-                            lightbox.open(LightboxRequest(lightboxImages, 0))
-                        },
+                    modifier =
+                        Modifier
+                            .aspectRatio(ratio.coerceIn(0.5f, 3f), matchHeightConstraintsFirst = true)
+                            .clip(shape)
+                            .background(placeholderColor, shape)
+                            .clickable {
+                                LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
+                                lightbox.open(LightboxRequest(lightboxImages, 0))
+                            },
                 ) {
                     AsyncImage(
                         model = request,
                         contentDescription = img.alt.ifBlank { null },
-                        placeholder = remember(placeholderColor) {
-                            ColorPainter(placeholderColor)
-                        },
-                        error = remember(placeholderColor) {
-                            ColorPainter(placeholderColor)
-                        },
+                        placeholder =
+                            remember(placeholderColor) {
+                                ColorPainter(placeholderColor)
+                            },
+                        error =
+                            remember(placeholderColor) {
+                                ColorPainter(placeholderColor)
+                            },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                     if (img.alt.isNotBlank()) {
                         AltBadge(
                             text = img.alt,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(6.dp),
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(6.dp),
                         )
                     }
                 }
@@ -1343,41 +1405,47 @@ private fun ImageEmbed(
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (img in row) {
                             val currentIndex = globalIndex++
-                            val request = remember(img.thumb) {
-                                ImageRequest.Builder(ctx)
-                                    .data(img.thumb)
-                                    .crossfade(true)
-                                    .build()
-                            }
+                            val request =
+                                remember(img.thumb) {
+                                    ImageRequest
+                                        .Builder(ctx)
+                                        .data(img.thumb)
+                                        .crossfade(true)
+                                        .build()
+                                }
                             Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .aspectRatio(1f)
-                                    .clip(shape)
-                                    .background(placeholderColor, shape)
-                                    .clickable {
-                                        LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
-                                        lightbox.open(LightboxRequest(lightboxImages, currentIndex))
-                                    },
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clip(shape)
+                                        .background(placeholderColor, shape)
+                                        .clickable {
+                                            LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
+                                            lightbox.open(LightboxRequest(lightboxImages, currentIndex))
+                                        },
                             ) {
                                 AsyncImage(
                                     model = request,
                                     contentDescription = img.alt.ifBlank { null },
-                                    placeholder = remember(placeholderColor) {
-                                        ColorPainter(placeholderColor)
-                                    },
-                                    error = remember(placeholderColor) {
-                                        ColorPainter(placeholderColor)
-                                    },
+                                    placeholder =
+                                        remember(placeholderColor) {
+                                            ColorPainter(placeholderColor)
+                                        },
+                                    error =
+                                        remember(placeholderColor) {
+                                            ColorPainter(placeholderColor)
+                                        },
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 if (img.alt.isNotBlank()) {
                                     AltBadge(
                                         text = img.alt,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(6.dp),
+                                        modifier =
+                                            Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(6.dp),
                                     )
                                 }
                             }
@@ -1450,35 +1518,45 @@ private fun ExternalEmbed(
     }
 
     // 2. Consent-checked player or fallback link card
-    val domain = remember(link.uri) {
-        try { java.net.URI(link.uri).host?.removePrefix("www.") ?: "" } catch (_: Exception) { "" }
-    }
+    val domain =
+        remember(link.uri) {
+            try {
+                java.net
+                    .URI(link.uri)
+                    .host
+                    ?.removePrefix("www.") ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+        }
     val pref = if (params != null) settings.getExternalEmbedPref(params.source.key) else ExternalEmbedPref.HIDE
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     OutlinedCard(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .combinedClickable(
-                onClick = {
-                    if (LinkWarningHelper.linkRequiresWarning(link.uri, link.title)) {
-                        showWarningDialog = true
-                    } else {
-                        InAppBrowser.openUrl(context, link.uri, settings.useInAppBrowser)
-                    }
-                },
-                onLongClick = {
-                    coroutineScope.launch {
-                        shareService.shareUrl(link.uri)
-                    }
-                },
+        colors =
+            CardDefaults.outlinedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .combinedClickable(
+                    onClick = {
+                        if (LinkWarningHelper.linkRequiresWarning(link.uri, link.title)) {
+                            showWarningDialog = true
+                        } else {
+                            InAppBrowser.openUrl(context, link.uri, settings.useInAppBrowser)
+                        }
+                    },
+                    onLongClick = {
+                        coroutineScope.launch {
+                            shareService.shareUrl(link.uri)
+                        }
+                    },
+                ),
     ) {
         Column {
             if (params != null && pref != ExternalEmbedPref.HIDE && !params.isGif) {
@@ -1491,17 +1569,20 @@ private fun ExternalEmbed(
                 AsyncImage(
                     model = link.thumb,
                     contentDescription = null,
-                    placeholder = remember(placeholderColor) {
-                        ColorPainter(placeholderColor)
-                    },
-                    error = remember(placeholderColor) {
-                        ColorPainter(placeholderColor)
-                    },
+                    placeholder =
+                        remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
+                    error =
+                        remember(placeholderColor) {
+                            ColorPainter(placeholderColor)
+                        },
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1.91f)
-                        .background(placeholderColor),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1.91f)
+                            .background(placeholderColor),
                 )
             }
 
@@ -1568,11 +1649,15 @@ private fun VideoEmbed(
 }
 
 /** Extracts a display domain (host without leading www.) from a URL. */
-private fun extractDomain(uri: String): String = try {
-    java.net.URI(uri).host?.removePrefix("www.") ?: ""
-} catch (_: Exception) {
-    ""
-}
+private fun extractDomain(uri: String): String =
+    try {
+        java.net
+            .URI(uri)
+            .host
+            ?.removePrefix("www.") ?: ""
+    } catch (_: Exception) {
+        ""
+    }
 
 internal fun formatRelativeTime(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return ""
@@ -1593,9 +1678,10 @@ internal fun formatRelativeTime(isoTimestamp: String): String {
     }
 }
 
-private fun formatCount(count: Int): String = when {
-    count < 1000 -> count.toString()
-    count < 10_000 -> String.format(java.util.Locale.US, "%.1fK", count / 1000.0).replace(".0K", "K")
-    count < 1_000_000 -> "${count / 1000}K"
-    else -> String.format(java.util.Locale.US, "%.1fM", count / 1_000_000.0).replace(".0M", "M")
-}
+private fun formatCount(count: Int): String =
+    when {
+        count < 1000 -> count.toString()
+        count < 10_000 -> String.format(java.util.Locale.US, "%.1fK", count / 1000.0).replace(".0K", "K")
+        count < 1_000_000 -> "${count / 1000}K"
+        else -> String.format(java.util.Locale.US, "%.1fM", count / 1_000_000.0).replace(".0M", "M")
+    }

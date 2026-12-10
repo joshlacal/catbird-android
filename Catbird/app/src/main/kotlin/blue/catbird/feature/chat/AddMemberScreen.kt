@@ -17,11 +17,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.chat.components.ParticipantPickerActionButton
 import blue.catbird.feature.chat.components.ParticipantPickerError
 import blue.catbird.feature.chat.components.ParticipantSearchField
@@ -54,10 +54,11 @@ fun AddMemberScreen(
         },
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SelectedParticipantChips(
@@ -71,11 +72,12 @@ fun AddMemberScreen(
 
             if (uiState.selectedParticipants.isNotEmpty()) {
                 ParticipantPickerActionButton(
-                    label = if (uiState.selectedParticipants.size == 1) {
-                        "Add Member"
-                    } else {
-                        "Add ${uiState.selectedParticipants.size} Members"
-                    },
+                    label =
+                        if (uiState.selectedParticipants.size == 1) {
+                            "Add Member"
+                        } else {
+                            "Add ${uiState.selectedParticipants.size} Members"
+                        },
                     isLoading = uiState.isAdding,
                     onClick = viewModel::addMembers,
                 )

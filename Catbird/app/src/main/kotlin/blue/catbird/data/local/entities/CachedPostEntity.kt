@@ -3,9 +3,9 @@ package blue.catbird.data.local.entities
 import androidx.room.Entity
 import androidx.room.Index
 import blue.catbird.data.local.db.AppDatabaseConverters
+import blue.catbird.domain.model.AuthorModerationState
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
-import blue.catbird.domain.model.AuthorModerationState
 import blue.catbird.domain.model.LabelValue
 import blue.catbird.domain.model.ThreadSliceKind
 
@@ -19,8 +19,8 @@ import blue.catbird.domain.model.ThreadSliceKind
     indices = [
         Index(value = ["feedKey", "ownerDid", "position"]),
         Index(value = ["ownerDid", "uri"]),
-        Index(value = ["cachedAt"])
-    ]
+        Index(value = ["cachedAt"]),
+    ],
 )
 data class CachedPostEntity(
     val feedKey: String,
@@ -57,25 +57,27 @@ data class CachedPostEntity(
     val langsJson: String? = null,
     val followingAuthor: Boolean = false,
     val facetsJson: String? = null,
-    val cachedAt: Long = System.currentTimeMillis()
+    val cachedAt: Long = System.currentTimeMillis(),
 ) {
     /**
      * Maps this entity back to the domain model [FeedPost].
      */
     fun toDomainModel(): FeedPost {
-        val author = FeedAuthor(
-            did = authorDid,
-            handle = authorHandle,
-            displayName = authorDisplayName,
-            avatarUrl = authorAvatarUrl,
-            following = followingAuthor,
-        )
+        val author =
+            FeedAuthor(
+                did = authorDid,
+                handle = authorHandle,
+                displayName = authorDisplayName,
+                avatarUrl = authorAvatarUrl,
+                following = followingAuthor,
+            )
 
-        val resolvedSliceKind = try {
-            ThreadSliceKind.valueOf(sliceKind)
-        } catch (e: Exception) {
-            ThreadSliceKind.SINGLE
-        }
+        val resolvedSliceKind =
+            try {
+                ThreadSliceKind.valueOf(sliceKind)
+            } catch (e: Exception) {
+                ThreadSliceKind.SINGLE
+            }
 
         return FeedPost(
             uri = uri,
@@ -93,9 +95,10 @@ data class CachedPostEntity(
             likeUri = likeUri,
             repostUri = repostUri,
             embed = AppDatabaseConverters.decodeFeedEmbed(embedJson),
-            labels = AppDatabaseConverters.toStringList(labelsJson).map {
-                LabelValue(value = it, src = "", uri = uri, cts = indexedAt)
-            },
+            labels =
+                AppDatabaseConverters.toStringList(labelsJson).map {
+                    LabelValue(value = it, src = "", uri = uri, cts = indexedAt)
+                },
             authorModeration = AuthorModerationState(),
             reason = AppDatabaseConverters.decodeFeedReason(reasonJson),
             reply = AppDatabaseConverters.decodeFeedReplyRef(replyJson),
@@ -118,7 +121,7 @@ fun FeedPost.toEntity(
     feedKey: String,
     ownerDid: String,
     position: Int,
-    cachedAt: Long = System.currentTimeMillis()
+    cachedAt: Long = System.currentTimeMillis(),
 ): CachedPostEntity {
     return CachedPostEntity(
         feedKey = feedKey,
@@ -155,6 +158,6 @@ fun FeedPost.toEntity(
         langsJson = AppDatabaseConverters.fromStringList(langs),
         followingAuthor = author.following,
         facetsJson = AppDatabaseConverters.encodeFacets(facets),
-        cachedAt = cachedAt
+        cachedAt = cachedAt,
     )
 }

@@ -34,128 +34,135 @@ data class HomeUiState(
 )
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(
-    private val hydrator: SavedFeedsHydrator,
-    private val settingsRepository: SettingsRepository,
-    private val preferencesRepository: PreferencesRepository,
-    private val accountManager: AccountManager,
-    private val authRepository: AuthRepository,
-    private val profileRepository: ProfileRepository,
-) : ViewModel() {
+class HomeViewModel
+    @Inject
+    constructor(
+        private val hydrator: SavedFeedsHydrator,
+        private val settingsRepository: SettingsRepository,
+        private val preferencesRepository: PreferencesRepository,
+        private val accountManager: AccountManager,
+        private val authRepository: AuthRepository,
+        private val profileRepository: ProfileRepository,
+    ) : ViewModel() {
+        private val _uiState = MutableStateFlow(HomeUiState())
+        val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(HomeUiState())
-    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+        init {
+            loadUserAvatar()
+            observePinnedFeeds()
+            observeSavedFeeds()
+        }
 
-    init {
-        loadUserAvatar()
-        observePinnedFeeds()
-        observeSavedFeeds()
-    }
-
-    private fun loadUserAvatar() {
-        viewModelScope.launch {
-            combine(
-                authRepository.authState,
-                accountManager.accounts,
-                accountManager.currentDid,
-            ) { auth, accounts, currentDid ->
-                val did = when {
-                    auth is AuthState.Authenticated && auth.did.isNotBlank() -> auth.did
-                    !currentDid.isNullOrBlank() -> currentDid
-                    else -> accounts.firstOrNull()?.did.orEmpty()
-                }
-                val currentAccount = accounts.firstOrNull { it.did == did }
-                did to currentAccount?.avatarUrl
-            }.collectLatest { (did, cachedAvatarUrl) ->
-                // Keep the shown avatar only while it still belongs to the same account.
-                val sameAccount = did == _uiState.value.currentUserDid
-                _uiState.value = _uiState.value.copy(
-                    userAvatarUrl = cachedAvatarUrl ?: _uiState.value.userAvatarUrl.takeIf { sameAccount },
-                    currentUserDid = did,
-                )
-                if (did.isNotBlank() && cachedAvatarUrl.isNullOrBlank()) {
-                    profileRepository.getProfile(did).onSuccess { profile ->
-                        _uiState.value = _uiState.value.copy(
-                            userAvatarUrl = profile.avatarUrl,
+        private fun loadUserAvatar() {
+            viewModelScope.launch {
+                combine(
+                    authRepository.authState,
+                    accountManager.accounts,
+                    accountManager.currentDid,
+                ) { auth, accounts, currentDid ->
+                    val did =
+                        when {
+                            auth is AuthState.Authenticated && auth.did.isNotBlank() -> auth.did
+                            !currentDid.isNullOrBlank() -> currentDid
+                            else -> accounts.firstOrNull()?.did.orEmpty()
+                        }
+                    val currentAccount = accounts.firstOrNull { it.did == did }
+                    did to currentAccount?.avatarUrl
+                }.collectLatest { (did, cachedAvatarUrl) ->
+                    // Keep the shown avatar only while it still belongs to the same account.
+                    val sameAccount = did == _uiState.value.currentUserDid
+                    _uiState.value =
+                        _uiState.value.copy(
+                            userAvatarUrl = cachedAvatarUrl ?: _uiState.value.userAvatarUrl.takeIf { sameAccount },
                             currentUserDid = did,
                         )
-                        if (!profile.avatarUrl.isNullOrBlank()) {
-                            accountManager.upsertAccount(
-                                did = did,
-                                handle = profile.handle,
-                                avatarUrl = profile.avatarUrl,
-                            )
+                    if (did.isNotBlank() && cachedAvatarUrl.isNullOrBlank()) {
+                        profileRepository.getProfile(did).onSuccess { profile ->
+                            _uiState.value =
+                                _uiState.value.copy(
+                                    userAvatarUrl = profile.avatarUrl,
+                                    currentUserDid = did,
+                                )
+                            if (!profile.avatarUrl.isNullOrBlank()) {
+                                accountManager.upsertAccount(
+                                    did = did,
+                                    handle = profile.handle,
+                                    avatarUrl = profile.avatarUrl,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
 
-    private fun observePinnedFeeds() {
-        viewModelScope.launch {
-            hydrator.pinnedFeedInfos().collectLatest { result ->
-                val pinned = result.getOrDefault(emptyList())
-                val lastSelectedKey = settingsRepository.selectedFeedKey
+        private fun observePinnedFeeds() {
+            viewModelScope.launch {
+                hydrator.pinnedFeedInfos().collectLatest { result ->
+                    val pinned = result.getOrDefault(emptyList())
+                    val lastSelectedKey = settingsRepository.selectedFeedKey
 
-                val targetIndex = if (pinned.isNotEmpty()) {
-                    val matchingIndex = pinned.indexOfFirst { it.descriptor.key == lastSelectedKey }
-                    if (matchingIndex >= 0) matchingIndex else 0
-                } else {
-                    0
+                    val targetIndex =
+                        if (pinned.isNotEmpty()) {
+                            val matchingIndex = pinned.indexOfFirst { it.descriptor.key == lastSelectedKey }
+                            if (matchingIndex >= 0) matchingIndex else 0
+                        } else {
+                            0
+                        }
+
+                    _uiState.value =
+                        _uiState.value.copy(
+                            pinnedFeeds = pinned,
+                            selectedIndex = targetIndex,
+                            isLoading = false,
+                            noFeedsPinned = pinned.isEmpty(),
+                        )
                 }
+            }
+        }
 
-                _uiState.value = _uiState.value.copy(
-                    pinnedFeeds = pinned,
-                    selectedIndex = targetIndex,
-                    isLoading = false,
-                    noFeedsPinned = pinned.isEmpty(),
-                )
+        private fun observeSavedFeeds() {
+            viewModelScope.launch {
+                hydrator.savedFeedInfos().collectLatest { result ->
+                    val unpinned = result.getOrDefault(emptyList())
+                    _uiState.value = _uiState.value.copy(savedFeeds = unpinned)
+                }
+            }
+        }
+
+        fun onPageSelected(index: Int) {
+            val feeds = _uiState.value.pinnedFeeds
+            if (index in feeds.indices) {
+                _uiState.value = _uiState.value.copy(selectedIndex = index)
+                val selectedKey = feeds[index].descriptor.key
+                settingsRepository.selectedFeedKey = selectedKey
+            }
+        }
+
+        fun togglePinFeed(feed: SavedFeed) {
+            viewModelScope.launch {
+                preferencesRepository.updateSavedFeeds(listOf(feed.copy(pinned = !feed.pinned)))
+            }
+        }
+
+        fun addRecommendedFeeds() {
+            viewModelScope.launch {
+                val recommended =
+                    listOf(
+                        SavedFeed(
+                            id = Tid.next(),
+                            type = SavedFeedType.TIMELINE,
+                            value = "following",
+                            pinned = true,
+                        ),
+                        SavedFeed(
+                            id = Tid.next(),
+                            type = SavedFeedType.FEED,
+                            value = FeedConstants.DISCOVER_FEED_URI,
+                            pinned = true,
+                        ),
+                    )
+                preferencesRepository.addSavedFeeds(recommended)
             }
         }
     }
-
-    private fun observeSavedFeeds() {
-        viewModelScope.launch {
-            hydrator.savedFeedInfos().collectLatest { result ->
-                val unpinned = result.getOrDefault(emptyList())
-                _uiState.value = _uiState.value.copy(savedFeeds = unpinned)
-            }
-        }
-    }
-
-    fun onPageSelected(index: Int) {
-        val feeds = _uiState.value.pinnedFeeds
-        if (index in feeds.indices) {
-            _uiState.value = _uiState.value.copy(selectedIndex = index)
-            val selectedKey = feeds[index].descriptor.key
-            settingsRepository.selectedFeedKey = selectedKey
-        }
-    }
-
-    fun togglePinFeed(feed: SavedFeed) {
-        viewModelScope.launch {
-            preferencesRepository.updateSavedFeeds(listOf(feed.copy(pinned = !feed.pinned)))
-        }
-    }
-
-    fun addRecommendedFeeds() {
-        viewModelScope.launch {
-            val recommended = listOf(
-                SavedFeed(
-                    id = Tid.next(),
-                    type = SavedFeedType.TIMELINE,
-                    value = "following",
-                    pinned = true,
-                ),
-                SavedFeed(
-                    id = Tid.next(),
-                    type = SavedFeedType.FEED,
-                    value = FeedConstants.DISCOVER_FEED_URI,
-                    pinned = true,
-                ),
-            )
-            preferencesRepository.addSavedFeeds(recommended)
-        }
-    }
-}

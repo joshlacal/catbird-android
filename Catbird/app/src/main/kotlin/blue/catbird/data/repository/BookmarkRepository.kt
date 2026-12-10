@@ -26,12 +26,12 @@ import javax.inject.Singleton
 data class LegacyBookmark(
     val postUri: String,
     val postCid: String,
-    val addedAt: String = ""
+    val addedAt: String = "",
 )
 
 data class BookmarksPage(
     val items: List<AppBskyBookmarkDefsBookmarkView>,
-    val cursor: String?
+    val cursor: String?,
 )
 
 enum class BookmarkAction { CREATED, DELETED }
@@ -39,121 +39,138 @@ enum class BookmarkAction { CREATED, DELETED }
 interface BookmarkRepository {
     /** Takes the INFRA-4 merge type so PostInteractionService.toggleBookmark is a straight delegate. */
     suspend fun toggle(post: FeedPost): Result<BookmarkAction>
-    suspend fun getBookmarks(cursor: String? = null, limit: Int = 50): Result<BookmarksPage>
+
+    suspend fun getBookmarks(
+        cursor: String? = null,
+        limit: Int = 50,
+    ): Result<BookmarksPage>
+
     suspend fun migrateLocalBookmarksIfNeeded(): Result<Int>
 }
 
 @Singleton
-class BookmarkRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val atProtoClient: ATProtoClient,
-    private val shadow: PostShadowManager,
-    private val json: Json,
-) : BookmarkRepository {
+class BookmarkRepositoryImpl
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val atProtoClient: ATProtoClient,
+        private val shadow: PostShadowManager,
+        private val json: Json,
+    ) : BookmarkRepository {
+        private val prefs: SharedPreferences =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        override suspend fun toggle(post: FeedPost): Result<BookmarkAction> {
+            val before = shadow.shadow(post.uri)?.bookmarked
+            val isCurrentlyBookmarked = shadow.mergeInto(post)?.isBookmarked ?: post.isBookmarked
+            val target = !isCurrentlyBookmarked
 
-    override suspend fun toggle(post: FeedPost): Result<BookmarkAction> {
-        val before = shadow.shadow(post.uri)?.bookmarked
-        val isCurrentlyBookmarked = shadow.mergeInto(post)?.isBookmarked ?: post.isBookmarked
-        val target = !isCurrentlyBookmarked
+            shadow.update(post.uri) { it.copy(bookmarked = target) }
 
-        shadow.update(post.uri) { it.copy(bookmarked = target) }
+            return runCatching {
+                if (target) {
+                    val resp =
+                        atProtoClient.app.bsky.bookmark.createBookmark(
+                            AppBskyBookmarkCreateBookmarkInput(
+                                uri = ATProtocolURI(post.uri),
+                                cid = CID(post.cid),
+                            ),
+                        )
+                    if (resp.responseCode !in 200..299) {
+                        val error = resp.errorBody ?: "HTTP ${resp.responseCode}"
+                        if (error.contains("UnsupportedCollection", ignoreCase = true)) {
+                            error("Bookmarks are not supported for this collection")
+                        } else {
+                            error("createBookmark failed: $error")
+                        }
+                    }
+                    BookmarkAction.CREATED
+                } else {
+                    val resp =
+                        atProtoClient.app.bsky.bookmark.deleteBookmark(
+                            AppBskyBookmarkDeleteBookmarkInput(
+                                uri = ATProtocolURI(post.uri),
+                            ),
+                        )
+                    if (resp.responseCode !in 200..299) {
+                        error("deleteBookmark failed: ${resp.errorBody ?: "HTTP ${resp.responseCode}"}")
+                    }
+                    BookmarkAction.DELETED
+                }
+            }.onFailure { e ->
+                shadow.update(post.uri) { it.copy(bookmarked = before) }
+                Timber.e(e, "Failed to toggle bookmark for ${post.uri}")
+            }
+        }
 
-        return runCatching {
-            if (target) {
-                val resp = atProtoClient.app.bsky.bookmark.createBookmark(
-                    AppBskyBookmarkCreateBookmarkInput(
-                        uri = ATProtocolURI(post.uri),
-                        cid = CID(post.cid)
+        override suspend fun getBookmarks(
+            cursor: String?,
+            limit: Int,
+        ): Result<BookmarksPage> =
+            runCatching {
+                val resp =
+                    atProtoClient.app.bsky.bookmark.getBookmarks(
+                        AppBskyBookmarkGetBookmarksParameters(
+                            limit = limit,
+                            cursor = cursor,
+                        ),
                     )
-                )
                 if (resp.responseCode !in 200..299) {
-                    val error = resp.errorBody ?: "HTTP ${resp.responseCode}"
-                    if (error.contains("UnsupportedCollection", ignoreCase = true)) {
-                        error("Bookmarks are not supported for this collection")
+                    error("getBookmarks failed: HTTP ${resp.responseCode} ${resp.errorBody}")
+                }
+                val data = resp.data ?: error("getBookmarks returned null body")
+                BookmarksPage(
+                    items = data.bookmarks,
+                    cursor = data.cursor,
+                )
+            }
+
+        override suspend fun migrateLocalBookmarksIfNeeded(): Result<Int> =
+            runCatching {
+                if (prefs.getBoolean(KEY_MIGRATED, false)) {
+                    return@runCatching 0
+                }
+                val rawJson =
+                    prefs.getString(KEY_BOOKMARKS, null) ?: run {
+                        prefs.edit { putBoolean(KEY_MIGRATED, true) }
+                        return@runCatching 0
+                    }
+
+                val legacyList =
+                    try {
+                        json.decodeFromString<List<LegacyBookmark>>(rawJson)
+                    } catch (e: Exception) {
+                        Timber.w(e, "Could not decode legacy bookmarks for migration")
+                        emptyList()
+                    }
+
+                var count = 0
+                for (item in legacyList) {
+                    val resp =
+                        atProtoClient.app.bsky.bookmark.createBookmark(
+                            AppBskyBookmarkCreateBookmarkInput(
+                                uri = ATProtocolURI(item.postUri),
+                                cid = CID(item.postCid),
+                            ),
+                        )
+                    if (resp.responseCode in 200..299) {
+                        count++
                     } else {
-                        error("createBookmark failed: $error")
+                        Timber.w("Failed to migrate bookmark ${item.postUri}: HTTP ${resp.responseCode}")
                     }
                 }
-                BookmarkAction.CREATED
-            } else {
-                val resp = atProtoClient.app.bsky.bookmark.deleteBookmark(
-                    AppBskyBookmarkDeleteBookmarkInput(
-                        uri = ATProtocolURI(post.uri)
-                    )
-                )
-                if (resp.responseCode !in 200..299) {
-                    error("deleteBookmark failed: ${resp.errorBody ?: "HTTP ${resp.responseCode}"}")
+
+                prefs.edit {
+                    remove(KEY_BOOKMARKS)
+                    putBoolean(KEY_MIGRATED, true)
                 }
-                BookmarkAction.DELETED
+
+                count
             }
-        }.onFailure { e ->
-            shadow.update(post.uri) { it.copy(bookmarked = before) }
-            Timber.e(e, "Failed to toggle bookmark for ${post.uri}")
+
+        companion object {
+            private const val PREFS_NAME = "catbird_bookmarks"
+            private const val KEY_BOOKMARKS = "bookmarks_list"
+            private const val KEY_MIGRATED = "bookmarks_migrated"
         }
     }
-
-    override suspend fun getBookmarks(cursor: String?, limit: Int): Result<BookmarksPage> = runCatching {
-        val resp = atProtoClient.app.bsky.bookmark.getBookmarks(
-            AppBskyBookmarkGetBookmarksParameters(
-                limit = limit,
-                cursor = cursor
-            )
-        )
-        if (resp.responseCode !in 200..299) {
-            error("getBookmarks failed: HTTP ${resp.responseCode} ${resp.errorBody}")
-        }
-        val data = resp.data ?: error("getBookmarks returned null body")
-        BookmarksPage(
-            items = data.bookmarks,
-            cursor = data.cursor
-        )
-    }
-
-    override suspend fun migrateLocalBookmarksIfNeeded(): Result<Int> = runCatching {
-        if (prefs.getBoolean(KEY_MIGRATED, false)) {
-            return@runCatching 0
-        }
-        val rawJson = prefs.getString(KEY_BOOKMARKS, null) ?: run {
-            prefs.edit { putBoolean(KEY_MIGRATED, true) }
-            return@runCatching 0
-        }
-
-        val legacyList = try {
-            json.decodeFromString<List<LegacyBookmark>>(rawJson)
-        } catch (e: Exception) {
-            Timber.w(e, "Could not decode legacy bookmarks for migration")
-            emptyList()
-        }
-
-        var count = 0
-        for (item in legacyList) {
-            val resp = atProtoClient.app.bsky.bookmark.createBookmark(
-                AppBskyBookmarkCreateBookmarkInput(
-                    uri = ATProtocolURI(item.postUri),
-                    cid = CID(item.postCid)
-                )
-            )
-            if (resp.responseCode in 200..299) {
-                count++
-            } else {
-                Timber.w("Failed to migrate bookmark ${item.postUri}: HTTP ${resp.responseCode}")
-            }
-        }
-
-        prefs.edit {
-            remove(KEY_BOOKMARKS)
-            putBoolean(KEY_MIGRATED, true)
-        }
-
-        count
-    }
-
-    companion object {
-        private const val PREFS_NAME = "catbird_bookmarks"
-        private const val KEY_BOOKMARKS = "bookmarks_list"
-        private const val KEY_MIGRATED = "bookmarks_migrated"
-    }
-}

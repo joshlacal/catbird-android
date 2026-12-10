@@ -1,7 +1,5 @@
 package blue.catbird.ui.components
 
-import blue.catbird.navigation.DeepLinkHandler
-import blue.catbird.ui.richtext.RichTextLinkHost
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,11 +55,13 @@ import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.feature.thread.PostInteractionSettingsSheet
+import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.navigation.Routes
 import blue.catbird.services.interactions.PostShareService
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.ui.adaptive.AdaptiveDimensions
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
+import blue.catbird.ui.richtext.RichTextLinkHost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -118,7 +118,7 @@ class PostActionController(
                 onShowMore = onShowMore,
                 onShowLess = onShowLess,
                 onPostDeleted = onPostDeleted,
-            )
+            ),
         )
     }
 
@@ -128,7 +128,10 @@ class PostActionController(
 
     fun openShare(target: PostMenuTarget) = onOpenShare(PostShareRequest(target))
 
-    fun openReport(uri: String, cid: String) = onOpenReport(ReportSubject.Post(uri, cid))
+    fun openReport(
+        uri: String,
+        cid: String,
+    ) = onOpenReport(ReportSubject.Post(uri, cid))
 
     fun translate(target: PostMenuTarget) = onTranslateTarget(target)
 }
@@ -140,62 +143,64 @@ class PostActionController(
 val LocalPostActionController = staticCompositionLocalOf<PostActionController?> { null }
 
 @HiltViewModel
-class PostActionHostViewModel @Inject constructor(
-    val coordinator: PostActionCoordinator,
-    val sessionManager: SessionManager,
-    val unifiedChatRepository: UnifiedChatRepository,
-    val translationService: TranslationService,
-    val postShareService: PostShareService,
-    preferencesRepository: PreferencesRepository,
-    threadgateRepository: ThreadgateRepository,
-) : ViewModel() {
+class PostActionHostViewModel
+    @Inject
+    constructor(
+        val coordinator: PostActionCoordinator,
+        val sessionManager: SessionManager,
+        val unifiedChatRepository: UnifiedChatRepository,
+        val translationService: TranslationService,
+        val postShareService: PostShareService,
+        preferencesRepository: PreferencesRepository,
+        threadgateRepository: ThreadgateRepository,
+    ) : ViewModel() {
+        val hiddenPosts: StateFlow<Set<String>> =
+            preferencesRepository.preferences
+                .map { it.moderationPrefs.hiddenPosts }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    val hiddenPosts: StateFlow<Set<String>> = preferencesRepository.preferences
-        .map { it.moderationPrefs.hiddenPosts }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+        val locallyHiddenReplies: StateFlow<Map<String, Set<String>>> =
+            threadgateRepository.locallyHiddenReplies
 
-    val locallyHiddenReplies: StateFlow<Map<String, Set<String>>> =
-        threadgateRepository.locallyHiddenReplies
+        private val _feedback = MutableSharedFlow<PostActionFeedback>(extraBufferCapacity = 8)
+        val feedback: SharedFlow<PostActionFeedback> = _feedback.asSharedFlow()
 
-    private val _feedback = MutableSharedFlow<PostActionFeedback>(extraBufferCapacity = 8)
-    val feedback: SharedFlow<PostActionFeedback> = _feedback.asSharedFlow()
-
-    fun copyPostText(target: PostMenuTarget) {
-        val text = if (target.rawRecord != null) {
-            postShareService.copyPostText(target.rawRecord)
-        } else {
-            target.copyableText
-        }
-        if (text.isNotBlank()) {
-            postShareService.copyToClipboard("Post text", text)
-            _feedback.tryEmit(PostActionFeedback.Success("Copied post text"))
-        }
-    }
-
-    fun translatePost(target: PostMenuTarget) {
-        if (target.text.isBlank()) return
-        viewModelScope.launch {
-            translationService.translate(
-                key = target.uri,
-                text = target.text,
-                sourceLangHints = target.langs,
-            )
-        }
-    }
-
-    fun executeAction(
-        action: suspend () -> PostActionFeedback,
-    ) {
-        viewModelScope.launch {
-            val result = action()
-            val withRetry = when (result) {
-                is PostActionFeedback.Success -> result
-                is PostActionFeedback.Error -> result.copy(retry = { executeAction(action) })
+        fun copyPostText(target: PostMenuTarget) {
+            val text =
+                if (target.rawRecord != null) {
+                    postShareService.copyPostText(target.rawRecord)
+                } else {
+                    target.copyableText
+                }
+            if (text.isNotBlank()) {
+                postShareService.copyToClipboard("Post text", text)
+                _feedback.tryEmit(PostActionFeedback.Success("Copied post text"))
             }
-            _feedback.emit(withRetry)
+        }
+
+        fun translatePost(target: PostMenuTarget) {
+            if (target.text.isBlank()) return
+            viewModelScope.launch {
+                translationService.translate(
+                    key = target.uri,
+                    text = target.text,
+                    sourceLangHints = target.langs,
+                )
+            }
+        }
+
+        fun executeAction(action: suspend () -> PostActionFeedback) {
+            viewModelScope.launch {
+                val result = action()
+                val withRetry =
+                    when (result) {
+                        is PostActionFeedback.Success -> result
+                        is PostActionFeedback.Error -> result.copy(retry = { executeAction(action) })
+                    }
+                _feedback.emit(withRetry)
+            }
         }
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -224,11 +229,12 @@ fun PostActionControllerHost(
                     )
                 }
                 is PostActionFeedback.Error -> {
-                    val result = snackbarHostState.showSnackbar(
-                        message = event.message,
-                        actionLabel = if (event.retry != null) "Retry" else null,
-                        duration = SnackbarDuration.Long,
-                    )
+                    val result =
+                        snackbarHostState.showSnackbar(
+                            message = event.message,
+                            actionLabel = if (event.retry != null) "Retry" else null,
+                            duration = SnackbarDuration.Long,
+                        )
                     if (result == SnackbarResult.ActionPerformed) {
                         event.retry?.invoke()
                     }
@@ -237,15 +243,16 @@ fun PostActionControllerHost(
         }
     }
 
-    val controller = remember(viewModel) {
-        PostActionController(
-            translationService = viewModel.translationService,
-            onOpenMenu = { activeMenuRequest = it },
-            onOpenShare = { activeShareRequest = it },
-            onOpenReport = { activeReportSubject = it },
-            onTranslateTarget = { viewModel.translatePost(it) },
-        )
-    }
+    val controller =
+        remember(viewModel) {
+            PostActionController(
+                translationService = viewModel.translationService,
+                onOpenMenu = { activeMenuRequest = it },
+                onOpenShare = { activeShareRequest = it },
+                onOpenReport = { activeReportSubject = it },
+                onTranslateTarget = { viewModel.translatePost(it) },
+            )
+        }
 
     CompositionLocalProvider(LocalPostActionController provides controller) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -256,10 +263,11 @@ fun PostActionControllerHost(
 
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 16.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 16.dp),
             )
         }
     }
@@ -268,101 +276,103 @@ fun PostActionControllerHost(
         val target = req.target
         val rootUri = req.threadRootUri ?: target.rootUri
         val threadgateHidden = locallyHiddenReplies[rootUri].orEmpty()
-        val visibility = remember(target, rootUri, hiddenPosts, threadgateHidden) {
-            viewModel.coordinator.visibilityFor(
-                target = target,
-                threadRootUri = rootUri,
-                hiddenPostsOverride = hiddenPosts,
-                threadgateHiddenRepliesOverride = threadgateHidden,
-            )
-        }
+        val visibility =
+            remember(target, rootUri, hiddenPosts, threadgateHidden) {
+                viewModel.coordinator.visibilityFor(
+                    target = target,
+                    threadRootUri = rootUri,
+                    hiddenPostsOverride = hiddenPosts,
+                    threadgateHiddenRepliesOverride = threadgateHidden,
+                )
+            }
 
         PostMenuSheet(
             target = target,
             visibility = visibility,
-            actions = PostMenuActions(
-                onShowMore = req.onShowMore,
-                onShowLess = req.onShowLess,
-                onTranslate = {
-                    val override = req.onTranslateOverride
-                    if (override != null) override() else viewModel.translatePost(target)
-                },
-                onCopyText = { viewModel.copyPostText(target) },
-                onMuteThread = {
-                    viewModel.executeAction {
-                        viewModel.coordinator.toggleThreadMute(
-                            rootUri = rootUri,
-                            currentMuted = visibility.isThreadMuted,
-                            rawPostView = target.rawPostView,
-                            rawRecord = target.rawRecord,
-                        )
-                    }
-                },
-                onMuteWords = {
-                    navController.navigate(Routes.SETTINGS_MODERATION)
-                },
-                onHideForMe = {
-                    viewModel.executeAction {
-                        viewModel.coordinator.hidePostForMe(target.uri)
-                    }
-                },
-                onToggleReplyVisibility = {
-                    val hide = !visibility.isReplyHiddenByThreadgate
-                    viewModel.executeAction {
-                        viewModel.coordinator.toggleReplyVisibility(
-                            rootPostUri = rootUri,
-                            replyUri = target.uri,
-                            hide = hide,
-                        )
-                    }
-                },
-                onToggleQuoteDetach = {
-                    val quotedUri = target.quoteEmbed?.quotedUri
-                    if (quotedUri != null) {
-                        val detach = !visibility.quoteDetached
+            actions =
+                PostMenuActions(
+                    onShowMore = req.onShowMore,
+                    onShowLess = req.onShowLess,
+                    onTranslate = {
+                        val override = req.onTranslateOverride
+                        if (override != null) override() else viewModel.translatePost(target)
+                    },
+                    onCopyText = { viewModel.copyPostText(target) },
+                    onMuteThread = {
                         viewModel.executeAction {
-                            viewModel.coordinator.toggleQuoteDetach(
-                                quotingPostUri = target.uri,
-                                quotedPostUri = quotedUri,
-                                detach = detach,
+                            viewModel.coordinator.toggleThreadMute(
+                                rootUri = rootUri,
+                                currentMuted = visibility.isThreadMuted,
+                                rawPostView = target.rawPostView,
+                                rawRecord = target.rawRecord,
                             )
                         }
-                    }
-                },
-                onMuteAuthor = {
-                    viewModel.executeAction {
-                        viewModel.coordinator.toggleMuteAuthor(
-                            did = target.authorDid,
-                            currentlyMuted = visibility.isAuthorMuted,
-                        )
-                    }
-                },
-                onBlockAuthor = {
-                    viewModel.executeAction {
-                        viewModel.coordinator.blockAuthor(target.authorDid)
-                    }
-                },
-                onReport = {
-                    activeReportSubject = ReportSubject.Post(target.uri, target.cid)
-                },
-                onPin = {
-                    val pin = !visibility.isPinned
-                    viewModel.executeAction {
-                        viewModel.coordinator.setPinnedPost(target.uri, target.cid, pin)
-                    }
-                },
-                onEditInteractionSettings = {
-                    activeInteractionSettingsUri = target.uri
-                },
-                onDelete = {
-                    viewModel.executeAction {
-                        viewModel.coordinator.deletePost(
-                            uri = target.uri,
-                            onDeleted = { req.onPostDeleted?.invoke() },
-                        )
-                    }
-                },
-            ),
+                    },
+                    onMuteWords = {
+                        navController.navigate(Routes.SETTINGS_MODERATION)
+                    },
+                    onHideForMe = {
+                        viewModel.executeAction {
+                            viewModel.coordinator.hidePostForMe(target.uri)
+                        }
+                    },
+                    onToggleReplyVisibility = {
+                        val hide = !visibility.isReplyHiddenByThreadgate
+                        viewModel.executeAction {
+                            viewModel.coordinator.toggleReplyVisibility(
+                                rootPostUri = rootUri,
+                                replyUri = target.uri,
+                                hide = hide,
+                            )
+                        }
+                    },
+                    onToggleQuoteDetach = {
+                        val quotedUri = target.quoteEmbed?.quotedUri
+                        if (quotedUri != null) {
+                            val detach = !visibility.quoteDetached
+                            viewModel.executeAction {
+                                viewModel.coordinator.toggleQuoteDetach(
+                                    quotingPostUri = target.uri,
+                                    quotedPostUri = quotedUri,
+                                    detach = detach,
+                                )
+                            }
+                        }
+                    },
+                    onMuteAuthor = {
+                        viewModel.executeAction {
+                            viewModel.coordinator.toggleMuteAuthor(
+                                did = target.authorDid,
+                                currentlyMuted = visibility.isAuthorMuted,
+                            )
+                        }
+                    },
+                    onBlockAuthor = {
+                        viewModel.executeAction {
+                            viewModel.coordinator.blockAuthor(target.authorDid)
+                        }
+                    },
+                    onReport = {
+                        activeReportSubject = ReportSubject.Post(target.uri, target.cid)
+                    },
+                    onPin = {
+                        val pin = !visibility.isPinned
+                        viewModel.executeAction {
+                            viewModel.coordinator.setPinnedPost(target.uri, target.cid, pin)
+                        }
+                    },
+                    onEditInteractionSettings = {
+                        activeInteractionSettingsUri = target.uri
+                    },
+                    onDelete = {
+                        viewModel.executeAction {
+                            viewModel.coordinator.deletePost(
+                                uri = target.uri,
+                                onDeleted = { req.onPostDeleted?.invoke() },
+                            )
+                        }
+                    },
+                ),
             onDismiss = { activeMenuRequest = null },
         )
     }
@@ -384,15 +394,16 @@ fun PostActionControllerHost(
                     }
                 } else {
                     navController.navigate(
-                        Routes.bskyConversation(convoId = convoId, pendingEmbedUri = target.uri)
+                        Routes.bskyConversation(convoId = convoId, pendingEmbedUri = target.uri),
                     )
                 }
             },
             onOpenChatPicker = { shareUrl ->
-                activeChatPickerRequest = ChatPickerRequest(
-                    postUri = target.uri,
-                    shareUrl = shareUrl,
-                )
+                activeChatPickerRequest =
+                    ChatPickerRequest(
+                        postUri = target.uri,
+                        shareUrl = shareUrl,
+                    )
             },
         )
     }
@@ -409,7 +420,7 @@ fun PostActionControllerHost(
                     }
                 } else {
                     navController.navigate(
-                        Routes.bskyConversation(convoId = convoId, pendingEmbedUri = pickerReq.postUri)
+                        Routes.bskyConversation(convoId = convoId, pendingEmbedUri = pickerReq.postUri),
                     )
                 }
             },
@@ -442,16 +453,21 @@ private fun ChatSharePickerSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val currentDid = sessionManager.getSession()?.did
-    val conversationsFlow = remember(currentDid, unifiedChatRepository) {
-        if (currentDid != null) unifiedChatRepository.conversations(currentDid) else flowOf(emptyList())
-    }
+    val conversationsFlow =
+        remember(currentDid, unifiedChatRepository) {
+            if (currentDid != null) unifiedChatRepository.conversations(currentDid) else flowOf(emptyList())
+        }
     val conversations by conversationsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     var query by remember { mutableStateOf("") }
-    val filtered = remember(conversations, query) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) conversations
-        else conversations.filter { it.title.contains(trimmed, ignoreCase = true) }
-    }
+    val filtered =
+        remember(conversations, query) {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) {
+                conversations
+            } else {
+                conversations.filter { it.title.contains(trimmed, ignoreCase = true) }
+            }
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -461,9 +477,10 @@ private fun ChatSharePickerSheet(
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
-            modifier = Modifier
-                .adaptiveSheetWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .adaptiveSheetWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -490,17 +507,19 @@ private fun ChatSharePickerSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp),
                 ) {
                     items(filtered, key = { "${it is UnifiedConversation.Mls}:${it.id}" }) { convo ->
                         val isMls = convo is UnifiedConversation.Mls
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectConversation(convo.id, isMls) }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectConversation(convo.id, isMls) }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AvatarImage(

@@ -40,7 +40,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.TIRAMISU], application = android.app.Application::class)
 class M3ExpressiveOverhaulTest {
-
     @get:Rule
     val composeTestRule = createComposeRule()
 
@@ -53,12 +52,13 @@ class M3ExpressiveOverhaulTest {
     ) = FeedPost(
         uri = uri,
         cid = "cid-1",
-        author = FeedAuthor(
-            did = "did:plc:alice",
-            handle = "alice.bsky.social",
-            displayName = "Alice Expressive",
-            avatarUrl = "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/abc@jpeg",
-        ),
+        author =
+            FeedAuthor(
+                did = "did:plc:alice",
+                handle = "alice.bsky.social",
+                displayName = "Alice Expressive",
+                avatarUrl = "https://cdn.bsky.app/img/avatar/plain/did:plc:alice/abc@jpeg",
+            ),
         text = text,
         indexedAt = indexedAt,
         likeCount = 14,
@@ -86,19 +86,21 @@ class M3ExpressiveOverhaulTest {
         val precomputed = post.toPostCardData()
         assertTrue("formattedTimeAgo should be non-blank for valid ISO timestamp", precomputed.formattedTimeAgo.isNotBlank())
 
-        val slice = FeedSlice(
-            key = "slice-1",
-            items = listOf(post),
-            rootUri = post.uri,
-            isIncompleteThread = false,
-        )
-        val row = FeedRow.Slice(
-            slice = slice,
-            indexInSlice = 0,
-            showReplyTo = false,
-            key = "row-1",
-            cardData = precomputed,
-        )
+        val slice =
+            FeedSlice(
+                key = "slice-1",
+                items = listOf(post),
+                rootUri = post.uri,
+                isIncompleteThread = false,
+            )
+        val row =
+            FeedRow.Slice(
+                slice = slice,
+                indexInSlice = 0,
+                showReplyTo = false,
+                key = "row-1",
+                cardData = precomputed,
+            )
 
         assertSame("FeedRow.Slice must retain exact precomputed PostCardData reference", precomputed, row.cardData)
     }
@@ -234,13 +236,14 @@ class M3ExpressiveOverhaulTest {
 
     @Test
     fun `PostCard renders two-tier author header, overflow menu, and 5-slot action bar`() {
-        val post = sampleFeedPost(
-            uri = "at://did:plc:alice/app.bsky.feed.post/42",
-            text = "Testing the two-tier M3 Expressive PostCard header and action pills.",
-            indexedAt = "5m",
-            isLiked = true,
-            isBookmarked = true,
-        )
+        val post =
+            sampleFeedPost(
+                uri = "at://did:plc:alice/app.bsky.feed.post/42",
+                text = "Testing the two-tier M3 Expressive PostCard header and action pills.",
+                indexedAt = "5m",
+                isLiked = true,
+                isBookmarked = true,
+            )
 
         var showMoreClicked = false
         var reportClicked = false
@@ -272,42 +275,46 @@ class M3ExpressiveOverhaulTest {
 
     @Test
     fun `FeedPickerDrawerContent renders hydrated pinned and saved feeds with creator handles and pin toggles`() {
-        val pinnedDiscover = FeedSourceInfo(
-            savedFeed = SavedFeed(
-                id = "sf-2",
-                type = SavedFeedType.FEED,
-                value = "at://did:plc:bsky/app.bsky.feed.generator/whats-hot",
-                pinned = true,
-            ),
-            descriptor = FeedDescriptor.Feedgen("at://did:plc:bsky/app.bsky.feed.generator/whats-hot"),
-            uri = "at://did:plc:bsky/app.bsky.feed.generator/whats-hot",
-            displayName = "Discover",
-            avatarUrl = "https://cdn.bsky.app/img/avatar/plain/did:plc:bsky/discover@jpeg",
-            creatorDid = "did:plc:bsky",
-            creatorHandle = "bsky.app",
-            likeCount = 12000,
-            acceptsInteractions = true,
-            generatorDid = "did:web:discover.bsky.app",
-            contentMode = null,
-        )
-        val unpinnedScience = FeedSourceInfo(
-            savedFeed = SavedFeed(
-                id = "sf-3",
-                type = SavedFeedType.FEED,
-                value = "at://did:plc:sci/app.bsky.feed.generator/science",
-                pinned = false,
-            ),
-            descriptor = FeedDescriptor.Feedgen("at://did:plc:sci/app.bsky.feed.generator/science"),
-            uri = "at://did:plc:sci/app.bsky.feed.generator/science",
-            displayName = "Science Feed",
-            avatarUrl = null,
-            creatorDid = "did:plc:sci",
-            creatorHandle = "bossett.bsky.social",
-            likeCount = 500,
-            acceptsInteractions = false,
-            generatorDid = "did:web:sci.example",
-            contentMode = null,
-        )
+        val pinnedDiscover =
+            FeedSourceInfo(
+                savedFeed =
+                    SavedFeed(
+                        id = "sf-2",
+                        type = SavedFeedType.FEED,
+                        value = "at://did:plc:bsky/app.bsky.feed.generator/whats-hot",
+                        pinned = true,
+                    ),
+                descriptor = FeedDescriptor.Feedgen("at://did:plc:bsky/app.bsky.feed.generator/whats-hot"),
+                uri = "at://did:plc:bsky/app.bsky.feed.generator/whats-hot",
+                displayName = "Discover",
+                avatarUrl = "https://cdn.bsky.app/img/avatar/plain/did:plc:bsky/discover@jpeg",
+                creatorDid = "did:plc:bsky",
+                creatorHandle = "bsky.app",
+                likeCount = 12000,
+                acceptsInteractions = true,
+                generatorDid = "did:web:discover.bsky.app",
+                contentMode = null,
+            )
+        val unpinnedScience =
+            FeedSourceInfo(
+                savedFeed =
+                    SavedFeed(
+                        id = "sf-3",
+                        type = SavedFeedType.FEED,
+                        value = "at://did:plc:sci/app.bsky.feed.generator/science",
+                        pinned = false,
+                    ),
+                descriptor = FeedDescriptor.Feedgen("at://did:plc:sci/app.bsky.feed.generator/science"),
+                uri = "at://did:plc:sci/app.bsky.feed.generator/science",
+                displayName = "Science Feed",
+                avatarUrl = null,
+                creatorDid = "did:plc:sci",
+                creatorHandle = "bossett.bsky.social",
+                likeCount = 500,
+                acceptsInteractions = false,
+                generatorDid = "did:web:sci.example",
+                contentMode = null,
+            )
 
         var toggledFeed: SavedFeed? = null
         var manageClicked = false
@@ -352,15 +359,18 @@ class M3ExpressiveOverhaulTest {
 
         composeTestRule.setContent {
             CatbirdTheme(darkTheme = true, dynamicColor = false) {
-                annotated = blue.catbird.ui.components.rememberHighlightedPostText(
-                    "Shoutout to (@alice.bsky.social). For #Material3Expressive at https://catbird.blue! Visit bsky.app/profile/alice."
-                )
-                unicodeAnnotated = blue.catbird.ui.components.rememberHighlightedPostText(
-                    "Unicode tags #йобанарусня and #日本語タグ work, while #123 does not."
-                )
-                plainAnnotated = blue.catbird.ui.components.rememberHighlightedPostText(
-                    "Plain text e.g. version 1.5 or i.e. done.Now with no facets."
-                )
+                annotated =
+                    blue.catbird.ui.components.rememberHighlightedPostText(
+                        "Shoutout to (@alice.bsky.social). For #Material3Expressive at https://catbird.blue! Visit bsky.app/profile/alice.",
+                    )
+                unicodeAnnotated =
+                    blue.catbird.ui.components.rememberHighlightedPostText(
+                        "Unicode tags #йобанарусня and #日本語タグ work, while #123 does not.",
+                    )
+                plainAnnotated =
+                    blue.catbird.ui.components.rememberHighlightedPostText(
+                        "Plain text e.g. version 1.5 or i.e. done.Now with no facets.",
+                    )
             }
         }
 
@@ -414,14 +424,16 @@ class M3ExpressiveOverhaulTest {
 
     @Test
     fun `ComposerFooter preserves expressive portrait pills even when IME keyboard is open`() {
-        val draft = blue.catbird.feature.composer.state.ComposerPostDraft(
-            id = "draft-1",
-            text = "Building expressive Android UI!",
-        )
-        val threadState = blue.catbird.feature.composer.state.ComposerThreadState(
-            posts = listOf(draft),
-            languages = listOf("en"),
-        )
+        val draft =
+            blue.catbird.feature.composer.state.ComposerPostDraft(
+                id = "draft-1",
+                text = "Building expressive Android UI!",
+            )
+        val threadState =
+            blue.catbird.feature.composer.state.ComposerThreadState(
+                posts = listOf(draft),
+                languages = listOf("en"),
+            )
         var openedInteraction = false
         var openedLanguages = false
 
@@ -518,10 +530,11 @@ class M3ExpressiveOverhaulTest {
 
     @Test
     fun `PostCard overflow menu displays Copy post text action when post text is non-blank`() {
-        val post = sampleFeedPost(
-            uri = "at://did:plc:alice/app.bsky.feed.post/99",
-            text = "Copyable post text with #BlueskyParity",
-        )
+        val post =
+            sampleFeedPost(
+                uri = "at://did:plc:alice/app.bsky.feed.post/99",
+                text = "Copyable post text with #BlueskyParity",
+            )
 
         composeTestRule.setContent {
             CatbirdTheme(darkTheme = true, dynamicColor = false) {
@@ -538,15 +551,16 @@ class M3ExpressiveOverhaulTest {
 
     @Test
     fun `ProfileRow renders Follows you pill and Follow back button state`() {
-        val profile = blue.catbird.domain.model.ProfileView(
-            did = "did:plc:carol",
-            handle = "carol.bsky.social",
-            displayName = "Carol Danvers",
-            avatarUrl = null,
-            description = "Starforce captain @avengers.bsky.social #higherfurtherfaster",
-            isFollowing = false,
-            isFollowedBy = true,
-        )
+        val profile =
+            blue.catbird.domain.model.ProfileView(
+                did = "did:plc:carol",
+                handle = "carol.bsky.social",
+                displayName = "Carol Danvers",
+                avatarUrl = null,
+                description = "Starforce captain @avengers.bsky.social #higherfurtherfaster",
+                isFollowing = false,
+                isFollowedBy = true,
+            )
 
         var followToggled = false
         composeTestRule.setContent {
@@ -573,41 +587,45 @@ class M3ExpressiveOverhaulTest {
 
     @Test
     fun `ProfileFeedsSection ProfileListsSection and ProfileStarterPacksSection compose inside LazyColumn without nested scroll crash`() {
-        val sampleCreator = blue.catbird.domain.model.ProfileView(
-            did = "did:plc:alice",
-            handle = "alice.bsky.social",
-            displayName = "Alice",
-            avatarUrl = null,
-            description = null,
-        )
-        val sampleFeed = blue.catbird.domain.model.FeedGenerator(
-            uri = "at://did:plc:alice/app.bsky.feed.generator/catbird-dev",
-            cid = "cid-feed-1",
-            did = "did:web:feed.catbird.blue",
-            creator = sampleCreator,
-            displayName = "Catbird Dev Feed",
-            description = "Curated updates for #Android and @catbird.blue",
-            avatarUrl = null,
-            likeCount = 42,
-            isOnline = true,
-            isValid = true,
-        )
-        val sampleList = blue.catbird.domain.model.AppList(
-            uri = "at://did:plc:alice/app.bsky.graph.list/core-team",
-            cid = "cid-list-1",
-            name = "Core Contributors",
-            purpose = blue.catbird.domain.model.ListPurpose.CURATE_LIST,
-            description = "Engineers working on #Catbird",
-            avatarUrl = null,
-            creator = blue.catbird.domain.model.ListCreator(
+        val sampleCreator =
+            blue.catbird.domain.model.ProfileView(
                 did = "did:plc:alice",
                 handle = "alice.bsky.social",
                 displayName = "Alice",
                 avatarUrl = null,
-            ),
-            memberCount = 12,
-            indexedAt = "2026-04-01T12:00:00Z",
-        )
+                description = null,
+            )
+        val sampleFeed =
+            blue.catbird.domain.model.FeedGenerator(
+                uri = "at://did:plc:alice/app.bsky.feed.generator/catbird-dev",
+                cid = "cid-feed-1",
+                did = "did:web:feed.catbird.blue",
+                creator = sampleCreator,
+                displayName = "Catbird Dev Feed",
+                description = "Curated updates for #Android and @catbird.blue",
+                avatarUrl = null,
+                likeCount = 42,
+                isOnline = true,
+                isValid = true,
+            )
+        val sampleList =
+            blue.catbird.domain.model.AppList(
+                uri = "at://did:plc:alice/app.bsky.graph.list/core-team",
+                cid = "cid-list-1",
+                name = "Core Contributors",
+                purpose = blue.catbird.domain.model.ListPurpose.CURATE_LIST,
+                description = "Engineers working on #Catbird",
+                avatarUrl = null,
+                creator =
+                    blue.catbird.domain.model.ListCreator(
+                        did = "did:plc:alice",
+                        handle = "alice.bsky.social",
+                        displayName = "Alice",
+                        avatarUrl = null,
+                    ),
+                memberCount = 12,
+                indexedAt = "2026-04-01T12:00:00Z",
+            )
         var clickedFeedUri: String? = null
         var clickedListUri: String? = null
         var createStarterPackClicked = false
@@ -656,15 +674,16 @@ class M3ExpressiveOverhaulTest {
 
     @Test
     fun `LiveAvatar and KnownFollowersRow render monogram initials instead of question marks when avatarUrl is null`() {
-        val follower = blue.catbird.domain.model.ProfileView(
-            did = "did:plc:dan",
-            handle = "dan.bsky.social",
-            displayName = "Dan Abramov",
-            avatarUrl = null,
-            description = null,
-            isFollowing = true,
-            isFollowedBy = true,
-        )
+        val follower =
+            blue.catbird.domain.model.ProfileView(
+                did = "did:plc:dan",
+                handle = "dan.bsky.social",
+                displayName = "Dan Abramov",
+                avatarUrl = null,
+                description = null,
+                isFollowing = true,
+                isFollowedBy = true,
+            )
 
         composeTestRule.setContent {
             CatbirdTheme(darkTheme = true, dynamicColor = false) {
@@ -691,10 +710,11 @@ class M3ExpressiveOverhaulTest {
 
     @Test
     fun `PostResultsList wires reply like and bookmark interaction callbacks to PostCard`() {
-        val post = sampleFeedPost(
-            uri = "at://did:plc:alice/app.bsky.feed.post/search-1",
-            text = "Search result post with #M3Expressive",
-        )
+        val post =
+            sampleFeedPost(
+                uri = "at://did:plc:alice/app.bsky.feed.post/search-1",
+                text = "Search result post with #M3Expressive",
+            )
         var likedPost: FeedPost? = null
         var repliedUri: String? = null
         var bookmarkedPost: FeedPost? = null
@@ -702,10 +722,11 @@ class M3ExpressiveOverhaulTest {
         composeTestRule.setContent {
             CatbirdTheme(darkTheme = true, dynamicColor = false) {
                 blue.catbird.feature.search.PostResultsList(
-                    page = blue.catbird.feature.search.TabPage(
-                        items = listOf(post),
-                        isFetched = true,
-                    ),
+                    page =
+                        blue.catbird.feature.search.TabPage(
+                            items = listOf(post),
+                            isFetched = true,
+                        ),
                     query = "M3Expressive",
                     hasFilters = false,
                     onPostClick = {},
@@ -733,42 +754,48 @@ class M3ExpressiveOverhaulTest {
 
     @Test
     fun `NotificationFeedRow renders media fallback preview snippet for blank-text post`() {
-        val mediaOnlySubjectPost = sampleFeedPost(
-            uri = "at://did:plc:alice/app.bsky.feed.post/photo-1",
-            text = "",
-        ).copy(
-            embed = blue.catbird.domain.model.FeedEmbed.Images(
-                images = listOf(
-                    blue.catbird.domain.model.FeedImage(
-                        thumb = "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/img1@jpeg",
-                        fullsize = "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/img1@jpeg",
-                        alt = "Sunset over the bay",
-                        aspectRatio = null,
+        val mediaOnlySubjectPost =
+            sampleFeedPost(
+                uri = "at://did:plc:alice/app.bsky.feed.post/photo-1",
+                text = "",
+            ).copy(
+                embed =
+                    blue.catbird.domain.model.FeedEmbed.Images(
+                        images =
+                            listOf(
+                                blue.catbird.domain.model.FeedImage(
+                                    thumb = "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:alice/img1@jpeg",
+                                    fullsize = "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:alice/img1@jpeg",
+                                    alt = "Sunset over the bay",
+                                    aspectRatio = null,
+                                ),
+                            ),
                     ),
-                ),
-            ),
-        )
-        val likeNotification = blue.catbird.domain.model.NotificationItem(
-            key = "notif-like-photo",
-            type = blue.catbird.domain.model.NotificationType.POST_LIKE,
-            primary = blue.catbird.domain.model.AppNotification(
-                uri = "at://did:plc:bob/app.bsky.feed.like/1",
-                cid = "cid-like-1",
-                author = blue.catbird.domain.model.NotificationAuthor(
-                    did = "did:plc:bob",
-                    handle = "bob.bsky.social",
-                    displayName = "Bob Photographer",
-                    avatarUrl = null,
-                ),
-                reason = blue.catbird.domain.model.NotificationReason.LIKE,
-                reasonSubject = mediaOnlySubjectPost.uri,
-                record = null,
-                isRead = true,
-                indexedAt = "2026-10-14T12:00:00Z",
-            ),
-            additional = emptyList(),
-            subjectPost = mediaOnlySubjectPost,
-        )
+            )
+        val likeNotification =
+            blue.catbird.domain.model.NotificationItem(
+                key = "notif-like-photo",
+                type = blue.catbird.domain.model.NotificationType.POST_LIKE,
+                primary =
+                    blue.catbird.domain.model.AppNotification(
+                        uri = "at://did:plc:bob/app.bsky.feed.like/1",
+                        cid = "cid-like-1",
+                        author =
+                            blue.catbird.domain.model.NotificationAuthor(
+                                did = "did:plc:bob",
+                                handle = "bob.bsky.social",
+                                displayName = "Bob Photographer",
+                                avatarUrl = null,
+                            ),
+                        reason = blue.catbird.domain.model.NotificationReason.LIKE,
+                        reasonSubject = mediaOnlySubjectPost.uri,
+                        record = null,
+                        isRead = true,
+                        indexedAt = "2026-10-14T12:00:00Z",
+                    ),
+                additional = emptyList(),
+                subjectPost = mediaOnlySubjectPost,
+            )
 
         var clickedPostUri: String? = null
         composeTestRule.setContent {
@@ -783,10 +810,10 @@ class M3ExpressiveOverhaulTest {
             }
         }
 
-        composeTestRule.onNodeWithText("📷 Photo · Sunset over the bay", useUnmergedTree = true)
+        composeTestRule
+            .onNodeWithText("📷 Photo · Sunset over the bay", useUnmergedTree = true)
             .assertIsDisplayed()
             .performClick()
         assertEquals(mediaOnlySubjectPost.uri, clickedPostUri)
     }
 }
-

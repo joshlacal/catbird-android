@@ -7,11 +7,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.VIEW_MODEL_STORE_OWNER_KEY
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.VIEW_MODEL_STORE_OWNER_KEY
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -67,14 +67,16 @@ internal class AccountShellStores : ViewModel() {
 private class AccountShellOwner(
     override val viewModelStore: ViewModelStore,
     private val parent: HasDefaultViewModelProviderFactory,
-) : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
+) : ViewModelStoreOwner,
+    HasDefaultViewModelProviderFactory {
     override val defaultViewModelProviderFactory: ViewModelProvider.Factory
         get() = parent.defaultViewModelProviderFactory
 
     override val defaultViewModelCreationExtras: CreationExtras
-        get() = MutableCreationExtras(parent.defaultViewModelCreationExtras).apply {
-            set(VIEW_MODEL_STORE_OWNER_KEY, this@AccountShellOwner)
-        }
+        get() =
+            MutableCreationExtras(parent.defaultViewModelCreationExtras).apply {
+                set(VIEW_MODEL_STORE_OWNER_KEY, this@AccountShellOwner)
+            }
 }
 
 /**
@@ -88,28 +90,31 @@ fun AccountScopedShell(
     activeDid: String?,
     content: @Composable () -> Unit,
 ) {
-    val parentOwner = checkNotNull(LocalViewModelStoreOwner.current) {
-        "AccountScopedShell needs a ViewModelStoreOwner"
-    }
-    val stores: AccountShellStores = viewModel(
-        viewModelStoreOwner = parentOwner,
-        factory = viewModelFactory { initializer { AccountShellStores() } },
-    )
+    val parentOwner =
+        checkNotNull(LocalViewModelStoreOwner.current) {
+            "AccountScopedShell needs a ViewModelStoreOwner"
+        }
+    val stores: AccountShellStores =
+        viewModel(
+            viewModelStoreOwner = parentOwner,
+            factory = viewModelFactory { initializer { AccountShellStores() } },
+        )
     val epoch = stores.tracker.epochFor(activeDid)
     val activity = LocalActivity.current
     val parentFactory = parentOwner as? HasDefaultViewModelProviderFactory
 
     key(epoch) {
-        val owner = remember(stores, epoch) {
-            val store = stores.storeFor(epoch)
-            if (parentFactory != null) {
-                AccountShellOwner(store, parentFactory)
-            } else {
-                object : ViewModelStoreOwner {
-                    override val viewModelStore: ViewModelStore = store
+        val owner =
+            remember(stores, epoch) {
+                val store = stores.storeFor(epoch)
+                if (parentFactory != null) {
+                    AccountShellOwner(store, parentFactory)
+                } else {
+                    object : ViewModelStoreOwner {
+                        override val viewModelStore: ViewModelStore = store
+                    }
                 }
             }
-        }
         DisposableEffect(stores, epoch) {
             onDispose {
                 // Rotation recreates the composition; keep the store so screens survive it.
