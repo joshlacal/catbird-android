@@ -98,69 +98,86 @@ object PipPlaybackReducer {
                     ),
                 )
 
-            is PipEvent.Unregister ->
-                when {
-                    // A stale dispose from a previous item must not drop the newer registration.
-                    event.owner != state.owner -> PipTransition(state)
-                    event.ownerReleasesPlayer ->
-                        if (state.inPip || state.handoffPending) cleared(state, PipEffect.EXIT_PIP) else cleared(state)
-                    state.inPip || state.handoffPending -> PipTransition(state.copy(ownerAttached = false))
-                    else -> cleared(state)
-                }
+            is PipEvent.Unregister -> onUnregister(state, event)
 
             PipEvent.RequestPip ->
                 if (state.owner == null) PipTransition(state) else PipTransition(state.copy(handoffPending = true))
 
-            PipEvent.PipEnterFailed -> {
-                val next = state.copy(handoffPending = false)
-                if (next.owner != null && !next.ownerAttached && !next.inPip) cleared(next) else PipTransition(next)
-            }
+            PipEvent.PipEnterFailed -> onPipEnterFailed(state)
 
-            is PipEvent.PipModeChanged ->
-                if (event.inPip) {
-                    PipTransition(state.copy(inPip = true, handoffPending = false, pipExitPending = false))
-                } else {
-                    val next = state.copy(inPip = false, handoffPending = false)
-                    when {
-                        next.owner == null || next.ownerAttached -> PipTransition(next.copy(stoppedInPip = false))
-                        next.stoppedInPip -> cleared(next, PipEffect.PAUSE)
-                        else -> PipTransition(next.copy(pipExitPending = true))
-                    }
-                }
+            is PipEvent.PipModeChanged -> onPipModeChanged(state, event)
 
             is PipEvent.PlayingChanged -> PipTransition(state.copy(isPlaying = event.isPlaying))
 
-            PipEvent.TogglePlayPause ->
-                when {
-                    state.owner == null -> PipTransition(state)
-                    state.isPlaying -> PipTransition(state.copy(isPlaying = false), setOf(PipEffect.PAUSE))
-                    else -> PipTransition(state.copy(isPlaying = true), setOf(PipEffect.PLAY))
-                }
+            PipEvent.TogglePlayPause -> onTogglePlayPause(state)
 
-            PipEvent.ActivityStopped ->
-                when {
-                    state.inPip -> PipTransition(state.copy(stoppedInPip = true))
-                    state.pipExitPending -> cleared(state, PipEffect.PAUSE)
-                    state.owner != null -> PipTransition(state.copy(isPlaying = false), setOf(PipEffect.PAUSE))
-                    else -> PipTransition(state)
-                }
+            PipEvent.ActivityStopped -> onActivityStopped(state)
 
             PipEvent.ActivityResumed ->
                 if (state.pipExitPending) cleared(state) else PipTransition(state.copy(stoppedInPip = false))
 
-            PipEvent.ShellDisposed -> {
-                if (state.owner == null) {
-                    PipTransition(state)
-                } else {
-                    val effects =
-                        buildSet {
-                            add(PipEffect.PAUSE)
-                            add(PipEffect.CLEAR_REGISTRATION)
-                            if (state.inPip || state.handoffPending) add(PipEffect.EXIT_PIP)
-                        }
-                    PipTransition(PipPlaybackState(inPip = state.inPip), effects)
-                }
+            PipEvent.ShellDisposed -> onShellDisposed(state)
+        }
+
+    private fun onUnregister(
+        state: PipPlaybackState,
+        event: PipEvent.Unregister,
+    ): PipTransition =
+        when {
+            // A stale dispose from a previous item must not drop the newer registration.
+            event.owner != state.owner -> PipTransition(state)
+            event.ownerReleasesPlayer ->
+                if (state.inPip || state.handoffPending) cleared(state, PipEffect.EXIT_PIP) else cleared(state)
+            state.inPip || state.handoffPending -> PipTransition(state.copy(ownerAttached = false))
+            else -> cleared(state)
+        }
+
+    private fun onPipEnterFailed(state: PipPlaybackState): PipTransition {
+        val next = state.copy(handoffPending = false)
+        return if (next.owner != null && !next.ownerAttached && !next.inPip) cleared(next) else PipTransition(next)
+    }
+
+    private fun onPipModeChanged(
+        state: PipPlaybackState,
+        event: PipEvent.PipModeChanged,
+    ): PipTransition =
+        if (event.inPip) {
+            PipTransition(state.copy(inPip = true, handoffPending = false, pipExitPending = false))
+        } else {
+            val next = state.copy(inPip = false, handoffPending = false)
+            when {
+                next.owner == null || next.ownerAttached -> PipTransition(next.copy(stoppedInPip = false))
+                next.stoppedInPip -> cleared(next, PipEffect.PAUSE)
+                else -> PipTransition(next.copy(pipExitPending = true))
             }
+        }
+
+    private fun onTogglePlayPause(state: PipPlaybackState): PipTransition =
+        when {
+            state.owner == null -> PipTransition(state)
+            state.isPlaying -> PipTransition(state.copy(isPlaying = false), setOf(PipEffect.PAUSE))
+            else -> PipTransition(state.copy(isPlaying = true), setOf(PipEffect.PLAY))
+        }
+
+    private fun onActivityStopped(state: PipPlaybackState): PipTransition =
+        when {
+            state.inPip -> PipTransition(state.copy(stoppedInPip = true))
+            state.pipExitPending -> cleared(state, PipEffect.PAUSE)
+            state.owner != null -> PipTransition(state.copy(isPlaying = false), setOf(PipEffect.PAUSE))
+            else -> PipTransition(state)
+        }
+
+    private fun onShellDisposed(state: PipPlaybackState): PipTransition =
+        if (state.owner == null) {
+            PipTransition(state)
+        } else {
+            val effects =
+                buildSet {
+                    add(PipEffect.PAUSE)
+                    add(PipEffect.CLEAR_REGISTRATION)
+                    if (state.inPip || state.handoffPending) add(PipEffect.EXIT_PIP)
+                }
+            PipTransition(PipPlaybackState(inPip = state.inPip), effects)
         }
 
     private fun cleared(
