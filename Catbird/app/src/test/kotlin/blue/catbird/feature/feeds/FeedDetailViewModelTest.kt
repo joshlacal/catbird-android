@@ -22,7 +22,15 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordOutput
+import blue.catbird.petrel.generated.createRecord
+import blue.catbird.petrel.network.ATProtoResponse
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -99,5 +107,85 @@ class FeedDetailViewModelTest {
                 feeds.size == 1 && feeds[0].value == testFeedUri && !feeds[0].pinned
             })
         }
+    }
+
+    private fun TestScope.newVm(prefsFlow: MutableStateFlow<BskyPreferences>): Pair<FeedDetailViewModel, MutableList<String>> {
+        every { prefsRepo.preferences } returns prefsFlow
+        coEvery { feedRepo.getFeedGenerator(testFeedUri) } returns Result.success(mockGen())
+        val vm = FeedDetailViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("feedUri" to testFeedUri)),
+            client = client,
+            feedRepository = feedRepo,
+            preferencesRepository = prefsRepo,
+        )
+        val messages = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.messages.toList(messages) }
+        advanceUntilIdle()
+        return vm to messages
+    }
+
+    @Test
+    fun `toggleSaved failure surfaces a message and clears pending state`() = runTest {
+        coEvery { prefsRepo.addSavedFeeds(any()) } returns Result.failure(IllegalStateException("offline"))
+        val (vm, messages) = newVm(MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS))
+
+        vm.toggleSaved()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Couldn't update saved feeds"), messages)
+        assertFalse(vm.uiState.value.isMutationPending)
+    }
+
+    @Test
+    fun `togglePinned failure surfaces a message`() = runTest {
+        coEvery { prefsRepo.addSavedFeeds(any()) } returns Result.failure(IllegalStateException("offline"))
+        val (vm, messages) = newVm(MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS))
+
+        vm.togglePinned()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Couldn't update pinned feeds"), messages)
+    }
+
+    @Test
+    fun `toggleLike with a failed createRecord rolls back and surfaces a message`() = runTest {
+        every { client.getDid() } returns "did:plc:me"
+        mockkStatic("blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordKt")
+        coEvery { client.com.atproto.repo.createRecord(any()) } returns
+            ATProtoResponse<ComAtprotoRepoCreateRecordOutput>(responseCode = 500, data = null, errorBody = "boom")
+        val (vm, messages) = newVm(MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS))
+
+        vm.toggleLike()
+        advanceUntilIdle()
+
+        assertEquals(null, vm.uiState.value.likeUri)
+        assertEquals(10, vm.uiState.value.likeCount)
+        assertEquals(listOf("Couldn't like this feed"), messages)
+    }
+
+    @Test
+    fun `removeFromSavedFeeds removes a saved feed and confirms`() = runTest {
+        val existing = SavedFeed("sf1", SavedFeedType.FEED, testFeedUri, pinned = false)
+        coEvery { prefsRepo.removeSavedFeeds(any()) } returns Result.success(Unit)
+        val (vm, messages) = newVm(
+            MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(savedFeeds = listOf(existing))),
+        )
+
+        vm.removeFromSavedFeeds()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { prefsRepo.removeSavedFeeds(listOf("sf1")) }
+        assertEquals(listOf("Removed from your feeds"), messages)
+    }
+
+    @Test
+    fun `removeFromSavedFeeds on an unsaved feed makes no call`() = runTest {
+        val (vm, messages) = newVm(MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS))
+
+        vm.removeFromSavedFeeds()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { prefsRepo.removeSavedFeeds(any()) }
+        assertEquals(listOf("This feed isn't in your saved feeds"), messages)
     }
 }

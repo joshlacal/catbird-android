@@ -11,8 +11,10 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.StarterPack
+import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
+import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +49,9 @@ sealed interface StarterPackUiState {
         val isFollowingAll: Boolean = false,
         val isRefreshing: Boolean = false,
         val showShareDialog: Boolean = false,
+        val viewerDid: String? = null,
+        /** DIDs with a per-member follow/unfollow request in flight. */
+        val pendingFollowDids: Set<String> = emptySet(),
     ) : StarterPackUiState
     data object InvalidOwnPack : StarterPackUiState
     data class Error(val message: String) : StarterPackUiState
@@ -65,6 +70,8 @@ class StarterPackViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val profileShadowManager: ProfileShadowManager,
     private val sessionManager: SessionManager,
+    private val postInteractionService: PostInteractionService,
+    private val postShadowManager: PostShadowManager,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -81,7 +88,15 @@ class StarterPackViewModel @Inject constructor(
 
     init {
         loadPack()
+        viewModelScope.launch {
+            postShadowManager.revision.collect {
+                val current = _uiState.value as? StarterPackUiState.Success ?: return@collect
+                _uiState.value = current.copy(posts = current.posts.withShadows())
+            }
+        }
     }
+
+    private fun List<FeedPost>.withShadows(): List<FeedPost> = mapNotNull { postShadowManager.mergeInto(it) }
 
     fun loadPack() {
         viewModelScope.launch {
@@ -129,6 +144,7 @@ class StarterPackViewModel @Inject constructor(
                         selectedTab = StarterPackTab.PEOPLE,
                         tabs = tabs,
                         showShareDialog = isNew,
+                        viewerDid = myDid,
                     )
                     _uiState.value = successState
 
@@ -222,7 +238,7 @@ class StarterPackViewModel @Inject constructor(
             listRepository.getListFeed(listUri, null).fold(
                 onSuccess = { page ->
                     _uiState.value = current.copy(
-                        posts = page.posts,
+                        posts = page.posts.withShadows(),
                         postsCursor = page.cursor,
                         postsHasMore = page.hasMore,
                         isPostsLoading = false,
@@ -246,7 +262,7 @@ class StarterPackViewModel @Inject constructor(
             listRepository.getListFeed(listUri, current.postsCursor).fold(
                 onSuccess = { page ->
                     _uiState.value = current.copy(
-                        posts = current.posts + page.posts,
+                        posts = current.posts + page.posts.withShadows(),
                         postsCursor = page.cursor,
                         postsHasMore = page.hasMore,
                         isPostsLoading = false,
@@ -279,6 +295,69 @@ class StarterPackViewModel @Inject constructor(
                 }
             )
         }
+    }
+
+    fun toggleLike(post: FeedPost) = postAction("Couldn't update like") { postInteractionService.toggleLike(post) }
+
+    fun toggleRepost(post: FeedPost) = postAction("Couldn't update repost") { postInteractionService.toggleRepost(post) }
+
+    fun toggleBookmark(post: FeedPost) =
+        postAction("Couldn't update bookmark") { postInteractionService.toggleBookmark(post) }
+
+    private fun postAction(failureMessage: String, block: suspend () -> Result<Unit>) {
+        viewModelScope.launch {
+            block().onFailure { e ->
+                Timber.w(e, failureMessage)
+                _events.emit(StarterPackEvent.Toast(failureMessage))
+            }
+        }
+    }
+
+    /** Per-member Follow / Following toggle on the People tab (optimistic, rolled back on failure). */
+    fun toggleFollowMember(member: ListMember) {
+        val s = _uiState.value as? StarterPackUiState.Success ?: return
+        if (member.did == s.viewerDid || member.did in s.pendingFollowDids) return
+        val unfollowUri = member.followingUri
+        if (member.isFollowing && unfollowUri == null) return
+
+        val target = !member.isFollowing
+        updateMember(member.did, pending = true) { it.copy(isFollowing = target) }
+        profileShadowManager.update(member.did) {
+            it.copy(followingUri = if (target) ShadowUri.Pending else ShadowUri.Cleared)
+        }
+
+        viewModelScope.launch {
+            val result: Result<String?> = if (unfollowUri == null) {
+                profileRepository.followUser(member.did)
+            } else {
+                profileRepository.unfollowUser(unfollowUri).map { null }
+            }
+            result.fold(
+                onSuccess = { newUri ->
+                    updateMember(member.did, pending = false) { it.copy(followingUri = newUri) }
+                    profileShadowManager.update(member.did) {
+                        it.copy(followingUri = newUri?.let { uri -> ShadowUri.Set(uri) } ?: ShadowUri.Cleared)
+                    }
+                },
+                onFailure = { e ->
+                    Timber.w(e, "Failed to toggle follow for ${member.did}")
+                    updateMember(member.did, pending = false) {
+                        it.copy(isFollowing = member.isFollowing, followingUri = member.followingUri)
+                    }
+                    profileShadowManager.update(member.did) { it.copy(followingUri = null) }
+                    val verb = if (target) "follow" else "unfollow"
+                    _events.emit(StarterPackEvent.Toast("Couldn't $verb @${member.handle}"))
+                },
+            )
+        }
+    }
+
+    private fun updateMember(did: String, pending: Boolean, transform: (ListMember) -> ListMember) {
+        val s = _uiState.value as? StarterPackUiState.Success ?: return
+        _uiState.value = s.copy(
+            members = s.members.map { if (it.did == did) transform(it) else it },
+            pendingFollowDids = if (pending) s.pendingFollowDids + did else s.pendingFollowDids - did,
+        )
     }
 
     fun followAll() = viewModelScope.launch {

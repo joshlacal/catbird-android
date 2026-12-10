@@ -1455,6 +1455,10 @@ fun CatbirdNavHost(
                 onNavigateToEditWizard = { rkey -> navController.navigate(Routes.starterPackWizard(editRkey = rkey)) },
                 onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
                 onPostClick = { post -> navController.navigate(Routes.thread(post.uri)) },
+                onQuotePostClick = { uri -> navController.navigate(Routes.thread(uri)) },
+                onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
+                onFeedClick = { uri -> navController.navigate(Routes.feedDetail(uri)) },
             )
         }
 
