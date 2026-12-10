@@ -29,8 +29,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Pre-release gates: the full Android CI suite and the secret-hygiene scan
+  # must pass before any signing secret is read. Read-only, no secrets passed.
+  verify-android-ci:
+    name: Pre-release Android CI
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-ci.yml
+
+  verify-secret-hygiene:
+    name: Pre-release Secret Hygiene
+    permissions:
+      contents: read
+    uses: ./.github/workflows/secret-hygiene.yml
+
   build-release:
     name: Build Signed Android AAB & APK
+    needs: [verify-android-ci, verify-secret-hygiene]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
