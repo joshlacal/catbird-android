@@ -182,7 +182,9 @@ fun ContentMediaSettingsScreen(
                 )
             }
 
-            item {
+            // No trending-videos surface renders yet (FeedPageList draws no interstitial for
+            // TRENDING_VIDEOS), so the switch would control nothing. Shown once one exists.
+            if (TRENDING_VIDEOS_SURFACE_AVAILABLE) item {
                 ListItem(
                     headlineContent = { Text("Enable trending videos") },
                     supportingContent = { Text("Show popular videos in your Discover feed") },
@@ -327,3 +329,6 @@ private fun SegmentedControl(
         }
     }
 }
+
+/** Flip when a Discover trending-videos module reads `trendingVideosDisabled`. */
+internal const val TRENDING_VIDEOS_SURFACE_AVAILABLE = false
