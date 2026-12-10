@@ -1,9 +1,16 @@
 package blue.catbird.data.chat
 
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.lifecycle.AppForegroundState
+import blue.catbird.data.lifecycle.MutableAppForegroundState
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.FakeBlueskyConversationRepository
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.ChatLogEntry
+import blue.catbird.domain.model.ChatLogPage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -137,6 +144,167 @@ class ChatEventBusTest {
 
     bus.stop()
     assertNull(bus.latestRev)
+  }
+
+  /** Counts getLog calls and in-flight overlap; [gate] (when set) holds every call open. */
+  private class GatedLogRepo(
+    private val base: FakeBlueskyConversationRepository,
+  ) : BlueskyConversationRepository by base {
+    var calls = 0
+    var inFlight = 0
+    var maxInFlight = 0
+    var gate: CompletableDeferred<Unit>? = null
+    var responder: (String?) -> Result<ChatLogPage> = {
+      Result.success(ChatLogPage(entries = base.logEntries, cursor = base.nextCursor))
+    }
+
+    override suspend fun getLog(cursor: String?): Result<ChatLogPage> {
+      calls++
+      inFlight++
+      maxInFlight = maxOf(maxInFlight, inFlight)
+      try {
+        // NonCancellable models a blocking HTTP call that returns after its caller was cancelled.
+        gate?.let { g -> withContext(NonCancellable) { g.await() } }
+        return responder(cursor)
+      } finally {
+        inFlight--
+      }
+    }
+  }
+
+  private fun createBus(
+    scope: kotlinx.coroutines.CoroutineScope,
+    scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
+    repo: BlueskyConversationRepository,
+    foreground: AppForegroundState,
+  ) = ChatEventBus(
+    repo = repo,
+    sessionManager = sessionManager,
+    scope = scope,
+    dispatcher = StandardTestDispatcher(scheduler),
+    foregroundState = foreground,
+  )
+
+  @Test
+  fun `backgrounded app polls at BACKGROUND_POLL_MS - 12 polls per hour instead of 60`() = runTest {
+    val repo = GatedLogRepo(fakeRepo)
+    val foreground = MutableAppForegroundState(initial = false)
+    val bus = createBus(backgroundScope, testScheduler, repo, foreground)
+    bus.setLatestRevForTest("3a")
+
+    bus.start()
+    runCurrent()
+    advanceTimeBy(60 * 60_000L)
+    runCurrent()
+
+    assertEquals(12, repo.calls)
+    assertEquals(ChatEventBus.BACKGROUND_POLL_MS, bus.computeEffectiveInterval())
+  }
+
+  @Test
+  fun `foregrounded app polls at DEFAULT_POLL_MS - 60 polls per hour`() = runTest {
+    val repo = GatedLogRepo(fakeRepo)
+    val bus = createBus(backgroundScope, testScheduler, repo, MutableAppForegroundState(initial = true))
+    bus.setLatestRevForTest("3a")
+
+    bus.start()
+    runCurrent()
+    advanceTimeBy(60 * 60_000L)
+    runCurrent()
+
+    assertEquals(60, repo.calls)
+  }
+
+  @Test
+  fun `returning to foreground ticks immediately`() = runTest {
+    val repo = GatedLogRepo(fakeRepo)
+    val foreground = MutableAppForegroundState(initial = false)
+    val bus = createBus(backgroundScope, testScheduler, repo, foreground)
+    bus.setLatestRevForTest("3a")
+    bus.start()
+    runCurrent()
+    advanceTimeBy(10_000L)
+    assertEquals(0, repo.calls)
+
+    foreground.set(true)
+    runCurrent()
+
+    assertEquals(1, repo.calls)
+    assertEquals(ChatEventBus.DEFAULT_POLL_MS, bus.computeEffectiveInterval())
+  }
+
+  @Test
+  fun `burst of retries during an in-flight getLog never overlaps and coalesces to one follow-up tick`() = runTest {
+    val repo = GatedLogRepo(fakeRepo)
+    val bus = createBus(backgroundScope, testScheduler, repo, MutableAppForegroundState())
+    bus.setLatestRevForTest("3a")
+    fakeRepo.logEntries = listOf(
+      ChatLogEntry.MessageCreated(rev = "3b", convoId = "c1", message = makeMessage("m1")),
+    )
+    val collected = mutableListOf<ChatEventBus.BusEvent>()
+    val job = launch { bus.events.toList(collected) }
+
+    bus.start()
+    runCurrent()
+    val gate = CompletableDeferred<Unit>()
+    repo.gate = gate
+    bus.retry() // wakes the loop: tick 1 blocks in getLog
+    runCurrent()
+    assertEquals(1, repo.calls)
+    repeat(5) { bus.retry() }
+    runCurrent()
+    assertEquals("retries must not start a second getLog while one is in flight", 1, repo.calls)
+
+    repo.gate = null
+    gate.complete(Unit)
+    runCurrent()
+
+    assertEquals(1, repo.maxInFlight)
+    assertEquals("five retries collapse into exactly one follow-up tick", 2, repo.calls)
+    assertEquals("3b", bus.latestRev)
+    assertTrue(collected.filterIsInstance<ChatEventBus.BusEvent.Logs>().isNotEmpty())
+    job.cancel()
+  }
+
+  @Test
+  fun `account reset drops a getLog result that lands after the reset`() = runTest {
+    val repo = GatedLogRepo(fakeRepo)
+    val bus = createBus(backgroundScope, testScheduler, repo, MutableAppForegroundState())
+    bus.setLatestRevForTest("old-3a")
+    val collected = mutableListOf<ChatEventBus.BusEvent>()
+    val job = launch { bus.events.toList(collected) }
+    bus.start()
+    runCurrent()
+
+    val gate = CompletableDeferred<Unit>()
+    repo.gate = gate
+    repo.responder = { cursor ->
+      if (cursor == null) {
+        Result.success(ChatLogPage(entries = emptyList(), cursor = "new-1"))
+      } else {
+        Result.success(
+          ChatLogPage(
+            entries = listOf(
+              ChatLogEntry.MessageCreated(rev = "old-9z", convoId = "old", message = makeMessage("x")),
+            ),
+            cursor = null,
+          ),
+        )
+      }
+    }
+    bus.retry()
+    runCurrent()
+    assertEquals(1, repo.inFlight)
+
+    bus.resetForAccountChange()
+    assertNull(bus.latestRev)
+    repo.gate = null
+    gate.complete(Unit) // the old account response arrives late
+    runCurrent()
+
+    assertEquals("new seed wins; the late old-account response never writes the cursor", "new-1", bus.latestRev)
+    assertTrue(collected.filterIsInstance<ChatEventBus.BusEvent.Logs>().isEmpty())
+    job.cancel()
   }
 
   private fun makeMessage(id: String) = BlueskyMessage(

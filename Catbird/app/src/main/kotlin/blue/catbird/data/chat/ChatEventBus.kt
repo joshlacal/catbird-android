@@ -1,29 +1,32 @@
 package blue.catbird.data.chat
 
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.lifecycle.AppForegroundState
+import blue.catbird.data.lifecycle.MutableAppForegroundState
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.ChatLogEntry
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicLong
@@ -33,7 +36,10 @@ import javax.inject.Singleton
 /**
  * Singleton event bus for Bluesky native chat logs (chat.bsky.convo.getLog).
  *
- * Uses adaptive polling cadence ref-counted across active screens.
+ * Uses adaptive polling cadence ref-counted across active screens, slowed to
+ * [BACKGROUND_POLL_MS] while [AppForegroundState] reports the app backgrounded.
+ * All polling runs in one loop coroutine; [retry] and foreground/interval changes only
+ * wake it, so getLog calls never overlap and the cursor has a single writer.
  */
 @Singleton
 class ChatEventBus @Inject constructor(
@@ -41,6 +47,7 @@ class ChatEventBus @Inject constructor(
   private val sessionManager: SessionManager,
   @ApplicationScope private val scope: CoroutineScope,
   @IoDispatcher private val dispatcher: CoroutineDispatcher,
+  private val foregroundState: AppForegroundState = MutableAppForegroundState(),
 ) {
 
   sealed interface BusEvent {
@@ -62,39 +69,27 @@ class ChatEventBus @Inject constructor(
   )
   val events: SharedFlow<BusEvent> = _events.asSharedFlow()
 
+  /** Guards [pollJob], [generation] and writes to [_latestRev]. */
+  private val lock = Any()
+
+  /**
+   * Bumped by every [stop]. A poll loop captures the value it was started with and drops
+   * any result (cursor or events) once it no longer matches, so a getLog response that
+   * lands after an account reset can never write the old account's cursor or emit its logs.
+   */
+  private var generation = 0L
+  private var pollJob: Job? = null
+
+  @Volatile
   private var _latestRev: String? = null
   val latestRev: String?
     get() = _latestRev
 
   private val activeIntervalRequests = MutableStateFlow<Map<Long, Long>>(emptyMap())
   private val handleSequence = AtomicLong(0)
-  private val _appForegrounded = MutableStateFlow(true)
-  private var pollJob: Job? = null
 
-  init {
-    try {
-      scope.launch(dispatcher) {
-        try {
-          ProcessLifecycleOwner.get().lifecycle.addObserver(
-            object : DefaultLifecycleObserver {
-              override fun onStart(owner: LifecycleOwner) {
-                _appForegrounded.value = true
-                retry()
-              }
-
-              override fun onStop(owner: LifecycleOwner) {
-                _appForegrounded.value = false
-              }
-            }
-          )
-        } catch (_: Throwable) {
-          // ProcessLifecycleOwner is not available in unit tests
-        }
-      }
-    } catch (_: Throwable) {
-      // Fallback if scope/dispatcher not set up
-    }
-  }
+  /** Conflated: any number of retries while a tick is in flight collapse into one follow-up tick. */
+  private val wake = Channel<Unit>(Channel.CONFLATED)
 
   fun eventsFor(convoId: String): Flow<BusEvent> = events.mapNotNull { event ->
     when (event) {
@@ -117,44 +112,26 @@ class ChatEventBus @Inject constructor(
 
   fun computeEffectiveInterval(): Long {
     val minRequested = activeIntervalRequests.value.values.minOrNull()
-    val base = if (_appForegrounded.value) DEFAULT_POLL_MS else BACKGROUND_POLL_MS
+    val base = if (foregroundState.isForegrounded.value) DEFAULT_POLL_MS else BACKGROUND_POLL_MS
     return if (minRequested != null) minOf(minRequested, base) else base
   }
 
   fun start() {
-    if (pollJob?.isActive == true) return
-    pollJob = scope.launch(dispatcher) {
-      if (_latestRev == null) {
-        val seedResult = repo.getLog(null)
-        seedResult.fold(
-          onSuccess = { page ->
-            _latestRev = page.entries.map { it.rev }.filter { it.isNotEmpty() }.maxOrNull() ?: page.cursor
-            _events.emit(BusEvent.Connected)
-          },
-          onFailure = { error ->
-            Timber.e(error, "ChatEventBus: Seed failed")
-            _events.emit(BusEvent.Error(error))
-          }
-        )
-      } else {
-        _events.emit(BusEvent.Connected)
-      }
-
-      while (isActive) {
-        val interval = computeEffectiveInterval()
-        withTimeoutOrNull(interval) {
-          activeIntervalRequests.first { computeEffectiveInterval() < interval }
-        }
-        if (!isActive) break
-        tick()
-      }
+    synchronized(lock) {
+      if (pollJob?.isActive == true) return
+      val gen = generation
+      pollJob = scope.launch(dispatcher) { pollLoop(gen) }
     }
   }
 
   fun stop() {
-    pollJob?.cancel()
-    pollJob = null
-    _latestRev = null
+    synchronized(lock) {
+      generation++
+      pollJob?.cancel()
+      pollJob = null
+      _latestRev = null
+      while (wake.tryReceive().isSuccess) Unit
+    }
   }
 
   /**
@@ -162,25 +139,80 @@ class ChatEventBus @Inject constructor(
    * re-seeds from the new account's log, so no stale cursor is sent to its server.
    */
   fun resetForAccountChange() {
-    val wasPolling = pollJob?.isActive == true
-    stop()
-    if (wasPolling) start()
+    synchronized(lock) {
+      val wasPolling = pollJob?.isActive == true
+      stop()
+      if (wasPolling) start()
+    }
   }
 
+  /** Polls now. Never runs a tick concurrently with the poll loop: it only wakes it. */
   fun retry() {
-    if (pollJob == null || pollJob?.isActive != true) {
-      start()
-    } else {
-      scope.launch(dispatcher) {
-        tick()
+    synchronized(lock) {
+      if (pollJob?.isActive != true) {
+        start()
+      } else {
+        wake.trySend(Unit)
       }
     }
   }
 
-  private suspend fun tick() {
-    val currentCursor = _latestRev
+  /** The single poll loop: seed (if needed), then wait → tick, strictly sequentially. */
+  private suspend fun pollLoop(gen: Long) {
+    if (_latestRev == null) {
+      repo.getLog(null).fold(
+        onSuccess = { page ->
+          val seed = page.entries.map { it.rev }.filter { it.isNotEmpty() }.maxOrNull() ?: page.cursor
+          commit(gen) {
+            _latestRev = seed
+            _events.tryEmit(BusEvent.Connected)
+          }
+        },
+        onFailure = { error ->
+          Timber.e(error, "ChatEventBus: Seed failed")
+          commit(gen) { _events.tryEmit(BusEvent.Error(error)) }
+        },
+      )
+    } else {
+      commit(gen) { _events.tryEmit(BusEvent.Connected) }
+    }
+
+    while (currentCoroutineContext().isActive) {
+      awaitNextTick()
+      if (!tick(gen)) return
+    }
+  }
+
+  /**
+   * Waits for the effective interval, or less: a retry, a screen asking for a shorter
+   * interval, or the app returning to the foreground ends the wait early.
+   */
+  private suspend fun awaitNextTick() {
+    val interval = computeEffectiveInterval()
+    val foregroundedAtStart = foregroundState.isForegrounded.value
+    withTimeoutOrNull(interval) {
+      merge(
+        wake.receiveAsFlow(),
+        activeIntervalRequests.filter { computeEffectiveInterval() < interval }.map { },
+        foregroundState.isForegrounded.filter { it && !foregroundedAtStart }.map { },
+      ).first()
+    }
+  }
+
+  /** Runs [block] under [lock] only if this loop's generation is still current. */
+  private inline fun commit(gen: Long, block: () -> Unit): Boolean =
+    synchronized(lock) {
+      if (gen != generation) return false
+      block()
+      true
+    }
+
+  /** One poll. Returns false when the loop has been superseded by [stop]. */
+  private suspend fun tick(gen: Long): Boolean {
+    val startRev = _latestRev
+    var maxRev = startRev
     val allEntries = mutableListOf<ChatLogEntry>()
-    var cursor = currentCursor
+    var cursor = startRev
     var hasMore = true
     var error: Throwable? = null
 
@@ -193,9 +225,9 @@ class ChatEventBus @Inject constructor(
           } else {
             for (entry in page.entries) {
               if (entry.rev.isNotEmpty()) {
-                val currentMax = _latestRev
+                val currentMax = maxRev
                 if (currentMax == null || entry.rev > currentMax) {
-                  _latestRev = entry.rev
+                  maxRev = entry.rev
                 }
               }
               allEntries.add(entry)
@@ -209,26 +241,25 @@ class ChatEventBus @Inject constructor(
         onFailure = { err ->
           error = err
           hasMore = false
-        }
+        },
       )
     }
 
-    if (error != null) {
-      Timber.w(error, "ChatEventBus: Poll tick failed")
-      _events.emit(BusEvent.Error(error!!))
-    } else {
-      if (allEntries.isNotEmpty()) {
-        _events.emit(BusEvent.Logs(allEntries))
+    val failure = error
+    if (failure != null) Timber.w(failure, "ChatEventBus: Poll tick failed")
+    // The events buffer is DROP_OLDEST, so tryEmit never fails or suspends; emitting under
+    // the lock makes "still current → advance cursor → emit" atomic with respect to stop().
+    return commit(gen) {
+      _latestRev = maxRev
+      when {
+        failure != null -> _events.tryEmit(BusEvent.Error(failure))
+        allEntries.isNotEmpty() -> _events.tryEmit(BusEvent.Logs(allEntries))
       }
     }
   }
 
   // Test helper
   internal fun setLatestRevForTest(rev: String?) {
-    _latestRev = rev
-  }
-
-  internal fun setAppForegroundedForTest(foregrounded: Boolean) {
-    _appForegrounded.value = foregrounded
+    synchronized(lock) { _latestRev = rev }
   }
 }
