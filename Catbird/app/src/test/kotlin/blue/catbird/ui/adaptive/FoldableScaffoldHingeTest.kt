@@ -8,6 +8,7 @@ import androidx.compose.material3.adaptive.layout.HingePolicy
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
 import androidx.compose.ui.geometry.Rect
 import androidx.window.core.layout.WindowSizeClass
+import androidx.window.core.layout.computeWindowSizeClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,7 +37,7 @@ class FoldableScaffoldHingeTest {
         )
 
         val adaptiveInfo = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(724f, 900f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(724f, 900f),
             windowPosture = posture,
         )
 
@@ -67,7 +68,7 @@ class FoldableScaffoldHingeTest {
         )
 
         val adaptiveInfo = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(1100f, 1200f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(1100f, 1200f),
             windowPosture = posture,
         )
 
@@ -97,7 +98,7 @@ class FoldableScaffoldHingeTest {
         )
 
         val adaptiveInfo = WindowAdaptiveInfo(
-            windowSizeClass = WindowSizeClass.compute(1000f, 1000f),
+            windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(1000f, 1000f),
             windowPosture = posture,
         )
 
