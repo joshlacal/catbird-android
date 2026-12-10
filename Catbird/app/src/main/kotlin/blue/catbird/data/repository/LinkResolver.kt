@@ -14,6 +14,7 @@ import blue.catbird.petrel.generated.getList
 import blue.catbird.petrel.generated.getPosts
 import blue.catbird.petrel.generated.getStarterPack
 import blue.catbird.petrel.generated.resolveHandle
+import blue.catbird.services.posting.RemoteThumbnailFetcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -239,7 +240,8 @@ class LinkResolver @Inject constructor(
                 uri = parsed.url ?: url,
                 title = parsed.title ?: "",
                 description = parsed.description ?: "",
-                thumbUrl = parsed.image,
+                // Drop thumbnails that could never pass the publish-time fetch guard.
+                thumbUrl = parsed.image?.takeIf { RemoteThumbnailFetcher.isAcceptableUrl(it) },
             )
         } catch (e: Exception) {
             Timber.w(e, "Cardyb resolution failed for $url")
