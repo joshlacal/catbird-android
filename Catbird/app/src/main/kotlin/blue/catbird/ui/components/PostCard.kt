@@ -208,57 +208,71 @@ private val NON_DOMAIN_ABBREVIATIONS = setOf(
 
 private const val TRAILING_PUNCTUATION = ".,!?;:'\"’”)]}>"
 
+/**
+ * Highlights links, mentions and hashtags in [text]. [highlightStyle] overrides the default
+ * accent-colored span, e.g. bubble-ink + underline on sent chat bubbles where the accent
+ * color would sit on an accent gradient.
+ */
 @Composable
-fun rememberHighlightedPostText(text: String): AnnotatedString {
+fun rememberHighlightedPostText(
+    text: String,
+    highlightStyle: SpanStyle? = null,
+): AnnotatedString {
     val accentColor = accentTextColor()
-    return remember(text, accentColor) {
-        buildAnnotatedString {
-            append(text)
-            for (match in FACET_HIGHLIGHT_REGEX.findAll(text)) {
-                var start = match.range.first
-                var end = match.range.last + 1
-
-                // Strip trailing sentence punctuation while preserving balanced parentheses in URLs
-                while (end > start && text[end - 1] in TRAILING_PUNCTUATION) {
-                    if (text[end - 1] == ')') {
-                        val sub = text.substring(start, end)
-                        if (sub.count { it == '(' } >= sub.count { it == ')' }) break
-                    }
-                    end--
-                }
-
-                if (end <= start + 1) continue
-                val token = text.substring(start, end)
-
-                when {
-                    token.startsWith("#") -> {
-                        val tagBody = token.substring(1)
-                        // Hashtags must contain at least one non-digit character
-                        if (tagBody.isEmpty() || tagBody.all { it.isDigit() }) continue
-                    }
-                    token.startsWith("@") -> {
-                        val handleBody = token.substring(1)
-                        if (handleBody.isEmpty() || handleBody.all { it == '.' || it == '_' || it == '-' }) continue
-                    }
-                    !token.startsWith("http://") && !token.startsWith("https://") -> {
-                        val lower = token.lowercase()
-                        if (lower in NON_DOMAIN_ABBREVIATIONS) continue
-                        if (token.all { it.isDigit() || it == '.' }) continue
-                    }
-                }
-
-                addStyle(
-                    style = SpanStyle(
-                        color = accentColor,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    start = start,
-                    end = end,
-                )
-            }
-        }
+    return remember(text, accentColor, highlightStyle) {
+        buildHighlightedPostText(
+            text = text,
+            style = highlightStyle ?: SpanStyle(color = accentColor, fontWeight = FontWeight.Medium),
+        )
     }
 }
+
+internal fun buildHighlightedPostText(
+    text: String,
+    style: SpanStyle,
+): AnnotatedString =
+    buildAnnotatedString {
+        append(text)
+        for (match in FACET_HIGHLIGHT_REGEX.findAll(text)) {
+            var start = match.range.first
+            var end = match.range.last + 1
+
+            // Strip trailing sentence punctuation while preserving balanced parentheses in URLs
+            while (end > start && text[end - 1] in TRAILING_PUNCTUATION) {
+                if (text[end - 1] == ')') {
+                    val sub = text.substring(start, end)
+                    if (sub.count { it == '(' } >= sub.count { it == ')' }) break
+                }
+                end--
+            }
+
+            if (end <= start + 1) continue
+            val token = text.substring(start, end)
+
+            when {
+                token.startsWith("#") -> {
+                    val tagBody = token.substring(1)
+                    // Hashtags must contain at least one non-digit character
+                    if (tagBody.isEmpty() || tagBody.all { it.isDigit() }) continue
+                }
+                token.startsWith("@") -> {
+                    val handleBody = token.substring(1)
+                    if (handleBody.isEmpty() || handleBody.all { it == '.' || it == '_' || it == '-' }) continue
+                }
+                !token.startsWith("http://") && !token.startsWith("https://") -> {
+                    val lower = token.lowercase()
+                    if (lower in NON_DOMAIN_ABBREVIATIONS) continue
+                    if (token.all { it.isDigit() || it == '.' }) continue
+                }
+            }
+
+            addStyle(
+                style = style,
+                start = start,
+                end = end,
+            )
+        }
+    }
 
 @Composable
 fun PostCard(

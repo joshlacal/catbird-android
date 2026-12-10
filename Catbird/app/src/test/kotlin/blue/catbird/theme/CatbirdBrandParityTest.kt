@@ -286,10 +286,14 @@ class CatbirdBrandParityTest {
                 stops.forEachIndexed { index, stop ->
                     val ratio = CatbirdGradients.contrastRatio(ink, stop)
                     assertTrue(
-                        "Sent bubble ${accent.name} dark=$darkTheme stop[$index] contrast ($ratio) must be >= 3.0:1",
-                        ratio >= 3.0f,
+                        "Sent bubble ${accent.name} dark=$darkTheme stop[$index] contrast ($ratio) must be >= 4.5:1",
+                        ratio >= 4.5f,
                     )
                 }
+                assertTrue(
+                    "Sent bubble ${accent.name} dark=$darkTheme stops must stay distinct (visible 135 deg sweep)",
+                    stops[0] != stops[1],
+                )
 
                 val fabBg = CatbirdGradients.composeFabContainerColor(accentColor = accent, darkTheme = darkTheme)
                 val fabInk = CatbirdGradients.composeFabContentColor(accentColor = accent, darkTheme = darkTheme)
