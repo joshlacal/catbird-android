@@ -1025,8 +1025,11 @@ class AuthRepository(
             selectionMutex.withLock {
                 requireCurrentAccount()
                 mlsSdkManager.confirmHostedAccountErasure(did, evidence)
+                // Re-checked before the lock is released, not after: a sign-out that queued up
+                // behind this erasure runs the moment the lock is free, and must not turn an
+                // erasure that already completed into a reported failure.
+                requireCurrentAccount()
             }
-            requireCurrentAccount()
         }
 
     /**
