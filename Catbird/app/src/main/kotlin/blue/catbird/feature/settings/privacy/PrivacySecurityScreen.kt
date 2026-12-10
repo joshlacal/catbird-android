@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.settings.EmailFlowState
 import blue.catbird.feature.settings.SettingsSectionHeader
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.util.InAppBrowser
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -175,6 +176,14 @@ fun PrivacySecurityScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                AppPasswordsInfoRow(
+                    onOpenManagePage = {
+                        InAppBrowser.openUrl(context, AppPasswordLinks.MANAGE_URL, useInApp = true)
+                    },
+                )
             }
 
             item {
@@ -348,7 +357,7 @@ fun PrivacySecurityScreen(
 }
 
 @Composable
-private fun PrivacyIconBadge(
+internal fun PrivacyIconBadge(
     icon: ImageVector,
     containerColor: Color,
     contentColor: Color,
