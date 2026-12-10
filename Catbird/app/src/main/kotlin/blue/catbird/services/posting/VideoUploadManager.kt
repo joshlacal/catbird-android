@@ -23,7 +23,7 @@ class VideoUploadManager @Inject constructor(
 ) {
     /**
      * Executes the complete two-stage video pipeline:
-     * - Transcodes to 1080p H.264/AAC MP4 capped at 60s / 50MB
+     * - Transcodes to 1080p H.264/AAC MP4 capped at the shared DraftPost video limits
      * - Uploads the transcoded output to Bluesky ATProto video service
      */
     fun processAndUploadVideo(

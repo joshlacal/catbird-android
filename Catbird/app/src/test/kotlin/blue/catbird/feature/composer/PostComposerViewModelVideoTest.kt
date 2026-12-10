@@ -134,10 +134,10 @@ class PostComposerViewModelVideoTest {
     }
 
     @Test
-    fun `addVideo rejects video exceeding 60 seconds duration limit`() = runTest {
+    fun `addVideo rejects video exceeding the duration limit`() = runTest {
         val videoUri = Uri.parse("content://video/long")
         val metadata = ExtractedVideoMetadata(
-            durationMs = 70_000L, // > 60s
+            durationMs = DraftPost.MAX_VIDEO_DURATION_MS + 1,
             width = 1280,
             height = 720,
             sizeBytes = 15 * 1024 * 1024L,
@@ -151,17 +151,17 @@ class PostComposerViewModelVideoTest {
 
         val activePost = viewModel.uiState.value.activePost
         assertNull(activePost.video)
-        assertEquals("Videos must be 60 seconds or less.", viewModel.uiState.value.error)
+        assertEquals("Videos must be 10 minutes or shorter.", viewModel.uiState.value.error)
     }
 
     @Test
-    fun `addVideo rejects video exceeding 50MB file size`() = runTest {
+    fun `addVideo rejects video exceeding the size limit`() = runTest {
         val videoUri = Uri.parse("content://video/heavy")
         val metadata = ExtractedVideoMetadata(
             durationMs = 30_000L,
             width = 1920,
             height = 1080,
-            sizeBytes = 55 * 1024 * 1024L, // 55 MB
+            sizeBytes = DraftPost.MAX_VIDEO_SIZE_BYTES + 1,
             mimeType = "video/mp4",
             thumbnailUri = null,
         )
@@ -172,7 +172,7 @@ class PostComposerViewModelVideoTest {
 
         val activePost = viewModel.uiState.value.activePost
         assertNull(activePost.video)
-        assertEquals("Video size exceeds 50MB limit", viewModel.uiState.value.error)
+        assertEquals("Videos must be 300 MB or smaller.", viewModel.uiState.value.error)
     }
 
     @Test

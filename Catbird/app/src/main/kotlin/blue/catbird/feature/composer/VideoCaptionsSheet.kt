@@ -1,0 +1,193 @@
+package blue.catbird.feature.composer
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import blue.catbird.feature.composer.state.VideoCaption
+import blue.catbird.feature.composer.state.VideoCaptionRules
+import java.util.Locale
+
+/** "CC" chip beside ALT on the composer video card; opens [VideoCaptionsSheet]. */
+@Composable
+internal fun CaptionBadgeChip(
+    captionCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasCaptions = captionCount > 0
+    val containerColor = if (hasCaptions) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = if (hasCaptions) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (hasCaptions) "Edit captions ($captionCount)" else "Add captions",
+                onClick = onClick,
+            ),
+    ) {
+        Text(
+            text = if (hasCaptions) "CC ($captionCount) ✓" else "+ CC",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/**
+ * Lists a video's caption tracks and attaches new WebVTT files. The caller launches the
+ * document picker from [onPickFile] with the language the user entered.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun VideoCaptionsSheet(
+    captions: List<VideoCaption>,
+    defaultLanguage: String,
+    error: String?,
+    onPickFile: (lang: String) -> Unit,
+    onRemove: (lang: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var language by rememberSaveable { mutableStateOf(defaultLanguage) }
+    val atLimit = captions.size >= VideoCaptionRules.MAX_CAPTIONS
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Video captions",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "WebVTT (.vtt) files up to 20 KB, one per language, at most ${VideoCaptionRules.MAX_CAPTIONS}.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            captions.forEach { caption ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("caption_row_${caption.lang}"),
+                ) {
+                    Icon(
+                        Icons.Default.ClosedCaption,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "${displayLanguage(caption.lang)} (${caption.lang})",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { onRemove(caption.lang) }) {
+                        Icon(Icons.Default.Close, contentDescription = "Remove ${caption.lang} captions")
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = language,
+                onValueChange = { language = it.trim() },
+                label = { Text("Language (BCP-47, e.g. en, pt-BR)") },
+                singleLine = true,
+                enabled = !atLimit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("caption_language_field"),
+            )
+            if (error != null) {
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("caption_error"),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                OutlinedButton(
+                    onClick = { onPickFile(language) },
+                    enabled = !atLimit && language.isNotBlank(),
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("caption_add_button"),
+                ) {
+                    Text("+ Add .vtt file")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = onDismiss, shape = CircleShape) {
+                    Text("Done")
+                }
+            }
+        }
+    }
+}
+
+private fun displayLanguage(tag: String): String =
+    Locale.forLanguageTag(tag).displayName.ifBlank { tag }
