@@ -123,6 +123,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import blue.catbird.domain.model.ThreadContextPost
+import blue.catbird.domain.model.RichTextFacet
+import blue.catbird.ui.richtext.LocalRichTextLinkHandler
+import blue.catbird.ui.richtext.RichTextSpans
+import blue.catbird.ui.richtext.buildRichText
 import blue.catbird.domain.model.ThreadSliceKind
 import coil3.compose.AsyncImage
 import coil3.request.crossfade
@@ -153,6 +157,8 @@ data class PostCardData(
     val viewerReplyDisabled: Boolean = false,
     val viewerEmbeddingDisabled: Boolean = false,
     val formattedTimeAgo: String = formatRelativeTime(timeAgo),
+    /** AT Protocol facets for [text]; empty → regex-detected tokens. */
+    val facets: List<RichTextFacet> = emptyList(),
 ) {
     val uri: String get() = postUri
 }
@@ -261,7 +267,9 @@ fun findHighlightTokens(text: String): List<HighlightToken> {
 }
 
 /**
- * Highlights links, mentions and hashtags in [text]. [highlightStyle] overrides the default
+ * Highlights links, mentions and hashtags in [text] (from [facets] when the record has any,
+ * else the regex scanner) and makes them tappable through [LocalRichTextLinkHandler] unless
+ * [interactive] is false. [highlightStyle] overrides the default
  * accent-colored span, e.g. bubble-ink + underline on sent chat bubbles where the accent
  * color would sit on an accent gradient.
  */
@@ -269,12 +277,18 @@ fun findHighlightTokens(text: String): List<HighlightToken> {
 fun rememberHighlightedPostText(
     text: String,
     highlightStyle: SpanStyle? = null,
+    facets: List<RichTextFacet> = emptyList(),
+    interactive: Boolean = true,
 ): AnnotatedString {
     val accentColor = accentTextColor()
-    return remember(text, accentColor, highlightStyle) {
-        buildHighlightedPostText(
+    val handler = if (interactive) LocalRichTextLinkHandler.current else null
+    val spans = remember(text, facets) { RichTextSpans.build(text, facets) }
+    return remember(text, spans, accentColor, highlightStyle, handler) {
+        buildRichText(
             text = text,
+            spans = spans,
             style = highlightStyle ?: SpanStyle(color = accentColor, fontWeight = FontWeight.Medium),
+            onClick = handler?.let { h -> { target -> h.onLinkClick(target) } },
         )
     }
 }
@@ -284,10 +298,7 @@ internal fun buildHighlightedPostText(
     style: SpanStyle,
 ): AnnotatedString =
     buildAnnotatedString {
-        append(text)
-        for (token in findHighlightTokens(text)) {
-            addStyle(style = style, start = token.start, end = token.end)
-        }
+        append(buildRichText(text, RichTextSpans.fromRegex(text), style, onClick = null))
     }
 
 @Composable
@@ -666,7 +677,7 @@ fun PostCard(
                 // Post body with facet highlighting (@mentions, #hashtags, links)
                 if (post.text.isNotBlank()) {
                     Text(
-                        text = rememberHighlightedPostText(post.text),
+                        text = rememberHighlightedPostText(post.text, facets = post.facets),
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(top = 6.dp),
                     )
@@ -860,6 +871,7 @@ fun FeedPost.toPostCardData(): PostCardData {
         isBookmarked = isBookmarked,
         viewerReplyDisabled = false,
         viewerEmbeddingDisabled = false,
+        facets = facets,
     )
 }
 
@@ -1143,7 +1155,7 @@ private fun ThreadContextRow(
             }
             if (context.text.isNotBlank()) {
                 Text(
-                    text = rememberHighlightedPostText(context.text),
+                    text = rememberHighlightedPostText(context.text, facets = context.facets),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,

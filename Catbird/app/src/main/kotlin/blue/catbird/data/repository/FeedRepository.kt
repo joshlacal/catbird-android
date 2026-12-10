@@ -511,6 +511,7 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
       ) rootPv?.toThreadContext() else null,
       sliceKind = sliceKind,
       isPinned = reason?.toDomainModel() is FeedReason.Pin,
+      facets = parseRecordFacets(pv.record),
     )
   } catch (e: Exception) {
     Timber.e(e, "Failed to map FeedViewPost")
@@ -527,6 +528,7 @@ internal fun AppBskyFeedDefsPostView.toThreadContext(): ThreadContextPost {
     author = author.toDomainModel(),
     text = text,
     indexedAt = indexedAt.value,
+    facets = parseRecordFacets(record),
   )
 }
 

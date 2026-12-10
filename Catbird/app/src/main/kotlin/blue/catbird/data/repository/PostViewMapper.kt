@@ -41,6 +41,7 @@ fun AppBskyFeedDefsPostView.toFeedPost(
             },
             reason = null,
             reply = null,
+            facets = parseRecordFacets(record),
         )
     } catch (e: Exception) {
         if (logErrors) {
