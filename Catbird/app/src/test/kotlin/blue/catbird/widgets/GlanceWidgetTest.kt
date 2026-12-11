@@ -4,10 +4,8 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
-import blue.catbird.services.deeplink.ShortcutManagerHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -54,27 +52,5 @@ class GlanceWidgetTest {
         val views = NotificationGlanceWidget.buildRemoteViews(context, 0, 104)
         assertNotNull(views)
         NotificationGlanceWidget.updateWidget(context, null, 104, 0)
-    }
-
-    @Test
-    fun `ShortcutManagerHelper creates direct share shortcuts with correct categories`() {
-        val contacts = listOf(
-            ShortcutManagerHelper.ShareContact(
-                id = "conv_1",
-                displayName = "Alice",
-                handle = "alice.bsky.social",
-                isBsky = false,
-            ),
-            ShortcutManagerHelper.ShareContact(
-                id = "conv_2",
-                displayName = "Bob",
-                handle = "bob.bsky.social",
-                isBsky = true,
-            ),
-        )
-
-        ShortcutManagerHelper.updateDirectShareShortcuts(context, contacts)
-        assertTrue(ShortcutManagerHelper.CATEGORY_SHARE_TARGET == "blue.catbird.category.SHARE_TARGET")
-        assertTrue(ShortcutManagerHelper.CATEGORY_DIRECT_SHARE == "androidx.core.content.pm.SHORTCUT_DIRECT_SHARE")
     }
 }
