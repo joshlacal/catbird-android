@@ -106,6 +106,8 @@ class VideoMultipartUploadTest {
         var startStatus: HttpStatusCode = HttpStatusCode.OK
         var abortState = "aborted"
         var partFailure: (part: Long, attempt: Int) -> HttpStatusCode? = { _, _ -> null }
+        var finishFailure: (attempt: Int) -> Pair<HttpStatusCode, String?>? = { null }
+        val finishCalls = AtomicInteger()
         var onPartBody: suspend (part: Long, body: OutgoingContent.WriteChannelContent) -> Unit = { _, _ -> }
         val abortSeen = CompletableDeferred<String>()
         var heapProbe: ((Long) -> Unit)? = null
@@ -125,8 +127,24 @@ class VideoMultipartUploadTest {
                 "finishUpload" -> {
                     finishBody = String(request.body.toByteArray())
                     finishAuthorization = request.headers[HttpHeaders.Authorization]
-                    finished = true
-                    scope.ok("""{"completedJobId":"job-1","jobStatus":$JOB}""")
+                    val attempt = finishCalls.getAndIncrement()
+                    val failure = finishFailure(attempt)
+                    if (failure != null) {
+                        val (status, retryAfter) = failure
+                        val headers =
+                            if (retryAfter != null) {
+                                headersOf(
+                                    HttpHeaders.ContentType to listOf("application/json"),
+                                    HttpHeaders.RetryAfter to listOf(retryAfter),
+                                )
+                            } else {
+                                headersOf(HttpHeaders.ContentType, "application/json")
+                            }
+                        scope.respond(errorBody(status), status, headers)
+                    } else {
+                        finished = true
+                        scope.ok("""{"completedJobId":"job-1","jobStatus":$JOB}""")
+                    }
                 }
                 "abortUpload" -> {
                     abortSeen.complete(String(request.body.toByteArray()))
@@ -418,6 +436,51 @@ class VideoMultipartUploadTest {
         assertEquals(3_000L, plan.offset(4))
         assertEquals(1L, plan.size(4))
     }
+
+    @Test
+    fun `transient finish failure backs off honoring retry-after when status remains created`() =
+        runBlocking {
+            val sleeps = Collections.synchronizedList(mutableListOf<Long>())
+            val service =
+                FakeService(partSize = 1_000).apply {
+                    finishFailure = { attempt ->
+                        when (attempt) {
+                            0 -> HttpStatusCode.ServiceUnavailable to "3"
+                            1 -> HttpStatusCode.ServiceUnavailable to null
+                            else -> null
+                        }
+                    }
+                }
+            val status =
+                uploader(service, VideoMultipartConfig(sleep = { sleeps += it }))
+                    .uploadMultipart(source(2_000), "video/mp4", null)
+
+            assertEquals("job-1", status.jobId)
+            assertEquals(3, service.finishCalls.get())
+            assertEquals(listOf(3_000L, 2_000L), sleeps)
+            assertEquals(2, service.parts.size)
+            assertFalse(service.calls.contains("abortUpload"))
+        }
+
+    @Test
+    fun `exhausted transient finish failures back off and surface the transport error`() =
+        runBlocking {
+            val sleeps = Collections.synchronizedList(mutableListOf<Long>())
+            val service =
+                FakeService(partSize = 1_000).apply {
+                    finishFailure = { HttpStatusCode.ServiceUnavailable to null }
+                }
+            try {
+                uploader(service, VideoMultipartConfig(sleep = { sleeps += it }))
+                    .uploadMultipart(source(1_000), "video/mp4", null)
+                fail("expected failure")
+            } catch (e: VideoMultipartTransportException) {
+                assertEquals(503, e.statusCode)
+            }
+            assertEquals(3, service.finishCalls.get())
+            assertEquals(listOf(1_000L, 2_000L), sleeps)
+            assertEquals("""{"jobId":"job-1"}""", withTimeout(5_000) { service.abortSeen.await() })
+        }
 
     @Test
     fun `300 MB upload sends exact parts with bounded heap`() =

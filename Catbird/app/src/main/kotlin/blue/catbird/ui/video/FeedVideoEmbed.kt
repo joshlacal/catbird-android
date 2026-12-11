@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
@@ -77,10 +78,10 @@ fun FeedVideoEmbed(
     createdAt: String? = null,
 ) {
     val context = LocalContext.current
-    // Window container (not whole-screen) height, so split-screen visibility is measured correctly.
-    val windowHeightPx =
-        LocalWindowInfo.current.containerSize.height
-            .toFloat()
+    // Window container (not whole-screen) dimensions, so split-screen visibility is measured correctly.
+    val windowSize = LocalWindowInfo.current.containerSize
+    val windowWidthPx = windowSize.width.toFloat()
+    val windowHeightPx = windowSize.height.toFloat()
 
     val key = remember(postUri, video.playlist) { "$postUri/${video.playlist}" }
     val postDate =
@@ -123,8 +124,14 @@ fun FeedVideoEmbed(
                 .background(Color.Black)
                 .onGloballyPositioned { coords ->
                     val bounds = coords.boundsInWindow()
-                    val fullArea = coords.size.width.toFloat() * coords.size.height
-                    val visibleFraction = if (fullArea > 0f) (bounds.width * bounds.height / fullArea).coerceIn(0f, 1f) else 0f
+                    val visibleFraction =
+                        clippedViewportVisibleFraction(
+                            bounds = bounds,
+                            fullWidthPx = coords.size.width.toFloat(),
+                            fullHeightPx = coords.size.height.toFloat(),
+                            viewportWidthPx = windowWidthPx,
+                            viewportHeightPx = windowHeightPx,
+                        )
                     coordinator.reportVisibility(key, visibleFraction, abs(bounds.center.y - windowHeightPx / 2f), postDate)
                 },
         contentAlignment = Alignment.Center,
@@ -441,4 +448,22 @@ fun FeedVideoEmbed(
             onDismiss = { showFullscreen = false },
         )
     }
+}
+
+internal fun clippedViewportVisibleFraction(
+    bounds: Rect,
+    fullWidthPx: Float,
+    fullHeightPx: Float,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+): Float {
+    val fullArea = fullWidthPx * fullHeightPx
+    if (fullArea <= 0f || viewportWidthPx <= 0f || viewportHeightPx <= 0f) return 0f
+    val clippedLeft = bounds.left.coerceIn(0f, viewportWidthPx)
+    val clippedTop = bounds.top.coerceIn(0f, viewportHeightPx)
+    val clippedRight = bounds.right.coerceIn(0f, viewportWidthPx)
+    val clippedBottom = bounds.bottom.coerceIn(0f, viewportHeightPx)
+    val visibleWidth = (clippedRight - clippedLeft).coerceAtLeast(0f)
+    val visibleHeight = (clippedBottom - clippedTop).coerceAtLeast(0f)
+    return ((visibleWidth * visibleHeight) / fullArea).coerceIn(0f, 1f)
 }
