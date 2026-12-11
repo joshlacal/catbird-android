@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.domain.model.DraftPost
@@ -1042,7 +1044,7 @@ class PostingService
             }
 
         private fun readCaptionBytes(caption: VideoCaption): ByteArray {
-            val uri = Uri.parse(caption.vttUri)
+            val uri = caption.vttUri.toUri()
             val bytes =
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     VideoCaptionRules.readCapped(input)
@@ -1109,7 +1111,7 @@ class PostingService
             val bitmap = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOptions) ?: return rawBytes
             val scaled =
                 if (bitmap.width != targetWidth || bitmap.height != targetHeight) {
-                    Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+                    bitmap.scale(targetWidth, targetHeight)
                 } else {
                     bitmap
                 }

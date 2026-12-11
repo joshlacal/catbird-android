@@ -1,5 +1,6 @@
 package blue.catbird.mls
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
@@ -392,6 +393,9 @@ class AndroidKeyStoreBridge private constructor(
         fun allKeys(): Set<String>
     }
 
+    // SharedPreferences.edit(commit = true) KTX discards commit()'s Boolean result,
+    // which this fail-closed store must inspect to throw MlsException.StorageFailed on failure.
+    @SuppressLint("UseKtx")
     private class SharedPrefsStore(
         private val prefs: SharedPreferences,
     ) : KeyValueStore {

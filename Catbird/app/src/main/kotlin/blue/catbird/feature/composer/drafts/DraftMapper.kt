@@ -110,7 +110,7 @@ object DraftMapper {
     internal fun captionDraftContent(vttUri: String): String {
         val text =
             runCatching {
-                val uri = Uri.parse(vttUri)
+                val uri = vttUri.toUri()
                 val path = uri.path
                 if (uri.scheme != "file" || path == null) return@runCatching null
                 val file = File(path)
@@ -146,7 +146,7 @@ object DraftMapper {
                         val items =
                             post.images.map { img ->
                                 val refPath = img.localRefPath ?: "image:${UUID.randomUUID()}"
-                                mediaMap[refPath] = Uri.parse(img.uri)
+                                mediaMap[refPath] = img.uri.toUri()
                                 AppBskyDraftDefsDraftEmbedGalleryItemsDraftEmbedGalleryItemsUnion.DraftEmbedImage(
                                     AppBskyDraftDefsDraftEmbedImage(
                                         localRef = AppBskyDraftDefsDraftEmbedLocalRef(path = refPath),
@@ -163,7 +163,7 @@ object DraftMapper {
                 val embedVideos =
                     if (post.video != null) {
                         val refPath = post.videoLocalRefPath ?: "video:${UUID.randomUUID()}"
-                        mediaMap[refPath] = Uri.parse(post.video.uri)
+                        mediaMap[refPath] = post.video.uri.toUri()
                         listOf(
                             AppBskyDraftDefsDraftEmbedVideo(
                                 localRef = AppBskyDraftDefsDraftEmbedLocalRef(path = refPath),
