@@ -1,7 +1,6 @@
 package blue.catbird.feature.starterpacks
 
 import android.content.Intent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,14 +54,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,11 +72,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ReportSubject
-import blue.catbird.domain.model.StarterPack
 import blue.catbird.domain.model.StarterPackFeed
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
-import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CollectionDetailHeaderCard
+import blue.catbird.ui.components.CollectionMemberCard
+import blue.catbird.ui.components.DetailErrorState
+import blue.catbird.ui.components.DetailLoadingState
+import blue.catbird.ui.components.DetailPillTabRow
+import blue.catbird.ui.components.LazyListLoadMoreEffect
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.util.starterPackShareUrl
@@ -230,32 +231,13 @@ fun StarterPackScreen(
         ) {
             when (val state = uiState) {
                 is StarterPackUiState.Loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                    DetailLoadingState()
                 }
                 is StarterPackUiState.Error -> {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = state.message,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(onClick = { viewModel.loadPack() }) {
-                            Text("Retry")
-                        }
-                    }
+                    DetailErrorState(
+                        message = state.message,
+                        onRetry = { viewModel.loadPack() },
+                    )
                 }
                 is StarterPackUiState.InvalidOwnPack -> {
                     InvalidOwnPackContent(
@@ -359,97 +341,124 @@ private fun StarterPackContent(
     val membersListState = rememberLazyListState()
     val postsListState = rememberLazyListState()
 
-    val shouldLoadMoreMembers by remember {
-        derivedStateOf {
-            val total = membersListState.layoutInfo.totalItemsCount
-            val last =
-                membersListState.layoutInfo.visibleItemsInfo
-                    .lastOrNull()
-                    ?.index ?: 0
-            total > 0 && last >= total - 5
-        }
-    }
-    LaunchedEffect(shouldLoadMoreMembers) {
-        if (shouldLoadMoreMembers) onLoadMoreMembers()
-    }
-
-    val shouldLoadMorePosts by remember {
-        derivedStateOf {
-            val total = postsListState.layoutInfo.totalItemsCount
-            val last =
-                postsListState.layoutInfo.visibleItemsInfo
-                    .lastOrNull()
-                    ?.index ?: 0
-            total > 0 && last >= total - 5
-        }
-    }
-    LaunchedEffect(shouldLoadMorePosts) {
-        if (shouldLoadMorePosts) onLoadMorePosts()
-    }
+    LazyListLoadMoreEffect(listState = membersListState, onLoadMore = onLoadMoreMembers)
+    LazyListLoadMoreEffect(listState = postsListState, onLoadMore = onLoadMorePosts)
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Header
-        StarterPackHeader(
-            pack = state.pack,
-            isOwner = state.isOwner,
-            isFollowingAll = state.isFollowingAll,
-            onFollowAll = onFollowAll,
-            onOpenShare = onOpenShare,
+        CollectionDetailHeaderCard(
+            title = state.pack.name,
+            creatorHandle = state.pack.creator.handle,
             onCreatorClick = { onNavigateToProfile(state.pack.creator.did) },
-        )
+            leadingBadge = {
+                Surface(
+                    modifier = Modifier.size(56.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.padding(14.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            },
+            cornerRadius = 24.dp,
+            headerRowVerticalAlignment = Alignment.CenterVertically,
+            badgeSpacing = 12.dp,
+            titleMaxLines = 2,
+            titleOverflow = TextOverflow.Ellipsis,
+            footerContent = {
+                if (!state.pack.description.isNullOrBlank()) {
+                    Text(
+                        text = rememberHighlightedPostText(state.pack.description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
-        // M3 Expressive Pill Tabs
-        if (state.tabs.size > 1) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.tabs.forEach { tab ->
-                    val isSelected = state.selectedTab == tab
-                    val label =
-                        when (tab) {
-                            StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
-                            StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
-                            StarterPackTab.POSTS -> "Posts"
-                        }
+                // Trending / joined count row when >= 25
+                if (state.pack.joinedAllTimeCount >= 25) {
                     Surface(
-                        shape = CircleShape,
-                        color =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .clip(CircleShape)
-                                .clickable { onSelectTab(tab) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp),
+                            )
                             Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                text = "${state.pack.joinedAllTimeCount} people have joined Bluesky via this starter pack!",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
                 }
-            }
+
+                // Primary action button
+                if (state.isOwner) {
+                    Button(
+                        onClick = onOpenShare,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Share Starter Pack", fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Button(
+                        onClick = onFollowAll,
+                        enabled = !state.isFollowingAll,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (state.isFollowingAll) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        } else {
+                            Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text("Follow All", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+        )
+
+        // M3 Expressive Pill Tabs
+        if (state.tabs.size > 1) {
+            DetailPillTabRow(
+                tabs =
+                    state.tabs.map { tab ->
+                        val label =
+                            when (tab) {
+                                StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
+                                StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
+                                StarterPackTab.POSTS -> "Posts"
+                            }
+                        tab to label
+                    },
+                selectedTab = state.selectedTab,
+                onSelectTab = onSelectTab,
+                tabHorizontalPadding = 10.dp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
         PullToRefreshBox(
@@ -466,17 +475,39 @@ private fun StarterPackContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(state.members, key = { it.did }) { member ->
-                            MemberRow(
+                            // No follow control for yourself or accounts you block / are blocked by.
+                            val canToggleFollow = member.did != state.viewerDid && !member.isBlocked
+                            val followPending = member.did in state.pendingFollowDids
+                            CollectionMemberCard(
                                 member = member,
                                 onClick = { onNavigateToProfile(member.did) },
-                                // No follow control for yourself or accounts you block / are blocked by.
-                                onToggleFollow =
-                                    if (member.did != state.viewerDid && !member.isBlocked) {
-                                        { onToggleFollowMember(member) }
+                                contentPadding = 14.dp,
+                                trailingContent =
+                                    if (canToggleFollow) {
+                                        {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            val name = member.displayName ?: member.handle
+                                            if (member.isFollowing) {
+                                                FilledTonalButton(
+                                                    onClick = { onToggleFollowMember(member) },
+                                                    enabled = !followPending,
+                                                    modifier = Modifier.semantics { contentDescription = "Unfollow $name" },
+                                                ) {
+                                                    Text("Following", style = MaterialTheme.typography.labelLarge)
+                                                }
+                                            } else {
+                                                Button(
+                                                    onClick = { onToggleFollowMember(member) },
+                                                    enabled = !followPending,
+                                                    modifier = Modifier.semantics { contentDescription = "Follow $name" },
+                                                ) {
+                                                    Text("Follow", style = MaterialTheme.typography.labelLarge)
+                                                }
+                                            }
+                                        }
                                     } else {
                                         null
                                     },
-                                followPending = member.did in state.pendingFollowDids,
                             )
                         }
                     }
@@ -525,209 +556,6 @@ private fun StarterPackContent(
                                 )
                             }
                         }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StarterPackHeader(
-    pack: StarterPack,
-    isOwner: Boolean,
-    isFollowingAll: Boolean,
-    onFollowAll: () -> Unit,
-    onOpenShare: () -> Unit,
-    onCreatorClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.padding(14.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = pack.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "by @${pack.creator.handle}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(onClick = onCreatorClick),
-                    )
-                }
-            }
-
-            if (!pack.description.isNullOrBlank()) {
-                Text(
-                    text = rememberHighlightedPostText(pack.description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // Trending / joined count row when >= 25
-            if (pack.joinedAllTimeCount >= 25) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "${pack.joinedAllTimeCount} people have joined Bluesky via this starter pack!",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
-
-            // Primary action button
-            if (isOwner) {
-                Button(
-                    onClick = onOpenShare,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Share Starter Pack", fontWeight = FontWeight.SemiBold)
-                }
-            } else {
-                Button(
-                    onClick = onFollowAll,
-                    enabled = !isFollowingAll,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (isFollowingAll) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    } else {
-                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text("Follow All", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MemberRow(
-    member: ListMember,
-    onClick: () -> Unit,
-    onToggleFollow: (() -> Unit)?,
-    followPending: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AvatarImage(
-                avatarUrl = member.avatarUrl,
-                displayName = member.displayName ?: member.handle,
-                contentDescription = member.displayName ?: member.handle,
-                size = 44.dp,
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = member.displayName ?: member.handle,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "@${member.handle}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (onToggleFollow != null) {
-                Spacer(modifier = Modifier.width(8.dp))
-                val name = member.displayName ?: member.handle
-                if (member.isFollowing) {
-                    FilledTonalButton(
-                        onClick = onToggleFollow,
-                        enabled = !followPending,
-                        modifier = Modifier.semantics { contentDescription = "Unfollow $name" },
-                    ) {
-                        Text("Following", style = MaterialTheme.typography.labelLarge)
-                    }
-                } else {
-                    Button(
-                        onClick = onToggleFollow,
-                        enabled = !followPending,
-                        modifier = Modifier.semantics { contentDescription = "Follow $name" },
-                    ) {
-                        Text("Follow", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
