@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -88,6 +89,7 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.components.rememberHighlightedPostText
 import coil3.compose.AsyncImage
 
@@ -569,51 +571,12 @@ private fun CurateListContent(
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(list = state.list, onCreatorClick = { onNavigateToProfile(state.list.creator.did) })
 
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                ListDetailTab.POSTS to "Posts",
-                ListDetailTab.PEOPLE to "People (${state.list.memberCount})",
-            ).forEach { (tab, label) ->
-                val isSelected = state.selectedTab == tab
-                Surface(
-                    shape = CircleShape,
-                    color =
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .clickable { onSelectTab(tab) },
-                ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color =
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                        )
-                    }
-                }
-            }
-        }
+        SectionTabs(
+            tabs = ListDetailTab.entries,
+            selected = state.selectedTab,
+            label = { tab -> if (tab == ListDetailTab.POSTS) "Posts" else "People (${state.list.memberCount})" },
+            onSelect = onSelectTab,
+        )
 
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
@@ -647,7 +610,12 @@ private fun CurateListContent(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = if (state.isOwner) "Add people to your list to see posts in this feed." else "This list has no posts yet.",
+                                        text =
+                                            if (state.isOwner) {
+                                                "Add people to your list to see posts in this feed."
+                                            } else {
+                                                "This list has no posts yet."
+                                            },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -798,7 +766,7 @@ private fun ModListAboutContent(
 }
 
 @Composable
-private fun ListHeader(
+internal fun ListHeader(
     list: AppList,
     onCreatorClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -865,12 +833,16 @@ private fun ListHeader(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    text = "by @${list.creator.handle}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(onClick = onCreatorClick),
-                )
+                Box(
+                    modifier = Modifier.clickable(onClick = onCreatorClick).widthIn(min = 48.dp).heightIn(min = 48.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = "by @${list.creator.handle}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (!list.description.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(

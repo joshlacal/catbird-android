@@ -37,6 +37,21 @@ object AppDatabaseConverters {
         }
     }
 
+    internal fun encodeModeration(data: FeedModerationMetadata): String = json.encodeToString(data)
+
+    internal fun decodeModeration(
+        raw: String,
+        uri: String,
+        indexedAt: String,
+    ): FeedModerationMetadata {
+        // Earlier caches stored just label names. Those still honor global moderation preferences.
+        if (raw.trimStart().startsWith("[")) {
+            val labels = json.decodeFromString<List<String>>(raw).map { LabelValue(value = it, src = "", uri = uri, cts = indexedAt) }
+            return FeedModerationMetadata(labels = labels)
+        }
+        return json.decodeFromString<FeedModerationMetadata>(raw)
+    }
+
     @TypeConverter
     @JvmStatic
     fun fromTimestamp(value: Long?): Date? {
@@ -211,6 +226,15 @@ internal sealed class FeedEmbedDto {
     ) : FeedEmbedDto()
 
     @Serializable
+    @SerialName("linked_record")
+    data class LinkedRecord(
+        val label: String,
+        val title: String,
+        val url: String,
+        val media: FeedEmbedDto? = null,
+    ) : FeedEmbedDto()
+
+    @Serializable
     @SerialName("record")
     data class Record(
         val post: QuotePostDto,
@@ -309,6 +333,9 @@ internal data class ThreadContextPostDto(
     val text: String,
     val indexedAt: String,
     val facets: List<RichTextFacetDto> = emptyList(),
+    val moderation: FeedModerationMetadata = FeedModerationMetadata(),
+    val viewerReplyDisabled: Boolean = false,
+    val viewerEmbeddingDisabled: Boolean = false,
 )
 
 /** [kind] is `mention` / `link` / `tag`; [value] the DID, URI or tag. */
@@ -419,6 +446,7 @@ internal fun FeedEmbed.toDto(): FeedEmbedDto =
     when (this) {
         is FeedEmbed.Images -> FeedEmbedDto.Images(images.map { it.toDto() })
         is FeedEmbed.External -> FeedEmbedDto.External(link.toDto())
+        is FeedEmbed.LinkedRecord -> FeedEmbedDto.LinkedRecord(label, title, url, media?.toDto())
         is FeedEmbed.Record -> FeedEmbedDto.Record(post.toDto())
         is FeedEmbed.RecordWithMedia -> FeedEmbedDto.RecordWithMedia(post.toDto(), media.toDto())
         is FeedEmbed.Video ->
@@ -437,6 +465,7 @@ internal fun FeedEmbedDto.toDomain(): FeedEmbed =
     when (this) {
         is FeedEmbedDto.Images -> FeedEmbed.Images(images.map { it.toDomain() })
         is FeedEmbedDto.External -> FeedEmbed.External(link.toDomain())
+        is FeedEmbedDto.LinkedRecord -> FeedEmbed.LinkedRecord(label, title, url, media?.toDomain())
         is FeedEmbedDto.Record -> FeedEmbed.Record(post.toDomain())
         is FeedEmbedDto.RecordWithMedia -> FeedEmbed.RecordWithMedia(post.toDomain(), media.toDomain())
         is FeedEmbedDto.Video ->
@@ -485,7 +514,10 @@ internal fun ThreadContextPost.toDto() =
         author = author.toDto(),
         text = text,
         indexedAt = indexedAt,
+        viewerReplyDisabled = viewerReplyDisabled,
+        viewerEmbeddingDisabled = viewerEmbeddingDisabled,
         facets = facets.map { it.toDto() },
+        moderation = moderation,
     )
 
 internal fun ThreadContextPostDto.toDomain() =
@@ -495,5 +527,8 @@ internal fun ThreadContextPostDto.toDomain() =
         author = author.toDomain(),
         text = text,
         indexedAt = indexedAt,
+        viewerReplyDisabled = viewerReplyDisabled,
+        viewerEmbeddingDisabled = viewerEmbeddingDisabled,
         facets = facets.mapNotNull { it.toDomain() },
+        moderation = moderation,
     )

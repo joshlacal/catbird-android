@@ -1,0 +1,33 @@
+{
+  "$type": "blue.catbird.labyrinth.mailboxKeys",
+  "current": {
+    "epochNumber": 0,
+    "authPubkey": {
+      "$bytes": "ME4FQzu5+ypqZkhAmbTnIHYI1Nn7UnjiNyCsT6JGEHc"
+    },
+    "encryptionPubkey": {
+      "$bytes": "jhimttgyy1dfxz7tXK+Sp+xSXG72jS8+wnCDCC4rMSLYtEVH4Mg2d2NS2MqHzGksO4PkZAtYecXDgIXBN3890zbr6x95tx/aYFY165rdIGiT0CosNWRENGTaAEU2+sSxmqG2QFP/mxsmqA0YsgK6c1vPgG9IswAQKZUSS2zTiVo2oT4eG8pfxAF1kAywYyGS62K8xKGRaCaIUAzj6gxV0n03V6XHIC9wcr71129LKQIJIRB9GpbCXGDRGEUYW5g8uBVzbKq3Arp0WJQrslkE42m46DfvEom7M3Oc+LzGiLEBCyTjMJA4hHHNxrc8FUhLKgt4upVbRq4NY1KhusvJlxYOZnbsFhFUdWbMFs1IUl6E8wXPQyK4pH7l1EACV88YMwA7xsnicLZRhSY4dS9QMgmB+DvaBaFlNUn8Fw9PqR1y9h0N9riwK5Z1srSgvHa4SgfacqTpRhoY5yJMgWgsQ2mOBGu8R4gtsW53m3afxnkuiku1JLTGZsj7QmbGegPPJjPTF5DdhYyOYiy3eL1c8xLsfKHjocuOIhgxV0j1qRe8VRJzkKIHAo41cC4WEU3kUWgrKFmtdhWvLCwSLKul9mZaA7PaNnqzF1o0jJDpN7iYNhukpxGWiKNN4Uc3Z8nHAqCmsziM56vPnDINF3/JCG0q+UCq8pHcBw/NwbJ8qw4N0a428pKBZAiwdLYf+VI/dicKE6Z690t4s0G/lMw916mX2aEw5M/bspt9EgXMN8+VA1E7tneFHEBpZmYwQgg/jDFU5357wJN/5Zg8ohrj2ptU+CeuDA/dyHHw1lm7w8dZUkuC8jHMeDoa8JzQRDyDwmfUiAiUeRGuQbZPBgX2uje+Qm/wrG1GO3OHxlSMCm8BAVBIxCeNawLYDIA8ob9khwVyZZ2sQMDqGQB2SLjMdzlQ505IpMeahJD1qJmr2nxWCzKgOxUjbDZT2BxdCn7z15b1aM6Xg0Ve+jv/IEF8vKDtdSN1YjYS6cWTm4Yf24MNZR/S9x3FwIcv6SSvy8OyNA6uiTk8FAfbK0qTdqHKfIEi+1yf1lsIDIOthF7nNxcMOZahWc6bK8FtWEajxlbdV4aIyJcTa1CYUp/RMAt/CBqhC0f/lZ+JWnKY1KhjsMKZEUR4YGwZVAZ1aYAs6Jeu2GGlyh7MjCfwE8RRR8s88TeYkSQeUK/yecmpEK7DYF90TAqhkLz59R0GgBPt+3tCXFSJ4J3nQ7t5RME5nFrjpFKWNgU9gEL/bFNHU6p6UqThMZkNNM7OUZQyscEGp7uZp8QwVhkYcFKfapktaxHdK6KRQrbhZWCDKKjfpheOKGOxt0aORHyzJ8kIA68qWCAJrC9qbFOOIWDiJrZJ9QcZ4hN/Ehl6ulkmupmPSVqKSHDR4WrpWh3unKZ8F5JWp7+U4J22lm4xS50/2skocmjTZz9IDG51V0jL9R0PowSHMImytYwzNF7cKSvcM4XX+4Mg2iklhsgB5Vt6E6TZ6jZkyLKK1hXR0ZpZI0ZIVHP39UCN2wIFuyO9EaioiYImc8uomz+LkVO76V+FuRt32ShQ0UPVMFJxhJk7TA3QKhFKhQVYNMt8LkjsDy7jTPnUxXkg47T6XiqNagwe2ArXovriqw"
+    },
+    "signingPubkey": {
+      "$bytes": "5d26vP/4gcyqADvRm5MvF2hGo6fNmH5wxUE2YGcUgwc"
+    },
+    "membersHash": {
+      "$bytes": "UhRK+E9nXulwSDGBEquBf9Tb9nEo4i91YIr5pMQFkbw"
+    },
+    "epochHead": {
+      "$bytes": "S5HxqwOG65xzUg8XW6teT2s6RjAy5ExhkeiNXtsTT8g"
+    },
+    "selfSig": {
+      "$bytes": "h7T+pOB2hVrNvD3UqfVVzkOi2SA1zTOZbG1Hv4pteToo6tnqZpWwnJfEwMiDWVXAruUmikvShRAkPDtfZM3HCQ"
+    },
+    "attestation": {
+      "transportPubkey": {
+        "$bytes": "bHd2WwfE9ChBInv5mLgSjH1bTXy6KXIy0mZbzgfsOSU"
+      },
+      "sig": {
+        "$bytes": "5YyIkQui2wyFz4ThJWgE9we1YMT88JlhF1nZV6TpeVT6ufA/8JdguV6o5BqkVNIjQR13Xm1vqY6dKBwG7c23CA"
+      }
+    }
+  },
+  "updatedAt": "2026-11-07T12:00:00.000Z"
+}

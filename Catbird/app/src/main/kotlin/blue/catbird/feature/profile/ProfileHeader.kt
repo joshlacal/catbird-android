@@ -338,7 +338,7 @@ fun ProfileHeader(
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 when {
                     isMe -> {
@@ -571,13 +571,14 @@ fun ProfileHeader(
             if (!hideDetails) {
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Surface(
                         onClick = onFollowersClick,
+                        modifier = Modifier.heightIn(min = 48.dp),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
@@ -601,6 +602,7 @@ fun ProfileHeader(
 
                     Surface(
                         onClick = onFollowingClick,
+                        modifier = Modifier.heightIn(min = 48.dp),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
@@ -623,6 +625,7 @@ fun ProfileHeader(
                     }
 
                     Surface(
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {

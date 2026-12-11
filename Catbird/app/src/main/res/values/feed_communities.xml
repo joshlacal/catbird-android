@@ -1,0 +1,17 @@
+<resources>
+    <string name="communities_browse">Browse communities</string>
+    <string name="communities_title">Communities</string>
+    <string name="communities_search">Search communities</string>
+    <string name="communities_members">Members</string>
+    <string name="communities_posts">Sample posts</string>
+    <string name="communities_related">Related communities</string>
+    <string name="communities_more">More communities</string>
+    <string name="communities_more_members">More members</string>
+    <string name="communities_empty">No communities found</string>
+    <string name="communities_retry">Try again</string>
+    <string name="communities_back">Back</string>
+    <string name="communities_signed_out">Sign in to browse communities.</string>
+    <string name="communities_denied">Your account cannot access this catalog.</string>
+    <string name="communities_unavailable">This catalog or community is unavailable.</string>
+    <string name="communities_error">Couldn’t load the community catalog. Check your connection and try again.</string>
+</resources>

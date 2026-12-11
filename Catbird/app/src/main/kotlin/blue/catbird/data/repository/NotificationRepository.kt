@@ -27,10 +27,10 @@ import blue.catbird.petrel.generated.listNotifications
 import blue.catbird.petrel.generated.updateSeen
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationEngine
-import blue.catbird.services.moderation.ModerationSubjectPost
 import blue.catbird.services.moderation.ModerationSubjectProfile
 import blue.catbird.services.moderation.MutedWordMatcher
 import blue.catbird.services.moderation.ViewerRelation
+import blue.catbird.services.moderation.toModerationSubject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
@@ -80,7 +80,7 @@ class NotificationRepositoryImpl
                         AppBskyFeedGetPostsParameters(uris = chunk.map { ATProtocolURI(it) }),
                     ).data
                     ?.posts
-                    ?.mapNotNull { postView -> postView.toFeedPost()?.let { postView.uri.value to it } }
+                    ?.mapNotNull { postView -> postView.toFeedPost(includeAuthorModeration = true)?.let { postView.uri.value to it } }
                     ?.toMap()
             }
 
@@ -352,14 +352,7 @@ class NotificationRepositoryImpl
                 if (hydratedPost != null &&
                     (item.type == NotificationType.REPLY || item.type == NotificationType.MENTION || item.type == NotificationType.QUOTE)
                 ) {
-                    val postSubject =
-                        ModerationSubjectPost(
-                            uri = hydratedPost.uri,
-                            authorDid = hydratedPost.author.did,
-                            text = hydratedPost.text,
-                            labels = emptyList(),
-                        )
-                    val decision = moderationEngine.moderatePost(postSubject)
+                    val decision = moderationEngine.moderatePost(hydratedPost.toModerationSubject())
                     if (decision.ui(ModerationContext.CONTENT_LIST).filter) {
                         return@mapNotNull null
                     }

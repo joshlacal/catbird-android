@@ -57,7 +57,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,12 +113,12 @@ fun EncryptedDevicesAndBackupHub(
 ) {
     val context = LocalContext.current
     val deviceState by deviceViewModel.uiState.collectAsStateWithLifecycle()
-    val mlsEnabled by labyrinthViewModel.mlsEnabled.collectAsState()
-    val spacesStatus by labyrinthViewModel.spacesStatus.collectAsState()
-    val backupStatus by labyrinthViewModel.backupStatus.collectAsState()
-    val ownDevices by labyrinthViewModel.ownDevices.collectAsState()
-    val feedback by labyrinthViewModel.feedback.collectAsState()
-    val labyrinthRecoveryNotice by labyrinthViewModel.pendingRecoveryNotice.collectAsState()
+    val mlsEnabled by labyrinthViewModel.mlsEnabled.collectAsStateWithLifecycle()
+    val spacesStatus by labyrinthViewModel.spacesStatus.collectAsStateWithLifecycle()
+    val backupStatus by labyrinthViewModel.backupStatus.collectAsStateWithLifecycle()
+    val ownDevices by labyrinthViewModel.ownDevices.collectAsStateWithLifecycle()
+    val feedback by labyrinthViewModel.feedback.collectAsStateWithLifecycle()
+    val labyrinthRecoveryNotice by labyrinthViewModel.pendingRecoveryNotice.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     var pairingRole by rememberSaveable { mutableStateOf(PairingRole.TRUSTED_DEVICE) }

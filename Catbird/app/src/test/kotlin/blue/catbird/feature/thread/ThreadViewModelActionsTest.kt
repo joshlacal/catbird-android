@@ -187,6 +187,8 @@ class ThreadViewModelActionsTest {
             sessionManager = sessionManager,
             translationService = translationService,
             applicationScope = applicationScope,
+            moderationEngine = mockk(relaxed = true),
+            defaultDispatcher = testDispatcher,
         )
     }
 
@@ -437,6 +439,8 @@ class ThreadViewModelActionsTest {
                     sessionManager = sessionManager,
                     translationService = translationService,
                     applicationScope = appScope,
+                    moderationEngine = mockk(relaxed = true),
+                    defaultDispatcher = testDispatcher,
                 )
             val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
             advanceUntilIdle()

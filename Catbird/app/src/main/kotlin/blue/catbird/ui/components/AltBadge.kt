@@ -12,7 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -30,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import blue.catbird.theme.LocalAccessibilityPreferences
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
 fun AltBadge(
@@ -42,26 +42,27 @@ fun AltBadge(
     var showDialog by remember { mutableStateOf(false) }
 
     Box(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clickable(
-                role = Role.Button,
-                onClickLabel = "View image description",
-            ) { showDialog = true }
-            .semantics {
-                role = Role.Button
-                contentDescription = "View image description"
-            },
+        modifier =
+            modifier
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "View image description",
+                ) { showDialog = true }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "View image description"
+                }.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color.Black.copy(alpha = 0.7f))
-                .padding(
-                    horizontal = if (large) 6.dp else 4.dp,
-                    vertical = if (large) 4.dp else 2.dp,
-                ),
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black)
+                    .padding(
+                        horizontal = if (large) 6.dp else 4.dp,
+                        vertical = if (large) 4.dp else 2.dp,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -102,13 +103,14 @@ fun GifBadge(
     large: Boolean = LocalAccessibilityPreferences.current.largeAltBadgeEnabled,
 ) {
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color.Black.copy(alpha = 0.7f))
-            .padding(
-                horizontal = if (large) 6.dp else 4.dp,
-                vertical = if (large) 4.dp else 2.dp,
-            ),
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.Black)
+                .padding(
+                    horizontal = if (large) 6.dp else 4.dp,
+                    vertical = if (large) 4.dp else 2.dp,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Text(

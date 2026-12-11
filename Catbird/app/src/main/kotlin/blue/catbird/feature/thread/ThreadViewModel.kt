@@ -14,6 +14,7 @@ import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.data.repository.ThreadgateRepository
 import blue.catbird.data.repository.toFeedPost
 import blue.catbird.di.ApplicationScope
+import blue.catbird.di.DefaultDispatcher
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedPost
@@ -21,11 +22,14 @@ import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.services.moderation.ModerationEngine
+import blue.catbird.services.moderation.PostModeration
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.ui.components.PostActionFeedback
 import blue.catbird.util.combine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,6 +39,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -50,6 +56,7 @@ import kotlinx.coroutines.flow.combine as stdCombine
 data class ThreadUiState(
     val displayItems: List<ThreadDisplayItem> = emptyList(),
     val rawItems: List<ThreadItemV2> = emptyList(),
+    val moderationByUri: Map<String, PostModeration> = emptyMap(),
     val collapsedBranchUris: Set<String> = emptySet(),
     val hasOtherReplies: Boolean = false,
     val otherItemsVisible: Boolean = false,
@@ -79,6 +86,8 @@ class ThreadViewModel
         private val sessionManager: SessionManager,
         val translationService: TranslationService,
         @ApplicationScope private val applicationScope: CoroutineScope,
+        private val moderationEngine: ModerationEngine,
+        @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     ) : ViewModel() {
         private val _postUri =
             MutableStateFlow(
@@ -216,18 +225,37 @@ class ThreadViewModel
             return items.minByOrNull { it.depth }?.uri ?: fallbackUri
         }
 
-        val uiState: StateFlow<ThreadUiState> =
+        private data class ModeratedThread(
+            val items: List<ThreadItemV2>,
+            val other: OtherRepliesState,
+            val hiddenPosts: Set<String>,
+            val decisions: Map<String, PostModeration>,
+        )
+
+        private val moderatedThread =
             combine(
                 _rawThreadItems,
-                hiddenPosts,
+                otherRepliesState,
+                preferencesRepository.preferences.map { it.moderationPrefs }.distinctUntilChanged(),
+            ) { raw, other, prefs ->
+                val decisions = mutableMapOf<String, PostModeration>()
+                val items = moderationEngine.moderateThreadItems(raw, decisions)
+                val otherItems = moderationEngine.moderateThreadItems(other.serverItems, decisions)
+                ModeratedThread(items, other.copy(serverItems = otherItems), prefs.hiddenPosts, decisions)
+            }.flowOn(defaultDispatcher)
+
+        val uiState: StateFlow<ThreadUiState> =
+            combine(
+                moderatedThread,
                 threadgateRepository.locallyHiddenReplies,
                 postShadowManager.revision,
-                otherRepliesState,
                 view,
                 _collapsedBranchUris,
                 loadingErrorState,
                 _postUri,
-            ) { items, hiddenPostUris, localHidden, _, otherState, currentView, collapsedBranches, loadErr, currentUri ->
+            ) { moderated, localHidden, _, currentView, collapsedBranches, loadErr, currentUri ->
+                val items = moderated.items
+                val otherState = moderated.other
                 val viewerDid = sessionManager.getSession()?.did
                 val resolvedRootUri = resolveThreadRootUri(items, currentUri)
                 // Server-flagged threadgate hides count as hidden even before any local toggle.
@@ -242,7 +270,7 @@ class ThreadViewModel
                         items = items,
                         view = currentView,
                         viewerDid = viewerDid,
-                        hiddenPostUris = hiddenPostUris,
+                        hiddenPostUris = moderated.hiddenPosts,
                         threadgateHiddenReplies = localHiddenForRoot,
                         otherItemsVisible = otherState.visible,
                         hasServerOtherReplies = otherState.hasServer,
@@ -251,6 +279,7 @@ class ThreadViewModel
                     )
                 ThreadUiState(
                     displayItems = display,
+                    moderationByUri = moderated.decisions,
                     rawItems = items,
                     collapsedBranchUris = collapsedBranches,
                     hasOtherReplies = otherState.hasServer,

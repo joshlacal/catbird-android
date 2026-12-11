@@ -5,6 +5,7 @@ import blue.catbird.domain.model.RichTextFacet
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -19,6 +20,12 @@ private const val FACET_TAG = "app.bsky.richtext.facet#tag"
  * Malformed entries and unsupported features are skipped.
  */
 fun parseRecordFacets(record: JsonElement?): List<RichTextFacet> = parseFacetArray((record as? JsonObject)?.get("facets"))
+
+/** Auxiliary post tags may be present without a corresponding visible rich-text facet. */
+internal fun parseRecordTags(record: JsonElement?): List<String> =
+    ((record as? JsonObject)?.get("tags") as? JsonArray).orEmpty().mapNotNull {
+        (it as? JsonPrimitive)?.takeIf { tag -> tag.isString }?.contentOrNull
+    }
 
 fun parseFacetArray(facets: JsonElement?): List<RichTextFacet> {
     val array = facets as? JsonArray ?: return emptyList()

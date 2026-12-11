@@ -14,7 +14,7 @@
       "canonicalPath": "../Petrel",
       "gradleSubprojectPath": "kotlin",
       "gradleProperty": "petrelKotlinDir",
-      "revision": "423534bacbb420da7a1d9c82734b68222227680e",
+      "revision": "16b7f05beb6f86756d9c941ffc46fa5ed73ee003",
       "requiredFor": ["compile", "jvm-tests", "native-tests", "release"]
     },
     "PetrelCatbird": {

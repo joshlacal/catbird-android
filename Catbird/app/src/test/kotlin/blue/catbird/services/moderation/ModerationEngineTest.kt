@@ -4,11 +4,11 @@ import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.BskyPreferences
-import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.data.prefs.model.ModerationPrefs
 import blue.catbird.data.prefs.model.MutedWord
 import blue.catbird.data.prefs.model.MutedWordTarget
 import blue.catbird.data.prefs.model.PreferencesMapper
+import blue.catbird.domain.model.toDomainModel
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.core.types.URI
@@ -16,16 +16,11 @@ import blue.catbird.petrel.generated.ComAtprotoLabelDefsLabel
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 class ModerationEngineTest {
-
     private val labelerDefs = mockk<LabelerDefinitionsRepository>(relaxed = true)
     private val preferencesRepository = mockk<PreferencesRepository>(relaxed = true)
     private val authRepository = mockk<AuthRepository>(relaxed = true)
@@ -46,31 +41,35 @@ class ModerationEngineTest {
 
     @Test
     fun adult_content_off_forces_hide_on_adult_labels() {
-        val prefs = PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(
-            moderationPrefs = ModerationPrefs(
-                adultContentEnabled = false,
-                labels = emptyMap(),
-                labelersPrefs = emptyMap(),
-                labelers = emptyList(),
-                mutedWords = emptyList(),
-                hiddenPosts = emptySet()
+        val prefs =
+            PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(
+                moderationPrefs =
+                    ModerationPrefs(
+                        adultContentEnabled = false,
+                        labels = emptyMap(),
+                        labelersPrefs = emptyMap(),
+                        labelers = emptyList(),
+                        mutedWords = emptyList(),
+                        hiddenPosts = emptySet(),
+                    ),
             )
-        )
         prefsFlow.value = prefs
 
-        val post = ModerationSubjectPost(
-            uri = "at://did:plc:author/app.bsky.feed.post/123",
-            authorDid = "did:plc:author",
-            text = "Adult media post",
-            labels = listOf(
-                ComAtprotoLabelDefsLabel(
-                    src = DID.parse(BSKY_MODERATION_DID),
-                    uri = URI.parse("at://did:plc:author/app.bsky.feed.post/123"),
-                    `val` = "porn",
-                    cts = ATProtocolDate("2026-01-01T00:00:00Z")
-                )
+        val post =
+            ModerationSubjectPost(
+                uri = "at://did:plc:author/app.bsky.feed.post/123",
+                authorDid = "did:plc:author",
+                text = "Adult media post",
+                labels =
+                    listOf(
+                        ComAtprotoLabelDefsLabel(
+                            src = DID.parse(BSKY_MODERATION_DID),
+                            uri = URI.parse("at://did:plc:author/app.bsky.feed.post/123"),
+                            `val` = "porn",
+                            cts = ATProtocolDate("2026-01-01T00:00:00Z"),
+                        ).toDomainModel(),
+                    ),
             )
-        )
 
         val decision = engine.moderatePost(post)
         val listUi = decision.ui(ModerationContext.CONTENT_LIST)
@@ -82,32 +81,36 @@ class ModerationEngineTest {
 
     @Test
     fun muted_words_filter_from_content_list() {
-        val prefs = PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(
-            moderationPrefs = ModerationPrefs(
-                adultContentEnabled = true,
-                labels = emptyMap(),
-                labelersPrefs = emptyMap(),
-                labelers = emptyList(),
-                mutedWords = listOf(
-                    MutedWord(
-                        id = "1",
-                        value = "spoiler",
-                        targets = setOf(MutedWordTarget.CONTENT),
-                        actorTarget = null,
-                        expiresAt = null
-                    )
-                ),
-                hiddenPosts = emptySet()
+        val prefs =
+            PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(
+                moderationPrefs =
+                    ModerationPrefs(
+                        adultContentEnabled = true,
+                        labels = emptyMap(),
+                        labelersPrefs = emptyMap(),
+                        labelers = emptyList(),
+                        mutedWords =
+                            listOf(
+                                MutedWord(
+                                    id = "1",
+                                    value = "spoiler",
+                                    targets = setOf(MutedWordTarget.CONTENT),
+                                    actorTarget = null,
+                                    expiresAt = null,
+                                ),
+                            ),
+                        hiddenPosts = emptySet(),
+                    ),
             )
-        )
         prefsFlow.value = prefs
 
-        val post = ModerationSubjectPost(
-            uri = "at://did:plc:author/app.bsky.feed.post/123",
-            authorDid = "did:plc:author",
-            text = "Major spoiler for the movie!",
-            labels = emptyList()
-        )
+        val post =
+            ModerationSubjectPost(
+                uri = "at://did:plc:author/app.bsky.feed.post/123",
+                authorDid = "did:plc:author",
+                text = "Major spoiler for the movie!",
+                labels = emptyList(),
+            )
 
         val decision = engine.moderatePost(post)
         val listUi = decision.ui(ModerationContext.CONTENT_LIST)

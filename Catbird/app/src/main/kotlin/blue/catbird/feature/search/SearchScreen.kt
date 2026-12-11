@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
@@ -80,6 +81,7 @@ fun SearchScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val exploreUiState by exploreViewModel.uiState.collectAsStateWithLifecycle()
     var searchActive by rememberSaveable { mutableStateOf(false) }
+    var showSaveSearch by rememberSaveable { mutableStateOf(false) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     val saveableStateHolder = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -93,6 +95,17 @@ fun SearchScreen(
             searchActive && !uiState.showResults && uiState.selectedTab == SearchTab.PEOPLE -> "Search people"
             else -> "Search posts, people, feeds"
         }
+
+    if (showSaveSearch) {
+        SaveSearchDialog(
+            query = uiState.query,
+            onDismiss = { showSaveSearch = false },
+            onSave = { name ->
+                viewModel.saveSearch(name)
+                showSaveSearch = false
+            },
+        )
+    }
 
     if (showFilterSheet) {
         AdvancedSearchSheet(
@@ -125,6 +138,13 @@ fun SearchScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        },
+                        actions = {
+                            if (uiState.showResults) {
+                                IconButton(onClick = { showSaveSearch = true }) {
+                                    Icon(Icons.Default.BookmarkAdd, contentDescription = "Save search")
+                                }
+                            }
                         },
                         colors =
                             TopAppBarDefaults.topAppBarColors(
@@ -238,6 +258,12 @@ fun SearchScreen(
                     // Search Overlay Content
                     if (uiState.inputText.isBlank()) {
                         SearchHistoryList(
+                            saved = uiState.savedSearches,
+                            onSavedClick = { search ->
+                                viewModel.openSavedSearch(search)
+                                searchActive = false
+                            },
+                            onSavedRemove = viewModel::deleteSavedSearch,
                             terms = uiState.termHistory,
                             profiles = uiState.recentProfiles,
                             onTermClick = { entry ->
@@ -353,7 +379,7 @@ fun SearchScreen(
                                     onHashtagClick = onHashtagClick,
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.isRefreshing,
+                                    isRefreshing = uiState.topPosts.isRefreshing,
                                     onLikePost = { viewModel.toggleLike(it) },
                                     onRepostPost = { viewModel.toggleRepost(it) },
                                     onBookmarkPost = { viewModel.toggleBookmark(it) },
@@ -371,7 +397,7 @@ fun SearchScreen(
                                     onHashtagClick = onHashtagClick,
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.isRefreshing,
+                                    isRefreshing = uiState.latestPosts.isRefreshing,
                                     onLikePost = { viewModel.toggleLike(it) },
                                     onRepostPost = { viewModel.toggleRepost(it) },
                                     onBookmarkPost = { viewModel.toggleBookmark(it) },
@@ -387,7 +413,7 @@ fun SearchScreen(
                                     onFollowClick = { viewModel.toggleFollow(it) },
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.isRefreshing,
+                                    isRefreshing = uiState.people.isRefreshing,
                                 )
                             }
                             SearchTab.FEEDS -> {
@@ -397,7 +423,7 @@ fun SearchScreen(
                                     onFeedClick = onFeedClick,
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.isRefreshing,
+                                    isRefreshing = uiState.feeds.isRefreshing,
                                 )
                             }
                             SearchTab.STARTER_PACKS -> {
@@ -407,7 +433,7 @@ fun SearchScreen(
                                     onStarterPackClick = onStarterPackClick,
                                     onLoadMore = { viewModel.loadMore() },
                                     onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.isRefreshing,
+                                    isRefreshing = uiState.starterPacks.isRefreshing,
                                 )
                             }
                         }
@@ -417,6 +443,9 @@ fun SearchScreen(
                 // Explore Page Content
                 ExploreContent(
                     uiState = exploreUiState,
+                    savedSearches = uiState.savedSearches,
+                    onSavedSearchClick = viewModel::openSavedSearch,
+                    onSavedSearchRemove = viewModel::deleteSavedSearch,
                     onRefresh = { exploreViewModel.refresh() },
                     onTopicClick = { topic ->
                         val link = topic.link

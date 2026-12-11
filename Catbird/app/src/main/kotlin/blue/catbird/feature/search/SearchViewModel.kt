@@ -12,15 +12,15 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.domain.search.SavedSearch
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
-import blue.catbird.services.moderation.ModerationContext
-import blue.catbird.services.moderation.ModerationEngine
-import blue.catbird.services.moderation.ModerationSubjectPost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +31,7 @@ import timber.log.Timber
 import java.net.URLEncoder
 import javax.inject.Inject
 
-enum class SearchTab { TOP, LATEST, PEOPLE, FEEDS, STARTER_PACKS }
+typealias SearchTab = blue.catbird.domain.search.SearchTab
 
 data class TabPage<T>(
     val items: List<T> = emptyList(),
@@ -41,7 +41,10 @@ data class TabPage<T>(
     val isLoadingMore: Boolean = false,
     val error: String? = null,
     val isFetched: Boolean = false,
-)
+    val failedCursor: String? = null,
+) {
+    val isRefreshing: Boolean get() = isLoading && isFetched
+}
 
 data class SearchUiState(
     val query: String = "", // committed query (drives results)
@@ -63,10 +66,10 @@ data class SearchUiState(
     val starterPacks: TabPage<StarterPackItem> = TabPage(),
     val typeahead: List<TypeaheadProfile> = emptyList(),
     val isTypeaheadLoading: Boolean = false,
+    val savedSearches: List<SavedSearch> = emptyList(),
     val termHistory: List<Pair<String, SearchFilters>> = emptyList(),
     val recentProfiles: List<ProfileView> = emptyList(),
     val detectedLanguages: List<String> = emptyList(),
-    val isRefreshing: Boolean = false,
     val fixedAuthor: String? = null,
 ) {
     val showResults: Boolean
@@ -79,7 +82,6 @@ class SearchViewModel
     constructor(
         private val searchRepository: SearchRepository,
         private val historyRepository: SearchHistoryRepository,
-        private val moderationEngine: ModerationEngine,
         private val postShadowManager: PostShadowManager,
         private val postInteractionService: PostInteractionService,
         private val profileRepository: ProfileRepository,
@@ -129,6 +131,11 @@ class SearchViewModel
 
         private fun observeHistory() {
             if (fixedAuthor == null) {
+                viewModelScope.launch {
+                    historyRepository.observeSavedSearches().collect { searches ->
+                        _uiState.update { it.copy(savedSearches = searches) }
+                    }
+                }
                 viewModelScope.launch {
                     historyRepository.observeTermHistory().collectLatest { terms ->
                         _uiState.update { it.copy(termHistory = terms) }
@@ -271,6 +278,7 @@ class SearchViewModel
                     delay(250)
                     _uiState.update { it.copy(isTypeaheadLoading = true) }
                     val result = searchRepository.searchActorsTypeahead(text.trim())
+                    currentCoroutineContext().ensureActive()
                     _uiState.update {
                         it.copy(
                             typeahead = result.getOrDefault(emptyList()),
@@ -283,6 +291,7 @@ class SearchViewModel
         fun submitSearch(
             text: String = _uiState.value.inputText,
             filters: SearchFilters = _uiState.value.filters,
+            tab: SearchTab = _uiState.value.selectedTab,
         ) {
             typeaheadJob?.cancel()
             tabFetchJobs.values.forEach { it.cancel() }
@@ -291,7 +300,7 @@ class SearchViewModel
             val effectiveFilters = if (fixedAuthor != null) filters.copy(author = fixedAuthor) else filters
             val trimmedQuery = text.trim()
             val visibleTabs = computeVisibleTabs(effectiveFilters, fixedAuthor)
-            val selectedTab = if (_uiState.value.selectedTab in visibleTabs) _uiState.value.selectedTab else SearchTab.TOP
+            val selectedTab = if (tab in visibleTabs) tab else SearchTab.TOP
 
             _uiState.update {
                 it.copy(
@@ -374,12 +383,7 @@ class SearchViewModel
         }
 
         fun refresh() {
-            val currentTab = _uiState.value.selectedTab
-            _uiState.update { it.copy(isRefreshing = true) }
-            viewModelScope.launch {
-                fetchTabFirstPage(currentTab)
-                _uiState.update { it.copy(isRefreshing = false) }
-            }
+            fetchTabFirstPage(_uiState.value.selectedTab)
         }
 
         fun clearSearch() {
@@ -407,6 +411,22 @@ class SearchViewModel
                     detectedLanguages = emptyList(),
                 )
             }
+        }
+
+        fun saveSearch(name: String) {
+            val state = _uiState.value
+            viewModelScope.launch {
+                historyRepository.save(SavedSearch(name, state.query, state.filters, state.selectedTab, System.currentTimeMillis()))
+            }
+        }
+
+        fun openSavedSearch(search: SavedSearch) {
+            submitSearch(search.query, search.filters, search.tab)
+            viewModelScope.launch { historyRepository.markSavedSearchUsed(search.name) }
+        }
+
+        fun deleteSavedSearch(search: SavedSearch) {
+            viewModelScope.launch { historyRepository.deleteSavedSearch(search.name) }
         }
 
         fun onHistoryTermClick(entry: Pair<String, SearchFilters>) {
@@ -465,6 +485,7 @@ class SearchViewModel
             tabFetchJobs[tab]?.cancel()
             tabFetchJobs[tab] =
                 viewModelScope.launch {
+                    setLoadingMore(tab, false)
                     setLoading(tab, true)
                     when (tab) {
                         SearchTab.TOP -> fetchTopPosts(null)
@@ -486,10 +507,10 @@ class SearchViewModel
                     sort = "top",
                     cursor = cursor,
                 )
+            currentCoroutineContext().ensureActive()
             result
                 .onSuccess { page ->
-                    val moderatedPosts = filterPosts(page.posts, state.query, state.filters)
-                    val mergedPosts = moderatedPosts.mapNotNull { postShadowManager.mergeInto(it) }
+                    val mergedPosts = page.posts.mapNotNull { postShadowManager.mergeInto(it) }
                     _uiState.update { curr ->
                         val newItems = if (cursor == null) mergedPosts else (curr.topPosts.items + mergedPosts).distinctBy { it.uri }
                         val detected =
@@ -503,8 +524,9 @@ class SearchViewModel
                                 curr.topPosts.copy(
                                     items = newItems,
                                     cursor = page.cursor,
-                                    hasMore = page.hasMore,
+                                    hasMore = page.hasMore && page.cursor != cursor,
                                     error = null,
+                                    failedCursor = null,
                                     isFetched = true,
                                 ),
                             detectedLanguages = detected,
@@ -516,6 +538,7 @@ class SearchViewModel
                         curr.copy(
                             topPosts =
                                 curr.topPosts.copy(
+                                    failedCursor = cursor,
                                     error =
                                         UiErrorMapper
                                             .map(
@@ -538,10 +561,10 @@ class SearchViewModel
                     sort = "recent",
                     cursor = cursor,
                 )
+            currentCoroutineContext().ensureActive()
             result
                 .onSuccess { page ->
-                    val moderatedPosts = filterPosts(page.posts, state.query, state.filters)
-                    val mergedPosts = moderatedPosts.mapNotNull { postShadowManager.mergeInto(it) }
+                    val mergedPosts = page.posts.mapNotNull { postShadowManager.mergeInto(it) }
                     _uiState.update { curr ->
                         val newItems = if (cursor == null) mergedPosts else (curr.latestPosts.items + mergedPosts).distinctBy { it.uri }
                         val detected =
@@ -555,8 +578,9 @@ class SearchViewModel
                                 curr.latestPosts.copy(
                                     items = newItems,
                                     cursor = page.cursor,
-                                    hasMore = page.hasMore,
+                                    hasMore = page.hasMore && page.cursor != cursor,
                                     error = null,
+                                    failedCursor = null,
                                     isFetched = true,
                                 ),
                             detectedLanguages = detected,
@@ -568,6 +592,7 @@ class SearchViewModel
                         curr.copy(
                             latestPosts =
                                 curr.latestPosts.copy(
+                                    failedCursor = cursor,
                                     error =
                                         UiErrorMapper
                                             .map(
@@ -588,6 +613,7 @@ class SearchViewModel
                     query = state.query,
                     cursor = cursor,
                 )
+            currentCoroutineContext().ensureActive()
             result
                 .onSuccess { searchResults ->
                     _uiState.update { curr ->
@@ -602,8 +628,9 @@ class SearchViewModel
                                 curr.people.copy(
                                     items = newItems,
                                     cursor = searchResults.cursor,
-                                    hasMore = searchResults.hasMore,
+                                    hasMore = searchResults.hasMore && searchResults.cursor != cursor,
                                     error = null,
+                                    failedCursor = null,
                                     isFetched = true,
                                 ),
                         )
@@ -614,6 +641,7 @@ class SearchViewModel
                         curr.copy(
                             people =
                                 curr.people.copy(
+                                    failedCursor = cursor,
                                     error =
                                         UiErrorMapper
                                             .map(
@@ -634,6 +662,7 @@ class SearchViewModel
                     query = state.query,
                     cursor = cursor,
                 )
+            currentCoroutineContext().ensureActive()
             result
                 .onSuccess { searchResults ->
                     _uiState.update { curr ->
@@ -648,8 +677,9 @@ class SearchViewModel
                                 curr.feeds.copy(
                                     items = newItems,
                                     cursor = searchResults.cursor,
-                                    hasMore = searchResults.hasMore,
+                                    hasMore = searchResults.hasMore && searchResults.cursor != cursor,
                                     error = null,
+                                    failedCursor = null,
                                     isFetched = true,
                                 ),
                         )
@@ -660,6 +690,7 @@ class SearchViewModel
                         curr.copy(
                             feeds =
                                 curr.feeds.copy(
+                                    failedCursor = cursor,
                                     error =
                                         UiErrorMapper
                                             .map(
@@ -680,6 +711,7 @@ class SearchViewModel
                     query = state.query,
                     cursor = cursor,
                 )
+            currentCoroutineContext().ensureActive()
             result
                 .onSuccess { searchResults ->
                     _uiState.update { curr ->
@@ -694,8 +726,9 @@ class SearchViewModel
                                 curr.starterPacks.copy(
                                     items = newItems,
                                     cursor = searchResults.cursor,
-                                    hasMore = searchResults.hasMore,
+                                    hasMore = searchResults.hasMore && searchResults.cursor != cursor,
                                     error = null,
+                                    failedCursor = null,
                                     isFetched = true,
                                 ),
                         )
@@ -706,6 +739,7 @@ class SearchViewModel
                         curr.copy(
                             starterPacks =
                                 curr.starterPacks.copy(
+                                    failedCursor = cursor,
                                     error =
                                         UiErrorMapper
                                             .map(
@@ -717,26 +751,6 @@ class SearchViewModel
                         )
                     }
                 }
-        }
-
-        private fun filterPosts(
-            posts: List<FeedPost>,
-            query: String,
-            filters: SearchFilters,
-        ): List<FeedPost> {
-            val isSpecificUser = filters.author != null || filters.fromMe || query.contains("from:", ignoreCase = true)
-            if (isSpecificUser) return posts
-
-            return posts.filter { post ->
-                val subject =
-                    ModerationSubjectPost(
-                        uri = post.uri,
-                        authorDid = post.author.did,
-                        text = post.text,
-                    )
-                val decision = moderationEngine.moderatePost(subject)
-                !decision.ui(ModerationContext.CONTENT_LIST).filter
-            }
         }
 
         private fun getPageForTab(tab: SearchTab): TabPage<*> =

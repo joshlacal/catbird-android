@@ -7,14 +7,15 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import io.ktor.client.*
-import io.ktor.client.engine.android.*
-import io.ktor.client.plugins.*
-import io.ktor.client.plugins.contentnegotiation.*
-import io.ktor.client.plugins.logging.*
-import io.ktor.client.plugins.websocket.*
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.DefaultRequest
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.request.header
-import io.ktor.serialization.kotlinx.json.*
+import io.ktor.client.utils.HttpResponseReceived
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 import javax.inject.Singleton
@@ -32,7 +33,7 @@ import javax.inject.Singleton
  *
  * The HttpClient is configured with:
  * - Android engine optimized for mobile
- * - Logging plugin for debugging network requests
+ * - Response status diagnostics in debug builds
  * - Content negotiation for JSON serialization/deserialization
  * - Appropriate timeouts for mobile networks
  */
@@ -68,7 +69,7 @@ object NetworkModule {
      *
      * Configuration:
      * - Android engine for optimal mobile performance
-     * - Logging plugin for debugging (logs to Timber)
+     * - Method and response status diagnostics in debug builds
      * - Content negotiation for automatic JSON serialization
      * - Default timeouts appropriate for mobile networks
      * - User agent header identifying the app
@@ -82,22 +83,6 @@ object NetworkModule {
     @Singleton
     fun provideHttpClient(json: Json): HttpClient {
         return HttpClient(Android) {
-            // Install logging plugin
-            install(Logging) {
-                logger =
-                    object : Logger {
-                        override fun log(message: String) {
-                            Timber.tag("HTTP").d(message)
-                        }
-                    }
-                level =
-                    if (blue.catbird.BuildConfig.DEBUG) {
-                        LogLevel.HEADERS // Log headers in debug builds
-                    } else {
-                        LogLevel.NONE // Avoid per-request string allocation in production
-                    }
-            }
-
             // Install content negotiation for JSON
             install(ContentNegotiation) {
                 json(json)
@@ -139,6 +124,13 @@ object NetworkModule {
 
             // Expect success by default (throw on 4xx/5xx)
             expectSuccess = false // We'll handle errors manually for better control
+        }.also { client ->
+            if (blue.catbird.BuildConfig.DEBUG) {
+                client.monitor.subscribe(HttpResponseReceived) { response ->
+                    // Query strings, headers and bodies can carry OAuth and private Spaces data.
+                    Timber.tag("HTTP").d("%s %d", response.call.request.method.value, response.status.value)
+                }
+            }
         }
     }
 
@@ -154,7 +146,6 @@ object NetworkModule {
     ): NetworkService {
         return NetworkService(
             baseUrl = blue.catbird.BuildConfig.CATBIRD_GATEWAY_URL,
-            logLevel = if (blue.catbird.BuildConfig.DEBUG) LogLevel.INFO else LogLevel.NONE,
             client = httpClient,
             json = json,
         )

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 
 /**
@@ -165,24 +164,6 @@ object CatbirdMotionSpecs {
                 )
             CatbirdMotionIntent.GESTURE -> snap()
         }
-}
-
-/**
- * Concrete [MotionScheme] implementation bridging Catbird brand motion
- * into the Jetpack Compose Material 3 Expressive motion system.
- */
-object CatbirdExpressiveMotionScheme : MotionScheme {
-    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = CatbirdMotion.enter()
-
-    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = CatbirdMotion.interactive()
-
-    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.8f, stiffness = 200f)
-
-    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 1.0f, stiffness = 1600f)
-
-    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 1.0f, stiffness = 3800f)
-
-    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = spring(dampingRatio = 1.0f, stiffness = 800f)
 }
 
 val ChatSendSpring = CatbirdMotion.emphasis<Float>()

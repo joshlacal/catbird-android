@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,13 +48,21 @@ class FeedPlaybackCoordinator
         private val _muted = MutableStateFlow(true)
         val muted: StateFlow<Boolean> = _muted.asStateFlow()
 
-        private val candidateReports = mutableMapOf<String, Pair<Float, Float>>()
+        private data class Candidate(
+            val fraction: Float,
+            val centerDistance: Float,
+            val postDate: Instant?,
+        )
+
+        private val candidateReports = mutableMapOf<String, Candidate>()
+        private var manualKey: String? = null
         private var electionJob: Job? = null
 
         private var exoPlayer: ExoPlayer? = null
         private var currentPlayerKey: String? = null
 
         init {
+            scope.launch { autoplayEnabled.collect { scheduleElection() } }
             scope.launch {
                 muted.collect { isMuted ->
                     exoPlayer?.let { player ->
@@ -71,13 +80,16 @@ class FeedPlaybackCoordinator
             key: String,
             visibleFraction: Float,
             centerDistancePx: Float,
+            postDate: Instant? = null,
         ) {
-            candidateReports[key] = visibleFraction to centerDistancePx
+            candidateReports[key] = Candidate(visibleFraction, centerDistancePx, postDate)
+            if (key == manualKey && visibleFraction <= 0f) manualKey = null
             scheduleElection()
         }
 
         fun reportGone(key: String) {
             candidateReports.remove(key)
+            if (manualKey == key) manualKey = null
             if (_activeKey.value == key) {
                 _activeKey.value = null
                 exoPlayer?.pause()
@@ -86,12 +98,12 @@ class FeedPlaybackCoordinator
         }
 
         fun requestActivation(key: String) {
+            manualKey = key
             _activeKey.value = key
         }
 
         private fun scheduleElection() {
-            if (!autoplayEnabled.value) return
-            electionJob?.cancel()
+            if (electionJob?.isActive == true) return
             electionJob =
                 scope.launch {
                     delay(100)
@@ -100,17 +112,23 @@ class FeedPlaybackCoordinator
         }
 
         private fun recomputeActiveKey() {
-            if (!autoplayEnabled.value) return
-            val eligible = candidateReports.filter { it.value.first >= 0.5f }
-            if (eligible.isEmpty()) {
-                _activeKey.value = null
-                exoPlayer?.pause()
-                return
-            }
-            val winner = eligible.minByOrNull { it.value.second }?.key
-            if (winner != null && winner != _activeKey.value) {
-                _activeKey.value = winner
-            }
+            val manual = manualKey?.takeIf { (candidateReports[it]?.fraction ?: 0f) > 0f }
+            val winner =
+                manual ?: if (autoplayEnabled.value) {
+                    candidateReports.entries
+                        .asSequence()
+                        .filter { it.value.fraction >= 0.5f }
+                        .minWithOrNull(
+                            compareByDescending<Map.Entry<String, Candidate>> { it.value.postDate }
+                                .thenByDescending { it.key == _activeKey.value }
+                                .thenBy { it.value.centerDistance }
+                                .thenBy { it.key },
+                        )?.key
+                } else {
+                    null
+                }
+            if (winner == null && _activeKey.value != null) exoPlayer?.pause()
+            _activeKey.value = winner
         }
 
         private var mediaSessionHelper: MediaSessionHelper? = null
@@ -118,6 +136,7 @@ class FeedPlaybackCoordinator
         fun acquirePlayer(
             key: String,
             mediaUri: String,
+            mimeType: String? = null,
         ): ExoPlayer {
             val player =
                 exoPlayer ?: ExoPlayer.Builder(context).build().apply {
@@ -127,11 +146,20 @@ class FeedPlaybackCoordinator
                 }
             if (currentPlayerKey != key) {
                 currentPlayerKey = key
-                player.setMediaItem(MediaItem.fromUri(mediaUri))
+                player.setMediaItem(
+                    MediaItem
+                        .Builder()
+                        .setUri(mediaUri)
+                        .setMimeType(mimeType)
+                        .build(),
+                )
                 player.prepare()
-                if (mediaSessionHelper == null) {
-                    mediaSessionHelper = MediaSessionHelper(context, player)
-                }
+            } else if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            player.volume = if (_muted.value) 0f else 1f
+            if (mediaSessionHelper == null) {
+                mediaSessionHelper = MediaSessionHelper(context, player)
                 mediaSessionHelper?.attachSession(title = "Video Playback", artist = "Catbird Feed")
             }
             return player
@@ -156,6 +184,7 @@ class FeedPlaybackCoordinator
             pauseAll()
             electionJob?.cancel()
             candidateReports.clear()
+            manualKey = null
             _activeKey.value = null
             exoPlayer?.release()
             exoPlayer = null

@@ -3,7 +3,6 @@ package blue.catbird.feature.settings
 import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,7 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.settings.account.BirthDateDialog
@@ -61,6 +58,7 @@ import blue.catbird.feature.settings.account.ExportDataDialog
 import blue.catbird.feature.settings.account.UpdateEmailDialog
 import blue.catbird.feature.settings.account.VerifyEmailDialog
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -70,6 +68,7 @@ import java.time.format.FormatStyle
 fun AccountSettingsScreen(
     onBack: () -> Unit,
     onSignedOut: () -> Unit = {},
+    onBrowseRepository: () -> Unit,
     viewModel: AccountSettingsViewModel = hiltViewModel(),
     changePasswordViewModel: ChangePasswordViewModel = hiltViewModel(),
     changeHandleViewModel: ChangeHandleViewModel = hiltViewModel(),
@@ -116,9 +115,10 @@ fun AccountSettingsScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
         ) {
             item {
                 SettingsSectionHeader(
@@ -145,10 +145,11 @@ fun AccountSettingsScreen(
                             Icon(Icons.Outlined.Edit, contentDescription = "Change handle")
                         }
                     },
-                    modifier = Modifier.clickable {
-                        changeHandleViewModel.reset()
-                        showChangeHandleDialog = true
-                    },
+                    modifier =
+                        Modifier.clickable {
+                            changeHandleViewModel.reset()
+                            showChangeHandleDialog = true
+                        },
                 )
             }
 
@@ -164,9 +165,10 @@ fun AccountSettingsScreen(
                                     imageVector = Icons.Filled.CheckCircle,
                                     contentDescription = "Verified email",
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .padding(start = 4.dp)
-                                        .size(16.dp),
+                                    modifier =
+                                        Modifier
+                                            .padding(start = 4.dp)
+                                            .size(16.dp),
                                 )
                             }
                         }
@@ -203,13 +205,15 @@ fun AccountSettingsScreen(
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         },
-                        colors = ListItemDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
-                        ),
-                        modifier = Modifier.clickable {
-                            viewModel.dismissEmailDialog()
-                            showVerifyEmailDialog = true
-                        },
+                        colors =
+                            ListItemDefaults.colors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
+                            ),
+                        modifier =
+                            Modifier.clickable {
+                                viewModel.dismissEmailDialog()
+                                showVerifyEmailDialog = true
+                            },
                     )
                 }
             }
@@ -219,18 +223,20 @@ fun AccountSettingsScreen(
                 ListItem(
                     headlineContent = { Text("Password") },
                     supportingContent = { Text("Change your account password") },
-                    modifier = Modifier.clickable {
-                        changePasswordViewModel.reset()
-                        showChangePasswordDialog = true
-                    },
+                    modifier =
+                        Modifier.clickable {
+                            changePasswordViewModel.reset()
+                            showChangePasswordDialog = true
+                        },
                 )
             }
 
             // Birthday
             item {
-                val formattedBirthDate = uiState.birthDate?.format(
-                    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-                ) ?: "Not set"
+                val formattedBirthDate =
+                    uiState.birthDate?.format(
+                        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM),
+                    ) ?: "Not set"
 
                 ListItem(
                     headlineContent = { Text("Birthday") },
@@ -306,6 +312,14 @@ fun AccountSettingsScreen(
                 )
             }
 
+            item {
+                ListItem(
+                    headlineContent = { Text("Browse a repository backup") },
+                    supportingContent = { Text("Open a local .car archive to inspect its records") },
+                    modifier = Modifier.clickable(onClick = onBrowseRepository),
+                )
+            }
+
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
 
             // Danger Zone
@@ -338,10 +352,11 @@ fun AccountSettingsScreen(
                         )
                     },
                     supportingContent = { Text("Permanently delete your account and all data") },
-                    modifier = Modifier.clickable {
-                        dangerZoneViewModel.resetDelete()
-                        showDeleteDialog = true
-                    },
+                    modifier =
+                        Modifier.clickable {
+                            dangerZoneViewModel.resetDelete()
+                            showDeleteDialog = true
+                        },
                 )
             }
 

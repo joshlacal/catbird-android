@@ -1,0 +1,8 @@
+<resources>
+    <string name="secure_photo_description">Imagen adjunta</string>
+    <string name="secure_photo_unavailable">Foto no disponible</string>
+    <string name="secure_photo_retry">Reintentar</string>
+    <string name="secure_photo_zoom">Ampliar</string>
+    <string name="secure_photo_reset">Restablecer zoom</string>
+    <string name="secure_photo_close">Cerrar foto</string>
+</resources>

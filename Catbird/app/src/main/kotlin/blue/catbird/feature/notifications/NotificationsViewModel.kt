@@ -3,9 +3,12 @@ package blue.catbird.feature.notifications
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.notifications.UnreadNotificationsManager
+import blue.catbird.data.repository.NotificationPref
 import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.repository.NotificationRepository
 import blue.catbird.data.repository.PrefCategory
+import blue.catbird.data.repository.PrefInclude
+import blue.catbird.data.repository.preferenceCategory
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationItem
@@ -35,6 +38,29 @@ data class NotificationsUiState(
     val mentionsListDisabled: Boolean = false,
     val hasUnread: Boolean = false,
 )
+
+private fun visibleNotifications(
+    groups: List<NotificationItem>,
+    prefs: Map<PrefCategory, NotificationPref>?,
+): List<NotificationItem> {
+    if (prefs.isNullOrEmpty()) return groups
+    var primaryChanged = false
+    val visible =
+        groups.mapNotNull { group ->
+            val pref = prefs[group.primary.reason.preferenceCategory()] ?: return@mapNotNull group
+            if (!pref.list) return@mapNotNull null
+            if (pref.include != PrefInclude.FOLLOWS) return@mapNotNull group
+            val others = group.additional.filter { it.author.isFollowedByViewer }
+            if (group.primary.author.isFollowedByViewer) {
+                if (others.size == group.additional.size) group else group.copy(additional = others)
+            } else {
+                val first = others.firstOrNull() ?: return@mapNotNull null
+                primaryChanged = true
+                group.copy(primary = first, additional = others.drop(1))
+            }
+        }
+    return if (primaryChanged) visible.sortedByDescending { it.primary.indexedAtInstant } else visible
+}
 
 @HiltViewModel
 class NotificationsViewModel
@@ -104,7 +130,7 @@ class NotificationsViewModel
                     NotificationsUiState(
                         filter = filter,
                         isPriorityOnly = isPriorityOnly,
-                        items = tab.items,
+                        items = visibleNotifications(tab.items, prefs),
                         isLoading = tab.isLoading,
                         isLoadingMore = tab.isLoadingMore,
                         cursor = tab.cursor,
@@ -348,9 +374,9 @@ class NotificationsViewModel
 
                         if (result.isSuccess) {
                             val page = result.getOrThrow()
-                            currentItems = currentItems + page.items
-                            currentCursor = page.cursor
-                            hasMore = page.cursor != null
+                            currentItems = (currentItems + page.items).distinctBy { it.key }
+                            currentCursor = page.cursor?.takeUnless { it == currentCursor }
+                            hasMore = currentCursor != null
                             // Show each page as it lands; the footer spinner stays until the batch is done.
                             val emittedItems = currentItems
                             val emittedCursor = currentCursor

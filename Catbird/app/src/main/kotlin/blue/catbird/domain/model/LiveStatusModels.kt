@@ -6,8 +6,7 @@ import java.time.Instant
  * Domain representation of an actor's live status.
  *
  * Maps from [app.bsky.actor.defs#statusView] when status is "app.bsky.actor.status#live".
- * Viewer-side only for now (badge, resolution, dialog, watch link-out).
- * Publishing/editing live status is deferred per spec §1.17.
+ * Profile badges use the indexed view. Editing reads the underlying account record and its CID.
  */
 data class LiveStatus(
     val uri: String?,
@@ -21,7 +20,7 @@ data class LiveExternal(
     val uri: String,
     val title: String,
     val description: String,
-    val thumbUrl: String?
+    val thumbUrl: String?,
 )
 
 /**
@@ -29,7 +28,7 @@ data class LiveExternal(
  */
 data class ResolvedLiveStatus(
     val isActive: Boolean,
-    val status: LiveStatus?
+    val status: LiveStatus?,
 ) {
     companion object {
         val NOT_LIVE = ResolvedLiveStatus(isActive = false, status = null)

@@ -10,24 +10,28 @@ import blue.catbird.domain.model.PostSearchPage
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.SearchResults
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.domain.search.SavedSearch
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
-import blue.catbird.services.moderation.ModerationDecision
-import blue.catbird.services.moderation.ModerationEngine
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +44,6 @@ class SearchViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private val searchRepository: SearchRepository = mockk(relaxed = true)
     private val historyRepository: SearchHistoryRepository = mockk(relaxed = true)
-    private val moderationEngine: ModerationEngine = mockk(relaxed = true)
     private val postShadowManager: PostShadowManager = mockk(relaxed = true)
     private val postInteractionService: PostInteractionService = mockk(relaxed = true)
     private val profileRepository: ProfileRepository = mockk(relaxed = true)
@@ -71,11 +74,11 @@ class SearchViewModelTest {
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        every { historyRepository.observeSavedSearches() } returns MutableStateFlow(emptyList())
         every { historyRepository.observeTermHistory() } returns MutableStateFlow(emptyList())
         every { historyRepository.observeRecentProfileDids() } returns MutableStateFlow(emptyList())
         every { postShadowManager.revision } returns MutableStateFlow(0L)
         every { postShadowManager.mergeInto(any()) } answers { firstArg() }
-        every { moderationEngine.moderatePost(any()) } returns ModerationDecision(emptyList(), isMe = false)
         coEvery { searchRepository.getProfiles(any()) } returns Result.success(emptyList())
 
         coEvery { searchRepository.searchPosts(any(), any(), any(), any()) } returns
@@ -112,7 +115,6 @@ class SearchViewModelTest {
                 SearchViewModel(
                     searchRepository,
                     historyRepository,
-                    moderationEngine,
                     postShadowManager,
                     postInteractionService,
                     profileRepository,
@@ -143,7 +145,6 @@ class SearchViewModelTest {
                 SearchViewModel(
                     searchRepository,
                     historyRepository,
-                    moderationEngine,
                     postShadowManager,
                     postInteractionService,
                     profileRepository,
@@ -174,7 +175,6 @@ class SearchViewModelTest {
                 SearchViewModel(
                     searchRepository,
                     historyRepository,
-                    moderationEngine,
                     postShadowManager,
                     postInteractionService,
                     profileRepository,
@@ -198,7 +198,6 @@ class SearchViewModelTest {
             SearchViewModel(
                 searchRepository,
                 historyRepository,
-                moderationEngine,
                 postShadowManager,
                 postInteractionService,
                 profileRepository,
@@ -217,12 +216,87 @@ class SearchViewModelTest {
         SearchViewModel(
             searchRepository,
             historyRepository,
-            moderationEngine,
             postShadowManager,
             postInteractionService,
             profileRepository,
             SavedStateHandle(),
         )
+
+    @Test
+    fun `saved search restores the selected results tab and all filters in a single request`() =
+        runTest {
+            val vm = newVm()
+            val search = SavedSearch("Night birds", "owl", SearchFilters(lang = "es", media = true), SearchTab.LATEST, 100)
+            vm.openSavedSearch(search)
+            advanceUntilIdle()
+            assertEquals(SearchTab.LATEST, vm.uiState.value.selectedTab)
+            assertEquals(search.filters, vm.uiState.value.filters)
+            coVerify(exactly = 1) { searchRepository.searchPosts("owl", search.filters, "recent", null) }
+            coVerify(exactly = 0) { searchRepository.searchPosts("owl", any(), "top", any()) }
+            coVerify(exactly = 1) { historyRepository.markSavedSearchUsed("Night birds") }
+        }
+
+    @Test
+    fun `pull to refresh remains active until the visible tab has its replacement page`() =
+        runTest {
+            val vm = newVm()
+            vm.submitSearch("cats")
+            advanceUntilIdle()
+            val response = CompletableDeferred<Result<PostSearchPage>>()
+            coEvery { searchRepository.searchPosts("cats", any(), "top", null) } coAnswers { response.await() }
+
+            vm.refresh()
+            runCurrent()
+            assertTrue(vm.uiState.value.topPosts.isRefreshing)
+            assertFalse(vm.uiState.value.people.isRefreshing)
+            assertTrue(
+                vm.uiState.value.topPosts.items
+                    .isNotEmpty(),
+            )
+
+            response.complete(Result.success(PostSearchPage(emptyList(), null, false, emptyList())))
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.topPosts.isRefreshing)
+            assertTrue(
+                vm.uiState.value.topPosts.items
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `canceled search cannot publish a failure over newer results`() =
+        runTest {
+            val releaseOldRequest = CompletableDeferred<Unit>()
+            coEvery { searchRepository.searchPosts("old", any(), any(), any()) } coAnswers {
+                runCatching { awaitCancellation() }.onFailure {
+                    withContext(NonCancellable) { releaseOldRequest.await() }
+                }
+            }
+            val vm = newVm()
+            vm.submitSearch("old")
+            runCurrent()
+            vm.submitSearch("new")
+            advanceUntilIdle()
+            releaseOldRequest.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("new", vm.uiState.value.query)
+            assertEquals(null, vm.uiState.value.topPosts.error)
+            assertTrue(vm.uiState.value.topPosts.isFetched)
+        }
+
+    @Test
+    fun `unchanged server cursor ends automatic pagination`() =
+        runTest {
+            val vm = newVm()
+            vm.submitSearch("cats")
+            advanceUntilIdle()
+            vm.loadMore()
+            advanceUntilIdle()
+            vm.loadMore()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.topPosts.hasMore)
+            coVerify(exactly = 1) { searchRepository.searchPosts("cats", any(), "top", "cursor1") }
+        }
 
     @Test
     fun `beginScopedSearch selects the tab without firing a search, then submit keeps it`() =

@@ -138,7 +138,7 @@ fun StagedEmbedPreview(
         }
       }
 
-      IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+      IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
         Icon(
           imageVector = Icons.Default.Close,
           contentDescription = "Remove attachment",
