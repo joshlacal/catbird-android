@@ -16,7 +16,23 @@ internal fun captureTouchTargets(
     val root = surface.fetchSemanticsNode()
     val lines =
         mutableListOf(
-            "id\tancestors\trole\tenabled\tplaced\tclipped\tdensity\tx\ty\tright\tbottom\tlayoutWidth\tlayoutHeight\ttag\tlabel",
+            listOf(
+                "id",
+                "ancestors",
+                "role",
+                "enabled",
+                "placed",
+                "clipped",
+                "density",
+                "x",
+                "y",
+                "right",
+                "bottom",
+                "layoutWidth",
+                "layoutHeight",
+                "tag",
+                "label",
+            ).joinToString("\t"),
         )
     InstrumentationRegistry.getInstrumentation().runOnMainSync {
         fun visit(

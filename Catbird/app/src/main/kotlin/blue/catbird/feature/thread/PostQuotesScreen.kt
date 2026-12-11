@@ -71,8 +71,9 @@ fun PostQuotesScreen(
     }
 
     val needsPage = uiState.items.isEmpty() || shouldLoadMore
+    val canLoadMore = uiState.error == null && !uiState.isLoadingMore && uiState.cursor != null
     LaunchedEffect(needsPage, uiState.cursor) {
-        if (needsPage && uiState.error == null && !uiState.isLoadingMore && uiState.cursor != null) {
+        if (needsPage && canLoadMore) {
             viewModel.loadMore(EngagementKind.QUOTES)
         }
     }

@@ -44,8 +44,8 @@ internal fun circleImages(
         check(elements.size == length)
         return ByteArray(length) { i -> checkNotNull(elements[i].number?.takeIf { it in 0..255L }).toByte() }
     }
-    if (encryptedMedia != null) {
-        return encryptedMedia.array().also { check(it.size <= 4) }.map { item ->
+    return if (encryptedMedia != null) {
+        encryptedMedia.array().also { check(it.size <= 4) }.map { item ->
             val mime = item.requireField("mime_type").string
             check(mime?.startsWith("image/") == true)
             CircleImage(
@@ -61,23 +61,28 @@ internal fun circleImages(
                 checkNotNull(item.requireField("sha256").string).also { check(it.length == 64) },
             )
         }
-    }
-    val embed = record["embed"]?.takeIf { it["\$type"]?.string == "app.bsky.embed.images" } ?: return emptyList()
-    return embed.requireField("images").array().also { check(it.size <= 4) }.map { item ->
-        val ratio = item["aspectRatio"]
-        val blob = item.requireField("image")
-        CircleImage(
-            item["alt"]?.string,
-            dimension(ratio?.get("width")),
-            dimension(ratio?.get("height")),
-            space,
-            author,
-            checkNotNull(blob.requireField("ref").requireField("\$link").string),
-            session,
-            null,
-            null,
-            null,
-        )
+    } else {
+        val embed = record["embed"]?.takeIf { it["\$type"]?.string == "app.bsky.embed.images" }
+        embed
+            ?.requireField("images")
+            ?.array()
+            ?.also { check(it.size <= 4) }
+            ?.map { item ->
+                val ratio = item["aspectRatio"]
+                val blob = item.requireField("image")
+                CircleImage(
+                    item["alt"]?.string,
+                    dimension(ratio?.get("width")),
+                    dimension(ratio?.get("height")),
+                    space,
+                    author,
+                    checkNotNull(blob.requireField("ref").requireField("\$link").string),
+                    session,
+                    null,
+                    null,
+                    null,
+                )
+            }.orEmpty()
     }
 }
 

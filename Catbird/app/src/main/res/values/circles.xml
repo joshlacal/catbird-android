@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="circle_list_title">Circles</string>
     <string name="circle_feed_title">Circle feed</string>
     <string name="circle_thread_title">Circle thread</string>

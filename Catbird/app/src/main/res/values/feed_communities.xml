@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="communities_browse">Browse communities</string>
     <string name="communities_title">Communities</string>
     <string name="communities_search">Search communities</string>

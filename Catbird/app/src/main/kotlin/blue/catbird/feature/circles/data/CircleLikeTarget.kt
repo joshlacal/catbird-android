@@ -25,38 +25,59 @@ class CircleLikeTarget internal constructor(
     private val lock = Mutex()
     private var likeUri = original.likeUri
     private var count = original.likeCount
+
     // Keep the same TID and record across an ambiguous write, so retry cannot create a second like.
     private var pending: Pair<String, Instant>? = null
 
-    internal suspend fun setLiked(accountDid: String, post: FeedPost, liked: Boolean): FeedPost = lock.withLock {
-        check(session.did == accountDid && uri == post.uri && cid == post.cid)
-        session.checkActive()
-        if (liked != (likeUri != null)) {
-            likeUri = if (liked) create() else remove(checkNotNull(likeUri))
-            count = (count.toLong() + if (liked) 1 else -1).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
-            pending = null
+    internal suspend fun setLiked(
+        accountDid: String,
+        post: FeedPost,
+        liked: Boolean,
+    ): FeedPost =
+        lock.withLock {
+            check(session.did == accountDid && uri == post.uri && cid == post.cid)
+            session.checkActive()
+            if (liked != (likeUri != null)) {
+                likeUri = if (liked) create() else remove(checkNotNull(likeUri))
+                count = (count.toLong() + if (liked) 1 else -1).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+                pending = null
+            }
+            post.copy(likeUri = likeUri, isLiked = likeUri != null, likeCount = count)
         }
-        post.copy(likeUri = likeUri, isLiked = likeUri != null, likeCount = count)
-    }
 
     private suspend fun create(): String {
         val (key, date) = pending ?: Instant.now().let { (Tid.next(it) to it).also { intent -> pending = intent } }
-        val operation = buildJsonObject {
-            put("\$type", "$SPACE_APPLY_WRITES#create")
-            put("collection", LIKE)
-            put("rkey", key)
-            put("value", buildJsonObject {
-                put("\$type", LIKE)
-                put("createdAt", date.toString())
-                put("subject", buildJsonObject { put("uri", uri); put("cid", cid) })
-            })
-        }
+        val operation =
+            buildJsonObject {
+                put("\$type", "$SPACE_APPLY_WRITES#create")
+                put("collection", LIKE)
+                put("rkey", key)
+                put(
+                    "value",
+                    buildJsonObject {
+                        put("\$type", LIKE)
+                        put("createdAt", date.toString())
+                        put(
+                            "subject",
+                            buildJsonObject {
+                                put("uri", uri)
+                                put("cid", cid)
+                            },
+                        )
+                    },
+                )
+            }
         val result = session.applyWrites(body(operation))
         if (result.status in setOf(400, 409) && result.errorName() == "RecordAlreadyExists") {
             check(ownsLike(key))
             return "at://${session.did}/$LIKE/$key"
         }
-        val row = result.requireObject().requireField("results").array().single()
+        val row =
+            result
+                .requireObject()
+                .requireField("results")
+                .array()
+                .single()
         check(row["\$type"]?.string == "$SPACE_APPLY_WRITES#createResult")
         val created = checkNotNull(row.requireField("uri").string)
         check(recordKey(created) == key)
@@ -66,14 +87,20 @@ class CircleLikeTarget internal constructor(
     private suspend fun remove(current: String): String? {
         val key = recordKey(current)
         if (ownsLike(key)) {
-            val operation = buildJsonObject {
-                put("\$type", "$SPACE_APPLY_WRITES#delete")
-                put("collection", LIKE)
-                put("rkey", key)
-            }
+            val operation =
+                buildJsonObject {
+                    put("\$type", "$SPACE_APPLY_WRITES#delete")
+                    put("collection", LIKE)
+                    put("rkey", key)
+                }
             val applied = session.applyWrites(body(operation))
             if (applied.errorName() != "RecordNotFound" || applied.status !in setOf(400, 404)) {
-                val row = applied.requireObject().requireField("results").array().single()
+                val row =
+                    applied
+                        .requireObject()
+                        .requireField("results")
+                        .array()
+                        .single()
                 check(row["\$type"]?.string == "$SPACE_APPLY_WRITES#deleteResult")
             }
         }
@@ -102,10 +129,11 @@ class CircleLikeTarget internal constructor(
         return true
     }
 
-    private fun body(operation: kotlinx.serialization.json.JsonObject): String = buildJsonObject {
-        put("space", space)
-        put("repo", session.did)
-        put("validate", true)
-        put("writes", buildJsonArray { add(operation) })
-    }.toString()
+    private fun body(operation: kotlinx.serialization.json.JsonObject): String =
+        buildJsonObject {
+            put("space", space)
+            put("repo", session.did)
+            put("validate", true)
+            put("writes", buildJsonArray { add(operation) })
+        }.toString()
 }

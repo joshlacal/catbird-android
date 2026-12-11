@@ -337,8 +337,8 @@ class M3ExpressiveOverhaulTest {
         composeTestRule.onNodeWithText("PINNED TO HOME", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("SAVED FEEDS", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("by @bsky.app", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Science Feed", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("by @bossett.bsky.social", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Science Feed", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("by @bossett.bsky.social", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
 
         composeTestRule.onNodeWithContentDescription("Pin Science Feed").performClick()
         assertEquals("sf-3", toggledFeed?.id)

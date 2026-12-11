@@ -126,16 +126,24 @@ class FeedPerformanceCaptureTest {
             }
             scenario.onActivity {
                 assertTrue("The feed did not scroll", listState.firstVisibleItemIndex > 0)
-                File(context.cacheDir, "feed-scroll-summary.csv").writeText(
-                    "applied_recomposition_passes,first_visible_row\n" +
-                        "${composeWindows.sumOf { it.changeCount } - initial},${listState.firstVisibleItemIndex}\n",
-                )
                 assertTrue(frames.isNotEmpty())
-                File(context.cacheDir, "feed-scroll-frames.csv").printWriter().use { output ->
-                    output.println("total_ns,deadline_ns,dropped_reports")
-                    frames.forEach(output::println)
-                }
+                writeScrollMetrics(context, composeWindows.sumOf { it.changeCount } - initial, listState.firstVisibleItemIndex, frames)
             }
+        }
+    }
+
+    private fun writeScrollMetrics(
+        context: Context,
+        recompositionPasses: Long,
+        firstVisibleRow: Int,
+        frames: List<String>,
+    ) {
+        File(context.cacheDir, "feed-scroll-summary.csv").writeText(
+            "applied_recomposition_passes,first_visible_row\n$recompositionPasses,$firstVisibleRow\n",
+        )
+        File(context.cacheDir, "feed-scroll-frames.csv").printWriter().use { output ->
+            output.println("total_ns,deadline_ns,dropped_reports")
+            frames.forEach(output::println)
         }
     }
 

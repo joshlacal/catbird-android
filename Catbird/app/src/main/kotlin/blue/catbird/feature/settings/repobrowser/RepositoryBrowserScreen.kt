@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -301,6 +302,7 @@ private fun ArchiveExportButton(
     messages: SnackbarHostState,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var choosing by rememberSaveable { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
@@ -326,7 +328,7 @@ private fun ArchiveExportButton(
                 } finally {
                     writing = false
                 }
-            messages.showSnackbar(context.getString(result))
+            messages.showSnackbar(resources.getString(result))
         }
     }
     val json =

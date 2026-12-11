@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation,PluralsCandidate">
     <string name="archive_browser_title">Repository browser</string>
     <string name="archive_browser_open">Open backup</string>
     <string name="archive_browser_help">Choose an AT Protocol repository backup (.car) from your device. You can download yours from Account settings.</string>

@@ -99,13 +99,12 @@ class ProfileLiveRepositoryTest {
             assertTrue(runCatching { repository.publish(did, null, "http://www.twitch.tv/test", 60) }.isFailure)
             accountDid.value = "did:plc:anotheruser"
             assertTrue(runCatching { repository.publish(did, null, "https://www.twitch.tv/test", 60) }.isFailure)
+            val repo = client.com.atproto.repo
             coVerify(exactly = 1) {
-                client.com.atproto.repo
-                    .createRecord(any())
+                repo.createRecord(any())
             }
             coVerify(exactly = 0) {
-                client.com.atproto.repo
-                    .putRecord(any())
+                repo.putRecord(any())
             }
         }
 
@@ -149,9 +148,9 @@ class ProfileLiveRepositoryTest {
                     ?.jsonPrimitive
                     ?.content,
             )
+            val repo = client.com.atproto.repo
             coVerify(exactly = 0) {
-                client.com.atproto.repo
-                    .createRecord(any())
+                repo.createRecord(any())
             }
         }
 }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation,PluralsCandidate">
     <string name="inbox_title">Moderation inbox</string>
     <string name="inbox_title_unread">Moderation inbox (%1$d unread)</string>
     <string name="inbox_activity">Activity</string>
@@ -40,7 +40,6 @@
     <string name="inbox_standing">Account standing</string>
     <string name="inbox_expires">Restriction expires %1$s</string>
     <string name="inbox_more">Load more</string>
-    <string name="inbox_retry">Try again</string>
     <string name="inbox_back">Back</string>
     <string name="inbox_refresh">Refresh inbox</string>
     <string name="inbox_unread">Unread</string>
