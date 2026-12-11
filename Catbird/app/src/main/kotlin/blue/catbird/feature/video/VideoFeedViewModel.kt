@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.feed.FeedFeedbackManager
 import blue.catbird.data.feed.FeedFeedbackSession
-import blue.catbird.data.feed.FeedInteractionEvent
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
 import blue.catbird.domain.error.UiErrorMapper
@@ -15,6 +14,8 @@ import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.services.interactions.toggleLikeWithFeedback
+import blue.catbird.services.interactions.toggleRepostWithFeedback
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,135 +43,130 @@ data class VideoFeedUiState(
 )
 
 @HiltViewModel
-class VideoFeedViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
-    private val pagerFactory: FeedPagerFactory,
-    private val feedbackManager: FeedFeedbackManager,
-    private val postInteractionService: PostInteractionService,
-    private val profileShadowManager: ProfileShadowManager,
-) : ViewModel() {
+class VideoFeedViewModel
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        private val pagerFactory: FeedPagerFactory,
+        private val feedbackManager: FeedFeedbackManager,
+        private val postInteractionService: PostInteractionService,
+        private val profileShadowManager: ProfileShadowManager,
+    ) : ViewModel() {
+        val feedUri: String? = savedStateHandle.get<String>("feedUri")
+        val authorDid: String? = savedStateHandle.get<String>("authorDid")
+        val filterWire: String? = savedStateHandle.get<String>("filter")
+        val startPostUri: String? = savedStateHandle.get<String>("startPostUri")
 
-    val feedUri: String? = savedStateHandle.get<String>("feedUri")
-    val authorDid: String? = savedStateHandle.get<String>("authorDid")
-    val filterWire: String? = savedStateHandle.get<String>("filter")
-    val startPostUri: String? = savedStateHandle.get<String>("startPostUri")
+        private val _uiState = MutableStateFlow(VideoFeedUiState())
+        val uiState: StateFlow<VideoFeedUiState> = _uiState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(VideoFeedUiState())
-    val uiState: StateFlow<VideoFeedUiState> = _uiState.asStateFlow()
+        private var pager: FeedPager? = null
+        private var feedbackSession: FeedFeedbackSession? = null
+        private var hasInitializedStartIndex = false
 
-    private var pager: FeedPager? = null
-    private var feedbackSession: FeedFeedbackSession? = null
-    private var hasInitializedStartIndex = false
-
-    init {
-        val descriptor = when {
-            !feedUri.isNullOrBlank() -> FeedDescriptor.Feedgen(feedUri)
-            !authorDid.isNullOrBlank() -> FeedDescriptor.Author(
-                did = authorDid,
-                filter = if (filterWire != null) AuthorFilter.fromWire(filterWire) else AuthorFilter.POSTS_WITH_VIDEO,
-            )
-            else -> FeedDescriptor.Following
-        }
-
-        val p = pagerFactory.create(
-            scope = viewModelScope,
-            descriptor = descriptor,
-        )
-        pager = p
-
-        viewModelScope.launch {
-            p.state.collectLatest { pageState ->
-                val hiddenDids = profileShadowManager.filteredAuthorDids.value
-                val videoItems = mutableListOf<VideoFeedItem>()
-
-                for (slice in pageState.slices) {
-                    val post = slice.post
-                    if (post.author.did in hiddenDids) continue
-
-                    val videoEmbed = post.embed as? FeedEmbed.Video
-                        ?: (post.embed as? FeedEmbed.RecordWithMedia)?.media as? FeedEmbed.Video
-                    if (videoEmbed != null) {
-                        videoItems.add(
-                            VideoFeedItem(
-                                post = post,
-                                playlistUrl = videoEmbed.playlist,
-                                thumbnailUrl = videoEmbed.thumbnail,
-                                altText = videoEmbed.alt,
-                                aspectRatio = videoEmbed.aspectRatio,
-                                feedContext = post.feedContext ?: slice.feedContext,
-                                reqId = post.reqId ?: slice.reqId,
-                            )
+        init {
+            val descriptor =
+                when {
+                    !feedUri.isNullOrBlank() -> FeedDescriptor.Feedgen(feedUri)
+                    !authorDid.isNullOrBlank() ->
+                        FeedDescriptor.Author(
+                            did = authorDid,
+                            filter = if (filterWire != null) AuthorFilter.fromWire(filterWire) else AuthorFilter.POSTS_WITH_VIDEO,
                         )
-                    }
+                    else -> FeedDescriptor.Following
                 }
 
-                val targetIndex = if (!hasInitializedStartIndex && startPostUri != null) {
-                    val matching = videoItems.indexOfFirst { it.post.uri == startPostUri }
-                    if (matching >= 0) {
-                        hasInitializedStartIndex = true
-                        matching
-                    } else {
-                        _uiState.value.currentIndex
-                    }
-                } else {
-                    _uiState.value.currentIndex.coerceIn(0, (videoItems.size - 1).coerceAtLeast(0))
-                }
-
-                val mappedError = pageState.error?.let(UiErrorMapper::mapFeedError)
-                _uiState.value = _uiState.value.copy(
-                    items = videoItems,
-                    currentIndex = targetIndex,
-                    isLoading = pageState.isLoading && videoItems.isEmpty(),
-                    error = mappedError?.message,
-                    errorTitle = mappedError?.title,
+            val p =
+                pagerFactory.create(
+                    scope = viewModelScope,
+                    descriptor = descriptor,
                 )
+            pager = p
+
+            viewModelScope.launch {
+                p.state.collectLatest { pageState ->
+                    val hiddenDids = profileShadowManager.filteredAuthorDids.value
+                    val videoItems = mutableListOf<VideoFeedItem>()
+
+                    for (slice in pageState.slices) {
+                        val post = slice.post
+                        if (post.author.did in hiddenDids) continue
+
+                        val videoEmbed =
+                            post.embed as? FeedEmbed.Video
+                                ?: (post.embed as? FeedEmbed.RecordWithMedia)?.media as? FeedEmbed.Video
+                        if (videoEmbed != null) {
+                            videoItems.add(
+                                VideoFeedItem(
+                                    post = post,
+                                    playlistUrl = videoEmbed.playlist,
+                                    thumbnailUrl = videoEmbed.thumbnail,
+                                    altText = videoEmbed.alt,
+                                    aspectRatio = videoEmbed.aspectRatio,
+                                    feedContext = post.feedContext ?: slice.feedContext,
+                                    reqId = post.reqId ?: slice.reqId,
+                                ),
+                            )
+                        }
+                    }
+
+                    val targetIndex =
+                        if (!hasInitializedStartIndex && startPostUri != null) {
+                            val matching = videoItems.indexOfFirst { it.post.uri == startPostUri }
+                            if (matching >= 0) {
+                                hasInitializedStartIndex = true
+                                matching
+                            } else {
+                                _uiState.value.currentIndex
+                            }
+                        } else {
+                            _uiState.value.currentIndex.coerceIn(0, (videoItems.size - 1).coerceAtLeast(0))
+                        }
+
+                    val mappedError = pageState.error?.let(UiErrorMapper::mapFeedError)
+                    _uiState.value =
+                        _uiState.value.copy(
+                            items = videoItems,
+                            currentIndex = targetIndex,
+                            isLoading = pageState.isLoading && videoItems.isEmpty(),
+                            error = mappedError?.message,
+                            errorTitle = mappedError?.title,
+                        )
+                }
+            }
+        }
+
+        fun retry() {
+            pager?.refresh()
+        }
+
+        fun onPageChanged(index: Int) {
+            val items = _uiState.value.items
+            if (index in items.indices) {
+                _uiState.value = _uiState.value.copy(currentIndex = index)
+                val currentItem = items[index]
+                feedbackSession?.onItemSeen(
+                    postUri = currentItem.post.uri,
+                    feedContext = currentItem.feedContext,
+                    reqId = currentItem.reqId,
+                )
+
+                // Auto load more when within 3 items of the end
+                if (index >= items.size - 3) {
+                    pager?.loadMore()
+                }
+            }
+        }
+
+        fun toggleLike(post: FeedPost) {
+            viewModelScope.launch {
+                postInteractionService.toggleLikeWithFeedback(post, feedbackSession)
+            }
+        }
+
+        fun toggleRepost(post: FeedPost) {
+            viewModelScope.launch {
+                postInteractionService.toggleRepostWithFeedback(post, feedbackSession)
             }
         }
     }
-
-    fun retry() {
-        pager?.refresh()
-    }
-
-    fun onPageChanged(index: Int) {
-        val items = _uiState.value.items
-        if (index in items.indices) {
-            _uiState.value = _uiState.value.copy(currentIndex = index)
-            val currentItem = items[index]
-            feedbackSession?.onItemSeen(
-                postUri = currentItem.post.uri,
-                feedContext = currentItem.feedContext,
-                reqId = currentItem.reqId,
-            )
-
-            // Auto load more when within 3 items of the end
-            if (index >= items.size - 3) {
-                pager?.loadMore()
-            }
-        }
-    }
-
-    fun toggleLike(post: FeedPost) {
-        viewModelScope.launch {
-            postInteractionService.toggleLike(post)
-            feedbackSession?.send(
-                event = FeedInteractionEvent.LIKE,
-                postUri = post.uri,
-                feedContext = post.feedContext,
-                reqId = post.reqId,
-            )
-        }
-    }
-
-    fun toggleRepost(post: FeedPost) {
-        viewModelScope.launch {
-            postInteractionService.toggleRepost(post)
-            feedbackSession?.send(
-                event = FeedInteractionEvent.REPOST,
-                postUri = post.uri,
-                feedContext = post.feedContext,
-                reqId = post.reqId,
-            )
-        }
-    }
-}
