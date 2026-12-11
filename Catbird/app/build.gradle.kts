@@ -856,7 +856,7 @@ dependencies {
     // unit tests execute real UniFFI/JNA calls against host libcatbird_mls without MockK; APK
     // builds continue to package :mlsffi's Android-only jna@aar.
     testImplementation(libs.jna)
-    testImplementation("com.fasterxml.jackson.core:jackson-databind")
+    testImplementation(libs.jackson.databind)
     testImplementation(libs.mockk)
     testImplementation(libs.ktor.client.mock)
     testImplementation(libs.robolectric)

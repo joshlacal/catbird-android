@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="profile_invite_title">Invite friends</string>
     <string name="profile_invite_back">Back</string>
     <string name="profile_invite_qr">Profile QR code</string>

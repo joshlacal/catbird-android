@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="circle_photo">Circle photo</string>
     <string name="circle_photo_unavailable">This Circle photo is unavailable.</string>
 </resources>

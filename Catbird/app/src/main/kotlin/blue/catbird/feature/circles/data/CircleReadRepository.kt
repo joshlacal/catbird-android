@@ -185,14 +185,17 @@ class CircleReadRepository
             return contexts.any { decision.ui(it).requiresCover() }
         }
 
-        private fun ModerationUi.requiresCover() = filter || blur || alert
-
-        suspend fun setLiked(accountDid: String, item: CirclePostItem, liked: Boolean): CirclePostItem = withContext(io) {
-            val target = checkNotNull(item.likeTarget)
-            val post = checkNotNull(item.post)
-            val updated = target.setLiked(accountDid, post, liked)
-            item.copy(post = updated)
-        }
+        suspend fun setLiked(
+            accountDid: String,
+            item: CirclePostItem,
+            liked: Boolean,
+        ): CirclePostItem =
+            withContext(io) {
+                val target = checkNotNull(item.likeTarget)
+                val post = checkNotNull(item.post)
+                val updated = target.setLiked(accountDid, post, liked)
+                item.copy(post = updated)
+            }
 
         suspend fun image(
             accountDid: String,
@@ -224,6 +227,8 @@ class CircleReadRepository
 
         private fun cursorParams(cursor: String?): Map<String, String> = if (cursor == null) emptyMap() else mapOf("cursor" to cursor)
     }
+
+private fun ModerationUi.requiresCover() = filter || blur || alert
 
 private fun CircleRawJson.isThreadView(root: Boolean = false): Boolean {
     val type = this["\$type"]?.string

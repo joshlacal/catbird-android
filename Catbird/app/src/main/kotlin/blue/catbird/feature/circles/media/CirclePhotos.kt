@@ -40,7 +40,7 @@ fun CirclePhotos(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
-                            Result.failure(IllegalStateException())
+                            Result.failure(IllegalStateException("Failed to fetch Circle photo"))
                         }
                 }
                 val photo = result?.getOrNull()

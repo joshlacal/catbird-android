@@ -6,16 +6,19 @@ import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.configureGateway
 import blue.catbird.petrel.network.ATProtoResponse
 import blue.catbird.petrel.network.NetworkService
-import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
-import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -33,28 +36,28 @@ class CommunityCatalogTest {
                 """.trimIndent()
             val list = """{"catalogVersion":"v1","totalCount":1,"scenes":[],"cursor":"next","communities":[$summary]}"""
             val detail = """{"catalogVersion":"v1","community":$summary,"members":[],"samplePosts":[],"neighborCommunities":[]}"""
-            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-            server.createContext("/xrpc/") { exchange ->
-                requests.add(
-                    listOf(
-                        exchange.requestMethod,
-                        exchange.requestURI.path,
-                        exchange.requestHeaders.getFirst("Authorization"),
-                        exchange.requestHeaders.getFirst("atproto-proxy"),
-                        exchange.requestURI.rawQuery,
-                    ),
-                )
-                val body = if (exchange.requestURI.path.endsWith(".listCommunities")) list else detail
-                exchange.responseHeaders.set("Content-Type", "application/json")
-                val bytes = body.toByteArray()
-                exchange.sendResponseHeaders(200, bytes.size.toLong())
-                exchange.responseBody.use { it.write(bytes) }
-            }
-            server.start()
-            val origin = "http://127.0.0.1:${server.address.port}"
-            val client = ATProtoClient(NetworkService(origin, client = HttpClient(CIO)))
+            val engine =
+                MockEngine { request ->
+                    requests.add(
+                        listOf(
+                            request.method.value,
+                            request.url.encodedPath,
+                            request.headers["Authorization"],
+                            request.headers["atproto-proxy"],
+                            request.url.encodedQuery,
+                        ),
+                    )
+                    val body = if (request.url.encodedPath.endsWith(".listCommunities")) list else detail
+                    respond(
+                        content = body,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                    )
+                }
+            val origin = "http://127.0.0.1:8080"
+            val client = ATProtoClient(NetworkService(origin, client = HttpClient(engine)))
             val sessions = InMemoryGatewaySessionStorage()
-            val gateway = client.configureGateway(origin, "catbird://callback", sessions, sessions, HttpClient(CIO))
+            val gateway = client.configureGateway(origin, "http://127.0.0.1:8080/callback", sessions, sessions, HttpClient(engine))
             try {
                 val did = "did:plc:222222222222222222222222"
                 sessions.saveSession(did, "catalog-fixture")
@@ -78,7 +81,6 @@ class CommunityCatalogTest {
             } finally {
                 gateway.close()
                 client.close()
-                server.stop(0)
             }
         }
 

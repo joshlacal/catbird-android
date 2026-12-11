@@ -12,9 +12,9 @@ import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import javax.inject.Inject
@@ -89,9 +89,18 @@ internal class CircleReadTransport
                 }
             }
             val write = { body: String ->
-                Request.Builder().url(gateway.newBuilder().addPathSegment("xrpc").addPathSegment(SPACE_APPLY_WRITES).build())
-                    .header("Authorization", "Bearer $sessionId").header("Accept", "application/json")
-                    .post(body.toRequestBody("application/json".toMediaType())).build()
+                Request
+                    .Builder()
+                    .url(
+                        gateway
+                            .newBuilder()
+                            .addPathSegment("xrpc")
+                            .addPathSegment(SPACE_APPLY_WRITES)
+                            .build(),
+                    ).header("Authorization", "Bearer $sessionId")
+                    .header("Accept", "application/json")
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .build()
             }
             return CircleBoundSession(did, checkActive, { read(privateHttp, write(it)) }) { method, params ->
                 val url =
@@ -119,10 +128,13 @@ internal class CircleReadTransport
             checkActive()
             val write: suspend (String) -> CircleHttpResult = { body ->
                 client.networkService.withDirectOAuthAccount(did) {
-                    val response = client.networkService.performRequest<ByteArray>(
-                        method = "POST", endpoint = SPACE_APPLY_WRITES, headers = mapOf("Content-Type" to "application/json", "Accept" to "application/json"),
-                        body = body,
-                    )
+                    val response =
+                        client.networkService.performRequest<ByteArray>(
+                            method = "POST",
+                            endpoint = SPACE_APPLY_WRITES,
+                            headers = mapOf("Content-Type" to "application/json", "Accept" to "application/json"),
+                            body = body,
+                        )
                     CircleHttpResult(response.responseCode, response.data ?: response.errorBody.orEmpty().encodeToByteArray())
                 }
             }

@@ -2,6 +2,7 @@ package blue.catbird.feature.settings.repobrowser
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -68,7 +69,7 @@ class RepositoryBrowserViewModel
                 }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ArchiveBrowserState())
 
         init {
-            saved.get<String>("backup")?.let { open(Uri.parse(it)) }
+            saved.get<String>("backup")?.let { open(it.toUri()) }
         }
 
         internal fun open(uri: Uri) {

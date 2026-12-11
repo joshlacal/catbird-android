@@ -82,15 +82,23 @@ internal class CirclesViewModel
 
         fun toggleLike(uri: String) {
             val snapshot = state.value
-            val did = snapshot.ownerDid ?: return
-            val item = snapshot.posts.firstOrNull { it.uri == uri && it.canLike } ?: return
-            if (snapshot.loading || snapshot.likes[uri] == CircleLikeStatus.Pending || !isCurrent(did)) return
+            val did = snapshot.ownerDid
+            val item = snapshot.posts.firstOrNull { it.uri == uri && it.canLike }
+            val canToggle =
+                if (did != null && item != null && !snapshot.loading) {
+                    snapshot.likes[uri] != CircleLikeStatus.Pending && isCurrent(did)
+                } else {
+                    false
+                }
+            if (!canToggle) return
+            val ownerDid = requireNotNull(did)
+            val targetItem = requireNotNull(item)
             _state.value = snapshot.copy(likes = snapshot.likes + (uri to CircleLikeStatus.Pending))
             viewModelScope.launch(writes) {
                 try {
-                    val updated = repository.setLiked(did, item, !requireNotNull(item.post).isLiked)
+                    val updated = repository.setLiked(ownerDid, targetItem, !requireNotNull(targetItem.post).isLiked)
                     currentCoroutineContext().ensureActive()
-                    if (isCurrent(did)) {
+                    if (isCurrent(ownerDid)) {
                         val current = state.value
                         _state.value =
                             current.copy(
@@ -101,10 +109,10 @@ internal class CirclesViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: CircleAccessRequiredException) {
-                    accessRequired(did)
+                    accessRequired(ownerDid)
                 } catch (_: Exception) {
                     currentCoroutineContext().ensureActive()
-                    if (isCurrent(did)) _state.value = state.value.copy(likes = state.value.likes + (uri to CircleLikeStatus.Failed))
+                    if (isCurrent(ownerDid)) _state.value = state.value.copy(likes = state.value.likes + (uri to CircleLikeStatus.Failed))
                 }
             }
         }

@@ -111,6 +111,20 @@ internal fun CirclesContent(
     }
 }
 
+private fun circleListFooterStatus(
+    state: CirclesState,
+    listingCircles: Boolean,
+): Int? =
+    when {
+        state.failed -> R.string.circle_failed
+        state.availability == CircleAvailability.Unsupported -> R.string.circle_unsupported
+        state.availability == CircleAvailability.AccessRequired -> R.string.circle_access_required
+        state.availability == CircleAvailability.Disabled -> R.string.circle_disabled
+        !state.loading && state.circles.isEmpty() && state.posts.isEmpty() ->
+            if (listingCircles) R.string.circle_list_empty else R.string.circle_feed_empty
+        else -> null
+    }
+
 @Composable
 private fun CircleListFooter(
     state: CirclesState,
@@ -118,16 +132,7 @@ private fun CircleListFooter(
     onRefresh: () -> Unit,
     onNextPage: () -> Unit,
 ) {
-    val status =
-        when {
-            state.failed -> R.string.circle_failed
-            state.availability == CircleAvailability.Unsupported -> R.string.circle_unsupported
-            state.availability == CircleAvailability.AccessRequired -> R.string.circle_access_required
-            state.availability == CircleAvailability.Disabled -> R.string.circle_disabled
-            !state.loading && state.circles.isEmpty() && state.posts.isEmpty() ->
-                if (listingCircles) R.string.circle_list_empty else R.string.circle_feed_empty
-            else -> null
-        }
+    val status = circleListFooterStatus(state, listingCircles)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.loading) LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (status != null) Text(stringResource(status), Modifier.padding(vertical = 12.dp))

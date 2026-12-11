@@ -162,6 +162,7 @@ class NotificationPrefsRepositoryTest {
     @Test
     fun `isPushEnabled respects updated preference`() =
         runTest(testDispatcher) {
+            advanceUntilIdle()
             coEvery {
                 client.app.bsky.notification
                     .putPreferencesV2(any())

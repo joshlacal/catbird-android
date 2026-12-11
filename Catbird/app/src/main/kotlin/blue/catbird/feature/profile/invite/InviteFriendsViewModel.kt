@@ -3,6 +3,7 @@ package blue.catbird.feature.profile.invite
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
+import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.AuthRepository
@@ -97,6 +98,6 @@ class InviteFriendsViewModel
             if (auth.authState.value != AuthState.Authenticated(did)) return
             // The preference is loaded on IO before this account’s controls appear.
             // apply updates the in-memory choice in tap order and writes to disk asynchronously.
-            preferences.edit().putString(did, theme.name).apply()
+            preferences.edit { putString(did, theme.name) }
         }
     }

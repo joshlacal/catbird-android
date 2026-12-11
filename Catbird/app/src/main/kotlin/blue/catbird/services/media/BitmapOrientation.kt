@@ -2,7 +2,7 @@ package blue.catbird.services.media
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import java.io.InputStream
 
 /** Apply EXIF orientation before display or re-encoding; consumes the stream and the original bitmap. */

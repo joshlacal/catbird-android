@@ -111,23 +111,22 @@ internal class CommunityDiscoveryViewModel
             mutable.update { it.copy(loading = true, error = null) }
             job =
                 viewModelScope.launch {
-                    try {
-                        val next = fetch(did)
-                        currentCoroutineContext().ensureActive()
-                        if (accounts.currentDid.value == did) mutable.value = next.copy(loading = false, error = null)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        currentCoroutineContext().ensureActive()
-                        if (accounts.currentDid.value == did) {
-                            mutable.update {
-                                it.copy(
-                                    loading = false,
-                                    error = (failure as? CatalogFailure)?.messageRes ?: R.string.communities_error,
-                                )
+                    runCatching { fetch(did) }
+                        .onSuccess { next ->
+                            currentCoroutineContext().ensureActive()
+                            if (accounts.currentDid.value == did) mutable.value = next.copy(loading = false, error = null)
+                        }.onFailure { failure ->
+                            if (failure is CancellationException) throw failure
+                            currentCoroutineContext().ensureActive()
+                            if (accounts.currentDid.value == did) {
+                                mutable.update {
+                                    it.copy(
+                                        loading = false,
+                                        error = (failure as? CatalogFailure)?.messageRes ?: R.string.communities_error,
+                                    )
+                                }
                             }
                         }
-                    }
                 }
         }
     }

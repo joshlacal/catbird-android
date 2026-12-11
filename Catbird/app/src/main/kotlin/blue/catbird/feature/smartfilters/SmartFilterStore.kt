@@ -1,5 +1,6 @@
 package blue.catbird.feature.smartfilters
 
+import android.annotation.SuppressLint
 import android.content.Context
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.domain.feed.SmartFilterRule
@@ -36,6 +37,7 @@ class SmartFilterStore
 
         fun observe(did: String): Flow<List<SmartFilterRule>> = revision.map { read(did) }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
+        @SuppressLint("UseKtx")
         suspend fun update(
             did: String,
             transform: (List<SmartFilterRule>) -> List<SmartFilterRule>,

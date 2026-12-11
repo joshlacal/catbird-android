@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -212,6 +213,7 @@ private fun InviteActions(
     onOpenProfile: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val shareLabel = stringResource(R.string.profile_invite_share)
@@ -219,7 +221,7 @@ private fun InviteActions(
     fun show(
         @StringRes message: Int,
     ) {
-        scope.launch { snackbar.showSnackbar(context.getString(message)) }
+        scope.launch { snackbar.showSnackbar(resources.getString(message)) }
     }
 
     fun decoded(profile: String?) {
@@ -248,7 +250,7 @@ private fun InviteActions(
     OutlinedButton(onClick = {
         scope.launch {
             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(shareLabel, url)))
-            snackbar.showSnackbar(context.getString(R.string.profile_invite_copied))
+            snackbar.showSnackbar(resources.getString(R.string.profile_invite_copied))
         }
     }, modifier = button) { Text(stringResource(R.string.profile_invite_copy)) }
     OutlinedButton(onClick = {
