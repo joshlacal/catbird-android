@@ -1,5 +1,7 @@
 # Android Catbird Implementation Plan
 
+> **Historical design.** This document records the migration to the shared messaging core. For the current Android modules, native bundle and account setup, use the [Android guide](README.md).
+
 ## Executive Summary
 
 This document outlines a comprehensive, production-ready implementation plan for adapting the Jetchat Android sample app into a full-featured Bluesky client with MLS encryption, mirroring the iOS Catbird architecture. The implementation leverages:
