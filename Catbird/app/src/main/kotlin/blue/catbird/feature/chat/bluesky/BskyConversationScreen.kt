@@ -8,14 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,64 +56,46 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.os.bundleOf
-import androidx.hilt.lifecycle.viewmodel.HiltViewModelFactory
-import androidx.lifecycle.DEFAULT_ARGS_KEY
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.SavedStateViewModelFactory
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.CreationExtras
-import androidx.lifecycle.viewmodel.MutableCreationExtras
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
 import blue.catbird.data.chat.BskyConvoSession
 import blue.catbird.domain.model.BlueskyMessage
+import blue.catbird.feature.chat.ChatBubbleText
 import blue.catbird.feature.chat.ChatCompositionProbe
 import blue.catbird.feature.chat.LocalChatCompositionProbe
 import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
+import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
+import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
 import blue.catbird.feature.chat.components.ReplyPreviewBar
+import blue.catbird.feature.chat.components.ReverseListPaginationEffect
 import blue.catbird.feature.chat.components.SystemMessage
 import blue.catbird.feature.chat.components.TypingIndicatorBubble
+import blue.catbird.feature.chat.components.nestedScaffoldImePadding
+import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.senderColorForDid
-import blue.catbird.feature.chat.ChatBubbleText
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -131,40 +110,12 @@ fun BskyConversationScreen(
     onNavigateToList: ((String) -> Unit)? = null,
     onNavigateToStarterPack: ((String) -> Unit)? = null,
     viewModel: BskyConversationViewModel =
-        run {
-            val owner = checkNotNull(LocalViewModelStoreOwner.current)
-            val context = LocalContext.current
-            val factory =
-                remember(owner) {
-                    HiltViewModelFactory(
-                        context = context,
-                        delegateFactory =
-                            (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
-                                ?: SavedStateViewModelFactory(),
-                    )
-                }
-            val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
-            val extras =
-                remember(convoId, pendingEmbedUri) {
-                    MutableCreationExtras(defaultExtras).apply {
-                        if (convoId.isNotBlank()) {
-                            set(
-                                DEFAULT_ARGS_KEY,
-                                bundleOf(
-                                    "convoId" to convoId,
-                                    "pendingEmbedUri" to pendingEmbedUri,
-                                ),
-                            )
-                        }
-                    }
-                }
-            viewModel(
-                viewModelStoreOwner = owner,
-                key = if (convoId.isNotBlank()) "bsky_$convoId" else null,
-                factory = factory,
-                extras = extras,
-            )
-        },
+        rememberConversationViewModel(
+            keyPrefix = "bsky_",
+            conversationId = convoId,
+            "convoId" to convoId,
+            "pendingEmbedUri" to pendingEmbedUri,
+        ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(convoId, saver = LazyListState.Saver) { LazyListState() }
@@ -192,32 +143,16 @@ fun BskyConversationScreen(
 
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
-    val seenMessageIds = remember(convoId) { mutableSetOf<String>() }
-    var messagesSeeded by remember(convoId) { mutableStateOf(false) }
-    var latestSeenSentAtMs by remember(convoId) { mutableLongStateOf(0L) }
-    LaunchedEffect(convoId, uiState.messages, uiState.isLoading) {
-        if (!messagesSeeded) {
-            if (!uiState.isLoading) {
-                uiState.messages.forEach { seenMessageIds.add(it.id) }
-                latestSeenSentAtMs = uiState.messages.maxOfOrNull { it.sentAt.time } ?: 0L
-                messagesSeeded = true
-            }
-        } else {
-            val newlyArrived = uiState.messages.filter { it.id !in seenMessageIds }
-            newlyArrived.forEach { seenMessageIds.add(it.id) }
-            val hasNewIncoming =
-                newlyArrived.any { msg ->
-                    !msg.isFromMe && !msg.isDeleted && !msg.isPending && msg.sentAt.time >= latestSeenSentAtMs
-                }
-            val newestMs = uiState.messages.maxOfOrNull { it.sentAt.time } ?: latestSeenSentAtMs
-            if (newestMs > latestSeenSentAtMs) {
-                latestSeenSentAtMs = newestMs
-            }
-            if (hasNewIncoming) {
-                feedback.play(FeedbackMoment.MESSAGE_RECEIVED, view = view)
-            }
-        }
-    }
+    IncomingMessageFeedbackEffect(
+        conversationId = convoId,
+        messages = uiState.messages,
+        isLoading = uiState.isLoading,
+        messageId = { it.id },
+        messageTimestampMs = { it.sentAt.time },
+        isIncomingAlertable = { !it.isFromMe && !it.isDeleted && !it.isPending },
+        feedback = feedback,
+        view = view,
+    )
 
     LaunchedEffect(highlightedMessageId) {
         if (highlightedMessageId != null) {
@@ -235,22 +170,11 @@ fun BskyConversationScreen(
 
     // The draft is persisted synchronously on every keystroke (onComposerTextChanged), so the
     // root reads it from the ViewModel here instead of observing the composer text state.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    viewModel.resume()
-                } else if (event == Lifecycle.Event.ON_PAUSE) {
-                    viewModel.background(viewModel.getDraft())
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.background(viewModel.getDraft())
-        }
-    }
+    ConversationLifecycleDraftEffect(
+        onResume = viewModel::resume,
+        onBackground = viewModel::background,
+        getDraft = viewModel::getDraft,
+    )
 
     LaunchedEffect(uiState.didLeave) {
         if (uiState.didLeave) {
@@ -259,27 +183,10 @@ fun BskyConversationScreen(
     }
 
     // Scroll to oldest detector for pagination
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val total = listState.layoutInfo.totalItemsCount
-            val lastIndex =
-                listState.layoutInfo.visibleItemsInfo
-                    .lastOrNull()
-                    ?.index ?: 0
-            total > 0 && lastIndex >= total - 5
-        }.distinctUntilChanged()
-            .collect { isNearOldest ->
-                if (isNearOldest) {
-                    viewModel.loadMore()
-                }
-            }
-    }
-
-    // QA-7 / Feature 13: CatbirdScaffold insets the nav host above the bottom tab bar,
-    // but Modifier.padding does not consume window insets. Measure space already reserved
-    // below this screen and consume it so imePadding() only adds the keyboard's actual overlap.
-    val density = LocalDensity.current
-    var consumedBottomPx by remember { mutableIntStateOf(0) }
+    ReverseListPaginationEffect(
+        listState = listState,
+        onLoadOlder = viewModel::loadMore,
+    )
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -473,14 +380,7 @@ fun BskyConversationScreen(
                 }
             }
         },
-        modifier =
-            Modifier
-                .onGloballyPositioned { coordinates ->
-                    val rootHeight = coordinates.findRootCoordinates().size.height
-                    val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
-                    consumedBottomPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
-                }.consumeWindowInsets(PaddingValues(bottom = with(density) { consumedBottomPx.toDp() }))
-                .imePadding(),
+        modifier = Modifier.nestedScaffoldImePadding(),
     ) { padding ->
         if (uiState.isLoading) {
             Box(
