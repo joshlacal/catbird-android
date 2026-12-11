@@ -1,7 +1,6 @@
 package blue.catbird.feature.lists
 
 import android.content.Intent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,8 +39,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,7 +59,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,7 +75,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedPost
-import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.TypeaheadProfile
@@ -87,6 +82,12 @@ import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CollectionDetailHeaderCard
+import blue.catbird.ui.components.CollectionMemberCard
+import blue.catbird.ui.components.DetailErrorState
+import blue.catbird.ui.components.DetailLoadingState
+import blue.catbird.ui.components.DetailPillTabRow
+import blue.catbird.ui.components.LazyListLoadMoreEffect
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.rememberHighlightedPostText
 import coil3.compose.AsyncImage
@@ -310,32 +311,13 @@ fun ListDetailScreen(
         ) {
             when (val state = uiState) {
                 is ListDetailUiState.Loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                    DetailLoadingState()
                 }
                 is ListDetailUiState.Error -> {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = state.message,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(onClick = { viewModel.loadList() }) {
-                            Text("Retry")
-                        }
-                    }
+                    DetailErrorState(
+                        message = state.message,
+                        onRetry = { viewModel.loadList() },
+                    )
                 }
                 is ListDetailUiState.Success -> {
                     if (state.hidden != null && !state.overrideHidden) {
@@ -538,82 +520,47 @@ private fun CurateListContent(
     val feedListState = rememberLazyListState()
     val membersListState = rememberLazyListState()
 
-    val shouldLoadMoreFeed by remember {
-        derivedStateOf {
-            val totalItems = feedListState.layoutInfo.totalItemsCount
-            val lastVisible =
-                feedListState.layoutInfo.visibleItemsInfo
-                    .lastOrNull()
-                    ?.index ?: 0
-            totalItems > 0 && lastVisible >= totalItems - 5
-        }
-    }
-    LaunchedEffect(shouldLoadMoreFeed) {
-        if (shouldLoadMoreFeed) onLoadMoreFeed()
-    }
-
-    val shouldLoadMoreMembers by remember {
-        derivedStateOf {
-            val totalItems = membersListState.layoutInfo.totalItemsCount
-            val lastVisible =
-                membersListState.layoutInfo.visibleItemsInfo
-                    .lastOrNull()
-                    ?.index ?: 0
-            totalItems > 0 && lastVisible >= totalItems - 5
-        }
-    }
-    LaunchedEffect(shouldLoadMoreMembers) {
-        if (shouldLoadMoreMembers) onLoadMoreMembers()
-    }
+    LazyListLoadMoreEffect(listState = feedListState, onLoadMore = onLoadMoreFeed)
+    LazyListLoadMoreEffect(listState = membersListState, onLoadMore = onLoadMoreMembers)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ListHeader(list = state.list, onCreatorClick = { onNavigateToProfile(state.list.creator.did) })
-
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                ListDetailTab.POSTS to "Posts",
-                ListDetailTab.PEOPLE to "People (${state.list.memberCount})",
-            ).forEach { (tab, label) ->
-                val isSelected = state.selectedTab == tab
-                Surface(
-                    shape = CircleShape,
-                    color =
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .clickable { onSelectTab(tab) },
-                ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
+        CollectionDetailHeaderCard(
+            title = state.list.name,
+            creatorHandle = state.list.creator.handle,
+            onCreatorClick = { onNavigateToProfile(state.list.creator.did) },
+            leadingBadge = { ListAvatarBadge(list = state.list) },
+            cornerRadius = 22.dp,
+            headerRowVerticalAlignment = Alignment.Top,
+            badgeSpacing = 16.dp,
+            titleMaxLines = Int.MAX_VALUE,
+            titleOverflow = TextOverflow.Clip,
+            inlineContent =
+                if (!state.list.description.isNullOrBlank()) {
+                    {
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color =
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                            text = rememberHighlightedPostText(state.list.description),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-            }
-        }
+                } else {
+                    null
+                },
+        )
+
+        DetailPillTabRow(
+            tabs =
+                listOf(
+                    ListDetailTab.POSTS to "Posts",
+                    ListDetailTab.PEOPLE to "People (${state.list.memberCount})",
+                ),
+            selectedTab = state.selectedTab,
+            onSelectTab = onSelectTab,
+            tabHorizontalPadding = 12.dp,
+            maxLines = Int.MAX_VALUE,
+            overflow = TextOverflow.Clip,
+        )
 
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
@@ -647,7 +594,12 @@ private fun CurateListContent(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = if (state.isOwner) "Add people to your list to see posts in this feed." else "This list has no posts yet.",
+                                        text =
+                                            if (state.isOwner) {
+                                                "Add people to your list to see posts in this feed."
+                                            } else {
+                                                "This list has no posts yet."
+                                            },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -707,11 +659,24 @@ private fun CurateListContent(
                         }
 
                         items(state.members, key = { it.itemUri }) { member ->
-                            MemberCard(
+                            CollectionMemberCard(
                                 member = member,
-                                isOwner = state.isOwner,
-                                onMemberClick = { onNavigateToProfile(member.did) },
-                                onRemoveClick = { onRemoveMember(member.itemUri) },
+                                onClick = { onNavigateToProfile(member.did) },
+                                contentPadding = 12.dp,
+                                trailingContent =
+                                    if (state.isOwner) {
+                                        {
+                                            IconButton(onClick = { onRemoveMember(member.itemUri) }) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Remove from list",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
                             )
                         }
                     }
@@ -733,19 +698,7 @@ private fun ModListAboutContent(
 ) {
     val membersListState = rememberLazyListState()
 
-    val shouldLoadMoreMembers by remember {
-        derivedStateOf {
-            val totalItems = membersListState.layoutInfo.totalItemsCount
-            val lastVisible =
-                membersListState.layoutInfo.visibleItemsInfo
-                    .lastOrNull()
-                    ?.index ?: 0
-            totalItems > 0 && lastVisible >= totalItems - 5
-        }
-    }
-    LaunchedEffect(shouldLoadMoreMembers) {
-        if (shouldLoadMoreMembers) onLoadMoreMembers()
-    }
+    LazyListLoadMoreEffect(listState = membersListState, onLoadMore = onLoadMoreMembers)
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -759,7 +712,30 @@ private fun ModListAboutContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "list_header") {
-                ListHeader(list = state.list, onCreatorClick = { onNavigateToProfile(state.list.creator.did) })
+                CollectionDetailHeaderCard(
+                    title = state.list.name,
+                    creatorHandle = state.list.creator.handle,
+                    onCreatorClick = { onNavigateToProfile(state.list.creator.did) },
+                    leadingBadge = { ListAvatarBadge(list = state.list) },
+                    cornerRadius = 22.dp,
+                    headerRowVerticalAlignment = Alignment.Top,
+                    badgeSpacing = 16.dp,
+                    titleMaxLines = Int.MAX_VALUE,
+                    titleOverflow = TextOverflow.Clip,
+                    inlineContent =
+                        if (!state.list.description.isNullOrBlank()) {
+                            {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = rememberHighlightedPostText(state.list.description),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                )
             }
 
             if (state.isOwner) {
@@ -786,166 +762,64 @@ private fun ModListAboutContent(
             }
 
             items(state.members, key = { it.itemUri }) { member ->
-                MemberCard(
+                CollectionMemberCard(
                     member = member,
-                    isOwner = state.isOwner,
-                    onMemberClick = { onNavigateToProfile(member.did) },
-                    onRemoveClick = { onRemoveMember(member.itemUri) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ListHeader(
-    list: AppList,
-    onCreatorClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            if (list.avatarUrl != null) {
-                AsyncImage(
-                    model = list.avatarUrl,
-                    contentDescription = list.name,
-                    modifier =
-                        Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Surface(
-                    modifier = Modifier.size(64.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color =
-                        if (list.purpose ==
-                            ListPurpose.MOD_LIST
-                        ) {
-                            MaterialTheme.colorScheme.errorContainer
+                    onClick = { onNavigateToProfile(member.did) },
+                    contentPadding = 12.dp,
+                    trailingContent =
+                        if (state.isOwner) {
+                            {
+                                IconButton(onClick = { onRemoveMember(member.itemUri) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Remove from list",
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
                         } else {
-                            MaterialTheme.colorScheme.primaryContainer
+                            null
                         },
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.List,
-                        contentDescription = null,
-                        modifier = Modifier.padding(16.dp),
-                        tint =
-                            if (list.purpose ==
-                                ListPurpose.MOD_LIST
-                            ) {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            },
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = list.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    text = "by @${list.creator.handle}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(onClick = onCreatorClick),
-                )
-                if (!list.description.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = rememberHighlightedPostText(list.description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun MemberCard(
-    member: ListMember,
-    isOwner: Boolean,
-    onMemberClick: () -> Unit,
-    onRemoveClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(onClick = onMemberClick),
-        shape = RoundedCornerShape(20.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-    ) {
-        Row(
+private fun ListAvatarBadge(list: AppList) {
+    if (list.avatarUrl != null) {
+        AsyncImage(
+            model = list.avatarUrl,
+            contentDescription = list.name,
             modifier =
                 Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+            contentScale = ContentScale.Crop,
+        )
+    } else {
+        Surface(
+            modifier = Modifier.size(64.dp),
+            shape = RoundedCornerShape(16.dp),
+            color =
+                if (list.purpose == ListPurpose.MOD_LIST) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer
+                },
         ) {
-            AvatarImage(
-                avatarUrl = member.avatarUrl,
-                displayName = member.displayName ?: member.handle,
-                contentDescription = member.displayName ?: member.handle,
-                size = 44.dp,
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.List,
+                contentDescription = null,
+                modifier = Modifier.padding(16.dp),
+                tint =
+                    if (list.purpose == ListPurpose.MOD_LIST) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
             )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = member.displayName ?: member.handle,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "@${member.handle}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (isOwner) {
-                IconButton(onClick = onRemoveClick) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Remove from list",
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
         }
     }
 }
