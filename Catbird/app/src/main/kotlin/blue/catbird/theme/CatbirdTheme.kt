@@ -314,7 +314,7 @@ internal fun ColorScheme.withSystemContrast(contrast: Float): ColorScheme {
 val CatbirdDarkScheme: ColorScheme =
     darkColorScheme(
         primary = BrandConstants.CatbirdAccentDark,
-        onPrimary = BrandConstants.CatbirdOnAccentDark,
+        onPrimary = legibleInk(BrandConstants.CatbirdAccentDark),
         primaryContainer = Color(0xFF004787),
         onPrimaryContainer = Color(0xFFD1E4FF),
         inversePrimary = BrandConstants.CatbirdAccentLight,
@@ -427,12 +427,12 @@ internal fun ColorScheme.withAccent(
     return if (darkTheme) {
         copy(
             primary = accent.dark,
-            onPrimary = accent.onAccentDark,
+            onPrimary = legibleInk(accent.dark),
             inversePrimary = accent.seed,
             primaryContainer = lerp(surfaceContainer, accent.dark, 0.30f),
             onPrimaryContainer = onSurface,
             secondary = accent.textDark,
-            onSecondary = accent.onAccentDark,
+            onSecondary = legibleInk(accent.textDark),
             secondaryContainer = lerp(surfaceContainerHigh, accent.dark, 0.34f),
             onSecondaryContainer = onSurface,
             surfaceTint = accent.dark,

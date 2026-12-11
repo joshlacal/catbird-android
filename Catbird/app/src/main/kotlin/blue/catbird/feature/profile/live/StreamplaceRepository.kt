@@ -9,6 +9,11 @@ import blue.catbird.petrel.generated.PlaceStreamVideo
 import blue.catbird.petrel.generated.listRecords
 import blue.catbird.petrel.identity.IdentityResolver
 import blue.catbird.petrel.network.NetworkService
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.HttpRedirect
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -50,7 +55,17 @@ internal class StreamplaceRepository
         ): RecordingPage {
             val origin = identity.resolveDidToPdsUrl(did)
             // Public records live on the profile owner's PDS, which may differ from the reader's PDS.
-            val transport = NetworkService(baseUrl = origin)
+            val httpClient =
+                HttpClient(Android) {
+                    install(ContentNegotiation) {
+                        json(json)
+                    }
+                    install(HttpRedirect) {
+                        checkHttpMethod = true
+                        allowHttpsDowngrade = false
+                    }
+                }
+            val transport = NetworkService(baseUrl = origin, client = httpClient, json = json)
             try {
                 val response =
                     ATProtoClient(transport).com.atproto.repo.listRecords(
@@ -62,7 +77,14 @@ internal class StreamplaceRepository
                             reverse = true,
                         ),
                     )
-                check(response.responseCode in 200..299) { "Couldn't load recordings (HTTP ${response.responseCode})." }
+                check(response.responseCode in 200..299) {
+                    val detail =
+                        response.errorBody
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { ": $it" }
+                            .orEmpty()
+                    "Couldn't load recordings (HTTP ${response.responseCode}$detail)."
+                }
                 return mapPage(did, origin, checkNotNull(response.data), cursor)
             } finally {
                 transport.close()

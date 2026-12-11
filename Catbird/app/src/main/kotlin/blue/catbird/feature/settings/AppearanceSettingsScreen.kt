@@ -267,17 +267,13 @@ fun AppearanceSettingsScreen(
                                         }
                                     }
 
+                                val swatchShape = if (isSelected) RoundedCornerShape(14.dp) else CircleShape
                                 Box(
                                     modifier =
                                         Modifier
-                                            .size(44.dp)
-                                            .clip(if (isSelected) RoundedCornerShape(14.dp) else CircleShape)
-                                            .background(color)
-                                            .border(
-                                                width = if (isSelected) 2.5.dp else 1.dp,
-                                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
-                                                shape = if (isSelected) RoundedCornerShape(14.dp) else CircleShape,
-                                            ).clickable {
+                                            .size(48.dp)
+                                            .clip(swatchShape)
+                                            .clickable {
                                                 if (key == "dynamic") {
                                                     viewModel.setAccentColor(AccentChoice.Dynamic)
                                                 } else {
@@ -286,13 +282,32 @@ fun AppearanceSettingsScreen(
                                             },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = name,
-                                            tint = checkTint,
-                                            modifier = Modifier.size(20.dp),
-                                        )
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(44.dp)
+                                                .clip(swatchShape)
+                                                .background(color)
+                                                .border(
+                                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                                    color =
+                                                        if (isSelected) {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        } else {
+                                                            MaterialTheme.colorScheme.outlineVariant
+                                                        },
+                                                    shape = swatchShape,
+                                                ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = name,
+                                                tint = checkTint,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }

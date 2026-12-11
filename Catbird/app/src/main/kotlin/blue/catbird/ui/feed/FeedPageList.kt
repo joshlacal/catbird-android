@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -197,7 +198,10 @@ fun FeedPageList(
                                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                                     Text("Collapsed by Smart Filters", style = MaterialTheme.typography.titleSmall)
                                     Text(row.rule.kindLabel, style = MaterialTheme.typography.bodyMedium)
-                                    TextButton(onClick = { onRevealFilter(row) }) { Text("Show post") }
+                                    TextButton(
+                                        onClick = { onRevealFilter(row) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text("Show post") }
                                 }
                                 HorizontalDivider()
                             }
@@ -206,7 +210,10 @@ fun FeedPageList(
                                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                                     Text("Smart Filters hid these posts.", style = MaterialTheme.typography.bodyLarge)
                                     if (state.hasMore && !state.isLoadingMore && !state.loadMoreError) {
-                                        TextButton(onClick = onLoadMore) { Text("Load older posts") }
+                                        TextButton(
+                                            onClick = onLoadMore,
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) { Text("Load older posts") }
                                     }
                                 }
                             }
