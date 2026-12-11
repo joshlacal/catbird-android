@@ -126,8 +126,6 @@
     <ID>CyclomaticComplexMethod:GroupDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun GroupDetailScreen</ID>
     <ID>CyclomaticComplexMethod:ImageCompressor.kt:ImageCompressor$suspend fun compressByteArray: ByteArray</ID>
     <ID>CyclomaticComplexMethod:InAppBrowser.kt:InAppBrowser$internal fun parseAllowedUri: Uri?</ID>
-    <ID>CyclomaticComplexMethod:LabelerDefinitionsRepository.kt:LabelerDefinitionsRepository$private fun interpretPolicies: Map&lt;String, InterpretedLabelDefinition&gt;</ID>
-    <ID>CyclomaticComplexMethod:LabelerRepository.kt:LabelerRepositoryImpl$private fun interpretPolicies: Map&lt;String, InterpretedLabelDefinition&gt;</ID>
     <ID>CyclomaticComplexMethod:LightboxOverlay.kt:@Composable fun LightboxOverlay</ID>
     <ID>CyclomaticComplexMethod:LinkCardSuggester.kt:LinkCardSuggester$fun suggest: String?</ID>
     <ID>CyclomaticComplexMethod:LinkWarningHelper.kt:LinkWarningHelper$fun linkRequiresWarning: Boolean</ID>
