@@ -1,6 +1,5 @@
 package blue.catbird.services.notifications
 
-import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import blue.catbird.data.auth.SessionManager
@@ -14,6 +13,7 @@ import blue.catbird.workers.MLSKeyPackageRefreshWorker
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.runBlocking
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -33,10 +33,10 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         if (token.isBlank()) {
-            Log.w(TAG, "Ignoring blank FCM token refresh")
+            Timber.w("Ignoring blank FCM token refresh")
             return
         }
-        Log.i(TAG, "FCM token refreshed; syncing Bluesky push token and notifying MlsSdkManager")
+        Timber.i("FCM token refreshed; syncing Bluesky push token and notifying MlsSdkManager")
         BskyPushTokenSyncWorker.enqueueSync(applicationContext, token)
         sdkManager.onNewFcmToken(token)
     }
@@ -44,15 +44,14 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
         if (data.isEmpty()) {
-            Log.d(TAG, "Ignoring push without data payload")
+            Timber.d("Ignoring push without data payload")
             return
         }
 
         val wake = parseAccountWake(data)
         if (wake != null) {
             if (!settingsRepository.notifyDirectMessages || !sdkManager.isMlsChatEnabled()) {
-                Log.i(
-                    TAG,
+                Timber.i(
                     "Suppressing MLS message push (notifyDMs=${settingsRepository.notifyDirectMessages}, " +
                         "mlsEnabled=${sdkManager.isMlsChatEnabled()})",
                 )
@@ -84,7 +83,7 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
         if (payload != null) {
             runBlocking { handleSocialPush(payload) }
         } else {
-            Log.w(TAG, "Unknown push type: $type")
+            Timber.w("Unknown push type: $type")
         }
     }
 
@@ -121,7 +120,6 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
     }
 
     companion object {
-        private const val TAG = "MLSNotificationHandler"
         private const val TYPE_KEY_PACKAGE_LOW = "key_package_replenish_request"
         private const val LEGACY_TYPE_KEY_PACKAGE_LOW = "keyPackageLowInventory"
     }

@@ -59,6 +59,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import timber.log.Timber
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
@@ -1153,18 +1154,31 @@ class AuthRepositoryTest {
             // legacy session into the encrypted store.
             val parked = CompletableDeferred<Unit>()
             val release = CountDownLatch(1)
-            mockkStatic(android.util.Log::class)
-            every { android.util.Log.i(any(), match { it.startsWith("Restoring gateway session") }) } answers {
-                parked.complete(Unit)
-                check(release.await(10, TimeUnit.SECONDS)) { "restore gate was never released" }
-                0
+            val hookTree =
+                object : Timber.Tree() {
+                    override fun log(
+                        priority: Int,
+                        tag: String?,
+                        message: String,
+                        t: Throwable?,
+                    ) {
+                        if (message.startsWith("Restoring gateway session")) {
+                            parked.complete(Unit)
+                            check(release.await(10, TimeUnit.SECONDS)) { "restore gate was never released" }
+                        }
+                    }
+                }
+            Timber.plant(hookTree)
+            try {
+                val restoreJob = launch { repo.restoreSession() }
+                parked.await()
+                repo.removeAccount("did:plc:alice")
+                release.countDown()
+                restoreJob.join()
+            } finally {
+                release.countDown()
+                Timber.uproot(hookTree)
             }
-
-            val restoreJob = launch { repo.restoreSession() }
-            parked.await()
-            repo.removeAccount("did:plc:alice")
-            release.countDown()
-            restoreJob.join()
 
             assertNull(
                 "A superseded restore must not write the removed account's session back into the store",

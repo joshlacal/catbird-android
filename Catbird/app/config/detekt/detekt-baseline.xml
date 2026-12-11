@@ -240,10 +240,6 @@
     <ID>ForbiddenComment:LiveValidationEntryPoint.kt:LiveValidationEntryPoint$// TODO: reconnect — fun mlsApiClient(): MLSAPIClient</ID>
     <ID>ForbiddenComment:LiveValidationEntryPoint.kt:LiveValidationEntryPoint$// TODO: reconnect — fun mlsClient(): MLSClient</ID>
     <ID>ForbiddenComment:ModerationRepository.kt:ModerationRepositoryImpl$// PETREL-TODO: Generated extension cannot add per-call atproto-proxy header; using manual performRequest</ID>
-    <ID>ForbiddenImport:AuthRepository.kt:import android.util.Log</ID>
-    <ID>ForbiddenImport:FirebaseMessagingSupport.kt:import android.util.Log</ID>
-    <ID>ForbiddenImport:MLSNotificationHandler.kt:import android.util.Log</ID>
-    <ID>ForbiddenImport:NotificationHelper.kt:import android.util.Log</ID>
     <ID>ForbiddenImport:PetrelCryptoDeviceTest.kt:import android.util.Log</ID>
     <ID>ForbiddenImport:PetrelJetstreamDeviceTest.kt:import android.util.Log</ID>
     <ID>ForbiddenImport:PetrelJetstreamOkHttpDeviceTest.kt:import android.util.Log</ID>
