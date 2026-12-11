@@ -118,7 +118,7 @@ internal fun InviteFriendsContent(
                             .widthIn(max = 560.dp)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
+                            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     InviteCard(state)
@@ -155,9 +155,9 @@ private fun InviteCard(state: InviteState) {
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.extraLarge)
                     .background(Brush.linearGradient(listOf(state.theme.startColor, state.theme.endColor)))
-                    .padding(20.dp),
+                    .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val identifier = url.substringAfterLast('/')
             Row(
@@ -186,10 +186,10 @@ private fun InviteCard(state: InviteState) {
             }
             Box(
                 Modifier
-                    .size(216.dp)
+                    .size(168.dp)
                     .clip(MaterialTheme.shapes.large)
                     .background(Color.White)
-                    .padding(18.dp),
+                    .padding(14.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 qr?.let {
