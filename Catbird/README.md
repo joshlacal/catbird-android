@@ -1,54 +1,48 @@
 # Catbird Android
 
-Native Android client for [Bluesky](https://bsky.app) with end-to-end encrypted MLS group chat. Part of the Catbird+Petrel workspace; sibling of the iOS client (`Catbird/`), the Rust MLS core (`catbird-mls/`), and the delivery service (`mls-ds/`).
+Build Catbird from this directory, which contains the Gradle wrapper. The debug app runs on an ARM64 device or emulator with Android API 26 or later.
 
-## Modules
+## Build a debug APK
 
-| Module | Path | Purpose |
-|---|---|---|
-| `:app` | `app/` | Compose UI, ViewModels, Hilt DI, MLS platform layer (`MlsSdkManager`), Room app data |
-| `:mlsffi` | `mlsffi/` | UniFFI Kotlin bindings + `libcatbird_mls.so` for the Rust `catbird-mls` crate, with build receipts; the Rust core owns the per-account SQLCipher MLS database |
-| `:petrel-kotlin` | `../../Petrel/kotlin` (cross-repo include) | Generated AT Protocol SDK (`app.bsky`, `com.atproto`, `chat.bsky`) |
-| `:petrel-catbird-kotlin` | `../../PetrelCatbird/kotlin` (cross-repo include) | Generated Catbird lexicons (`blue.catbird.*`, MLS chat types) |
+1. Use Java 21 for the Gradle daemon. Install Android SDK platform 37.2 and NDK `30.0.16248370`. Set the SDK location in `local.properties` or `ANDROID_HOME`. The app compiles Java bytecode for Java 17. [Gradle version catalog](gradle/libs.versions.toml)
+2. Place the pinned `Petrel` and `PetrelCatbird` repositories next to the Android repository. Gradle includes their `kotlin/` directories as subprojects. In a fresh standalone checkout, the bootstrap script prepares the two siblings at their locked revisions:
 
-## Build
+   ```sh
+   python3 scripts/checkout-siblings.py --workspace-root ../.. --profile jvm
+   ```
 
-Use a current Java 21 patch release for Gradle, Android SDK 37.2, and NDK
-30.0.16248370. The Gradle daemon requires Java 21 without restricting the JVM
-vendor; application bytecode still targets Java 17. `./gradlew --version` shows
-the launcher JVM and daemon requirements; use `--info` on a build to confirm
-the selected JVM, because daemon criteria take precedence over `JAVA_HOME`.
-Gradle and Android library versions are pinned in the wrapper and
-`gradle/libs.versions.toml`.
+   In a shared development workspace, use the existing sibling checkouts. For an alternate layout, pass `-PpetrelKotlinDir=/path/to/Petrel/kotlin` and `-PpetrelCatbirdKotlinDir=/path/to/PetrelCatbird/kotlin` to Gradle. [Pinned sibling revisions](sibling-repos.lock.json)
+3. Fetch the native messaging libraries and build the debug APK:
 
-```bash
-CMAKE_POLICY_VERSION_MINIMUM=3.5 ./mlsffi/regenerate.sh    # first build in a source checkout
-./gradlew :app:assembleDebug                              # build APK
-./gradlew :app:testDebugUnitTest :app:lintDebug            # tests and lint
-./gradlew :app:installDebug                               # deploy to device/emulator
+   ```sh
+   python3 mlsffi/mls_jni_bundle.py fetch
+   ./gradlew :app:assembleDebug
+   ```
+
+   The fetch verifies all four library sizes and hashes against the committed receipt. The debug APK contains the ARM64 library. Find the APK at `app/build/outputs/apk/debug/app-debug.apk`. To install it on a connected ARM64 target, run `./gradlew :app:installDebug`.
+
+## Run checks
+
+```sh
+./gradlew :verifySiblingPins -PcatbirdStrictSiblingPins=true -PcatbirdSiblingOnly=Petrel,PetrelCatbird
+./gradlew :app:testDebugUnitTest :app:lintDebug
 ```
 
-For the Android brand palette in this checkout, use workspace brand tokens at `e81311c6a20833d08eb62e2c7313aa330d736c08`. Pass their directory with `-PcatbirdBrandTokensDir=/absolute/path/to/docs/brand/tokens`.
+The standard JVM suite uses Robolectric. Native messaging and on-device protocol tests have additional Rust and fixture prerequisites. [Contributor checks](AGENTS.md) · [Protocol test fixture](mlsffi/test-fixture/README.md)
 
-Unit-test JVMs include Robolectric's required Java module-access flags. On macOS
-ARM64 they also use HotSpot's C1 compiler and a fresh JVM per test class: the
-Robolectric/MockK test process reproducibly stalled with the optimizing compiler
-on Java 21.0.10 and 21.0.13, and C1 alone still stalled when classes shared a JVM.
-This affects only local JVM tests, keeps every test assertion enabled, and does
-not change the Android application runtime or native-library compiler settings.
+## Work on a module
 
-Generated code (Petrel modules, `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`) is never hand-edited — regenerate from lexicons / the Rust crate. Regenerate `:mlsffi` only with `mlsffi/regenerate.sh`, which also rewrites its schema-2 receipts and contract-version constant. The public repository contains the bindings, contract and receipts. Generate the four native libraries locally using the [pinned sibling checkouts](mlsffi/README.md#reproduce-the-petrel-backed-bundle). See `CLAUDE.md` for the full contributor rules, architecture notes, and known issues.
+| Module | Responsibility |
+| --- | --- |
+| `:app` | Compose UI, account state, app data in Room and the Android messaging adapter |
+| `:baselineprofile` | Device benchmarks that generate baseline profiles for app startup and common interactions |
+| `:mlsffi` | Generated Kotlin bindings and per-architecture native messaging libraries. The Rust core owns the per-account encrypted database. |
+| `:petrel-kotlin` and `:petrel-catbird-kotlin` | Generated AT Protocol and Catbird lexicon APIs from the sibling repositories |
 
-## MLS `0x0010` & Invite-Link Parity
+When changing the Rust bindings, regenerate them and both build receipts together. [Native library guide](mlsffi/README.md)
 
-`mlsffi` wraps `catbird-mls` on OpenMLS `0.10.0-rc.1` (`0x0010` `MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519`) and refreshes conversation/roster state on encrypted group invite-link and join-request transitions. Validate packaged JNI artifacts with `verify-android` against `mlsffi/native-packaged-manifest.json` (`Catbird/AGENTS.md`).
+## Enable encrypted chat and message backup
 
-### Enable encrypted chat and backup
+In chat settings, open **Encrypted Chat & Backup**. On the **Recovery** tab of **Encrypted Devices & Backup**, turn on **Encrypted Chat**. The app checks the account’s OAuth grants and the personal data server’s Spaces support before registering the device. If approval is required, approve the new device from an existing one. Standard Bluesky direct messages remain available independently.
 
-Open **Spaces & Labyrinth Backup** and turn on **Encrypted Spaces Chat**. The app checks the signed-in account's OAuth grants and its personal data server's Spaces support, then registers the device and publishes its direct-request keys and MLS KeyPackages. A device awaiting approval shows a prompt to approve it from an existing device. Retry the eligibility check after approval. Standard Bluesky direct messages remain available on accounts without Spaces support.
-
-Select **Enable Labyrinth Backup** to create or open the account's encrypted history archive. An existing backup on a new device requires recovery with a code, passkey or another device. The settings screen reports an epoch after the archive has been established. The current Android app exposes encrypted chat and backup settings. Its native library also supports Circles encryption, while Circle feed and composer screens are a separate Android feature.
-
-The Android protocol and foreground chat tests exercise an independent native messaging peer on an emulator. Build and run instructions are in the [fixture guide](mlsffi/test-fixture/README.md).
-
-The app reserves a single-use credential for background message retrieval while the account is active. A notification can use that credential once to fetch and verify a missing entry. If the credential has expired or was already used, the notification shows a generic preview until the app can sync again.
+Select **Enable Message Backup** to establish an encrypted history archive. The control reads **Backup Active** after the app establishes the archive. Use the recovery methods in this tab or pair with an existing device to restore history on a new device.

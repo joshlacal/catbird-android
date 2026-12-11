@@ -6,7 +6,7 @@ Gradle builds this library for the host JVM and for the ARM64 instrumentation AP
 
 Gradle creates the signed-push assets for each instrumentation build. It invokes `export_apple_push_receipt_fixture` from catbird-mls and packages its freshly encrypted synthetic database and test key only in the test APK. If the shipping SDK pin predates that producer, set `CATBIRD_PUSH_FIXTURE_SDK` to a separate catbird-mls checkout at `ebf164ecb9899472204c03d72d97107f94d256e5` or a compatible later revision. The production client checks signer freshness on every run. The test rejects a forged server receipt and decrypts the genuine entry.
 
-To regenerate the Kotlin bindings for the test constructor, run the following after building the shipping module. Use the same Cargo target directory as the shipping SDK build to reuse its dependencies and UniFFI generator.
+To regenerate the Kotlin bindings for the test constructor, start in `Catbird/mlsffi/test-fixture/` after building the shipping module. Use the same Cargo target directory as the shipping SDK build to reuse its dependencies and UniFFI generator.
 
 ```bash
 export CATBIRD_MLS_DIR="$(cd ../../../../catbird-mls && pwd)"

@@ -1,5 +1,7 @@
 # Android canonical chat adapter
 
+> **Historical design.** This document records the migration to the shared messaging core. For the current Android modules, native bundle and account setup, use the [Android guide](../../README.md).
+
 This lane adds `CanonicalChatClient`, the Android routing boundary for the
 `blue.catbird.chat.*` corpus. It adds device binding headers, enforces the
 generated endpoint method profile, refuses legacy `blue.catbird.mlsChat.*`

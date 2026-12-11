@@ -1,5 +1,5 @@
 # Catbird for Android
 
-Native Kotlin/Jetpack Compose Android client workspace (`Catbird/`) powered by the generated [Petrel](https://github.com/joshlacal/Petrel) + [PetrelCatbird](https://github.com/joshlacal/PetrelCatbird) Kotlin SDKs (including typed union bridges) and the shared Rust [`catbird-mls`](https://github.com/joshlacal/catbird-mls) UniFFI/JNI engine (`mlsffi`, OpenMLS `0.10.0-rc.1` suite `0x0010` + encrypted group invite-link and join-request state sync).
+Catbird is a native Bluesky client written in Kotlin and Jetpack Compose. It supports standard Bluesky direct messages and optional end-to-end encrypted chat on accounts with AT Protocol Spaces support. The app uses the Petrel Kotlin SDKs for AT Protocol APIs and a shared Rust library for encrypted messaging.
 
-See [`Catbird/README.md`](Catbird/README.md) for build, test, and native JNI regeneration instructions.
+The Gradle project lives in `Catbird/`. Start there to build the app, install the verified native libraries, or test on a device. [Android build and chat guide](Catbird/README.md)
