@@ -25,6 +25,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -527,10 +528,10 @@ class VideoMultipartUploadTest {
             body: OutgoingContent.WriteChannelContent,
             heapProbe: ((Long) -> Unit)?,
         ): Pair<Long, Long> =
-            withContext(Dispatchers.IO) {
+            supervisorScope {
                 val channel = ByteChannel()
                 val reader =
-                    async {
+                    async(Dispatchers.IO) {
                         val crc = CRC32()
                         val buf = ByteArray(64 * 1024)
                         var total = 0L
@@ -544,11 +545,13 @@ class VideoMultipartUploadTest {
                         total to crc.value
                     }
                 try {
-                    body.writeTo(channel)
-                    channel.flushAndClose()
+                    withContext(Dispatchers.IO) {
+                        body.writeTo(channel)
+                        channel.flushAndClose()
+                    }
                 } catch (e: CancellationException) {
-                    channel.cancel(e)
                     reader.cancel()
+                    channel.cancel(e)
                     throw e
                 }
                 reader.await()

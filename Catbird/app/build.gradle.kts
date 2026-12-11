@@ -386,7 +386,7 @@ android {
                     it.jvmArgs("-XX:TieredStopAtLevel=1")
                 }
                 it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
-                it.forkEvery = if (isMacArm64) 1 else 40
+                it.forkEvery = if (isMacArm64) 1 else 4
                 it.systemProperty("robolectric.logging.enabled", "false")
                 it.jvmArgumentProviders.add(
                     CommandLineArgumentProvider {

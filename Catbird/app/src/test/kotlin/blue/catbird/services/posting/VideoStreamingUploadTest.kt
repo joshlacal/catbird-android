@@ -19,6 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -175,10 +176,10 @@ class VideoStreamingUploadTest {
         }
 
     private suspend fun drain(body: OutgoingContent.WriteChannelContent): Long =
-        withContext(Dispatchers.IO) {
+        supervisorScope {
             val channel = ByteChannel()
             val reader =
-                async {
+                async(Dispatchers.IO) {
                     val buf = ByteArray(8192)
                     var total = 0L
                     while (true) {
@@ -189,11 +190,13 @@ class VideoStreamingUploadTest {
                     total
                 }
             try {
-                body.writeTo(channel)
-                channel.flushAndClose()
+                withContext(Dispatchers.IO) {
+                    body.writeTo(channel)
+                    channel.flushAndClose()
+                }
             } catch (t: Throwable) {
-                channel.cancel(t)
                 reader.cancel()
+                channel.cancel(t)
                 throw t
             }
             reader.await()
