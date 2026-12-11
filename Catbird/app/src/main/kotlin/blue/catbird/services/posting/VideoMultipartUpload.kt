@@ -147,6 +147,11 @@ internal class VideoMultipartUpload(
     private suspend fun start(input: AppBskyVideoStartUploadInput): AppBskyVideoStartUploadOutput =
         runCatching { transport.start(input) }.getOrElse { throw classifyStartFailure(it) }
 
+    private class CreatedOutcome(
+        val jobStatus: AppBskyVideoDefsJobStatus? = null,
+        val finishError: Throwable? = null,
+    )
+
     private suspend fun reconcile(
         jobId: String,
         plan: VideoUploadPartPlan,
@@ -154,17 +159,26 @@ internal class VideoMultipartUpload(
         progress: ProgressReporter,
     ): AppBskyVideoDefsJobStatus {
         var finishAttempts = 0
+        var lastFinishError: Throwable? = null
         repeat(config.finalizationPollLimit) {
             val status = uploadStatus(jobId)
             val received = plan.validate(status, jobId)
             val done =
                 when (status.state) {
                     "created" -> {
+                        val pendingError = lastFinishError
+                        lastFinishError = null
+                        if (pendingError != null && (pendingError as? VideoMultipartTransportException)?.code !in RECONCILE_CODES) {
+                            backOffOrThrow(pendingError, finishAttempts - 1, config.finishAttempts)
+                        }
                         ensureCanFinish(finishAttempts, status, config)
                         finishAttempts++
-                        created(status, plan, received, source, progress)
+                        val outcome = created(status, plan, received, source, progress)
+                        lastFinishError = outcome.finishError
+                        outcome.jobStatus
                     }
                     "finishing" -> {
+                        lastFinishError = null
                         progress.complete()
                         config.sleep(config.pollIntervalMs)
                         null
@@ -183,19 +197,19 @@ internal class VideoMultipartUpload(
         received: Set<Long>,
         source: VideoUploadSource,
         progress: ProgressReporter,
-    ): AppBskyVideoDefsJobStatus? {
+    ): CreatedOutcome {
         try {
             transfer(status.jobId, plan, received, source, progress)
         } catch (e: VideoMultipartTransportException) {
             // Another response may have been lost; the next status read chooses the next step.
-            if (e.code in RECONCILE_CODES) return null
+            if (e.code in RECONCILE_CODES) return CreatedOutcome()
             throw e
         }
         progress.complete()
         val finish = runCatching { transport.finish(status.jobId) }
         // Even a timeout or 5xx can mean finish committed: read the status before anything else.
         finish.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-        return finish.getOrNull()?.jobStatus
+        return CreatedOutcome(finish.getOrNull()?.jobStatus, finish.exceptionOrNull())
     }
 
     private suspend fun completed(status: AppBskyVideoGetUploadStatusOutput): AppBskyVideoDefsJobStatus {
