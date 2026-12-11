@@ -8,7 +8,6 @@ import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.StarterPackRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.ProfileView
-import blue.catbird.feature.shell.progress.ProgressGuideManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +24,6 @@ class OnboardingViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val starterPackRepository: StarterPackRepository,
     private val settingsRepository: SettingsRepository,
-    private val progressGuideManager: ProgressGuideManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OnboardingUiState())
@@ -127,7 +125,6 @@ class OnboardingViewModel @Inject constructor(
                             _uiState.update {
                                 it.copy(followRecordUris = it.followRecordUris + (did to followUri))
                             }
-                            progressGuideManager.recordFollow()
                         }
                         .onFailure { error ->
                             Timber.w(error, "Failed to follow $did in onboarding")
@@ -178,7 +175,6 @@ class OnboardingViewModel @Inject constructor(
 
             result
                 .onSuccess { createdFollows ->
-                    repeat(createdFollows.size) { progressGuideManager.recordFollow() }
                     _uiState.update { state ->
                         state.copy(
                             followingPackUris = state.followingPackUris - uri,
@@ -293,9 +289,6 @@ class OnboardingViewModel @Inject constructor(
             if (selected.isNotEmpty() && selected != lastPersistedInterests) {
                 persistInterests(selected)
             }
-            val alreadyFollowed = _uiState.value.followedDids.size
-            progressGuideManager.resetGuide()
-            repeat(alreadyFollowed) { progressGuideManager.recordFollow() }
             settingsRepository.onboardingCompleted = true
             _uiState.update { it.copy(isSaving = false, isCompleted = true) }
         }

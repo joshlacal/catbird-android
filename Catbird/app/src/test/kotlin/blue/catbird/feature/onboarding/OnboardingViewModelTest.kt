@@ -10,7 +10,6 @@ import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPack
 import blue.catbird.domain.model.StarterPackItem
-import blue.catbird.feature.shell.progress.ProgressGuideManager
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -44,7 +43,6 @@ class OnboardingViewModelTest {
     private lateinit var preferencesRepository: PreferencesRepository
     private lateinit var starterPackRepository: StarterPackRepository
     private lateinit var settingsRepository: SettingsRepository
-    private lateinit var progressGuideManager: ProgressGuideManager
 
     @Before
     fun setUp() {
@@ -54,7 +52,6 @@ class OnboardingViewModelTest {
         preferencesRepository = mockk(relaxed = true)
         starterPackRepository = mockk(relaxed = true)
         settingsRepository = mockk(relaxed = true)
-        progressGuideManager = mockk(relaxed = true)
 
         coEvery { preferencesRepository.setInterests(any()) } returns Result.success(Unit)
         coEvery { searchRepository.getSuggestedUsersForExplore(any(), any()) } returns Result.success(emptyList())
@@ -73,7 +70,6 @@ class OnboardingViewModelTest {
             preferencesRepository = preferencesRepository,
             starterPackRepository = starterPackRepository,
             settingsRepository = settingsRepository,
-            progressGuideManager = progressGuideManager,
         )
 
     @Test
@@ -225,7 +221,6 @@ class OnboardingViewModelTest {
         assertTrue(vm.uiState.value.isCompleted)
         assertFalse(vm.uiState.value.isSaving)
         verify { settingsRepository.onboardingCompleted = true }
-        verify { progressGuideManager.resetGuide() }
     }
 
     @Test

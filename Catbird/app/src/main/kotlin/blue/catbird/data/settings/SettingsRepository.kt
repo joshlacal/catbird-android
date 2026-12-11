@@ -583,18 +583,6 @@ class SettingsRepository(
 
     fun observePendingStarterPack(): Flow<PendingStarterPackContext?> = observeKey(KEY_PENDING_STARTER_PACK) { pendingStarterPack }
 
-    var progressGuideDismissed: Boolean
-        get() = prefs.getBoolean(KEY_PROGRESS_GUIDE_DISMISSED, false)
-        set(value) = prefs.edit { putBoolean(KEY_PROGRESS_GUIDE_DISMISSED, value) }
-
-    fun observeProgressGuideDismissed(): Flow<Boolean> = observeKey(KEY_PROGRESS_GUIDE_DISMISSED) { progressGuideDismissed }
-
-    var progressGuideFollowCount: Int
-        get() = prefs.getInt(KEY_PROGRESS_GUIDE_FOLLOW_COUNT, 0)
-        set(value) = prefs.edit { putInt(KEY_PROGRESS_GUIDE_FOLLOW_COUNT, value) }
-
-    fun observeProgressGuideFollowCount(): Flow<Int> = observeKey(KEY_PROGRESS_GUIDE_FOLLOW_COUNT) { progressGuideFollowCount }
-
     var completedNuxs: Set<String>
         get() = prefs.getStringSet(KEY_COMPLETED_NUXS, emptySet()) ?: emptySet()
         set(value) = prefs.edit { putStringSet(KEY_COMPLETED_NUXS, value) }
@@ -840,8 +828,6 @@ class SettingsRepository(
         private const val KEY_IN_APP_BROWSER_CONSENT_ASKED = "in_app_browser_consent_asked"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_PENDING_STARTER_PACK = "pending_starter_pack_context"
-        private const val KEY_PROGRESS_GUIDE_DISMISSED = "progress_guide_dismissed"
-        private const val KEY_PROGRESS_GUIDE_FOLLOW_COUNT = "progress_guide_follow_count"
         private const val KEY_COMPLETED_NUXS = "completed_nuxs"
         private const val KEY_NUX_SNOOZE_UNTIL = "nux_snooze_until"
         const val MAX_POST_LANGUAGE_HISTORY = 6
