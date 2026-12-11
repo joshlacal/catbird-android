@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +16,16 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
@@ -40,8 +42,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -52,7 +54,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -61,7 +62,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,8 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationFilter
+import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.CatbirdEmptyState
@@ -82,6 +82,7 @@ import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,17 +139,19 @@ internal fun NotificationsContent(
     onComposeClick: () -> Unit,
     renderItem: @Composable (NotificationItem) -> Unit,
 ) {
-    val visibleItems = remember(uiState.items) {
-        uiState.items.filter { item ->
-            when (item.type) {
-                NotificationType.UNKNOWN -> false
-                NotificationType.REPLY,
-                NotificationType.MENTION,
-                NotificationType.QUOTE -> item.subjectPost != null
-                else -> true
+    val visibleItems =
+        remember(uiState.items) {
+            uiState.items.filter { item ->
+                when (item.type) {
+                    NotificationType.UNKNOWN -> false
+                    NotificationType.REPLY,
+                    NotificationType.MENTION,
+                    NotificationType.QUOTE,
+                    -> item.subjectPost != null
+                    else -> true
+                }
             }
         }
-    }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val allListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val mentionsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -178,10 +181,12 @@ internal fun NotificationsContent(
     LaunchedEffect(listState) {
         snapshotFlow {
             val total = listState.layoutInfo.totalItemsCount
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val last =
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             total > 0 && last >= total - 4
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { isNearBottom ->
                 if (isNearBottom) {
                     onLoadMore()
@@ -193,9 +198,10 @@ internal fun NotificationsContent(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Column(
-                modifier = Modifier
-                    .displayCutoutPadding()
-                    .background(MaterialTheme.colorScheme.surface)
+                modifier =
+                    Modifier
+                        .displayCutoutPadding()
+                        .background(MaterialTheme.colorScheme.surface),
             ) {
                 TopAppBar(
                     title = {
@@ -211,17 +217,28 @@ internal fun NotificationsContent(
                     actions = {
                         if (uiState.isLoading && uiState.items.isNotEmpty()) {
                             CircularProgressIndicator(
-                                modifier = Modifier
-                                    .padding(end = 12.dp)
-                                    .size(20.dp),
+                                modifier =
+                                    Modifier
+                                        .padding(end = 12.dp)
+                                        .size(20.dp),
                                 strokeWidth = 2.dp,
                             )
                         }
                         IconButton(onClick = onTogglePriority) {
                             Icon(
                                 imageVector = if (uiState.isPriorityOnly) Icons.Filled.Person else Icons.Filled.FilterList,
-                                contentDescription = if (uiState.isPriorityOnly) "Priority filter active (followed only)" else "Filter by followed users only",
-                                tint = if (uiState.isPriorityOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                contentDescription =
+                                    if (uiState.isPriorityOnly) {
+                                        "Priority filter active (followed only)"
+                                    } else {
+                                        "Filter by followed users only"
+                                    },
+                                tint =
+                                    if (uiState.isPriorityOnly) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                             )
                         }
                         IconButton(onClick = onSettingsClick) {
@@ -249,18 +266,21 @@ internal fun NotificationsContent(
                         }
                     },
                     unreadTab = NotificationFilter.ALL.takeIf { uiState.hasUnread },
-                    trailing = if (uiState.isPriorityOnly) {
-                        {
-                            InputChip(
-                                selected = true,
-                                onClick = onTogglePriority,
-                                label = { Text("Following only") },
-                                trailingIcon = {
-                                    Icon(Icons.Default.Close, contentDescription = "Remove filter", modifier = Modifier.size(16.dp))
-                                },
-                            )
-                        }
-                    } else null,
+                    trailing =
+                        if (uiState.isPriorityOnly) {
+                            {
+                                InputChip(
+                                    selected = true,
+                                    onClick = onTogglePriority,
+                                    label = { Text("Following only") },
+                                    trailingIcon = {
+                                        Icon(Icons.Default.Close, contentDescription = "Remove filter", modifier = Modifier.size(16.dp))
+                                    },
+                                )
+                            }
+                        } else {
+                            null
+                        },
                 )
                 HorizontalDivider(
                     thickness = 0.5.dp,
@@ -282,9 +302,10 @@ internal fun NotificationsContent(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             PullToRefreshBox(
                 isRefreshing = uiState.isLoading,
@@ -308,18 +329,21 @@ internal fun NotificationsContent(
                         ) {
                             Card(
                                 shape = RoundedCornerShape(24.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                ),
-                                modifier = Modifier
-                                    .padding(horizontal = 24.dp)
-                                    .fillMaxWidth(),
+                                colors =
+                                    CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    ),
+                                modifier =
+                                    Modifier
+                                        .padding(horizontal = 24.dp)
+                                        .fillMaxWidth(),
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp),
                                 ) {
                                     Text(
                                         text = uiState.error ?: "Failed to load notifications",
@@ -349,13 +373,15 @@ internal fun NotificationsContent(
                             if (uiState.filter == NotificationFilter.MENTIONS && uiState.mentionsListDisabled) {
                                 item(key = "mentions_disabled_warning") {
                                     Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
                                         shape = RoundedCornerShape(20.dp),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                                        ),
+                                        colors =
+                                            CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                            ),
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(16.dp),
@@ -375,7 +401,7 @@ internal fun NotificationsContent(
                                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                                 )
                                                 Text(
-                                                    text = "You have completely disabled reply, quote, and mention notifications, so this tab will no longer update.",
+                                                    text = "Reply, quote, and mention notifications are off.",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                                 )
@@ -394,14 +420,29 @@ internal fun NotificationsContent(
                             if (visibleItems.isEmpty()) {
                                 item(key = "empty_state") {
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 64.dp, start = 24.dp, end = 24.dp),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 64.dp, start = 24.dp, end = 24.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         CatbirdEmptyState(
-                                            title = "No notifications yet!",
-                                            message = "Likes, reposts, replies, and mentions will appear here.",
+                                            title = if (uiState.hasMore) "No matching notifications" else "No notifications yet!",
+                                            message =
+                                                if (uiState.hasMore) {
+                                                    null
+                                                } else {
+                                                    "Likes, reposts, replies, and mentions will appear here."
+                                                },
+                                            actionLabel =
+                                                if (uiState.hasMore &&
+                                                    !uiState.isLoadingMore
+                                                ) {
+                                                    "Load older notifications"
+                                                } else {
+                                                    null
+                                                },
+                                            onAction = if (uiState.hasMore && !uiState.isLoadingMore) onLoadMore else null,
                                             companionSlot = {
                                                 CatbirdBirdCompanion(
                                                     size = 64.dp,
@@ -420,7 +461,8 @@ internal fun NotificationsContent(
                                         when (item.type) {
                                             NotificationType.REPLY,
                                             NotificationType.MENTION,
-                                            NotificationType.QUOTE -> "post_notification"
+                                            NotificationType.QUOTE,
+                                            -> "post_notification"
                                             NotificationType.UNKNOWN -> "unknown_notification"
                                             else -> "aggregated_notification"
                                         }
@@ -436,9 +478,10 @@ internal fun NotificationsContent(
                                 if (uiState.isLoadingMore) {
                                     item(key = "loading_more", contentType = "loading_more") {
                                         Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(16.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -458,34 +501,39 @@ internal fun NotificationsContent(
                 visible = showPill,
                 enter = slideInVertically(initialOffsetY = { -it - 24 }) + fadeIn(),
                 exit = slideOutVertically(targetOffsetY = { -it - 24 }) + fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp),
             ) {
-                val pillBg = if (hasNewNotifications) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.secondaryContainer
-                }
-                val pillFg = if (hasNewNotifications) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                }
+                val pillBg =
+                    if (hasNewNotifications) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    }
+                val pillFg =
+                    if (hasNewNotifications) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    }
                 Box(
-                    modifier = Modifier
-                        .shadow(elevation = 6.dp, shape = CircleShape)
-                        .clip(CircleShape)
-                        .background(pillBg)
-                        .clickable {
-                            coroutineScope.launch {
-                                listState.animateScrollToItem(0)
-                                if (hasNewNotifications) {
-                                    onLoadLatest()
+                    modifier =
+                        Modifier
+                            .shadow(elevation = 6.dp, shape = CircleShape)
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .clickable {
+                                coroutineScope.launch {
+                                    listState.animateScrollToItem(0)
+                                    if (hasNewNotifications) {
+                                        onLoadLatest()
+                                    }
                                 }
-                            }
-                        }
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                            }.heightIn(min = 48.dp)
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(

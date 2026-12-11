@@ -5,9 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -18,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -56,7 +55,6 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,7 +74,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -96,6 +93,7 @@ import blue.catbird.domain.model.QuotePost
 import blue.catbird.domain.model.RichTextFacet
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.services.media.MediaShareService
+import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
@@ -108,7 +106,9 @@ import blue.catbird.ui.lightbox.LightboxImage
 import blue.catbird.ui.lightbox.LightboxPrefetcher
 import blue.catbird.ui.lightbox.LightboxRequest
 import blue.catbird.ui.lightbox.LocalLightboxController
+import blue.catbird.ui.moderation.ModeratedPostContent
 import blue.catbird.ui.richtext.LocalRichTextLinkHandler
+import blue.catbird.ui.richtext.RichLinkTarget
 import blue.catbird.ui.richtext.RichTextSpans
 import blue.catbird.ui.richtext.buildRichText
 import blue.catbird.ui.video.FeedVideoEmbed
@@ -148,6 +148,9 @@ data class PostCardData(
     val formattedTimeAgo: String = formatRelativeTime(timeAgo),
     /** AT Protocol facets for [text]; empty → regex-detected tokens. */
     val facets: List<RichTextFacet> = emptyList(),
+    val createdAt: String? = null,
+    val moderationListUi: ModerationUi? = null,
+    val moderationMediaUi: ModerationUi? = null,
 ) {
     val uri: String get() = postUri
 }
@@ -162,7 +165,7 @@ fun buildPostA11yDescription(
         if (post.text.isNotBlank()) {
             append("${post.text}. ")
         }
-        post.embed?.let { embed ->
+        post.embed?.takeUnless { post.moderationMediaUi?.let { it.blur || it.filter } == true }?.let { embed ->
             when (embed) {
                 is FeedEmbed.Images -> {
                     val count = embed.images.size
@@ -182,6 +185,7 @@ fun buildPostA11yDescription(
                 is FeedEmbed.Record -> {
                     append("Quoting post by ${embed.post.author.displayName ?: embed.post.author.handle}: ${embed.post.text}. ")
                 }
+                is FeedEmbed.LinkedRecord -> append("${embed.label}: ${embed.title}. ")
                 is FeedEmbed.RecordWithMedia -> {
                     append("Quoting post with media. ")
                 }
@@ -379,11 +383,11 @@ fun PostCard(
     val isCardPressed by cardInteractionSource.collectIsPressedAsState()
     val cardScale by animateFloatAsState(
         targetValue = if (isCardPressed) 0.99f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 800f),
+        animationSpec = CatbirdMotion.spatialFast(),
         label = "post_card_press_scale",
     )
 
-    Column(modifier = modifier) {
+    ModeratedPostColumn(post, modifier) {
         Row(
             modifier =
                 Modifier
@@ -393,18 +397,18 @@ fun PostCard(
                         contentDescription = a11yDescription
                         customActions =
                             listOfNotNull(
-                                CustomAccessibilityAction(
-                                    label = if (!post.viewerReplyDisabled) "Reply to ${post.authorName}" else "Reply disabled",
-                                    action = {
-                                        if (!post.viewerReplyDisabled) {
+                                if (!post.viewerReplyDisabled) {
+                                    CustomAccessibilityAction(
+                                        label = "Reply to ${post.authorName}",
+                                        action = {
                                             hapticController.performTap()
                                             onReplyClick()
                                             true
-                                        } else {
-                                            false
-                                        }
-                                    },
-                                ),
+                                        },
+                                    )
+                                } else {
+                                    null
+                                },
                                 CustomAccessibilityAction(
                                     label = if (post.likeUri != null) "Unlike post" else "Like post",
                                     action = {
@@ -551,6 +555,7 @@ fun PostCard(
 
                     Box {
                         IconButton(
+                            modifier = Modifier.size(48.dp),
                             onClick = {
                                 if (effectiveOverflowClick != null) {
                                     effectiveOverflowClick.invoke()
@@ -558,7 +563,6 @@ fun PostCard(
                                     showOverflowMenu = true
                                 }
                             },
-                            modifier = Modifier.size(28.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
@@ -724,20 +728,22 @@ fun PostCard(
                 }
 
                 // Media + quote embeds
-                PostEmbed(
-                    embed = post.embed,
-                    postUri = post.postUri,
-                    onQuotePostClick = onQuotePostClick,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-                // M3 Expressive social action row (5 clean slots)
-                Row(
+                if (post.embed != null) {
+                    ModeratedPostContent(post.postUri, post.moderationMediaUi?.takeUnless { it == post.moderationListUi }) {
+                        PostEmbed(
+                            embed = post.embed,
+                            postUri = post.postUri,
+                            createdAt = post.createdAt,
+                            onQuotePostClick = onQuotePostClick,
+                            modifier = Modifier.padding(top = 10.dp),
+                        )
+                    }
+                }
+                PostActionRow(
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ActionButton(
                         icon = CatbirdIcons.messageSquare,
@@ -844,6 +850,7 @@ fun PostCard(
                         tint = bookmarkColor,
                         activeContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                         isActive = isBookmarked,
+                        enabled = onBookmarkClick != null,
                         onClick = {
                             hapticController.performTap()
                             onBookmarkClick?.invoke()
@@ -880,6 +887,17 @@ fun PostCard(
     }
 }
 
+@Composable
+private fun ModeratedPostColumn(
+    post: PostCardData,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    Column(modifier) {
+        ModeratedPostContent(post.postUri, post.moderationListUi, content)
+    }
+}
+
 fun FeedPost.toPostCardData(): PostCardData {
     return PostCardData(
         authorName = author.displayName ?: author.handle,
@@ -897,8 +915,11 @@ fun FeedPost.toPostCardData(): PostCardData {
         likeUri = likeUri,
         repostUri = repostUri,
         isBookmarked = isBookmarked,
-        viewerReplyDisabled = false,
-        viewerEmbeddingDisabled = false,
+        viewerReplyDisabled = viewerReplyDisabled,
+        viewerEmbeddingDisabled = viewerEmbeddingDisabled,
+        createdAt = createdAt,
+        moderationListUi = moderationListUi,
+        moderationMediaUi = moderationMediaUi,
         facets = facets,
     )
 }
@@ -1003,6 +1024,19 @@ internal fun RepostHeader(repost: FeedReason.Repost) {
 }
 
 @Composable
+internal fun PostActionRow(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) { content() }
+}
+
+@Composable
 internal fun ActionButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     count: Int,
@@ -1018,75 +1052,61 @@ internal fun ActionButton(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.88f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 800f),
+        targetValue = if (isPressed) 0.9f else 1f,
+        animationSpec = CatbirdMotion.spatialFast(),
         label = "action_button_press_scale",
     )
 
-    val emphasisScale = remember { Animatable(1f) }
-    var previousActive by remember { mutableStateOf(isActive) }
-    LaunchedEffect(isActive) {
-        if (isActive && !previousActive) {
-            emphasisScale.snapTo(0.75f)
-            emphasisScale.animateTo(
-                targetValue = 1f,
-                animationSpec = CatbirdMotion.emphasis(),
-            )
-        }
-        previousActive = isActive
-    }
-
     val animatedTint by animateColorAsState(
-        targetValue = tint,
+        targetValue = if (enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        animationSpec = CatbirdMotion.effectsFast(),
         label = "action_button_tint",
     )
     val targetBgColor =
         when {
             isActive && activeContainerColor != Color.Transparent -> activeContainerColor
             isPressed -> MaterialTheme.colorScheme.surfaceContainerHigh
-            count > 0 -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
-            else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.24f)
+            else -> Color.Transparent
         }
     val animatedBgColor by animateColorAsState(
         targetValue = targetBgColor,
+        animationSpec = CatbirdMotion.effectsFast(),
         label = "action_button_bg",
     )
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    Box(
         modifier =
             Modifier
-                .minimumInteractiveComponentSize()
-                .clip(CircleShape)
-                .background(animatedBgColor, CircleShape)
-                .semantics(mergeDescendants = true) {
-                    role = Role.Button
-                    this.contentDescription = fullDescription
-                }.graphicsLayer {
-                    val s = pressScale * emphasisScale.value
-                    scaleX = s
-                    scaleY = s
-                }.clickable(
+                .semantics(mergeDescendants = true) { this.contentDescription = fullDescription }
+                .clickable(
+                    role = Role.Button,
                     interactionSource = interactionSource,
                     indication = null,
                     enabled = enabled,
                     onClick = onClick,
-                ).padding(horizontal = 10.dp, vertical = 6.dp),
+                ).minimumInteractiveComponentSize(),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = animatedTint,
-        )
-        if (count > 0) {
-            Text(
-                text = formatCount(count),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                color = animatedTint,
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier =
+                Modifier
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = scaleX
+                    }.background(animatedBgColor, if (isPressed || isActive) MaterialTheme.shapes.small else CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = animatedTint)
+            if (count > 0) {
+                Text(
+                    text = formatCount(count),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                    color = animatedTint,
+                )
+            }
         }
     }
 }
@@ -1097,6 +1117,7 @@ fun PostEmbed(
     modifier: Modifier = Modifier,
     postUri: String = "",
     onQuotePostClick: (String) -> Unit = NoOpItemAction,
+    createdAt: String? = null,
 ) {
     when (embed) {
         is FeedEmbed.Images -> {
@@ -1104,8 +1125,16 @@ fun PostEmbed(
                 ImageEmbed(images = embed.images, modifier = modifier)
             }
         }
+        is FeedEmbed.LinkedRecord -> {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                embed.media?.let { media ->
+                    PostEmbed(media, postUri = postUri, createdAt = createdAt, onQuotePostClick = onQuotePostClick)
+                }
+                LinkedRecordCard(embed)
+            }
+        }
         is FeedEmbed.External -> ExternalEmbed(link = embed.link, modifier = modifier)
-        is FeedEmbed.Video -> VideoEmbed(video = embed, postUri = postUri, modifier = modifier)
+        is FeedEmbed.Video -> VideoEmbed(video = embed, postUri = postUri, createdAt = createdAt, modifier = modifier)
         is FeedEmbed.Record ->
             QuoteEmbedCard(
                 quote = embed.post,
@@ -1115,7 +1144,7 @@ fun PostEmbed(
         // record-with-media: media on top, then the nested quote card below it.
         is FeedEmbed.RecordWithMedia -> {
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PostEmbed(embed = embed.media, postUri = postUri, onQuotePostClick = onQuotePostClick)
+                PostEmbed(embed = embed.media, postUri = postUri, onQuotePostClick = onQuotePostClick, createdAt = createdAt)
                 QuoteEmbedCard(
                     quote = embed.post,
                     onClick = { onQuotePostClick(embed.post.uri) },
@@ -1123,6 +1152,25 @@ fun PostEmbed(
             }
         }
         else -> Unit
+    }
+}
+
+@Composable
+private fun LinkedRecordCard(record: FeedEmbed.LinkedRecord) {
+    val handler = LocalRichTextLinkHandler.current
+    OutlinedCard(
+        onClick = { handler?.onLinkClick(RichLinkTarget.Url(record.url, record.url)) },
+        enabled = handler != null,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(record.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (record.title.isNotBlank()) Text(record.title, style = MaterialTheme.typography.titleSmall)
+            if (record.url.startsWith("https://appmosphe.re/")) {
+                Text("Open on appmosphe.re", style = MaterialTheme.typography.labelLarge, color = accentTextColor())
+            }
+        }
     }
 }
 
@@ -1336,10 +1384,14 @@ private fun ImageEmbed(
             }
         }
 
+    if (images.size > 4) {
+        GalleryImageStrip(images, lightboxImages, modifier)
+        return
+    }
     when (images.size) {
         1 -> {
             val img = images[0]
-            val ratio = img.aspectRatio?.let { (w, h) -> w.toFloat() / h.toFloat() } ?: (16f / 9f)
+            val ratio = img.aspectRatio?.takeIf { (w, h) -> w > 0 && h > 0 }?.let { (w, h) -> w.toFloat() / h } ?: (16f / 9f)
             val request =
                 remember(img.thumb) {
                     ImageRequest
@@ -1394,17 +1446,16 @@ private fun ImageEmbed(
             }
         }
         else -> {
-            // 2-4 images in a 2-column grid
+            // Keep gallery indices stable when Compose skips an unchanged row.
             val rows = images.chunked(2)
             Column(
                 modifier = modifier,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                var globalIndex = 0
-                for (row in rows) {
+                for ((rowIndex, row) in rows.withIndex()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (img in row) {
-                            val currentIndex = globalIndex++
+                        for ((columnIndex, img) in row.withIndex()) {
+                            val currentIndex = rowIndex * 2 + columnIndex
                             val request =
                                 remember(img.thumb) {
                                     ImageRequest
@@ -1639,11 +1690,13 @@ private fun ExternalEmbed(
 private fun VideoEmbed(
     video: FeedEmbed.Video,
     postUri: String,
+    createdAt: String?,
     modifier: Modifier = Modifier,
 ) {
     FeedVideoEmbed(
         video = video,
         postUri = postUri,
+        createdAt = createdAt,
         modifier = modifier.fillMaxWidth(),
     )
 }

@@ -11,15 +11,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -119,12 +124,21 @@ internal fun OnboardingContent(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.background) {
-                Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxWidth().navigationBarsPadding().windowInsetsPadding(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Button(
                         onClick = if (isFinalStep) onFinished else onNext,
                         enabled = !state.isSaving,
-                        modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 54.dp),
+                        modifier =
+                            Modifier
+                                .widthIn(max = 680.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 12.dp)
+                                .heightIn(min = 54.dp),
                     ) {
                         if (state.isSaving) {
                             CircularProgressIndicator(
@@ -154,7 +168,7 @@ internal fun OnboardingContent(
         },
     ) { padding ->
         Box(
-            Modifier.fillMaxSize().padding(padding),
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
             contentAlignment = Alignment.TopCenter,
         ) {
             LazyColumn(
@@ -193,17 +207,21 @@ internal fun OnboardingContent(
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 state.availableInterests.forEach { category ->
                                     val selected = category.id in state.selectedInterests
                                     FilterChip(
+                                        modifier = Modifier.heightIn(min = 48.dp),
                                         selected = selected,
                                         onClick = { onInterest(category.id) },
                                         label = { Text("${category.emoji}  ${category.label}") },
-                                        leadingIcon = if (selected) {
-                                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                        } else null,
+                                        leadingIcon =
+                                            if (selected) {
+                                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                            } else {
+                                                null
+                                            },
                                         shape = if (selected) MaterialTheme.shapes.medium else CircleShape,
                                     )
                                 }
@@ -289,15 +307,21 @@ private fun StepHeader(
                 }
             }
             Row(
-                modifier = Modifier.weight(1f)
-                    .progressSemantics((step.ordinal + 1f) / OnboardingStep.entries.size)
-                    .semantics { stateDescription = progress },
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .progressSemantics((step.ordinal + 1f) / OnboardingStep.entries.size)
+                        .semantics { stateDescription = progress },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 OnboardingStep.entries.forEach { segment ->
                     val color by animateColorAsState(
-                        targetValue = if (segment.ordinal <= step.ordinal) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        targetValue =
+                            if (segment.ordinal <= step.ordinal) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
                         animationSpec = CatbirdMotion.effectsDefault(),
                         label = "Step progress",
                     )
@@ -309,11 +333,12 @@ private fun StepHeader(
             }
         }
         Text(
-            text = when (step) {
-                OnboardingStep.INTERESTS -> stringResource(R.string.onboarding_interests)
-                OnboardingStep.SUGGESTED_ACCOUNTS -> stringResource(R.string.onboarding_accounts)
-                OnboardingStep.SUGGESTED_STARTER_PACKS -> stringResource(R.string.onboarding_packs)
-            },
+            text =
+                when (step) {
+                    OnboardingStep.INTERESTS -> stringResource(R.string.onboarding_interests)
+                    OnboardingStep.SUGGESTED_ACCOUNTS -> stringResource(R.string.onboarding_accounts)
+                    OnboardingStep.SUGGESTED_STARTER_PACKS -> stringResource(R.string.onboarding_packs)
+                },
             style = MaterialTheme.typography.displaySmall,
             modifier = Modifier.semantics { heading() },
         )
@@ -328,27 +353,30 @@ private fun SuggestionsStatus(
     onRetry: () -> Unit,
 ) {
     when {
-        loading -> Box(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator()
-        }
-        error != null -> CatbirdErrorState(
-            title = error,
-            onRetry = onRetry,
-            retryLabel = stringResource(R.string.onboarding_retry),
-        )
-        else -> CatbirdEmptyState(
-            title = emptyMessage,
-            companionSlot = {
-                CatbirdBirdCompanion(
-                    size = 64.dp,
-                    role = BirdRole.COMPANION,
-                    mood = BirdMood.CURIOUS,
-                )
-            },
-        )
+        loading ->
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        error != null ->
+            CatbirdErrorState(
+                title = error,
+                onRetry = onRetry,
+                retryLabel = stringResource(R.string.onboarding_retry),
+            )
+        else ->
+            CatbirdEmptyState(
+                title = emptyMessage,
+                companionSlot = {
+                    CatbirdBirdCompanion(
+                        size = 64.dp,
+                        role = BirdRole.COMPANION,
+                        mood = BirdMood.CURIOUS,
+                    )
+                },
+            )
     }
 }
 
@@ -378,8 +406,11 @@ private fun SuggestedAccount(
                 AvatarImage(profile.avatarUrl, displayName = name, size = 44.dp)
                 Column {
                     Text(name, style = MaterialTheme.typography.titleMedium)
-                    Text("@${profile.handle}", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "@${profile.handle}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             FilledTonalButton(

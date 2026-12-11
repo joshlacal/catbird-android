@@ -2,7 +2,6 @@ package blue.catbird.feature.auth
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -57,6 +59,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -232,7 +235,7 @@ internal fun LoginContent(
                 )
             },
         ) { padding ->
-            body(Modifier.padding(padding))
+            body(Modifier.padding(padding).consumeWindowInsets(padding))
         }
     } else {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -412,21 +415,26 @@ private fun CreateAccountForm(
             border = if (cardMaterial.isOpaqueFallback) cardMaterial.borderStroke() else null,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column {
+            Column(Modifier.selectableGroup()) {
                 AccountProvider.entries.forEachIndexed { index, candidate ->
                     val selected = candidate == provider
                     Row(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !uiState.isLoading) { onSelectProvider(candidate) }
+                                .selectable(
+                                    selected = selected,
+                                    enabled = !uiState.isLoading,
+                                    role = Role.RadioButton,
+                                ) { onSelectProvider(candidate) }
+                                .heightIn(min = 48.dp)
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         RadioButton(
                             selected = selected,
-                            onClick = { onSelectProvider(candidate) },
+                            onClick = null,
                             enabled = !uiState.isLoading,
                         )
                         Column(modifier = Modifier.weight(1f)) {

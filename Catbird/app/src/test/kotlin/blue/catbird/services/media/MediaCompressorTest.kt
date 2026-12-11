@@ -1,7 +1,6 @@
 package blue.catbird.services.media
 
 import android.content.Context
-import android.util.Rational
 import blue.catbird.feature.composer.VideoMetadataExtractor
 import blue.catbird.ui.video.pip.VideoPipManager
 import io.mockk.mockk
@@ -15,7 +14,6 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class MediaCompressorTest {
-
     private lateinit var context: Context
     private lateinit var metadataExtractor: VideoMetadataExtractor
     private lateinit var compressor: MediaCompressor
@@ -25,19 +23,20 @@ class MediaCompressorTest {
     fun setup() {
         context = mockk(relaxed = true)
         metadataExtractor = mockk(relaxed = true)
-        compressor = MediaCompressor(
-            context = context,
-            metadataExtractor = metadataExtractor,
-            ioDispatcher = Dispatchers.Unconfined,
-        )
+        compressor =
+            MediaCompressor(
+                context = context,
+                metadataExtractor = metadataExtractor,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
         pipManager = VideoPipManager(context = context)
     }
 
     @Test
     fun `ATProto constants conform to official Bluesky video specifications`() {
-        // Held below upstream 10 min / 300 MB (social-app/src/lib/constants.ts:197-203) until streaming upload.
-        assertEquals(180_000L, blue.catbird.domain.model.DraftPost.MAX_VIDEO_DURATION_MS)
-        assertEquals(100_000_000L, blue.catbird.domain.model.DraftPost.MAX_VIDEO_SIZE_BYTES)
+        // Upstream 10 min / 300 MB (social-app/src/lib/constants.ts:197-203).
+        assertEquals(600_000L, blue.catbird.domain.model.DraftPost.MAX_VIDEO_DURATION_MS)
+        assertEquals(300_000_000L, blue.catbird.domain.model.DraftPost.MAX_VIDEO_SIZE_BYTES)
         assertEquals(4_000_000, MediaCompressor.TARGET_VIDEO_BITRATE)
         assertEquals(2_500_000, MediaCompressor.FALLBACK_VIDEO_BITRATE)
         assertEquals(1080, MediaCompressor.MAX_DIMENSION)

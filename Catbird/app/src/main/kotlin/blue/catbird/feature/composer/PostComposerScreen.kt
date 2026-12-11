@@ -1078,41 +1078,20 @@ private fun ComposerPostCard(
                             modifier = Modifier.fillMaxSize(),
                         )
                         Row(
-                            modifier =
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                modifier =
-                                    Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(26.dp)
-                                        .clickable(role = Role.Button, onClickLabel = "Crop image") { onCropImage(img.id, img.uri) },
+                            FilledTonalIconButton(
+                                onClick = { onCropImage(img.id, img.uri) },
+                                modifier = Modifier.size(48.dp),
                             ) {
-                                Icon(
-                                    Icons.Default.Crop,
-                                    contentDescription = "Crop",
-                                    modifier = Modifier.padding(4.dp),
-                                )
+                                Icon(Icons.Default.Crop, contentDescription = "Crop", modifier = Modifier.size(20.dp))
                             }
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                modifier =
-                                    Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(26.dp)
-                                        .clickable(role = Role.Button, onClickLabel = "Remove image") { onRemoveImage(img.id) },
+                            FilledTonalIconButton(
+                                onClick = { onRemoveImage(img.id) },
+                                modifier = Modifier.size(48.dp),
                             ) {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Remove",
-                                    modifier = Modifier.padding(4.dp),
-                                )
+                                Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(20.dp))
                             }
                         }
                         AltBadgeChip(
@@ -1122,7 +1101,7 @@ private fun ComposerPostCard(
                             modifier =
                                 Modifier
                                     .align(Alignment.BottomStart)
-                                    .padding(6.dp),
+                                    .padding(4.dp),
                         )
                     }
                 }
@@ -1504,26 +1483,24 @@ internal fun AltBadgeChip(
             requireAltText -> MaterialTheme.colorScheme.onErrorContainer
             else -> MaterialTheme.colorScheme.onSurface
         }
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = containerColor,
-        contentColor = contentColor,
+    Box(
         modifier =
             modifier
-                .minimumInteractiveComponentSize()
                 .clickable(
                     role = Role.Button,
                     onClickLabel = if (hasAlt) "Edit alt text: $altText" else "Add alt text",
                     onClick = onClick,
-                ),
+                ).minimumInteractiveComponentSize(),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = if (hasAlt) "ALT ✓" else "+ ALT",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = contentColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
+        Surface(shape = RoundedCornerShape(8.dp), color = containerColor, contentColor = contentColor) {
+            Text(
+                text = if (hasAlt) "ALT ✓" else "+ ALT",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 

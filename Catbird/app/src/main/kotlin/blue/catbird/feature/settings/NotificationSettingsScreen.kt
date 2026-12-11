@@ -2,7 +2,6 @@ package blue.catbird.feature.settings
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,12 +14,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -29,10 +32,12 @@ import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Card
@@ -61,12 +66,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.repository.NotificationPref
@@ -100,11 +103,12 @@ fun NotificationSettingsScreen(
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        hasSystemPermission = isGranted || NotificationManagerCompat.from(context).areNotificationsEnabled()
-    }
+    val permissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { isGranted ->
+            hasSystemPermission = isGranted || NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }
 
     Scaffold(
         topBar = {
@@ -123,30 +127,34 @@ fun NotificationSettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             // Permission warning banner if disabled
             if (!hasSystemPermission) {
                 item {
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                            .clickable {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                                .clickable {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        val intent =
+                                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                            }
+                                        context.startActivity(intent)
                                     }
-                                    context.startActivity(intent)
-                                }
-                            },
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
+                                },
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                            ),
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -185,25 +193,29 @@ fun NotificationSettingsScreen(
                 )
             }
 
-            val categoryList = listOf(
-                PrefCategory.LIKE to ("Likes" to Icons.Filled.Favorite),
-                PrefCategory.REPOST to ("Reposts" to Icons.Filled.Repeat),
-                PrefCategory.FOLLOW to ("New followers" to Icons.Filled.PersonAdd),
-                PrefCategory.MENTION to ("Mentions" to Icons.Filled.AlternateEmail),
-                PrefCategory.REPLY to ("Replies" to Icons.AutoMirrored.Filled.Chat),
-                PrefCategory.QUOTE to ("Quotes" to Icons.Filled.FormatQuote),
-                PrefCategory.LIKE_VIA_REPOST to ("Likes of your reposts" to Icons.Filled.Favorite),
-                PrefCategory.REPOST_VIA_REPOST to ("Reposts of your reposts" to Icons.Filled.Repeat),
-                PrefCategory.SUBSCRIBED_POST to ("Activity from others" to Icons.Filled.NotificationsActive),
-                PrefCategory.EVERYTHING_ELSE to ("Everything else" to Icons.Filled.Verified),
-            )
+            val categoryList =
+                listOf(
+                    PrefCategory.LIKE to ("Likes" to Icons.Filled.Favorite),
+                    PrefCategory.REPOST to ("Reposts" to Icons.Filled.Repeat),
+                    PrefCategory.FOLLOW to ("New followers" to Icons.Filled.PersonAdd),
+                    PrefCategory.MENTION to ("Mentions" to Icons.Filled.AlternateEmail),
+                    PrefCategory.REPLY to ("Replies" to Icons.AutoMirrored.Filled.Chat),
+                    PrefCategory.QUOTE to ("Quotes" to Icons.Filled.FormatQuote),
+                    PrefCategory.LIKE_VIA_REPOST to ("Likes of your reposts" to Icons.Filled.Favorite),
+                    PrefCategory.REPOST_VIA_REPOST to ("Reposts of your reposts" to Icons.Filled.Repeat),
+                    PrefCategory.SUBSCRIBED_POST to ("Activity from others" to Icons.Filled.NotificationsActive),
+                    PrefCategory.STARTER_PACK_JOINED to ("Starter pack signups" to Icons.Filled.GroupAdd),
+                    PrefCategory.VERIFIED to ("Account verified" to Icons.Filled.Verified),
+                    PrefCategory.UNVERIFIED to ("Verification removed" to Icons.Filled.RemoveCircleOutline),
+                )
 
             if (preferences == null) {
                 item {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator()
@@ -226,9 +238,10 @@ fun NotificationSettingsScreen(
                         trailingContent = {
                             Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = "Edit")
                         },
-                        modifier = Modifier.clickable {
-                            selectedCategoryForEdit = category
-                        },
+                        modifier =
+                            Modifier.clickable {
+                                selectedCategoryForEdit = category
+                            },
                     )
                 }
             }
@@ -244,9 +257,10 @@ fun NotificationSettingsScreen(
                         trailingContent = {
                             Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null)
                         },
-                        modifier = Modifier.clickable {
-                            onNavigateToActivitySettings()
-                        },
+                        modifier =
+                            Modifier.clickable {
+                                onNavigateToActivitySettings()
+                            },
                     )
                 }
             }
@@ -263,6 +277,12 @@ fun NotificationSettingsScreen(
 
             item {
                 ListItem(
+                    modifier =
+                        Modifier.toggleable(
+                            value = notifyDirectMessages,
+                            role = Role.Switch,
+                            onValueChange = viewModel::setNotifyDirectMessages,
+                        ),
                     headlineContent = { Text("Direct messages") },
                     supportingContent = { Text("Notifications for incoming direct messages") },
                     leadingContent = {
@@ -274,7 +294,7 @@ fun NotificationSettingsScreen(
                     trailingContent = {
                         Switch(
                             checked = notifyDirectMessages,
-                            onCheckedChange = { viewModel.setNotifyDirectMessages(it) },
+                            onCheckedChange = null,
                         )
                     },
                 )
@@ -301,7 +321,7 @@ fun NotificationSettingsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PrefEditBottomSheet(
+internal fun PrefEditBottomSheet(
     title: String,
     category: PrefCategory,
     pref: NotificationPref,
@@ -319,9 +339,11 @@ private fun PrefEditBottomSheet(
         sheetState = sheetState,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
             Text(
                 text = title,
@@ -331,9 +353,18 @@ private fun PrefEditBottomSheet(
 
             // Push notifications toggle
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = pushEnabled,
+                            role = Role.Switch,
+                            onValueChange = {
+                                pushEnabled = it
+                                onSave(NotificationPref(push = pushEnabled, list = listEnabled, include = include))
+                            },
+                        ).heightIn(min = 48.dp)
+                        .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -346,37 +377,38 @@ private fun PrefEditBottomSheet(
                 }
                 Switch(
                     checked = pushEnabled,
-                    onCheckedChange = {
-                        pushEnabled = it
-                        onSave(NotificationPref(push = pushEnabled, list = listEnabled, include = include))
-                    },
+                    onCheckedChange = null,
                 )
             }
 
             // In-app notifications toggle
-            if (category.allowDisableInApp) {
-                Row(
-                    modifier = Modifier
+            Row(
+                modifier =
+                    Modifier
                         .fillMaxWidth()
+                        .toggleable(
+                            value = listEnabled,
+                            role = Role.Switch,
+                            onValueChange = {
+                                listEnabled = it
+                                onSave(NotificationPref(push = pushEnabled, list = listEnabled, include = include))
+                            },
+                        ).heightIn(min = 48.dp)
                         .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "In-app notifications", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "Show in your notifications feed",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = listEnabled,
-                        onCheckedChange = {
-                            listEnabled = it
-                            onSave(NotificationPref(push = pushEnabled, list = listEnabled, include = include))
-                        },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "In-app notifications", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "Show in your notifications feed",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Switch(
+                    checked = listEnabled,
+                    onCheckedChange = null,
+                )
             }
 
             if (category.hasInclude) {
@@ -386,24 +418,32 @@ private fun PrefEditBottomSheet(
                 Text(
                     text = "From",
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isFilterEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    color =
+                        if (isFilterEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(
+                                alpha = 0.38f,
+                            )
+                        },
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
 
                 Column(modifier = Modifier.selectableGroup()) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = include == PrefInclude.ALL,
-                                enabled = isFilterEnabled,
-                                role = Role.RadioButton,
-                                onClick = {
-                                    include = PrefInclude.ALL
-                                    onSave(NotificationPref(push = pushEnabled, list = listEnabled, include = PrefInclude.ALL))
-                                },
-                            )
-                            .padding(vertical = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = include == PrefInclude.ALL,
+                                    enabled = isFilterEnabled,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        include = PrefInclude.ALL
+                                        onSave(NotificationPref(push = pushEnabled, list = listEnabled, include = PrefInclude.ALL))
+                                    },
+                                ).heightIn(min = 48.dp)
+                                .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
@@ -415,23 +455,31 @@ private fun PrefEditBottomSheet(
                         Text(
                             text = "Everyone",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = if (isFilterEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                            color =
+                                if (isFilterEnabled) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(
+                                        alpha = 0.38f,
+                                    )
+                                },
                         )
                     }
 
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = include == PrefInclude.FOLLOWS,
-                                enabled = isFilterEnabled,
-                                role = Role.RadioButton,
-                                onClick = {
-                                    include = PrefInclude.FOLLOWS
-                                    onSave(NotificationPref(push = pushEnabled, list = listEnabled, include = PrefInclude.FOLLOWS))
-                                },
-                            )
-                            .padding(vertical = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = include == PrefInclude.FOLLOWS,
+                                    enabled = isFilterEnabled,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        include = PrefInclude.FOLLOWS
+                                        onSave(NotificationPref(push = pushEnabled, list = listEnabled, include = PrefInclude.FOLLOWS))
+                                    },
+                                ).heightIn(min = 48.dp)
+                                .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
@@ -443,7 +491,14 @@ private fun PrefEditBottomSheet(
                         Text(
                             text = "People I follow",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = if (isFilterEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                            color =
+                                if (isFilterEnabled) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(
+                                        alpha = 0.38f,
+                                    )
+                                },
                         )
                     }
                 }
@@ -454,7 +509,10 @@ private fun PrefEditBottomSheet(
     }
 }
 
-private fun buildSubtitle(pref: NotificationPref?, hasInclude: Boolean): String {
+private fun buildSubtitle(
+    pref: NotificationPref?,
+    hasInclude: Boolean,
+): String {
     if (pref == null) return "Loading..."
     val channels = mutableListOf<String>()
     if (pref.push) channels.add("Push")
@@ -471,15 +529,18 @@ private fun buildSubtitle(pref: NotificationPref?, hasInclude: Boolean): String 
     }
 }
 
-private fun categoryListTitle(category: PrefCategory): String = when (category) {
-    PrefCategory.LIKE -> "Likes"
-    PrefCategory.REPOST -> "Reposts"
-    PrefCategory.FOLLOW -> "New followers"
-    PrefCategory.MENTION -> "Mentions"
-    PrefCategory.REPLY -> "Replies"
-    PrefCategory.QUOTE -> "Quotes"
-    PrefCategory.LIKE_VIA_REPOST -> "Likes of your reposts"
-    PrefCategory.REPOST_VIA_REPOST -> "Reposts of your reposts"
-    PrefCategory.SUBSCRIBED_POST -> "Activity from others"
-    PrefCategory.EVERYTHING_ELSE -> "Everything else"
-}
+private fun categoryListTitle(category: PrefCategory): String =
+    when (category) {
+        PrefCategory.LIKE -> "Likes"
+        PrefCategory.REPOST -> "Reposts"
+        PrefCategory.FOLLOW -> "New followers"
+        PrefCategory.MENTION -> "Mentions"
+        PrefCategory.REPLY -> "Replies"
+        PrefCategory.QUOTE -> "Quotes"
+        PrefCategory.LIKE_VIA_REPOST -> "Likes of your reposts"
+        PrefCategory.REPOST_VIA_REPOST -> "Reposts of your reposts"
+        PrefCategory.SUBSCRIBED_POST -> "Activity from others"
+        PrefCategory.STARTER_PACK_JOINED -> "Starter pack signups"
+        PrefCategory.VERIFIED -> "Account verified"
+        PrefCategory.UNVERIFIED -> "Verification removed"
+    }

@@ -9,33 +9,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import blue.catbird.ui.adaptive.AdaptiveDimensions
-import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,9 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
+import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -83,20 +79,21 @@ fun CreateEditListSheet(
     var selectedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
     var clearAvatar by rememberSaveable { mutableStateOf(false) }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            selectedImageUri = uri
-            clearAvatar = false
-            scope.launch {
-                withContext(Dispatchers.IO) {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    selectedImageBytes = bytes
+    val photoPickerLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.GetContent(),
+        ) { uri: Uri? ->
+            if (uri != null) {
+                selectedImageUri = uri
+                clearAvatar = false
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        selectedImageBytes = bytes
+                    }
                 }
             }
         }
-    }
 
     val nameError = name.length > 64
     val descriptionError = description.length > 300
@@ -111,32 +108,34 @@ fun CreateEditListSheet(
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier
-                .adaptiveSheetWidth()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier =
+                Modifier
+                    .adaptiveSheetWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
                 text = if (initialList != null) "Edit List" else "New List",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
             )
 
             // Avatar picker row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { photoPickerLauncher.launch("image/*") },
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { photoPickerLauncher.launch("image/*") },
+                    contentAlignment = Alignment.Center,
                 ) {
                     when {
                         selectedImageUri != null -> {
@@ -144,7 +143,7 @@ fun CreateEditListSheet(
                                 model = selectedImageUri,
                                 contentDescription = "List Avatar",
                                 modifier = Modifier.size(64.dp),
-                                contentScale = ContentScale.Crop
+                                contentScale = ContentScale.Crop,
                             )
                         }
                         initialList?.avatarUrl != null && !clearAvatar -> {
@@ -152,20 +151,20 @@ fun CreateEditListSheet(
                                 model = initialList.avatarUrl,
                                 contentDescription = "List Avatar",
                                 modifier = Modifier.size(64.dp),
-                                contentScale = ContentScale.Crop
+                                contentScale = ContentScale.Crop,
                             )
                         }
                         else -> {
                             Surface(
                                 modifier = Modifier.size(64.dp),
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AddAPhoto,
                                     contentDescription = "Add Avatar",
                                     modifier = Modifier.padding(16.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -177,7 +176,15 @@ fun CreateEditListSheet(
                         onClick = { photoPickerLauncher.launch("image/*") },
                         shape = CircleShape,
                     ) {
-                        Text(if (selectedImageUri != null || (initialList?.avatarUrl != null && !clearAvatar)) "Change Avatar" else "Add Avatar")
+                        Text(
+                            if (selectedImageUri != null ||
+                                (initialList?.avatarUrl != null && !clearAvatar)
+                            ) {
+                                "Change Avatar"
+                            } else {
+                                "Add Avatar"
+                            },
+                        )
                     }
                     if (selectedImageUri != null || (initialList?.avatarUrl != null && !clearAvatar)) {
                         TextButton(
@@ -204,14 +211,14 @@ fun CreateEditListSheet(
                 supportingText = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(if (name.isBlank()) "Required" else "")
                         Text("${name.length}/64")
                     }
                 },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
 
             OutlinedTextField(
@@ -224,14 +231,14 @@ fun CreateEditListSheet(
                 supportingText = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.End,
                     ) {
                         Text("${description.length}/300")
                     }
                 },
                 minLines = 3,
                 maxLines = 5,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
 
             // Purpose is fixed by entry point and immutable on edit
@@ -240,55 +247,59 @@ fun CreateEditListSheet(
                     text = "Purpose",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(ListPurpose.CURATE_LIST, ListPurpose.MOD_LIST).forEach { p ->
                         val isSelected = purpose == p
-                        val containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        }
-                        val borderColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        }
+                        val containerColor =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            }
+                        val borderColor =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            }
 
                         Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable { purpose = p },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .selectable(selected = isSelected, role = Role.RadioButton) { purpose = p },
                             shape = RoundedCornerShape(18.dp),
                             color = containerColor,
-                            border = BorderStroke(1.dp, borderColor)
+                            border = BorderStroke(1.dp, borderColor),
                         ) {
                             Row(
                                 modifier = Modifier.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 RadioButton(
                                     selected = isSelected,
-                                    onClick = { purpose = p }
+                                    onClick = null,
                                 )
                                 Column {
                                     Text(
                                         text = p.displayName,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = when (p) {
-                                            ListPurpose.CURATE_LIST -> "A shareable set of accounts you want to browse together."
-                                            ListPurpose.MOD_LIST -> "A list for moderation, mute, or block safety workflows."
-                                            ListPurpose.REFERENCE_LIST -> "A reference list."
-                                        },
+                                        text =
+                                            when (p) {
+                                                ListPurpose.CURATE_LIST -> "A shareable set of accounts you want to browse together."
+                                                ListPurpose.MOD_LIST -> "A list for moderation, mute, or block safety workflows."
+                                                ListPurpose.REFERENCE_LIST -> "A reference list."
+                                            },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -311,14 +322,15 @@ fun CreateEditListSheet(
                 },
                 enabled = isValid,
                 shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp)
+                    modifier = Modifier.padding(end = 8.dp),
                 )
                 Text(if (initialList != null) "Save Changes" else "Create List")
             }

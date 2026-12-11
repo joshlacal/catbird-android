@@ -1,8 +1,6 @@
 package blue.catbird.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
@@ -14,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
@@ -32,11 +31,13 @@ import blue.catbird.feature.chat.MemberHistoryScreen
 import blue.catbird.feature.chat.NewConversationScreen
 import blue.catbird.feature.chat.bluesky.BskyConversationScreen
 import blue.catbird.feature.chat.requests.ChatRequestsScreen
+import blue.catbird.feature.circles.ui.CirclesScreen
 import blue.catbird.feature.composer.PostComposerScreen
 import blue.catbird.feature.feeds.FeedDetailScreen
 import blue.catbird.feature.feeds.FeedDiscoveryScreen
 import blue.catbird.feature.feeds.FeedLikedByScreen
 import blue.catbird.feature.feeds.SavedFeedsEditorScreen
+import blue.catbird.feature.feeds.communities.CommunityDiscoveryScreen
 import blue.catbird.feature.home.FeedScreen
 import blue.catbird.feature.lists.ListDetailScreen
 import blue.catbird.feature.lists.ListsScreen
@@ -47,6 +48,7 @@ import blue.catbird.feature.profile.FollowListKind
 import blue.catbird.feature.profile.FollowListScreen
 import blue.catbird.feature.profile.LabelerLikedByScreen
 import blue.catbird.feature.profile.ProfileScreen
+import blue.catbird.feature.profile.invite.InviteFriendsScreen
 import blue.catbird.feature.search.SearchScreen
 import blue.catbird.feature.search.tag.TagFeedScreen
 import blue.catbird.feature.settings.SettingsAdaptiveScaffold
@@ -60,7 +62,8 @@ import blue.catbird.feature.thread.PostQuotesScreen
 import blue.catbird.feature.thread.PostRepostedByScreen
 import blue.catbird.feature.thread.ThreadScreen
 import blue.catbird.feature.video.VideoFeedScreen
-import blue.catbird.theme.CatbirdDurations
+import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.components.PostActionControllerHost
 import blue.catbird.ui.lightbox.LightboxController
 import blue.catbird.ui.lightbox.LightboxHost
@@ -117,7 +120,11 @@ fun CatbirdNavHost(
     val effectiveLightboxController = lightboxController ?: remember { LightboxController() }
     val playbackCoordinator = remember(context, settings) { FeedPlaybackCoordinator(context, settings) }
 
-    DisposableEffect(navController) {
+    val spatial = CatbirdMotion.spatialDefault<IntOffset>()
+    val effects = CatbirdMotion.effectsFast<Float>()
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
+
+    DisposableEffect(navController, playbackCoordinator) {
         val listener =
             NavController.OnDestinationChangedListener { _, _, _ ->
                 playbackCoordinator.pauseAll()
@@ -150,20 +157,20 @@ fun CatbirdNavHost(
                         val targetRoute = targetState.destination.route
                         val initialRoute = initialState.destination.route
                         when {
-                            isTopLevelTabSwitch(initialRoute, targetRoute) -> {
-                                fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                            reduceMotion || isTopLevelTabSwitch(initialRoute, targetRoute) -> {
+                                fadeIn(animationSpec = effects)
                             }
                             isModalRoute(targetRoute) -> {
                                 slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Up,
-                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f),
-                                ) + fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                                    animationSpec = spatial,
+                                ) + fadeIn(animationSpec = effects)
                             }
                             else -> {
                                 slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f),
-                                ) + fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                                    animationSpec = spatial,
+                                ) + fadeIn(animationSpec = effects)
                             }
                         }
                     },
@@ -171,53 +178,54 @@ fun CatbirdNavHost(
                         val targetRoute = targetState.destination.route
                         val initialRoute = initialState.destination.route
                         when {
-                            isTopLevelTabSwitch(initialRoute, targetRoute) -> {
-                                fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                            reduceMotion || isTopLevelTabSwitch(initialRoute, targetRoute) -> {
+                                fadeOut(animationSpec = effects)
                             }
                             isModalRoute(initialRoute) -> {
                                 slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Down,
-                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f),
-                                ) + fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                                    animationSpec = spatial,
+                                ) + fadeOut(animationSpec = effects)
                             }
                             else -> {
                                 slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     targetOffset = { fullWidth -> (fullWidth * 0.20f).toInt() },
-                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f),
-                                ) + fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                                    animationSpec = spatial,
+                                ) + fadeOut(animationSpec = effects)
                             }
                         }
                     },
                     popEnterTransition = {
                         val initialRoute = initialState.destination.route
                         when {
-                            isModalRoute(initialRoute) -> {
-                                fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                            reduceMotion || isModalRoute(initialRoute) -> {
+                                fadeIn(animationSpec = effects)
                             }
                             else -> {
                                 slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.End,
                                     initialOffset = { fullWidth -> -(fullWidth * 0.20f).toInt() },
-                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f),
-                                ) + fadeIn(animationSpec = tween(CatbirdDurations.SHORT))
+                                    animationSpec = spatial,
+                                ) + fadeIn(animationSpec = effects)
                             }
                         }
                     },
                     popExitTransition = {
                         val initialRoute = initialState.destination.route
                         when {
+                            reduceMotion -> fadeOut(animationSpec = effects)
                             isModalRoute(initialRoute) -> {
                                 slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Down,
-                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f),
-                                ) + fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                                    animationSpec = spatial,
+                                ) + fadeOut(animationSpec = effects)
                             }
                             else -> {
                                 slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f),
-                                ) + fadeOut(animationSpec = tween(CatbirdDurations.SHORT))
+                                    animationSpec = spatial,
+                                ) + fadeOut(animationSpec = effects)
                             }
                         }
                     },
@@ -398,6 +406,44 @@ fun CatbirdNavHost(
                         )
                     }
 
+                    composable(Routes.CIRCLES) {
+                        CirclesScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenCircle = { space -> navController.navigate(Routes.circleFeed(space)) },
+                        )
+                    }
+                    composable(Routes.CIRCLE_FEED, arguments = listOf(navArgument("space") { type = NavType.StringType })) { entry ->
+                        val space = requireNotNull(entry.arguments?.getString("space"))
+                        CirclesScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenThread = { uri -> navController.navigate(Routes.circleThread(space, uri)) },
+                        )
+                    }
+                    composable(
+                        Routes.CIRCLE_THREAD,
+                        arguments =
+                            listOf(
+                                navArgument("space") { type = NavType.StringType },
+                                navArgument("postUri") {
+                                    type =
+                                        NavType.StringType
+                                },
+                            ),
+                    ) {
+                        CirclesScreen(onBack = { navController.popBackStack() })
+                    }
+
+                    composable(Routes.INVITE_FRIENDS) {
+                        InviteFriendsScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenProfile = { actor ->
+                                navController.navigate(Routes.profile(actor)) {
+                                    popUpTo(Routes.INVITE_FRIENDS) { inclusive = true }
+                                }
+                            },
+                        )
+                    }
+
                     composable(Routes.ONBOARDING) {
                         val ctx = LocalContext.current
                         val settingsRepo = remember(ctx) { SettingsRepository(ctx) }
@@ -492,8 +538,8 @@ fun CatbirdNavHost(
                             onComposerClick = { mention ->
                                 navController.navigate(Routes.composer(mention = mention))
                             },
-                            onNavigateToChat = { navController.navigate(Routes.NEW_CONVERSATION) },
-                            onInviteFriends = { navController.navigate(Routes.SETTINGS) },
+                            onNavigateToChat = { did -> navController.navigate(Routes.newConversation(did)) },
+                            onInviteFriends = { navController.navigate(Routes.INVITE_FRIENDS) },
                             onReplyToPost = { uri ->
                                 navController.navigate(Routes.composer(replyToUri = uri))
                             },
@@ -590,17 +636,28 @@ fun CatbirdNavHost(
                         )
                     }
 
-                    composable(Routes.NEW_CONVERSATION) {
+                    composable(
+                        route = Routes.NEW_CONVERSATION_ROUTE,
+                        arguments =
+                            listOf(
+                                navArgument("recipientDid") {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                },
+                            ),
+                    ) { entry ->
                         NewConversationScreen(
+                            recipientDid = entry.arguments?.getString("recipientDid"),
                             onBack = { navController.popBackStack() },
                             onConversationCreated = { id ->
                                 navController.navigate(Routes.conversationDetail(id)) {
-                                    popUpTo(Routes.CHATS)
+                                    popUpTo(Routes.NEW_CONVERSATION_ROUTE) { inclusive = true }
                                 }
                             },
                             onBlueskyConversationCreated = { id ->
                                 navController.navigate(Routes.bskyConversation(id)) {
-                                    popUpTo(Routes.CHATS)
+                                    popUpTo(Routes.NEW_CONVERSATION_ROUTE) { inclusive = true }
                                 }
                             },
                         )
@@ -732,522 +789,26 @@ fun CatbirdNavHost(
                         )
                     }
 
-                    composable(Routes.DEVICE_MANAGEMENT) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Devices,
-                        )
-                    }
-
-                    composable(Routes.MODERATION_INTERACTION_SETTINGS) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.ModerationInteraction,
-                        )
-                    }
-
-                    composable(Routes.MODERATION_VERIFICATION_SETTINGS) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.ModerationVerification,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_APPEARANCE) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Appearance,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_CONTENT) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.ContentMedia,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_PRIVACY) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Privacy,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_PRIVACY_ACTIVITY) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.PrivacyActivity,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_ACCESSIBILITY) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Accessibility,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_LANGUAGES) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Languages,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_FOLLOWING_FEED_PREFS) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.FollowingFeedPrefs,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_THREAD_PREFS) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.ThreadPrefs,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_AUTOMATION_LABEL) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.AutomationLabel,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_APP_ICON) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.AppIcon,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_BETA_FEATURES) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.BetaFeatures,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_EXTERNAL_MEDIA) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.ExternalMedia,
-                        )
-                    }
-
-                    composable(Routes.MODERATION) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Moderation,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_MODERATION) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Moderation,
-                        )
-                    }
-
-                    composable(Routes.MODERATION_MUTED) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.ModerationMuted,
-                        )
-                    }
-
-                    composable(Routes.MODERATION_BLOCKED) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.ModerationBlocked,
-                        )
-                    }
-
-                    composable(Routes.MODERATION_LISTS) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.ModerationLists,
-                        )
+                    (SettingsDestination.byRoute.keys + Routes.SETTINGS).forEach { route ->
+                        composable(route) {
+                            SettingsAdaptiveScaffold(
+                                onBack = { navController.popBackStack() },
+                                onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                                onNavigateToList = { uri -> navController.navigate(Routes.listDetail(uri)) },
+                                onNavigateToThread = { uri -> navController.navigate(Routes.thread(uri)) },
+                                onAddAccount = { navController.navigate(Routes.ADD_ACCOUNT) { launchSingleTop = true } },
+                                onSignedOut = {
+                                    navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
+                                },
+                                initialDestination = SettingsDestination.fromRoute(route),
+                            )
+                        }
                     }
 
                     composable(Routes.PROFILE_LABELER_LIKED_BY) {
                         LabelerLikedByScreen(
                             onBack = { navController.popBackStack() },
                             onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_NOTIFICATIONS) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Notifications,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_NOTIFICATIONS_ACTIVITY) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.NotificationsActivity,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_CHAT) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Chat,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_LABYRINTH) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Labyrinth,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_ACCOUNT) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.Account,
-                        )
-                    }
-
-                    composable(Routes.SETTINGS_ABOUT) {
-                        SettingsAdaptiveScaffold(
-                            onBack = { navController.popBackStack() },
-                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
-                            onNavigateToList = { listUri -> navController.navigate(Routes.listDetail(listUri)) },
-                            onAddAccount = {
-                                navController.navigate(Routes.ADD_ACCOUNT) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onSignedOut = {
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            },
-                            initialDestination = SettingsDestination.About,
                         )
                     }
 
@@ -1283,6 +844,7 @@ fun CatbirdNavHost(
 
                     composable(Routes.FEED_DISCOVERY) {
                         FeedDiscoveryScreen(
+                            onOpenCommunities = { navController.navigate(Routes.COMMUNITIES) },
                             onBack = { navController.popBackStack() },
                             onFeedClick = { feedUri ->
                                 navController.navigate(Routes.feedDetail(feedUri))
@@ -1290,6 +852,14 @@ fun CatbirdNavHost(
                             onEditFeedsClick = {
                                 navController.navigate(Routes.SAVED_FEEDS_EDITOR)
                             },
+                        )
+                    }
+
+                    composable(Routes.COMMUNITIES) {
+                        CommunityDiscoveryScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenProfile = { did -> navController.navigate(Routes.profile(did)) },
+                            onOpenPost = { uri -> navController.navigate(Routes.thread(uri)) },
                         )
                     }
 

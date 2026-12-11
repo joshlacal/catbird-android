@@ -11,18 +11,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -74,6 +78,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,7 +88,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -100,8 +104,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
+import blue.catbird.feature.chat.components.ChatQuickReactions
 import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
+import blue.catbird.feature.chat.components.DecryptedImageBubble
+import blue.catbird.feature.chat.components.EncryptedChatPhoto
+import blue.catbird.feature.chat.components.EncryptedChatPhotoViewer
 import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
+import blue.catbird.feature.chat.components.PhotoReviewDialog
 import blue.catbird.feature.chat.components.ReplyPreviewBar
 import blue.catbird.feature.chat.components.ReverseListPaginationEffect
 import blue.catbird.feature.chat.components.SystemMessage
@@ -122,11 +131,7 @@ import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import kotlinx.coroutines.launch
-import timber.log.Timber
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -158,7 +163,7 @@ fun ConversationDetailScreen(
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
     val coroutineScope = rememberCoroutineScope()
-    var fullScreenImageBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var selectedPhoto by remember(conversationId) { mutableStateOf<EncryptedChatPhoto?>(null) }
     // Message whose parent-reply chip was just tapped; briefly highlighted.
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
 
@@ -181,14 +186,23 @@ fun ConversationDetailScreen(
     }
 
     val singlePhotoPickerLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.PickVisualMedia(),
-            onResult = { uri ->
-                if (uri != null) {
-                    viewModel.sendImageMessage(uri, context.contentResolver, altText = null, caption = "")
-                }
+        key(conversationId) {
+            rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                uri?.let(viewModel::reviewPhoto)
+            }
+        }
+
+    uiState.photoForReview?.let { uri ->
+        PhotoReviewDialog(
+            uri = uri,
+            isSending = uiState.isSending,
+            error = uiState.photoSendError,
+            onDismiss = { viewModel.reviewPhoto(null) },
+            onSend = { caption, alt ->
+                viewModel.sendReviewedPhoto(context.contentResolver, alt.ifBlank { null }, caption)
             },
         )
+    }
 
     LaunchedEffect(uiState.didLeave) {
         if (uiState.didLeave) onBack()
@@ -426,7 +440,11 @@ fun ConversationDetailScreen(
         },
         bottomBar = {
             Column(
-                modifier = Modifier.navigationBarsPadding(),
+                modifier =
+                    Modifier
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                        ).navigationBarsPadding(),
             ) {
                 if (uiState.isPendingInvitation) {
                     InvitationActionBar(
@@ -598,9 +616,7 @@ fun ConversationDetailScreen(
                                         }
                                     }
                                 },
-                                onImageClick = { bytes ->
-                                    fullScreenImageBytes = bytes
-                                },
+                                onImageClick = { selectedPhoto = it },
                                 loadImageBytes = { embed ->
                                     viewModel.loadImageBytes(embed)
                                 },
@@ -724,26 +740,8 @@ fun ConversationDetailScreen(
         )
     }
 
-    if (fullScreenImageBytes != null) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { fullScreenImageBytes = null },
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .background(androidx.compose.ui.graphics.Color.Black)
-                        .clickable { fullScreenImageBytes = null },
-                contentAlignment = Alignment.Center,
-            ) {
-                AsyncImage(
-                    model = fullScreenImageBytes,
-                    contentDescription = "Full screen image",
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
+    selectedPhoto?.let { photo ->
+        EncryptedChatPhotoViewer(photo, onDismiss = { selectedPhoto = null })
     }
 }
 
@@ -764,7 +762,7 @@ private fun MessageBubble(
     onToggleReaction: (String) -> Unit,
     onReply: () -> Unit,
     onQuotedParentClick: () -> Unit,
-    onImageClick: (ByteArray) -> Unit,
+    onImageClick: (EncryptedChatPhoto) -> Unit,
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
 ) {
     val isOwn = message.isOwn
@@ -832,32 +830,12 @@ private fun MessageBubble(
                 onDismissRequest = { showReactionsPopup = false },
                 modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MLS_QUICK_REACTIONS.forEach { emoji ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(CircleShape)
-                                    .semantics {
-                                        role = Role.Button
-                                        contentDescription = "React with $emoji"
-                                    }.clickable {
-                                        onToggleReaction(emoji)
-                                        showReactionsPopup = false
-                                    }.padding(8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = emoji,
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                        }
-                    }
-                }
+                ChatQuickReactions(
+                    onReact = { emoji ->
+                        onToggleReaction(emoji)
+                        showReactionsPopup = false
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text("Reply") },
                     leadingIcon = {
@@ -887,11 +865,12 @@ private fun MessageBubble(
         reactions =
             if (grouped.isNotEmpty()) {
                 {
-                    Row(
+                    FlowRow(
                         modifier =
                             Modifier
                                 .padding(top = 4.dp, start = if (isOwn) 0.dp else 8.dp, end = if (isOwn) 8.dp else 0.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         grouped.forEach { group ->
                             ReactionChip(
@@ -956,13 +935,12 @@ internal fun ReactionChip(
     Row(
         modifier =
             Modifier
+                .semantics(mergeDescendants = true) {
+                    contentDescription = semanticsDesc
+                }.clickable(role = Role.Button, onClick = onClick)
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(12.dp))
                 .background(containerColor)
-                .semantics(mergeDescendants = true) {
-                    role = Role.Button
-                    contentDescription = semanticsDesc
-                }.clickable(onClick = onClick)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -971,9 +949,6 @@ internal fun ReactionChip(
         Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = contentColor)
     }
 }
-
-/** Same seven quick reactions, in the same order, as the Bluesky DM actions sheet. */
-internal val MLS_QUICK_REACTIONS = listOf("👍", "😆", "❤️", "😢", "😮", "🔥", "🎉")
 
 /** Text the long-press "Copy text" action copies, or null when there is nothing to copy. */
 internal fun mlsCopyableText(parsed: ParsedMlsMessage): String? =
@@ -1000,8 +975,8 @@ private fun MlsComposerSection(
 ) {
     var inputText by rememberSaveable(conversationId) { mutableStateOf(initialDraft()) }
     LaunchedEffect(draftRestored) {
-        draftRestored?.let { restored ->
-            inputText = restored
+        if (draftRestored != null) {
+            inputText = initialDraft()
             onDraftRestoredConsumed()
         }
     }
@@ -1433,116 +1408,4 @@ internal fun QuarantineResetConfirmDialog(
             )
         },
     )
-}
-
-@Composable
-private fun DecryptedImageBubble(
-    embed: MLSImageEmbedData,
-    caption: String,
-    captionColor: androidx.compose.ui.graphics.Color,
-    onImageClick: (ByteArray) -> Unit,
-    loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
-    modifier: Modifier = Modifier,
-) {
-    var imageBytes by remember(embed.blobId) { mutableStateOf<ByteArray?>(null) }
-    var isLoading by remember(embed.blobId) { mutableStateOf(true) }
-    var isError by remember(embed.blobId) { mutableStateOf(false) }
-    val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
-    val errorColor = MaterialTheme.colorScheme.errorContainer
-
-    val aspectRatio =
-        if (embed.width > 0 && embed.height > 0) {
-            (embed.width.toFloat() / embed.height.toFloat()).coerceIn(0.5f, 2.5f)
-        } else {
-            1f
-        }
-
-    LaunchedEffect(embed.blobId) {
-        isLoading = true
-        isError = false
-        try {
-            imageBytes = loadImageBytes(embed)
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to load decrypted image for blob=${embed.blobId}")
-            isError = true
-        } finally {
-            isLoading = false
-        }
-    }
-
-    Column(modifier = modifier) {
-        Box(
-            modifier =
-                Modifier
-                    .sizeIn(maxWidth = 260.dp, maxHeight = 360.dp)
-                    .aspectRatio(aspectRatio)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(enabled = imageBytes != null) {
-                        imageBytes?.let { onImageClick(it) }
-                    },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            } else if (isError) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = "Error loading image",
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Failed to load image",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            } else {
-                imageBytes?.let { bytes ->
-                    val context = LocalContext.current
-                    val request =
-                        remember(bytes, embed.blobId) {
-                            ImageRequest
-                                .Builder(context)
-                                .data(bytes)
-                                .memoryCacheKey("mls_blob_${embed.blobId}")
-                                .crossfade(true)
-                                .build()
-                        }
-                    AsyncImage(
-                        model = request,
-                        contentDescription = embed.altText ?: "Image attachment",
-                        placeholder =
-                            remember(placeholderColor) {
-                                ColorPainter(placeholderColor)
-                            },
-                        error =
-                            remember(errorColor) {
-                                ColorPainter(errorColor)
-                            },
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-        }
-        if (caption.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = caption,
-                style = MaterialTheme.typography.bodyMedium,
-                color = captionColor,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            )
-        }
-    }
 }

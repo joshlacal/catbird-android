@@ -80,6 +80,7 @@ class PostingService
         private val httpClient: OkHttpClient,
         @ApplicationContext private val context: Context,
         private val captionUploader: VideoCaptionUploader = VideoCaptionUploader(atProtoClient),
+        private val videoUploader: VideoServiceUploader = VideoServiceUploader(atProtoClient, json),
     ) {
         private val networkSemaphore = Semaphore(MAX_CONCURRENT_NETWORK_REQUESTS)
         private val compressionSemaphore = Semaphore(MAX_CONCURRENT_IMAGE_COMPRESSIONS)
@@ -949,38 +950,39 @@ class PostingService
         suspend fun uploadVideo(
             video: PostVideo,
             onProgress: ((Float) -> Unit)? = null,
+        ): Blob = uploadVideo(video, VideoUploadTransportMode.MULTIPART, onProgress)
+
+        /** [transportMode] exists only for an explicit rollback to the single POST; see [VideoUploadTransportMode]. */
+        suspend fun uploadVideo(
+            video: PostVideo,
+            transportMode: VideoUploadTransportMode,
+            onProgress: ((Float) -> Unit)?,
         ): Blob =
             withContext(Dispatchers.IO) {
-                val limitsResponse =
-                    atProtoClient.app.bsky.video
-                        .getUploadLimits()
-                val limits = limitsResponse.data
+                val limits = videoUploader.getUploadLimits()
                 if (limits != null && !limits.canUpload) {
                     throw Exception("Video upload not allowed: ${limits.message ?: limits.error ?: "Upload limit reached"}")
                 }
 
-                // Size is checked before the read when the length is known; oversize or out-of-memory
-                // surface as VideoTooLargeException / VideoTooLargeForDeviceException, not a crash.
-                val videoBytes = readVideoBytes(video.uri)
-                val remainingBytes = limits?.remainingDailyBytes
-                if (remainingBytes != null && videoBytes.size > remainingBytes) {
-                    throw IllegalStateException(
-                        "Video upload not allowed: this video is larger than your remaining daily upload allowance",
-                    )
-                }
-
-                onProgress?.invoke(0.1f)
-
-                val uploadResponse =
-                    atProtoClient.app.bsky.video.uploadVideo(
-                        AppBskyVideoUploadVideoInput(data = videoBytes),
-                    )
-
-                val uploadOutput =
-                    uploadResponse.data
-                        ?: throw Exception("Failed to upload video: HTTP ${uploadResponse.responseCode} ${uploadResponse.errorBody ?: ""}")
-
-                var jobStatus = uploadOutput.jobStatus
+                // Streams from the file (or its durable outbox copy): never held in heap. Oversize
+                // surfaces as VideoTooLargeException before any byte is sent.
+                var jobStatus =
+                    openVideoSource(video.uri).use { source ->
+                        val remainingBytes = limits?.remainingDailyBytes
+                        if (remainingBytes != null && source.length > remainingBytes) {
+                            throw IllegalStateException(
+                                "Video upload not allowed: this video is larger than your remaining daily upload allowance",
+                            )
+                        }
+                        onProgress?.invoke(0f)
+                        // Upload bytes map to 0..0.3; processing (below) maps to 0.3..1.0.
+                        val onSent: (Float) -> Unit = { sent -> onProgress?.invoke(0.3f * sent) }
+                        when (transportMode) {
+                            VideoUploadTransportMode.MULTIPART ->
+                                videoUploader.uploadMultipart(source, video.mimeType, video.durationMs.takeIf { it > 0 }, onSent)
+                            VideoUploadTransportMode.LEGACY -> videoUploader.upload(source, video.mimeType, onSent)
+                        }
+                    }
                 val jobId = jobStatus.jobId
 
                 onProgress?.invoke(0.3f)
@@ -991,16 +993,7 @@ class PostingService
                     delay(1000)
                     attempts++
 
-                    val statusResponse =
-                        atProtoClient.app.bsky.video.getJobStatus(
-                            AppBskyVideoGetJobStatusParameters(jobId = jobId),
-                        )
-
-                    val statusOutput =
-                        statusResponse.data
-                            ?: throw Exception("Failed to check video job status: HTTP ${statusResponse.responseCode}")
-
-                    jobStatus = statusOutput.jobStatus
+                    jobStatus = videoUploader.getJobStatus(jobId)
                     val jobProgress = jobStatus.progress ?: ((attempts.toFloat() / maxAttempts) * 100).toInt()
                     val calculatedProgress = 0.3f + 0.7f * (jobProgress.toFloat() / 100f).coerceIn(0f, 1f)
                     onProgress?.invoke(calculatedProgress)
@@ -1121,19 +1114,16 @@ class PostingService
             return out.toByteArray()
         }
 
-        private suspend fun readVideoBytes(uri: Uri): ByteArray =
+        private suspend fun openVideoSource(uri: Uri): VideoUploadSource =
             withContext(Dispatchers.IO) {
                 try {
-                    VideoBytesReader.read(context.contentResolver, uri)
+                    VideoUploadSource.open(context.contentResolver, uri, context.cacheDir)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: VideoTooLargeException) {
                     throw e
-                } catch (e: VideoTooLargeForDeviceException) {
-                    Timber.w(e, "Out of memory reading video $uri")
-                    throw e
                 } catch (e: Exception) {
-                    Timber.e(e, "Failed to read video bytes from $uri")
+                    Timber.e(e, "Failed to open video $uri")
                     throw IllegalStateException("Failed to read video: $uri", e)
                 }
             }

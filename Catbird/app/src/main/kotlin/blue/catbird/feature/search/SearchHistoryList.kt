@@ -2,21 +2,19 @@ package blue.catbird.feature.search
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -35,11 +33,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.ProfileView
+import blue.catbird.domain.search.SavedSearch
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.ui.components.AvatarImage
 
 @Composable
 fun SearchHistoryList(
+    saved: List<SavedSearch>,
+    onSavedClick: (SavedSearch) -> Unit,
+    onSavedRemove: (SavedSearch) -> Unit,
     terms: List<Pair<String, SearchFilters>>,
     profiles: List<ProfileView>,
     onTermClick: (Pair<String, SearchFilters>) -> Unit,
@@ -53,6 +55,11 @@ fun SearchHistoryList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
+        if (saved.isNotEmpty()) {
+            item(key = "saved-searches") {
+                SavedSearchesSection(saved, onSavedClick, onSavedRemove)
+            }
+        }
         if (profiles.isNotEmpty()) {
             item {
                 Text(
@@ -65,9 +72,10 @@ fun SearchHistoryList(
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
                 ) {
                     items(profiles.take(10), key = { it.did }) { profile ->
                         RecentProfileItem(
@@ -92,9 +100,10 @@ fun SearchHistoryList(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
                 ) {
                     Column {
                         val visibleTerms = terms.take(5)
@@ -125,45 +134,37 @@ private fun RecentProfileItem(
     onClick: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(68.dp)
-            .clickable { onClick() },
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Box(contentAlignment = Alignment.TopEnd) {
-            AvatarImage(
-                avatarUrl = profile.avatarUrl,
-                displayName = profile.displayName?.ifBlank { null } ?: profile.handle,
-                contentDescription = profile.displayName ?: profile.handle,
-                size = 54.dp,
-            )
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier
-                    .offset(x = 4.dp, y = (-4).dp)
-                    .size(20.dp)
-                    .clickable { onRemove() },
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier =
+                    Modifier
+                        .clickable(onClick = onClick)
+                        .heightIn(min = 48.dp)
+                        .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Remove ${profile.handle}",
-                    modifier = Modifier
-                        .padding(3.dp)
-                        .size(14.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                val name = profile.displayName?.ifBlank { null } ?: profile.handle
+                AvatarImage(avatarUrl = profile.avatarUrl, displayName = name, size = 32.dp)
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 144.dp),
                 )
             }
+            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Remove ${profile.handle}", modifier = Modifier.size(18.dp))
+            }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = profile.displayName?.ifBlank { null } ?: profile.handle,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -177,10 +178,11 @@ private fun RecentTermRow(
     val filterCount = filters.activeCount
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -209,7 +211,7 @@ private fun RecentTermRow(
         }
         IconButton(
             onClick = onRemove,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Default.Close,

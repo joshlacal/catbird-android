@@ -31,9 +31,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import coil3.request.crossfade
 import coil3.request.ImageRequest
 import coil3.request.allowRgb565
+import coil3.request.crossfade
 
 @Composable
 fun AvatarImage(
@@ -53,39 +53,40 @@ fun AvatarImage(
     // Avoids AsyncImage(model = null) triggering an Error state on the main thread, and avoids
     // leaving a blank grey circle when a remote avatar URL 404s.
     if (avatarUrl.isNullOrBlank() || loadFailed) {
-        val candidateName = displayName?.takeIf { it.isNotBlank() }
-            ?: contentDescription?.takeIf {
-                it.isNotBlank() &&
-                    !it.equals("Avatar", ignoreCase = true) &&
-                    !it.startsWith("Avatar for ", ignoreCase = true)
-            }
-        val initial = candidateName
-            ?.trimStart('@')
-            ?.firstOrNull { it.isLetterOrDigit() }
-            ?.uppercaseChar()
-            ?.toString()
+        val candidateName =
+            displayName?.takeIf { it.isNotBlank() }
+                ?: contentDescription?.takeIf {
+                    it.isNotBlank() &&
+                        !it.equals("Avatar", ignoreCase = true) &&
+                        !it.startsWith("Avatar for ", ignoreCase = true)
+                }
+        val initial =
+            candidateName
+                ?.trimStart('@')
+                ?.firstOrNull { it.isLetterOrDigit() }
+                ?.uppercaseChar()
+                ?.toString()
 
         Box(
             contentAlignment = Alignment.Center,
-            modifier = modifier
-                .then(
-                    if (onClick != null) {
-                        Modifier
-                            .minimumInteractiveComponentSize()
-                            .semantics {
-                                role = Role.Button
+            modifier =
+                modifier
+                    .then(
+                        if (onClick != null) {
+                            Modifier
+                                .semantics {
+                                    role = Role.Button
+                                    this.contentDescription = avatarDescription
+                                }.clickable(onClick = onClick)
+                                .minimumInteractiveComponentSize()
+                        } else {
+                            Modifier.semantics {
                                 this.contentDescription = avatarDescription
                             }
-                            .clickable(onClick = onClick)
-                    } else {
-                        Modifier.semantics {
-                            this.contentDescription = avatarDescription
-                        }
-                    }
-                )
-                .size(size)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondaryContainer),
+                        },
+                    ).size(size)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
         ) {
             if (initial != null && size >= 24.dp) {
                 Text(
@@ -108,37 +109,41 @@ fun AvatarImage(
 
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(32) }
-    val request = remember(context, avatarUrl, sizePx) {
-        val optimizedUrl = if (sizePx <= 160 && avatarUrl.contains("/img/avatar/plain/")) {
-            avatarUrl.replaceFirst("/img/avatar/plain/", "/img/avatar_thumbnail/plain/")
-        } else {
-            avatarUrl
+    val request =
+        remember(context, avatarUrl, sizePx) {
+            val optimizedUrl =
+                if (sizePx <= 160 && avatarUrl.contains("/img/avatar/plain/")) {
+                    avatarUrl.replaceFirst("/img/avatar/plain/", "/img/avatar_thumbnail/plain/")
+                } else {
+                    avatarUrl
+                }
+            ImageRequest
+                .Builder(context)
+                .data(optimizedUrl)
+                .size(sizePx)
+                .allowRgb565(true)
+                .crossfade(false)
+                .build()
         }
-        ImageRequest.Builder(context)
-            .data(optimizedUrl)
-            .size(sizePx)
-            .allowRgb565(true)
-            .crossfade(false)
-            .build()
-    }
 
     AsyncImage(
         model = request,
         contentDescription = avatarDescription,
         contentScale = ContentScale.Crop,
         onError = { loadFailed = true },
-        modifier = modifier
-            .then(
-                if (onClick != null) {
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .semantics { role = Role.Button }
-                        .clickable(onClick = onClick)
-                } else Modifier
-            )
-            .size(size)
-            .clip(CircleShape)
-            .background(placeholderColor, CircleShape),
+        modifier =
+            modifier
+                .then(
+                    if (onClick != null) {
+                        Modifier
+                            .semantics { role = Role.Button }
+                            .clickable(onClick = onClick)
+                            .minimumInteractiveComponentSize()
+                    } else {
+                        Modifier
+                    },
+                ).size(size)
+                .clip(CircleShape)
+                .background(placeholderColor, CircleShape),
     )
 }
-

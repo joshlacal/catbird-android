@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -44,6 +46,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,6 +98,7 @@ import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.moderation.ModeratedPostContent
 import kotlinx.coroutines.delay
 
 @kotlin.OptIn(ExperimentalFoundationApi::class)
@@ -184,19 +188,26 @@ fun VideoFeedScreen(
             val item = uiState.items[pageIndex]
             val isCurrentPage = pagerState.currentPage == pageIndex
 
-            VideoFeedPageItem(
-                item = item,
-                isPlaying = isCurrentPage,
-                muted = controls.muted,
-                captionsEnabled = controls.captionsEnabled,
-                onToggleMute = { controls = controls.toggleMute() },
-                onToggleCaptions = { controls = controls.toggleCaptions() },
-                onAuthorClick = { onAuthorClick(item.post.author.did) },
-                onPostClick = { onPostClick(item.post.uri) },
-                onLikeClick = { viewModel.toggleLike(item.post) },
-                onRepostClick = { viewModel.toggleRepost(item.post) },
-                onReplyClick = { onReplyClick(item.post.uri) },
-            )
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                ModeratedPostContent(item.post.uri, item.post.moderationListUi) {
+                    val mediaUi = item.post.moderationMediaUi?.takeUnless { it == item.post.moderationListUi }
+                    ModeratedPostContent(item.post.uri, mediaUi) {
+                        VideoFeedPageItem(
+                            item = item,
+                            isPlaying = isCurrentPage,
+                            muted = controls.muted,
+                            captionsEnabled = controls.captionsEnabled,
+                            onToggleMute = { controls = controls.toggleMute() },
+                            onToggleCaptions = { controls = controls.toggleCaptions() },
+                            onAuthorClick = { onAuthorClick(item.post.author.did) },
+                            onPostClick = { onPostClick(item.post.uri) },
+                            onLikeClick = { viewModel.toggleLike(item.post) },
+                            onRepostClick = { viewModel.toggleRepost(item.post) },
+                            onReplyClick = { onReplyClick(item.post.uri) },
+                        )
+                    }
+                }
+            }
         }
 
         // Top bar
@@ -207,7 +218,8 @@ fun VideoFeedScreen(
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
                     .displayCutoutPadding()
-                    .padding(start = 16.dp, top = 8.dp),
+                    .padding(start = 16.dp, top = 8.dp)
+                    .background(Color.Black, CircleShape),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -439,11 +451,13 @@ private fun VideoFeedPageItem(
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
                     .displayCutoutPadding()
-                    .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE),
+                    .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE)
+                    .background(Color.Black, MaterialTheme.shapes.medium)
+                    .padding(horizontal = 8.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable(onClick = onAuthorClick),
+                modifier = Modifier.clickable(onClick = onAuthorClick).minimumInteractiveComponentSize(),
             ) {
                 AvatarImage(
                     avatarUrl = item.post.author.avatarUrl,
@@ -473,7 +487,7 @@ private fun VideoFeedPageItem(
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(onClick = onPostClick),
+                    modifier = Modifier.clickable(onClick = onPostClick).minimumInteractiveComponentSize(),
                 )
             }
         }
@@ -485,7 +499,10 @@ private fun VideoFeedPageItem(
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .displayCutoutPadding()
-                    .padding(end = 16.dp, bottom = SCRUB_BAR_CLEARANCE),
+                    .statusBarsPadding()
+                    .padding(end = 16.dp, bottom = SCRUB_BAR_CLEARANCE)
+                    .background(Color.Black, MaterialTheme.shapes.medium)
+                    .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -541,7 +558,7 @@ private fun VideoFeedPageItem(
 
             // Reply
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onReplyClick) {
+                IconButton(onClick = onReplyClick, enabled = !item.post.viewerReplyDisabled) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Chat,
                         contentDescription = "Reply",
@@ -587,6 +604,7 @@ private fun VideoFeedPageItem(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .background(Color.Black)
                     .navigationBarsPadding()
                     .displayCutoutPadding()
                     .padding(horizontal = 16.dp),

@@ -1,6 +1,5 @@
 package blue.catbird.feature.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -197,6 +198,7 @@ fun AccountSwitcherSheet(
             )
 
             LazyColumn(
+                modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(uiState.accounts, key = { it.did }) { account ->
@@ -219,7 +221,7 @@ fun AccountSwitcherSheet(
                                 .clip(
                                     androidx.compose.foundation.shape
                                         .RoundedCornerShape(18.dp),
-                                ).clickable(enabled = !isSwitching) {
+                                ).selectable(selected = isCurrent, enabled = !isSwitching, role = Role.RadioButton) {
                                     if (!isCurrent) {
                                         viewModel.switchAccount(account.did) {
                                             onDismiss()

@@ -34,7 +34,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
 
@@ -404,7 +404,7 @@ private fun FilterRowItem(
     val scope = rememberCoroutineScope()
     val currentTypeahead by rememberUpdatedState(typeahead)
     val typeaheadController = remember(scope) { HandleTypeaheadController(scope, { currentTypeahead(it) }) }
-    val suggestions by typeaheadController.suggestions.collectAsState()
+    val suggestions by typeaheadController.suggestions.collectAsStateWithLifecycle()
     var valueFocused by remember { mutableStateOf(false) }
 
     Row(

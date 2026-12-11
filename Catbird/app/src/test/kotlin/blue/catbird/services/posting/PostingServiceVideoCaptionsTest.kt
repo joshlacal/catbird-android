@@ -54,6 +54,7 @@ class PostingServiceVideoCaptionsTest {
     private val context = mockk<Context>(relaxed = true)
     private val contentResolver = mockk<ContentResolver>(relaxed = true)
     private val captionUploader = mockk<VideoCaptionUploader>()
+    private val videoUploader = mockk<VideoServiceUploader>()
     private val json = Json { ignoreUnknownKeys = true }
     private lateinit var postingService: PostingService
 
@@ -85,6 +86,7 @@ class PostingServiceVideoCaptionsTest {
                 httpClient = mockk(relaxed = true),
                 context = context,
                 captionUploader = captionUploader,
+                videoUploader = videoUploader,
             )
     }
 
@@ -229,21 +231,17 @@ class PostingServiceVideoCaptionsTest {
             val bytes = ByteArray(2048)
             val videoUri = mockk<Uri>()
             every { contentResolver.openInputStream(videoUri) } answers { ByteArrayInputStream(bytes) }
-            coEvery {
-                atProtoClient.app.bsky.video
-                    .getUploadLimits()
-            } returns
-                ATProtoResponse(
-                    responseCode = 200,
-                    data = AppBskyVideoGetUploadLimitsOutput(canUpload = true, remainingDailyBytes = 1024),
-                )
+            every { context.cacheDir } returns tmp.root
+            coEvery { videoUploader.getUploadLimits() } returns
+                AppBskyVideoGetUploadLimitsOutput(canUpload = true, remainingDailyBytes = 1024)
 
             val result =
                 runCatching {
                     postingService.uploadVideo(PostVideo(uri = videoUri, durationMs = 5_000L, width = 1, height = 1))
                 }
 
-            // The allowance check throws before uploadVideo is reached.
+            // The allowance check throws before any byte is sent.
             assertTrue(result.exceptionOrNull()?.message?.contains("remaining daily upload allowance") == true)
+            coVerify(exactly = 0) { videoUploader.uploadMultipart(any(), any(), any(), any()) }
         }
 }

@@ -9,22 +9,38 @@ import org.junit.Test
 import kotlin.math.pow
 
 class CatbirdThemeContrastTest {
-
     private fun calculateLuminance(color: Color): Double {
-        fun component(c: Float): Double =
-            if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).toDouble().pow(2.4)
+        fun component(c: Float): Double = if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).toDouble().pow(2.4)
 
         return 0.2126 * component(color.red) +
-               0.7152 * component(color.green) +
-               0.0722 * component(color.blue)
+            0.7152 * component(color.green) +
+            0.0722 * component(color.blue)
     }
 
-    private fun contrastRatio(fg: Color, bg: Color): Double {
+    private fun contrastRatio(
+        fg: Color,
+        bg: Color,
+    ): Double {
         val l1 = calculateLuminance(fg)
         val l2 = calculateLuminance(bg)
         val lighter = maxOf(l1, l2)
         val darker = minOf(l1, l2)
         return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    @Test
+    fun increasedSystemContrastKeepsTextAndControlOutlinesLegibleAcrossAccents() {
+        for (base in listOf(CatbirdLightScheme, CatbirdDarkScheme, TrueBlackScheme)) {
+            for (accent in AccentColor.entries) {
+                val normal = base.withAccent(accent, darkTheme = base != CatbirdLightScheme)
+                assertEquals(normal, normal.withSystemContrast(0f))
+                val high = normal.withSystemContrast(1f)
+                assertTrue(contrastRatio(high.onSurfaceVariant, high.surface) >= 6.99)
+                assertTrue(contrastRatio(high.primary, high.surface) >= 6.99)
+                assertTrue(contrastRatio(high.outlineVariant, high.surface) >= 2.99)
+                assertTrue(contrastRatio(high.onPrimary, high.primary) >= 4.5)
+            }
+        }
     }
 
     // --- Split-Accent Contrast Tests ---
@@ -57,7 +73,10 @@ class CatbirdThemeContrastTest {
         assertTrue("Text accent on LightSurfaceContainerHigh ($containerHighRatio) must be >= 3.0:1 (AA-Large)", containerHighRatio >= 3.0)
 
         val containerHighestRatio = contrastRatio(textAccent, LightSurfaceContainerHighest)
-        assertTrue("Text accent on LightSurfaceContainerHighest ($containerHighestRatio) must be >= 3.0:1 (AA-Large)", containerHighestRatio >= 3.0)
+        assertTrue(
+            "Text accent on LightSurfaceContainerHighest ($containerHighestRatio) must be >= 3.0:1 (AA-Large)",
+            containerHighestRatio >= 3.0,
+        )
     }
 
     @Test
@@ -112,7 +131,10 @@ class CatbirdThemeContrastTest {
         assertTrue("TrueBlack onSurface on TrueBlackBackground ($onBgRatio) must be >= 7.0:1 (AAA)", onBgRatio >= 7.0)
 
         val onSurfaceVariantRatio = contrastRatio(TrueBlackOnSurfaceVariant, TrueBlackSurface)
-        assertTrue("TrueBlack onSurfaceVariant on TrueBlackSurface ($onSurfaceVariantRatio) must be >= 4.5:1 (AA-Normal)", onSurfaceVariantRatio >= 4.5)
+        assertTrue(
+            "TrueBlack onSurfaceVariant on TrueBlackSurface ($onSurfaceVariantRatio) must be >= 4.5:1 (AA-Normal)",
+            onSurfaceVariantRatio >= 4.5,
+        )
     }
 
     // --- Error & Semantic Colors Contrast Tests ---
@@ -137,17 +159,18 @@ class CatbirdThemeContrastTest {
 
     @Test
     fun semanticColors_meetWcagAa_onLightAndDarkSurfaces() {
-        val lightRoles = listOf(
-            "repost" to LightCatbirdSemanticColors.repost,
-            "like" to LightCatbirdSemanticColors.like,
-            "warning" to LightCatbirdSemanticColors.warning,
-            "danger" to LightCatbirdSemanticColors.danger,
-            "success" to LightCatbirdSemanticColors.success,
-            "encryptionShield" to LightCatbirdSemanticColors.encryptionShield,
-            "encryptionText" to LightCatbirdSemanticColors.encryptionText,
-            "feedBadge" to LightCatbirdSemanticColors.feedBadge,
-            "hotBadge" to LightCatbirdSemanticColors.hotBadge,
-        )
+        val lightRoles =
+            listOf(
+                "repost" to LightCatbirdSemanticColors.repost,
+                "like" to LightCatbirdSemanticColors.like,
+                "warning" to LightCatbirdSemanticColors.warning,
+                "danger" to LightCatbirdSemanticColors.danger,
+                "success" to LightCatbirdSemanticColors.success,
+                "encryptionShield" to LightCatbirdSemanticColors.encryptionShield,
+                "encryptionText" to LightCatbirdSemanticColors.encryptionText,
+                "feedBadge" to LightCatbirdSemanticColors.feedBadge,
+                "hotBadge" to LightCatbirdSemanticColors.hotBadge,
+            )
         for ((name, color) in lightRoles) {
             val whiteRatio = contrastRatio(color, Color.White)
             assertTrue("Light semantic $name on white ($whiteRatio) must be >= 4.5:1", whiteRatio >= 4.5)
@@ -156,17 +179,18 @@ class CatbirdThemeContrastTest {
             assertTrue("Light semantic $name on LightSurfaceContainerLow ($containerLowRatio) must be >= 4.5:1", containerLowRatio >= 4.5)
         }
 
-        val darkRoles = listOf(
-            "repost" to DarkCatbirdSemanticColors.repost,
-            "like" to DarkCatbirdSemanticColors.like,
-            "warning" to DarkCatbirdSemanticColors.warning,
-            "danger" to DarkCatbirdSemanticColors.danger,
-            "success" to DarkCatbirdSemanticColors.success,
-            "encryptionShield" to DarkCatbirdSemanticColors.encryptionShield,
-            "encryptionText" to DarkCatbirdSemanticColors.encryptionText,
-            "feedBadge" to DarkCatbirdSemanticColors.feedBadge,
-            "hotBadge" to DarkCatbirdSemanticColors.hotBadge,
-        )
+        val darkRoles =
+            listOf(
+                "repost" to DarkCatbirdSemanticColors.repost,
+                "like" to DarkCatbirdSemanticColors.like,
+                "warning" to DarkCatbirdSemanticColors.warning,
+                "danger" to DarkCatbirdSemanticColors.danger,
+                "success" to DarkCatbirdSemanticColors.success,
+                "encryptionShield" to DarkCatbirdSemanticColors.encryptionShield,
+                "encryptionText" to DarkCatbirdSemanticColors.encryptionText,
+                "feedBadge" to DarkCatbirdSemanticColors.feedBadge,
+                "hotBadge" to DarkCatbirdSemanticColors.hotBadge,
+            )
         for ((name, color) in darkRoles) {
             val dimRatio = contrastRatio(color, DimSurface)
             assertTrue("Dark semantic $name on DimSurface ($dimRatio) must be >= 4.5:1", dimRatio >= 4.5)
@@ -188,7 +212,10 @@ class CatbirdThemeContrastTest {
             assertTrue("Palette ${accent.name} light accent.text on LightSurface ($surfaceRatio) must be >= 4.5:1", surfaceRatio >= 4.5)
 
             val containerLowRatio = contrastRatio(accent.text, LightSurfaceContainerLow)
-            assertTrue("Palette ${accent.name} light accent.text on LightSurfaceContainerLow ($containerLowRatio) must be >= 4.5:1", containerLowRatio >= 4.5)
+            assertTrue(
+                "Palette ${accent.name} light accent.text on LightSurfaceContainerLow ($containerLowRatio) must be >= 4.5:1",
+                containerLowRatio >= 4.5,
+            )
 
             val lightScheme = CatbirdLightScheme.withAccent(accent, darkTheme = false)
             assertEquals("Light scheme primary must use accent.text for ${accent.name}", accent.text, lightScheme.primary)

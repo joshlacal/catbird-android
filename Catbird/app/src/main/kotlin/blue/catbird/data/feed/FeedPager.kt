@@ -16,9 +16,8 @@ import blue.catbird.domain.feed.classifyFeedError
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
-import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationEngine
-import blue.catbird.services.moderation.ModerationSubjectPost
+import blue.catbird.services.moderation.forContentList
 import blue.catbird.ui.components.toPostCardData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +36,7 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Timeline content and load state exposed to feed screens. */
 data class FeedPageState(
     val rows: List<FeedRow> = emptyList(),
     val slices: List<FeedSlice> = emptyList(),
@@ -320,26 +320,26 @@ class FeedPager(
         }
     }
 
-    private fun moderateSlices(tunedSlices: List<FeedSlice>): List<FeedSlice> {
-        return tunedSlices.mapNotNull { slice ->
+    /**
+     * Thread rows are rendered together. Filtering a parent must also withhold the surrounding
+     * slice, while a warning on a visible row stays associated with that particular post.
+     */
+    private fun moderateSlices(tunedSlices: List<FeedSlice>): List<FeedSlice> =
+        tunedSlices.mapNotNull { slice ->
             if (slice.isFallbackMarker) return@mapNotNull slice
 
-            val anyFiltered = slice.items.any { item ->
-                val subject = ModerationSubjectPost(
-                    uri = item.uri,
-                    authorDid = item.author.did,
-                    text = item.text,
-                    tags = emptyList(),
-                    altTexts = emptyList(),
-                    labels = emptyList(),
-                )
-                deps.moderationEngine.moderatePost(subject)
-                    .ui(ModerationContext.CONTENT_LIST)
-                    .filter
+            val posts =
+                slice.items.map { post ->
+                    deps.moderationEngine.forContentList(post) ?: return@mapNotNull null
+                }
+
+            // The pager also caches clean slices for incremental shadow updates.
+            if (posts == slice.items) {
+                slice
+            } else {
+                slice.copy(items = posts)
             }
-            if (anyFiltered) null else slice
         }
-    }
 
     private fun hasAnyAffectedAuthorLocked(oldHidden: Set<String>, newHidden: Set<String>): Boolean {
         for (did in newHidden) {

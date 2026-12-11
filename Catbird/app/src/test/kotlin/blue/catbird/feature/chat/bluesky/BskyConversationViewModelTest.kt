@@ -234,4 +234,31 @@ class BskyConversationViewModelTest {
         sentAt = Date(),
         isFromMe = isFromMe,
     )
+
+    @Test
+    fun `send trims surrounding whitespace before enforcing the grapheme budget`() =
+        runTest {
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+            val vm = createViewModel()
+            advanceUntilIdle()
+            val text = "x".repeat(1000)
+
+            vm.sendMessage("  $text\n")
+            advanceUntilIdle()
+
+            assertEquals(
+                text,
+                vm.uiState.value.messages
+                    .single()
+                    .text,
+            )
+        }
+
+    @Test
+    fun `overlong combining sequence cannot be sent even with an embed`() {
+        val message = BlueskyMessageText("a" + "\u0301".repeat(5000))
+        assertEquals(1, message.graphemes)
+        assertTrue(message.exceedsByteLimit)
+        assertTrue(!message.canSend(hasEmbed = true))
+    }
 }

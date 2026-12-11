@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,8 +54,13 @@ fun NewConversationScreen(
     onConversationCreated: (String) -> Unit,
     onBlueskyConversationCreated: (String) -> Unit = {},
     viewModel: NewConversationViewModel = hiltViewModel(),
+    recipientDid: String? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(recipientDid) {
+        recipientDid?.let(viewModel::preselectRecipient)
+    }
 
     LaunchedEffect(uiState.createdConversationId) {
         uiState.createdConversationId?.let { id ->
@@ -84,6 +91,8 @@ fun NewConversationScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .imePadding()
                     .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -120,12 +129,12 @@ fun NewConversationScreen(
 
             ParticipantPickerError(uiState.error)
 
-            if (uiState.kind == ChatKind.MLS) {
-                SelectedParticipantChips(
-                    participants = uiState.selectedParticipants,
-                    onRemove = viewModel::removeParticipant,
-                )
+            SelectedParticipantChips(
+                participants = uiState.selectedParticipants,
+                onRemove = viewModel::removeParticipant,
+            )
 
+            if (uiState.kind == ChatKind.MLS) {
                 // Group name (show when 2+ participants selected)
                 if (uiState.selectedParticipants.size >= 2) {
                     OutlinedTextField(
@@ -153,6 +162,14 @@ fun NewConversationScreen(
                     modifier = Modifier.weight(1f),
                 )
             } else {
+                uiState.selectedParticipants.singleOrNull()?.let { recipient ->
+                    ParticipantPickerActionButton(
+                        label = "Start Chat",
+                        isLoading = uiState.isCreating,
+                        onClick = { viewModel.startBlueskyDm(recipient.did) },
+                    )
+                }
+
                 // Bluesky DM Search results (1:1)
                 LazyColumn(
                     modifier = Modifier.weight(1f),

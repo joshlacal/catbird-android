@@ -5,6 +5,7 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.model.toDomainModel
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -34,14 +35,19 @@ fun AppBskyFeedDefsPostView.toFeedPost(
             repostUri = viewer?.repost?.value,
             embed = embed?.toDomainModel(),
             labels = labels?.map { it.toDomainModel() } ?: emptyList(),
-            authorModeration = if (includeAuthorModeration) {
-                author.toAuthorModerationState()
-            } else {
-                AuthorModerationState()
-            },
+            authorModeration =
+                if (includeAuthorModeration) {
+                    author.toAuthorModerationState()
+                } else {
+                    AuthorModerationState()
+                },
             reason = null,
             reply = null,
             facets = parseRecordFacets(record),
+            recordTags = parseRecordTags(record),
+            createdAt = (record.jsonObject["createdAt"] as? JsonPrimitive)?.contentOrNull,
+            viewerReplyDisabled = viewer?.replyDisabled == true,
+            viewerEmbeddingDisabled = viewer?.embeddingDisabled == true,
         )
     } catch (e: Exception) {
         if (logErrors) {

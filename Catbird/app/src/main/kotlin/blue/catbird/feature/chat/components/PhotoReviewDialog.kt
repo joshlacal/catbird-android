@@ -1,0 +1,78 @@
+package blue.catbird.feature.chat.components
+
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import coil3.compose.AsyncImage
+
+@Composable
+internal fun PhotoReviewDialog(
+    uri: Uri,
+    isSending: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSend: (caption: String, alt: String) -> Unit,
+) {
+    var caption by rememberSaveable(uri) { mutableStateOf("") }
+    var alt by rememberSaveable(uri) { mutableStateOf("") }
+    AlertDialog(
+        modifier = Modifier.adaptiveDialogWidth(),
+        onDismissRequest = { if (!isSending) onDismiss() },
+        title = { Text("Send photo") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AsyncImage(
+                    model = uri,
+                    contentDescription = "Selected photo",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp, max = 160.dp),
+                )
+                OutlinedTextField(
+                    value = caption,
+                    onValueChange = { caption = it },
+                    label = { Text("Caption") },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3,
+                    enabled = !isSending,
+                )
+                OutlinedTextField(
+                    value = alt,
+                    onValueChange = { alt = it },
+                    label = { Text("Alt text") },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3,
+                    enabled = !isSending,
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSend(caption, alt) }, enabled = !isSending) {
+                Text(if (isSending) "Sending…" else "Send")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSending) { Text("Cancel") } },
+    )
+}

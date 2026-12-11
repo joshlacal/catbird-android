@@ -3,9 +3,11 @@ package blue.catbird.feature.chat
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.entity.MessageEntity
+import blue.catbird.feature.chat.components.CHAT_QUICK_REACTIONS
 import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -131,6 +133,37 @@ class ConversationDetailRetryAndCopyTest {
         }
 
     @Test
+    fun `failed retry restores the row and cannot consume a different draft or reply`() =
+        runTest {
+            val original = """{"version":1,"messageType":"text","text":"original","replyTo":{"messageId":"parent"}}"""
+            entities.value =
+                listOf(
+                    entity("m2", original, own = true, state = "failed_retryable"),
+                    entity("m1", "next parent", own = false),
+                )
+            coEvery { messageProcessor.sendMessage(any(), any(), any()) } throws IllegalStateException("Offline")
+            val vm = createViewModel()
+            advanceUntilIdle()
+            vm.onComposerTextChanged("next draft")
+            vm.setReplyTarget("m1")
+
+            vm.retryMessage("m2")
+            advanceUntilIdle()
+
+            coVerify { messageProcessor.sendMessage("convo-1", "original", blue.catbird.mls.MLSReplyRef("parent")) }
+            assertTrue(
+                vm.uiState.value.messages
+                    .any { it.id == "m2" },
+            )
+            assertEquals("next draft", vm.getDraft())
+            assertEquals(
+                "m1",
+                vm.uiState.value.replyTarget
+                    ?.messageId,
+            )
+        }
+
+    @Test
     fun `retry ignores messages that did not fail`() =
         runTest {
             entities.value = listOf(entity("m1", "hi", own = true))
@@ -150,7 +183,7 @@ class ConversationDetailRetryAndCopyTest {
 
     @Test
     fun `quick reactions match the Bluesky DM sheet - seven, same order`() {
-        assertEquals(listOf("👍", "😆", "❤️", "😢", "😮", "🔥", "🎉"), MLS_QUICK_REACTIONS)
+        assertEquals(listOf("👍", "😆", "❤️", "😢", "😮", "🔥", "🎉"), CHAT_QUICK_REACTIONS)
     }
 
     @Test

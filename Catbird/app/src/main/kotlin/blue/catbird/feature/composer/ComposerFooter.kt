@@ -2,7 +2,6 @@ package blue.catbird.feature.composer
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,7 +45,6 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
+import blue.catbird.feature.composer.state.MAX_GALLERY_IMAGES
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.services.posting.FacetDetector
 import blue.catbird.theme.LocalCatbirdSemanticColors
@@ -86,27 +87,27 @@ fun ComposerFooter(
 
     if (isCompact) {
         // Landscape / Compact Height: Single-row horizontal scrollable strip in tonal surface
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                ),
+        Row(
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    ).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val hasMedia = activePost.hasMedia
                 IconButton(
                     onClick = onOpenPhotos,
-                    enabled = activePost.video == null && activePost.gif == null && activePost.images.size < 10,
-                    modifier = Modifier.size(36.dp),
+                    enabled = activePost.video == null && activePost.gif == null && activePost.images.size < MAX_GALLERY_IMAGES,
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         Icons.Default.Image,
@@ -119,7 +120,7 @@ fun ComposerFooter(
                 IconButton(
                     onClick = onOpenVideo,
                     enabled = activePost.images.isEmpty() && activePost.video == null && activePost.gif == null,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         Icons.Default.Videocam,
@@ -132,7 +133,7 @@ fun ComposerFooter(
                 IconButton(
                     onClick = onOpenGif,
                     enabled = !hasMedia,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         Icons.Default.Gif,
@@ -145,12 +146,17 @@ fun ComposerFooter(
                 if (activePost.hasMediaOrLink) {
                     IconButton(
                         onClick = onOpenLabels,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             Icons.Default.Warning,
                             contentDescription = "Content warnings",
-                            tint = if (activePost.labels.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint =
+                                if (activePost.labels.isNotEmpty()) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -158,7 +164,7 @@ fun ComposerFooter(
 
                 IconButton(
                     onClick = onOpenLanguages,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         Icons.Default.Language,
@@ -170,7 +176,7 @@ fun ComposerFooter(
 
                 IconButton(
                     onClick = onOpenInteractionSettings,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         if (isLimited) Icons.Default.Lock else Icons.Default.Public,
@@ -183,16 +189,18 @@ fun ComposerFooter(
                 VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
 
                 suggestedLanguage?.let { suggestion ->
-                    val langName = java.util.Locale(suggestion.languageCode).displayLanguage.ifBlank { suggestion.languageCode }
+                    val langName =
+                        java.util
+                            .Locale(suggestion.languageCode)
+                            .displayLanguage
+                            .ifBlank { suggestion.languageCode }
                     AssistChip(
                         onClick = { onAcceptLanguage(suggestion.languageCode) },
                         label = { Text("Write in $langName?", style = MaterialTheme.typography.labelSmall) },
-                        trailingIcon = {
-                            IconButton(onClick = onDismissLanguage, modifier = Modifier.size(16.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(12.dp))
-                            }
-                        },
                     )
+                    IconButton(onClick = onDismissLanguage) {
+                        Icon(Icons.Default.Close, contentDescription = "Dismiss")
+                    }
                     VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
                 }
 
@@ -202,23 +210,22 @@ fun ComposerFooter(
                     FilledTonalButton(
                         onClick = onAddPost,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(32.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add post", modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(2.dp))
                         Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
-
-                if (onPublish != null) {
-                    Button(
-                        onClick = onPublish,
-                        enabled = canPost && !isPosting,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                        modifier = Modifier.height(32.dp),
-                    ) {
-                        Text(postButtonText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                    }
+            }
+            if (onPublish != null) {
+                Button(
+                    onClick = onPublish,
+                    enabled = canPost && !isPosting,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(postButtonText, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -226,18 +233,24 @@ fun ComposerFooter(
         // Portrait: Expressive Tonal Docked Toolbar
         Column(modifier = modifier.fillMaxWidth()) {
             suggestedLanguage?.let { suggestion ->
-                val langName = java.util.Locale(suggestion.languageCode).displayLanguage.ifBlank { suggestion.languageCode }
+                val langName =
+                    java.util
+                        .Locale(suggestion.languageCode)
+                        .displayLanguage
+                        .ifBlank { suggestion.languageCode }
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
+                    modifier =
+                        Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -261,22 +274,24 @@ fun ComposerFooter(
 
             // Interaction & Language pill bar above the media toolbar
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
+                    onClick = onOpenInteractionSettings,
                     shape = CircleShape,
-                    color = if (isLimited) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenInteractionSettings),
+                    color =
+                        if (isLimited) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -286,22 +301,24 @@ fun ComposerFooter(
                         Icon(
                             imageVector = if (isLimited) Icons.Default.Lock else Icons.Default.Public,
                             contentDescription = "Interaction settings",
-                            tint = if (isLimited) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            tint =
+                                if (isLimited) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
                             text = if (isLimited) "Replies limited" else "Anybody can reply",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
-                            color = if (isLimited) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color =
+                                if (isLimited) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                         )
                     }
                 }
@@ -310,9 +327,8 @@ fun ComposerFooter(
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenLanguages),
+                    onClick = onOpenLanguages,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -336,28 +352,31 @@ fun ComposerFooter(
             }
 
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        ),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val hasMedia = activePost.hasMedia
                         IconButton(
                             onClick = onOpenPhotos,
-                            enabled = activePost.video == null && activePost.gif == null && activePost.images.size < 10,
+                            enabled = activePost.video == null && activePost.gif == null && activePost.images.size < MAX_GALLERY_IMAGES,
                         ) {
                             Icon(
                                 Icons.Default.Image,
@@ -393,7 +412,12 @@ fun ComposerFooter(
                                 Icon(
                                     Icons.Default.Warning,
                                     contentDescription = "Content warnings",
-                                    tint = if (activePost.labels.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint =
+                                        if (activePost.labels.isNotEmpty()) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                 )
                             }
                         }
@@ -433,16 +457,18 @@ private fun CharacterProgressBadge(
 ) {
     val semanticColors = LocalCatbirdSemanticColors.current
     val progress = (charCount.toFloat() / 300f).coerceIn(0f, 1f)
-    val ringColor = when {
-        remaining < 0 -> MaterialTheme.colorScheme.error
-        remaining <= 20 -> semanticColors.warning
-        else -> MaterialTheme.colorScheme.primary
-    }
-    val textColor = when {
-        remaining < 0 -> MaterialTheme.colorScheme.error
-        remaining <= 20 -> semanticColors.warning
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val ringColor =
+        when {
+            remaining < 0 -> MaterialTheme.colorScheme.error
+            remaining <= 20 -> semanticColors.warning
+            else -> MaterialTheme.colorScheme.primary
+        }
+    val textColor =
+        when {
+            remaining < 0 -> MaterialTheme.colorScheme.error
+            remaining <= 20 -> semanticColors.warning
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -477,4 +503,3 @@ private fun CharacterProgressBadge(
         }
     }
 }
-

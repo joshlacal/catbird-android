@@ -70,12 +70,13 @@ fun VideoFullscreenDialog(
     mediaUri: String,
     alt: String?,
     coordinator: FeedPlaybackCoordinator,
+    mimeType: String? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
     val videoPipManager = LocalVideoPipManager.current
-    val player = coordinator.acquirePlayer(playerKey, mediaUri)
+    val player = coordinator.acquirePlayer(playerKey, mediaUri, mimeType)
     val posture = currentDevicePosture()
 
     LaunchedEffect(Unit) {

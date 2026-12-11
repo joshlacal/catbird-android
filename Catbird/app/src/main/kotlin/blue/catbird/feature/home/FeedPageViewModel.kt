@@ -2,29 +2,36 @@ package blue.catbird.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import blue.catbird.data.feed.FeedConstants
 import blue.catbird.data.feed.FeedFeedbackManager
 import blue.catbird.data.feed.FeedFeedbackSession
 import blue.catbird.data.feed.FeedInteractionEvent
+import blue.catbird.data.feed.FeedPageState
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
-import blue.catbird.data.feed.FeedPageState
 import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.feed.FeedRow
+import blue.catbird.domain.feed.projectSmartFilterRows
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.feature.smartfilters.SmartFilterStore
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.interactions.toggleLikeWithFeedback
 import blue.catbird.services.interactions.toggleRepostWithFeedback
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 @HiltViewModel
@@ -35,12 +42,15 @@ class FeedPageViewModel
         private val feedbackManager: FeedFeedbackManager,
         private val postInteractionService: PostInteractionService,
         private val preferencesRepository: PreferencesRepository,
+        private val smartFilters: SmartFilterStore,
     ) : ViewModel() {
         private var pager: FeedPager? = null
         private var feedbackSession: FeedFeedbackSession? = null
 
         private val _state = MutableStateFlow(FeedPageState(isLoading = true))
         val state: StateFlow<FeedPageState> = _state.asStateFlow()
+
+        private val revealedFilters = MutableStateFlow(emptySet<FeedRow.CollapsedByFilter>())
 
         private val _hasNew = MutableStateFlow(false)
         val hasNew: StateFlow<Boolean> = _hasNew.asStateFlow()
@@ -69,7 +79,21 @@ class FeedPageViewModel
             lastFetchTime = System.currentTimeMillis()
 
             viewModelScope.launch {
-                p.state.collect { pagerState ->
+                val pages =
+                    if (descriptor == FeedDescriptor.Following && userDid.isNotBlank()) {
+                        val rules =
+                            smartFilters.observe(userDid).catch {
+                                Timber.w(it, "Could not read Following filters")
+                                emit(emptyList())
+                            }
+                        combine(p.state, rules, revealedFilters) { page, filters, revealed ->
+                            val rows = projectSmartFilterRows(page.rows, userDid, filters, revealed)
+                            if (rows === page.rows) page else page.copy(rows = rows)
+                        }.flowOn(Dispatchers.Default)
+                    } else {
+                        p.state
+                    }
+                pages.collect { pagerState ->
                     if (_state.value.isLoading && !pagerState.isLoading) {
                         lastFetchTime = System.currentTimeMillis()
                     }
@@ -88,6 +112,10 @@ class FeedPageViewModel
                 }
                 startPolling()
             }
+        }
+
+        fun revealFilter(row: FeedRow.CollapsedByFilter) {
+            revealedFilters.update { it + row }
         }
 
         fun refresh() {

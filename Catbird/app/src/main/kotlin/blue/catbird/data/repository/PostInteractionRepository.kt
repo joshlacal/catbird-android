@@ -38,6 +38,12 @@ class PostInteractionRepository @Inject constructor(
             service.toggleRepost(merged, via)
         }
 
+    suspend fun toggleBookmark(post: FeedPost): Result<Unit> =
+        locks.getOrPut(post.uri) { Mutex() }.withLock {
+            val merged = shadow.mergeInto(post) ?: return@withLock Result.success(Unit)
+            service.toggleBookmark(merged)
+        }
+
     fun canInteract(post: AppBskyFeedDefsPostView): InteractionGate {
         val authorViewer = post.author.viewer
         if (authorViewer?.blocking != null || authorViewer?.blockedBy == true || authorViewer?.blockingByList != null) {
