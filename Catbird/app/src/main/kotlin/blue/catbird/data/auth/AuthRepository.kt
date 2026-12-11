@@ -1,7 +1,6 @@
 package blue.catbird.data.auth
 
 import android.content.Context
-import android.util.Log
 import blue.catbird.mls.AccountPurgeIncompleteException
 import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MlsSdkManager
@@ -172,7 +171,7 @@ class AuthRepository(
                     (currentActiveDid != null && currentActiveDid == did) ||
                         (inFlightDid != null && inFlightDid == did)
                 if (isTarget) {
-                    Log.w(TAG, "Gateway session for $did was invalidated — transitioning to Unauthenticated")
+                    Timber.w("Gateway session for $did was invalidated — transitioning to Unauthenticated")
                     stateGeneration.incrementAndGet()
                     inFlightOwner = 0L
                     inFlightDid = null
@@ -181,7 +180,7 @@ class AuthRepository(
                     resetGatewayClient()
                     _authState.value = AuthState.Unauthenticated
                 } else {
-                    Log.i(TAG, "Ignored session invalidation for non-active DID: $did (active=$currentActiveDid, inFlight=$inFlightDid)")
+                    Timber.i("Ignored session invalidation for non-active DID: $did (active=$currentActiveDid, inFlight=$inFlightDid)")
                 }
             }
         }
@@ -250,7 +249,7 @@ class AuthRepository(
             }
         if (signedOut) {
             runCatching { cancelMLSWork() }
-                .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
+                .onFailure { Timber.w("MLS WorkManager cancellation failed: ${it.message}") }
         }
         return signedOut
     }
@@ -286,7 +285,7 @@ class AuthRepository(
             }
         did?.let { mlsSdkManager.invalidateAccount(it) }
         runCatching { cancelMLSWork() }
-            .onFailure { Log.w(TAG, "MLS WorkManager cancellation failed: ${it.message}") }
+            .onFailure { Timber.w("MLS WorkManager cancellation failed: ${it.message}") }
         return did
     }
 
@@ -314,11 +313,11 @@ class AuthRepository(
                     true
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "$label failed: ${e.message}")
+                Timber.w("$label failed: ${e.message}")
                 return false
             }
         if (finished == null) {
-            Log.w(TAG, "$label did not finish within ${teardownNetworkTimeoutMs}ms; continuing the teardown")
+            Timber.w("$label did not finish within ${teardownNetworkTimeoutMs}ms; continuing the teardown")
         }
         return finished == true
     }
@@ -336,7 +335,7 @@ class AuthRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Could not read the stored accounts while looking up $did: ${e.message}")
+            Timber.w("Could not read the stored accounts while looking up $did: ${e.message}")
             did
         }
 
@@ -483,7 +482,7 @@ class AuthRepository(
                         withTimeoutOrNull(GATEWAY_LOOKUP_TIMEOUT_MS) {
                             atProtoClient.gatewayRestoreSession(storedDidFor(prevDid))
                         }
-                    }.onFailure { Log.w(TAG, "Could not re-authorise the client as $prevDid after a failed switch: ${it.message}") }
+                    }.onFailure { Timber.w("Could not re-authorise the client as $prevDid after a failed switch: ${it.message}") }
                         .getOrNull()
                 } else {
                     null
@@ -524,7 +523,7 @@ class AuthRepository(
                 current != null && !sameAccount(current.did, prevDid) -> sessionManager.clearSession()
                 else -> Unit
             }
-        }.onFailure { Log.w(TAG, "Could not restore the session record after a failed switch: ${it.message}") }
+        }.onFailure { Timber.w("Could not restore the session record after a failed switch: ${it.message}") }
     }
 
     private val mlsSdkManager by lazy {
@@ -557,7 +556,7 @@ class AuthRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "MLS session notification skipped for $userDid: ${e.message} — proceeding with Bluesky session")
+            Timber.w("MLS session notification skipped for $userDid: ${e.message} — proceeding with Bluesky session")
         }
     }
 
@@ -573,7 +572,7 @@ class AuthRepository(
                 sameAccount((_authState.value as? AuthState.Authenticated)?.did, userDid)
             }
         if (!isSignedIn) {
-            Log.w(TAG, "Ignored MLS eligibility refresh for an account that is not signed in")
+            Timber.w("Ignored MLS eligibility refresh for an account that is not signed in")
             return
         }
         handOffMlsSession(userDid, revision)
@@ -611,7 +610,7 @@ class AuthRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Could not refresh MLS eligibility for $userDid: ${e.message}")
+                Timber.w("Could not refresh MLS eligibility for $userDid: ${e.message}")
                 MlsSessionEvidence(
                     accountPdsEndpoint = null,
                     authenticatedApiEndpoint = authenticatedApiEndpoint,
@@ -633,7 +632,7 @@ class AuthRepository(
     }
 
     private fun logRefusedHandOff() {
-        Log.w(TAG, "MLS manager refused the session hand-off: the account was signed out, removed or purged meanwhile")
+        Timber.w("MLS manager refused the session hand-off: the account was signed out, removed or purged meanwhile")
     }
 
     private suspend fun resolveMlsSessionEvidence(
@@ -731,7 +730,7 @@ class AuthRepository(
         attempt("MLS account state") { mlsSdkManager.purgeAccountState(userDid) }
         attempt("MLS database files") { databaseProvider.deleteDatabase(userDid) }
         if (leftovers.isEmpty()) return LocalWipeOutcome.Complete
-        Log.e(TAG, "Local encrypted chat wipe incomplete: ${leftovers.joinToString(", ")}")
+        Timber.e("Local encrypted chat wipe incomplete: ${leftovers.joinToString(", ")}")
         val outcome = LocalWipeOutcome.Incomplete(leftovers.toList())
         _incompleteWipeNotice.update { existing ->
             if (existing == null) {
@@ -768,7 +767,7 @@ class AuthRepository(
             // not happen. Fail so switchAccount rolls back to the previous account and the
             // switcher can tell the user, instead of leaving the selection on an account that
             // was never authorised.
-            Log.w(TAG, "Session restore for $did returned no session; failing the switch")
+            Timber.w("Session restore for $did returned no session; failing the switch")
             throw AccountSwitchException("Could not restore the session for the selected account")
         }
         val committed =
@@ -796,7 +795,7 @@ class AuthRepository(
         if (!published) {
             throw CancellationException("Account switch superseded")
         }
-        Log.i(TAG, "Activated gateway session for $did")
+        Timber.i("Activated gateway session for $did")
     }
 
     /**
@@ -848,7 +847,7 @@ class AuthRepository(
                 performRollbackIfOwned(generation, prevDid, prevSession)
                 throw e
             } catch (e: Throwable) {
-                Log.e(TAG, "Failed to switch account to $did: ${e.message}", e)
+                Timber.e(e, "Failed to switch account to $did: ${e.message}")
                 performRollbackIfOwned(generation, prevDid, prevSession)
                 Result.failure(e)
             } finally {
@@ -894,7 +893,7 @@ class AuthRepository(
         pushToken: String?,
     ): LocalWipeOutcome {
         runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
-            .onFailure { Log.w(TAG, "MLS device retirement failed: ${it.message}") }
+            .onFailure { Timber.w("MLS device retirement failed: ${it.message}") }
         if (pushToken != null) unregisterPushFor(pushToken, did)
         atProtoClient.authService?.let { authService ->
             boundedTeardownCall("OAuth logout") { authService.logout(did) }
@@ -914,7 +913,7 @@ class AuthRepository(
         return exclusiveAccountTeardown {
             val currentDid = beginSignOut()
             try {
-                Log.i(TAG, "Logging out current account: $currentDid")
+                Timber.i("Logging out current account: $currentDid")
                 val wipe =
                     if (currentDid != null) {
                         tearDownSession(currentDid, pushToken)
@@ -944,7 +943,7 @@ class AuthRepository(
      * @return whether the local encrypted chat wipe removed everything.
      */
     suspend fun logoutAccount(did: String): LocalWipeOutcome {
-        Log.i(TAG, "Logging out account: $did")
+        Timber.i("Logging out account: $did")
         val pushToken = withContext(Dispatchers.IO) { FirebaseMessagingSupport.currentTokenOrNull(context) }
         return exclusiveAccountTeardown {
             try {
@@ -973,7 +972,7 @@ class AuthRepository(
      * @return whether the local encrypted chat wipe removed everything.
      */
     suspend fun removeAccount(did: String): LocalWipeOutcome {
-        Log.i(TAG, "Removing account: $did")
+        Timber.i("Removing account: $did")
         val pushToken = withContext(Dispatchers.IO) { FirebaseMessagingSupport.currentTokenOrNull(context) }
         return exclusiveAccountTeardown {
             try {
@@ -1003,7 +1002,7 @@ class AuthRepository(
      */
     suspend fun deleteEncryptedChatDataBeforeAccountDeletion(did: String) =
         withContext(Dispatchers.IO) {
-            Log.i(TAG, "Deleting server & local encrypted MLS account data prior to PDS deletion: $did")
+            Timber.i("Deleting server & local encrypted MLS account data prior to PDS deletion: $did")
             val generation = stateGeneration.get()
 
             fun requireCurrentAccount() {
@@ -1046,7 +1045,7 @@ class AuthRepository(
      */
     suspend fun purgeLocalAccountData(did: String): LocalWipeOutcome =
         exclusiveAccountTeardown {
-            Log.i(TAG, "Purging local data for account: $did")
+            Timber.i("Purging local data for account: $did")
             try {
                 val wasSignedIn = fenceAccount(did)
                 // Revoked here, while the session id is still stored: the removal below deletes it.
@@ -1103,7 +1102,7 @@ class AuthRepository(
                     clearInFlightIfOwned(generation)
                     throw e
                 } catch (e: Exception) {
-                    Log.e(TAG, "Encrypted session store unavailable during restoreSession; transitioning to sign-in", e)
+                    Timber.e(e, "Encrypted session store unavailable during restoreSession; transitioning to sign-in")
                     publishUnauthenticated(generation)
                     clearInFlightIfOwned(generation)
                     return@withContext
@@ -1119,12 +1118,12 @@ class AuthRepository(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Log.e(TAG, "Encrypted SessionManager unavailable while checking legacy tokens", e)
+                            Timber.e(e, "Encrypted SessionManager unavailable while checking legacy tokens")
                             publishUnauthenticated(generation)
                             return@withContext
                         }
                     if (hasLegacyTokens) {
-                        Log.w(TAG, "Clearing legacy token session; Android now restores through the gateway session only")
+                        Timber.w("Clearing legacy token session; Android now restores through the gateway session only")
                         synchronized(stateLock) {
                             if (generation == stateGeneration.get()) {
                                 sessionManager.clearSession()
@@ -1135,7 +1134,7 @@ class AuthRepository(
                     // Try OAuth session restoration if configured
                     val authService = atProtoClient.authService
                     if (authService != null) {
-                        Log.i(TAG, "No gateway session; attempting OAuth session restore")
+                        Timber.i("No gateway session; attempting OAuth session restore")
                         // A failed restore (unreadable token store, network error) must end at the
                         // sign-in screen. Letting it escape leaves the app on Loading at launch.
                         val restored =
@@ -1144,7 +1143,7 @@ class AuthRepository(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                Log.w(TAG, "OAuth restore failed: ${e.message}")
+                                Timber.w("OAuth restore failed: ${e.message}")
                                 publishUnauthenticated(generation)
                                 return@withContext
                             }
@@ -1167,14 +1166,14 @@ class AuthRepository(
                     }
 
                     publishUnauthenticated(generation)
-                    Log.i(TAG, "No active session found")
+                    Timber.i("No active session found")
                     return@withContext
                 } finally {
                     clearInFlightIfOwned(generation)
                 }
             }
 
-            Log.i(TAG, "Restoring gateway session for user: $currentDid")
+            Timber.i("Restoring gateway session for user: $currentDid")
 
             try {
                 // Migrate legacy SessionManager session into the strategy store if
@@ -1188,7 +1187,7 @@ class AuthRepository(
                         if (legacy != null && legacy.did == currentDid) {
                             gatewaySessionStore.saveSession(currentDid, legacy.gatewaySessionId)
                             gatewaySessionStore.setCurrentDid(currentDid)
-                            Log.i(TAG, "Migrated legacy gateway session for $currentDid into encrypted store")
+                            Timber.i("Migrated legacy gateway session for $currentDid into encrypted store")
                         }
                     }
                 }
@@ -1202,7 +1201,7 @@ class AuthRepository(
                 if (generation != stateGeneration.get()) return@withContext
 
                 if (sessionId == null) {
-                    Log.w(TAG, "No persisted session for $currentDid — treating as unauthenticated")
+                    Timber.w("No persisted session for $currentDid — treating as unauthenticated")
                     publishUnauthenticated(generation)
                     return@withContext
                 }
@@ -1215,12 +1214,12 @@ class AuthRepository(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: GatewayException.SessionExpired) {
-                    Log.w(TAG, "Gateway session for $currentDid is expired — treating as unauthenticated")
+                    Timber.w("Gateway session for $currentDid is expired — treating as unauthenticated")
                     publishUnauthenticated(generation)
                     return@withContext
                 } catch (e: Exception) {
                     // If offline or network error, keep cached session for offline use
-                    Log.i(TAG, "Gateway session check skipped or network unavailable (${e.message}) — proceeding with cached session")
+                    Timber.i("Gateway session check skipped or network unavailable (${e.message}) — proceeding with cached session")
                 }
 
                 val committed =
@@ -1241,13 +1240,13 @@ class AuthRepository(
                 if (!published) return@withContext
 
                 scheduleAuthenticatedMLSWork()
-                Log.i(TAG, "Gateway session restored for $currentDid")
+                Timber.i("Gateway session restored for $currentDid")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 synchronized(stateLock) {
                     if (generation != stateGeneration.get()) return@withContext
-                    Log.e(TAG, "Failed to restore gateway session: ${e.message}", e)
+                    Timber.e(e, "Failed to restore gateway session: ${e.message}")
                     val message = e.message ?: ""
                     if (message.contains("SessionExpired", ignoreCase = true) ||
                         message.contains("session_expired", ignoreCase = true) ||
@@ -1394,7 +1393,7 @@ class AuthRepository(
                     }
                     return@withContext url
                 } catch (e: Exception) {
-                    Log.w(TAG, "OAuth flow start failed, falling back to gateway: ${e.message}")
+                    Timber.w("OAuth flow start failed, falling back to gateway: ${e.message}")
                 }
             }
             beginGatewayLogin(identifier)
@@ -1443,12 +1442,12 @@ class AuthRepository(
                     if (!published) return@withContext
 
                     scheduleAuthenticatedMLSWork()
-                    Log.i(TAG, "OAuth login successful for $did")
+                    Timber.i("OAuth login successful for $did")
                     return@withContext
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.e(TAG, "OAuth callback failed: ${e.message}", e)
+                    Timber.e(e, "OAuth callback failed: ${e.message}")
                     publishAuthFailed(generation, e.message ?: "OAuth login failed")
                     return@withContext
                 } finally {
@@ -1516,11 +1515,11 @@ class AuthRepository(
                 if (!published) return@withContext
 
                 scheduleAuthenticatedMLSWork()
-                Log.i(TAG, "Gateway login successful for ${result.did}")
+                Timber.i("Gateway login successful for ${result.did}")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Gateway login callback failed: ${e::class.simpleName}: ${e.message}", e)
+                Timber.e(e, "Gateway login callback failed: ${e::class.simpleName}: ${e.message}")
                 publishAuthFailed(generation, e.message ?: "Gateway login failed")
             } finally {
                 clearInFlightIfOwned(generation)
@@ -1537,7 +1536,7 @@ class AuthRepository(
             try {
                 atProtoClient.refreshOAuthToken(forceRefresh)
             } catch (e: Exception) {
-                Log.w(TAG, "Token refresh failed: ${e.message}")
+                Timber.w("Token refresh failed: ${e.message}")
                 null
             }
         }
@@ -1553,7 +1552,7 @@ class AuthRepository(
         _authState.value = AuthState.Loading
         val authUrl = beginGatewayLogin(identifier)
         _authState.value = AuthState.OAuthLoginRequired(authUrl)
-        Log.i(TAG, "Password login disabled; gateway auth URL generated for $identifier")
+        Timber.i("Password login disabled; gateway auth URL generated for $identifier")
     }
 
     /**
