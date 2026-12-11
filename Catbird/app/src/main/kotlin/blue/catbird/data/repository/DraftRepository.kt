@@ -1,6 +1,7 @@
 package blue.catbird.data.repository
 
 import android.content.Context
+import androidx.core.content.edit
 import blue.catbird.feature.composer.drafts.DraftMapper
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.petrel.client.ATProtoClient
@@ -36,7 +37,7 @@ class DeviceIdProvider
             var id = prefs.getString("device_id", null)
             if (id == null) {
                 id = UUID.randomUUID().toString()
-                prefs.edit().putString("device_id", id).apply()
+                prefs.edit { putString("device_id", id) }
             }
             return id
         }
