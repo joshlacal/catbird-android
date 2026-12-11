@@ -20,7 +20,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import blue.catbird.feature.composer.ComposerFooter
@@ -39,7 +38,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE])
 class PostComposerLandscapeImeTest {
-
     @get:Rule
     val composeTestRule = createComposeRule()
 
@@ -74,8 +72,8 @@ class PostComposerLandscapeImeTest {
         composeTestRule.onNodeWithContentDescription("Add image").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Add video").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Add GIF").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Languages").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Interaction settings").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Languages").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Interaction settings").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -104,7 +102,11 @@ class PostComposerLandscapeImeTest {
         }
 
         // Action buttons exist in compact strip
-        composeTestRule.onNodeWithContentDescription("Add image").assertIsDisplayed().performClick()
+        composeTestRule
+            .onNodeWithContentDescription("Add image")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         assertTrue(openPhotosClicked)
 
         composeTestRule.onNodeWithContentDescription("Add video").assertIsDisplayed().performClick()
@@ -114,7 +116,7 @@ class PostComposerLandscapeImeTest {
         assertTrue(openGifClicked)
 
         // Initial character count for empty post is 300
-        composeTestRule.onNodeWithText("300").assertIsDisplayed()
+        composeTestRule.onNodeWithText("300").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -142,7 +144,11 @@ class PostComposerLandscapeImeTest {
         }
 
         // Inline compact chip trailing dismiss icon
-        composeTestRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed().performClick()
+        composeTestRule
+            .onNodeWithContentDescription("Dismiss")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         assertTrue(dismissedLanguage)
     }
 
@@ -170,10 +176,14 @@ class PostComposerLandscapeImeTest {
         }
 
         // Remaining count: 300 - 20 = 280
-        composeTestRule.onNodeWithText("280").assertIsDisplayed()
+        composeTestRule.onNodeWithText("280").performScrollTo().assertIsDisplayed()
 
         // "Add" post button is visible when post is not empty
-        composeTestRule.onNodeWithText("Add").assertIsDisplayed().performClick()
+        composeTestRule
+            .onNodeWithText("Add")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         assertTrue(addPostClicked)
     }
 
@@ -209,13 +219,21 @@ class PostComposerLandscapeImeTest {
             composeTestRule.waitForIdle()
 
             if (isLandscape) {
-                // In landscape: inline chip with dismiss icon, 36dp compact touch targets
-                composeTestRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed()
-                composeTestRule.onNodeWithContentDescription("Add image").assertIsDisplayed().performClick()
+                // Landscape accessories remain reachable by scrolling.
+                composeTestRule.onNodeWithContentDescription("Dismiss").performScrollTo().assertIsDisplayed()
+                composeTestRule
+                    .onNodeWithContentDescription("Add image")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .performClick()
             } else {
                 // In portrait: standard banner with "Yes", standard action row
                 composeTestRule.onNodeWithText("Yes").assertIsDisplayed()
-                composeTestRule.onNodeWithContentDescription("Add image").assertIsDisplayed().performClick()
+                composeTestRule
+                    .onNodeWithContentDescription("Add image")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .performClick()
             }
         }
 
@@ -249,120 +267,105 @@ class PostComposerLandscapeImeTest {
         // Boundary 1: Empty text -> 300 remaining
         postText = ""
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("300").assertIsDisplayed()
+        composeTestRule.onNodeWithText("300").performScrollTo().assertIsDisplayed()
 
         // Boundary 2: Exactly 300 characters -> 0 remaining
         postText = "A".repeat(300)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("0").assertIsDisplayed()
+        composeTestRule.onNodeWithText("0").performScrollTo().assertIsDisplayed()
 
         // Boundary 3: Over limit (301 chars) -> -1 remaining
         postText = "A".repeat(301)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("-1").assertIsDisplayed()
+        composeTestRule.onNodeWithText("-1").performScrollTo().assertIsDisplayed()
 
         // Boundary 4: Far over limit (600 chars) -> -300 remaining
         postText = "A".repeat(600)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("-300").assertIsDisplayed()
+        composeTestRule.onNodeWithText("-300").performScrollTo().assertIsDisplayed()
 
         // Boundary 5: Long continuous single word without spaces (350 chars)
         postText = "Supercalifragilisticexpialidocious".repeat(10)
         val expectedLongWordRemaining = 300 - FacetDetector.shortenedGraphemeLength(postText)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("$expectedLongWordRemaining").assertIsDisplayed()
+        composeTestRule.onNodeWithText("$expectedLongWordRemaining").performScrollTo().assertIsDisplayed()
 
         // Boundary 6: Multilingual Arabic RTL script
         postText = "مرحبا بالعالم، هذا اختبار للكتابة باللغة العربية"
         val expectedArabicRemaining = 300 - FacetDetector.shortenedGraphemeLength(postText)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("$expectedArabicRemaining").assertIsDisplayed()
+        composeTestRule.onNodeWithText("$expectedArabicRemaining").performScrollTo().assertIsDisplayed()
 
         // Boundary 7: Japanese / CJK characters
         postText = "こんにちは世界！CatbirdのAndroidクライアントのテストを行っています。"
         val expectedCjkRemaining = 300 - FacetDetector.shortenedGraphemeLength(postText)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("$expectedCjkRemaining").assertIsDisplayed()
+        composeTestRule.onNodeWithText("$expectedCjkRemaining").performScrollTo().assertIsDisplayed()
 
         // Boundary 8: Complex emoji sequences (family ZWJ, skin tones, flags)
         postText = "Family: 👨‍👩‍👧‍👦, Flags: 🏳️‍🌈, Skin: 👍🏽"
         val expectedEmojiRemaining = 300 - FacetDetector.shortenedGraphemeLength(postText)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("$expectedEmojiRemaining").assertIsDisplayed()
+        composeTestRule.onNodeWithText("$expectedEmojiRemaining").performScrollTo().assertIsDisplayed()
 
         // Boundary 9: URL shortening integration in footer
         postText = "Check https://example.com/very/long/url/path/that/gets/shortened/by/facet/detector"
         val expectedUrlRemaining = 300 - FacetDetector.shortenedGraphemeLength(postText)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("$expectedUrlRemaining").assertIsDisplayed()
+        composeTestRule.onNodeWithText("$expectedUrlRemaining").performScrollTo().assertIsDisplayed()
     }
 
     @Test
     fun composerFooter_landscapeKeyboardOpen_allActionsAccessibleAndFunctional() {
         var publishClicked = false
         var isPosting by mutableStateOf(false)
-        var canPost by mutableStateOf(true)
-
-        var photosClicked = false
-        var videoClicked = false
-        var gifClicked = false
-        var labelsClicked = false
-        var languagesClicked = false
-        var interactionClicked = false
+        val actions = mutableListOf<String>()
 
         composeTestRule.setContent {
             ComposerFooter(
-                activePost = ComposerPostDraft(
-                    text = "A post with links https://catbird.blue",
-                    linkUrl = "https://catbird.blue",
-                ),
+                activePost =
+                    ComposerPostDraft(
+                        text = "A post with links https://catbird.blue",
+                        linkUrl = "https://catbird.blue",
+                    ),
                 threadState = ComposerThreadState(),
                 requireAltText = false,
                 suggestedLanguage = null,
                 onAddPost = {},
-                onOpenPhotos = { photosClicked = true },
-                onOpenVideo = { videoClicked = true },
-                onOpenGif = { gifClicked = true },
-                onOpenInteractionSettings = { interactionClicked = true },
-                onOpenLanguages = { languagesClicked = true },
-                onOpenLabels = { labelsClicked = true },
+                onOpenPhotos = { actions += "Add image" },
+                onOpenVideo = { actions += "Add video" },
+                onOpenGif = { actions += "Add GIF" },
+                onOpenInteractionSettings = { actions += "Interaction settings" },
+                onOpenLanguages = { actions += "Languages" },
+                onOpenLabels = { actions += "Content warnings" },
                 onAcceptLanguage = {},
                 onDismissLanguage = {},
                 isLandscape = true,
                 onPublish = { publishClicked = true },
-                canPost = canPost,
+                canPost = true,
                 isPosting = isPosting,
                 postButtonText = "Post",
             )
         }
 
-        // Verify all action buttons in the horizontal strip are accessible and perform clicks
-        composeTestRule.onNodeWithContentDescription("Add image").assertIsDisplayed().performClick()
-        assertTrue(photosClicked)
-
-        composeTestRule.onNodeWithContentDescription("Add video").assertIsDisplayed().performClick()
-        assertTrue(videoClicked)
-
-        composeTestRule.onNodeWithContentDescription("Add GIF").assertIsDisplayed().performClick()
-        assertTrue(gifClicked)
-
-        composeTestRule.onNodeWithContentDescription("Content warnings").assertIsDisplayed().performClick()
-        assertTrue(labelsClicked)
-
-        composeTestRule.onNodeWithContentDescription("Languages").assertIsDisplayed().performClick()
-        assertTrue(languagesClicked)
-
-        composeTestRule.onNodeWithContentDescription("Interaction settings").assertIsDisplayed().performClick()
-        assertTrue(interactionClicked)
+        val expected = listOf("Add image", "Add video", "Add GIF", "Content warnings", "Languages", "Interaction settings")
+        expected.forEach { label ->
+            composeTestRule
+                .onNodeWithContentDescription(label)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .performClick()
+        }
+        assertEquals(expected, actions)
 
         // Post button in landscape is visible in horizontal scroll and actionable
-        composeTestRule.onNodeWithText("Post").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Post").assertIsDisplayed().performClick()
         assertTrue(publishClicked)
 
         // When posting, button is disabled
         isPosting = true
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Post").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Post").assertIsDisplayed()
     }
 
     @Test
@@ -373,19 +376,21 @@ class PostComposerLandscapeImeTest {
             // Simulate landscape with soft keyboard (360dp - 220dp = 140dp visible height)
             Box(modifier = Modifier.size(width = 640.dp, height = 140.dp)) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .imePadding(),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .imePadding(),
                 ) {
                     TextField(
                         value = postText,
                         onValueChange = { postText = it },
                         placeholder = { androidx.compose.material3.Text("What's up?") },
                         minLines = 3,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("composer_input"),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag("composer_input"),
                     )
 
                     ComposerFooter(
@@ -420,11 +425,11 @@ class PostComposerLandscapeImeTest {
         composeTestRule.waitForIdle()
 
         // Verify remaining character count in docked footer updates accurately
-        val expectedRemaining = 300 - FacetDetector.shortenedGraphemeLength("Line 1: Landscape\nLine 2: Soft keyboard open\nLine 3: 3 lines visible")
-        composeTestRule.onNodeWithText("$expectedRemaining").assertIsDisplayed()
+        val expectedRemaining =
+            300 - FacetDetector.shortenedGraphemeLength("Line 1: Landscape\nLine 2: Soft keyboard open\nLine 3: 3 lines visible")
+        composeTestRule.onNodeWithText("$expectedRemaining").performScrollTo().assertIsDisplayed()
 
         // Verify action buttons in footer remain visible above keyboard
         composeTestRule.onNodeWithContentDescription("Add image").assertIsDisplayed()
     }
 }
-

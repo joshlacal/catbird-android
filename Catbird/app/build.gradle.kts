@@ -701,6 +701,7 @@ dependencies {
     // Module dependencies
     implementation(project(":mlsffi"))
     implementation(project(":petrel-kotlin"))
+    implementation(project(":petrel-ozone-kotlin"))
     implementation(project(":petrel-catbird-kotlin"))
     // Petrel K-256 signing/keygen runs in libsecp256k1 via JNI; the SDK ships no Android natives
     // when consumed as a source subproject, so the app supplies them (missing => NativeSecp256k1UnavailableException).
@@ -827,6 +828,7 @@ dependencies {
     // hCaptcha still requests Jackson 2.13.5. Align its JSON runtime on the
     // maintained compatible 2.x line rather than retaining vulnerable transitives.
     implementation(platform(libs.jackson.bom))
+    implementation(libs.jackson.core)
 
     // Security
     implementation(libs.androidx.security.crypto)
@@ -853,6 +855,7 @@ dependencies {
     testImplementation(libs.jna)
     testImplementation(libs.jackson.databind)
     testImplementation(libs.mockk)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)

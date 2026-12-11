@@ -2,10 +2,9 @@ package blue.catbird.feature.video
 
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.feed.FeedFeedbackManager
+import blue.catbird.data.feed.FeedPageState
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
-import blue.catbird.data.feed.FeedPageState
-import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.feed.FeedSlice
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedEmbed
@@ -72,7 +71,11 @@ class VideoFeedViewModelTest {
                 listOf(
                     post("at://v/1", isVideo = true),
                     post("at://t/1", isVideo = false),
-                    post("at://v/2", isVideo = true),
+                    post("at://v/2", isVideo = true).let { video ->
+                        video.copy(
+                            embed = FeedEmbed.LinkedRecord("Feed", "Birds", "https://bsky.app/profile/alice.test/feed/birds", video.embed),
+                        )
+                    },
                 )
             val pageState =
                 FeedPageState(
@@ -104,6 +107,11 @@ class VideoFeedViewModelTest {
                     .map { it.post.uri },
             )
             assertEquals(1, vm.uiState.value.currentIndex)
+
+            profileShadowManager.update("did:alice") { it.copy(muted = true) }
+            advanceUntilIdle()
+            assertEquals(emptyList<VideoFeedItem>(), vm.uiState.value.items)
+            assertEquals(0, vm.uiState.value.currentIndex)
         }
 
     @Test

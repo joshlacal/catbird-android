@@ -18,17 +18,8 @@ object RepositoryModule {
      */
     @Provides
     @Singleton
-    fun provideSearchRepository(
-        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
-        preferencesRepository: blue.catbird.data.prefs.PreferencesRepository,
-        settingsRepository: blue.catbird.data.settings.SettingsRepository,
-    ): blue.catbird.data.repository.SearchRepository {
-        return blue.catbird.data.repository.SearchRepositoryImpl(
-            atProtoClient = atProtoClient,
-            preferencesRepository = preferencesRepository,
-            settingsRepository = settingsRepository,
-        )
-    }
+    fun provideSearchRepository(impl: blue.catbird.data.repository.SearchRepositoryImpl): blue.catbird.data.repository.SearchRepository =
+        impl
 
     /**
      * Provides ProfileRepository singleton

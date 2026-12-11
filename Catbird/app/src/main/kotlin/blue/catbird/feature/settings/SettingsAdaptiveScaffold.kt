@@ -35,10 +35,13 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.feature.composer.interactionsettings.PostInteractionDefaultsScreen
 import blue.catbird.feature.moderation.ModerationListsScreen
 import blue.catbird.feature.moderation.VerificationSettingsScreen
+import blue.catbird.feature.moderation.inbox.ModerationInboxScreen
 import blue.catbird.feature.settings.prefs.FollowingFeedPrefsScreen
 import blue.catbird.feature.settings.prefs.ThreadPrefsScreen
 import blue.catbird.feature.settings.privacy.ActivityPrivacyScreen
 import blue.catbird.feature.settings.privacy.PrivacySecurityScreen
+import blue.catbird.feature.settings.repobrowser.RepositoryBrowserScreen
+import blue.catbird.feature.smartfilters.SmartFiltersScreen
 import blue.catbird.navigation.Routes
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.IgnoredOnParcel
@@ -58,6 +61,12 @@ sealed interface SettingsDestination : Parcelable {
     }
 
     @Parcelize
+    data object RepositoryBrowser : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.REPOSITORY_BROWSER
+    }
+
+    @Parcelize
     data object Privacy : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_PRIVACY
@@ -73,6 +82,12 @@ sealed interface SettingsDestination : Parcelable {
     data object Moderation : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_MODERATION
+    }
+
+    @Parcelize
+    data object ModerationInbox : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.MODERATION_INBOX
     }
 
     @Parcelize
@@ -115,6 +130,12 @@ sealed interface SettingsDestination : Parcelable {
     data object NotificationsActivity : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_NOTIFICATIONS_ACTIVITY
+    }
+
+    @Parcelize
+    data object SmartFilters : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SMART_FILTERS
     }
 
     @Parcelize
@@ -202,34 +223,42 @@ sealed interface SettingsDestination : Parcelable {
     }
 
     companion object {
-        fun fromRoute(route: String): SettingsDestination? = when (route) {
-            Routes.SETTINGS_ACCOUNT -> Account
-            Routes.SETTINGS_PRIVACY -> Privacy
-            Routes.SETTINGS_PRIVACY_ACTIVITY -> PrivacyActivity
-            Routes.SETTINGS_MODERATION, Routes.MODERATION -> Moderation
-            Routes.MODERATION_MUTED -> ModerationMuted
-            Routes.MODERATION_BLOCKED -> ModerationBlocked
-            Routes.MODERATION_LISTS -> ModerationLists
-            Routes.MODERATION_INTERACTION_SETTINGS -> ModerationInteraction
-            Routes.MODERATION_VERIFICATION_SETTINGS -> ModerationVerification
-            Routes.SETTINGS_NOTIFICATIONS -> Notifications
-            Routes.SETTINGS_NOTIFICATIONS_ACTIVITY -> NotificationsActivity
-            Routes.SETTINGS_CONTENT -> ContentMedia
-            Routes.SETTINGS_EXTERNAL_MEDIA -> ExternalMedia
-            Routes.SETTINGS_FOLLOWING_FEED_PREFS -> FollowingFeedPrefs
-            Routes.SETTINGS_THREAD_PREFS -> ThreadPrefs
-            Routes.SETTINGS_APPEARANCE -> Appearance
-            Routes.SETTINGS_ACCESSIBILITY -> Accessibility
-            Routes.SETTINGS_LANGUAGES -> Languages
-            Routes.SETTINGS_APP_ICON -> AppIcon
-            Routes.SETTINGS_AUTOMATION_LABEL -> AutomationLabel
-            Routes.SETTINGS_BETA_FEATURES -> BetaFeatures
-            Routes.SETTINGS_CHAT -> Chat
-            Routes.SETTINGS_LABYRINTH -> Labyrinth
-            Routes.DEVICE_MANAGEMENT -> Devices
-            Routes.SETTINGS_ABOUT -> About
-            else -> null
+        internal val byRoute: Map<String, SettingsDestination> by lazy {
+            val destinations =
+                listOf(
+                    Account,
+                    RepositoryBrowser,
+                    Privacy,
+                    PrivacyActivity,
+                    Moderation,
+                    ModerationInbox,
+                    ModerationMuted,
+                    ModerationBlocked,
+                    ModerationLists,
+                    ModerationInteraction,
+                    ModerationVerification,
+                    Notifications,
+                    NotificationsActivity,
+                    ContentMedia,
+                    SmartFilters,
+                    ExternalMedia,
+                    FollowingFeedPrefs,
+                    ThreadPrefs,
+                    Appearance,
+                    Accessibility,
+                    Languages,
+                    AppIcon,
+                    AutomationLabel,
+                    BetaFeatures,
+                    Chat,
+                    Labyrinth,
+                    Devices,
+                    About,
+                )
+            destinations.associateBy { it.route } + (Routes.MODERATION to Moderation)
         }
+
+        fun fromRoute(route: String): SettingsDestination? = byRoute[route]
     }
 }
 
@@ -255,28 +284,31 @@ fun SettingsAdaptiveScaffold(
     onBack: () -> Unit,
     onNavigateToProfile: (String) -> Unit = {},
     onNavigateToList: (String) -> Unit = {},
+    onNavigateToThread: (String) -> Unit = {},
     onAddAccount: () -> Unit = {},
     onSignedOut: () -> Unit = {},
     initialDestination: SettingsDestination? = null,
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val initialHistory = remember(initialDestination) {
-        if (initialDestination != null) {
-            listOf(
-                ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List),
-                ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.Detail, initialDestination),
-            )
-        } else {
-            listOf(ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List))
+    val initialHistory =
+        remember(initialDestination) {
+            if (initialDestination != null) {
+                listOf(
+                    ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List),
+                    ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.Detail, initialDestination),
+                )
+            } else {
+                listOf(ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List))
+            }
         }
-    }
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
-    val navigator = rememberListDetailPaneScaffoldNavigator<SettingsDestination>(
-        scaffoldDirective = directive,
-        initialDestinationHistory = initialHistory,
-    )
+    val navigator =
+        rememberListDetailPaneScaffoldNavigator<SettingsDestination>(
+            scaffoldDirective = directive,
+            initialDestinationHistory = initialHistory,
+        )
 
     LaunchedEffect(initialDestination) {
         if (initialDestination != null && navigator.currentDestination?.contentKey != initialDestination) {
@@ -298,16 +330,18 @@ fun SettingsAdaptiveScaffold(
         }
     }
 
-    val currentActiveDestination = calculateSettingsActiveDestination(
-        navigatorDestination = navigator.currentDestination?.contentKey,
-        initialDestination = initialDestination,
-    )
+    val currentActiveDestination =
+        calculateSettingsActiveDestination(
+            navigatorDestination = navigator.currentDestination?.contentKey,
+            initialDestination = initialDestination,
+        )
 
     NavigableListDetailPaneScaffold(
         navigator = navigator,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("settings_adaptive_scaffold"),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .testTag("settings_adaptive_scaffold"),
         listPane = {
             AnimatedPane(modifier = Modifier.fillMaxSize()) {
                 SettingsHomeScreen(
@@ -336,8 +370,14 @@ fun SettingsAdaptiveScaffold(
                         AccountSettingsScreen(
                             onBack = onDetailBack,
                             onSignedOut = onSignedOut,
+                            onBrowseRepository = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.RepositoryBrowser)
+                                }
+                            },
                         )
                     }
+                    SettingsDestination.RepositoryBrowser -> RepositoryBrowserScreen(onBack = onDetailBack)
                     SettingsDestination.Privacy -> {
                         PrivacySecurityScreen(
                             onBack = onDetailBack,
@@ -354,6 +394,11 @@ fun SettingsAdaptiveScaffold(
                     SettingsDestination.Moderation -> {
                         ModerationHomeScreen(
                             onNavigateBack = onDetailBack,
+                            onNavigateToModerationInbox = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ModerationInbox)
+                                }
+                            },
                             onNavigateToInteractionSettings = {
                                 coroutineScope.launch {
                                     navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ModerationInteraction)
@@ -380,6 +425,13 @@ fun SettingsAdaptiveScaffold(
                                 }
                             },
                             onNavigateToLabeler = onNavigateToProfile,
+                        )
+                    }
+                    SettingsDestination.ModerationInbox -> {
+                        ModerationInboxScreen(
+                            onNavigateBack = onDetailBack,
+                            onNavigateToProfile = onNavigateToProfile,
+                            onNavigateToThread = onNavigateToThread,
                         )
                     }
                     SettingsDestination.ModerationMuted -> {
@@ -422,12 +474,18 @@ fun SettingsAdaptiveScaffold(
                             onProfileClick = onNavigateToProfile,
                         )
                     }
+                    SettingsDestination.SmartFilters -> SmartFiltersScreen(onBack = onDetailBack)
                     SettingsDestination.ContentMedia -> {
                         ContentMediaSettingsScreen(
                             onBack = onDetailBack,
                             onExternalMediaClick = {
                                 coroutineScope.launch {
                                     navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ExternalMedia)
+                                }
+                            },
+                            onSmartFiltersClick = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.SmartFilters)
                                 }
                             },
                             onFollowingFeedPrefsClick = {
@@ -498,15 +556,14 @@ fun SettingsAdaptiveScaffold(
 }
 
 @Composable
-fun SettingsDetailEmptyPlaceholder(
-    modifier: Modifier = Modifier,
-) {
+fun SettingsDetailEmptyPlaceholder(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .padding(32.dp)
-            .testTag("settings_detail_placeholder"),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .padding(32.dp)
+                .testTag("settings_detail_placeholder"),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

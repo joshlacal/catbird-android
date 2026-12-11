@@ -1,0 +1,23 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="profile_invite_title">Invite friends</string>
+    <string name="profile_invite_back">Back</string>
+    <string name="profile_invite_qr">Profile QR code</string>
+    <string name="profile_invite_theme">Card theme</string>
+    <string name="profile_invite_share">Share invite link</string>
+    <string name="profile_invite_copy">Copy link</string>
+    <string name="profile_invite_copied">Link copied</string>
+    <string name="profile_invite_scan">Scan with camera</string>
+    <string name="profile_invite_pick">Scan from photo</string>
+    <string name="profile_invite_camera_missing">Camera unavailable. Choose a photo of the QR code.</string>
+    <string name="profile_invite_unreadable">No Bluesky profile code found. Center the whole QR code in the photo and try again.</string>
+    <string name="profile_invite_select_photo_failed">Couldn’t open this image. Choose another photo.</string>
+    <string name="profile_invite_dawn">Dawn</string>
+    <string name="profile_invite_sunlight">Sunlight</string>
+    <string name="profile_invite_day">Day</string>
+    <string name="profile_invite_dusk">Dusk</string>
+    <string name="profile_invite_twilight">Twilight</string>
+    <string name="profile_invite_night">Night</string>
+    <string name="profile_invite_manual">Enter handle manually</string>
+    <string name="profile_invite_handle">Bluesky handle</string>
+    <string name="profile_invite_open">Open profile</string>
+</resources>

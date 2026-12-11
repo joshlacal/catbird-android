@@ -10,13 +10,18 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -308,7 +313,11 @@ fun BskyConversationScreen(
         },
         bottomBar = {
             Column(
-                modifier = Modifier.navigationBarsPadding(),
+                modifier =
+                    Modifier
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                        ).navigationBarsPadding(),
             ) {
                 // Connection or send failure banners
                 if (uiState.busError) {
@@ -900,10 +909,8 @@ internal fun BskyComposerSection(
     onSend: (String) -> Unit,
 ) {
     var inputText by rememberSaveable(convoId) { mutableStateOf(initialDraft()) }
-    val graphemeCount = remember(inputText) { countChatGraphemes(inputText) }
     MessageInputBar(
         text = inputText,
-        graphemeCount = graphemeCount,
         hasStagedEmbed = hasStagedEmbed,
         onTextChange = {
             inputText = it
@@ -919,13 +926,12 @@ internal fun BskyComposerSection(
 @Composable
 internal fun MessageInputBar(
     text: String,
-    graphemeCount: Int,
     hasStagedEmbed: Boolean = false,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
-    val isOverLimit = graphemeCount > MAX_CHAT_GRAPHEMES
-    val showCounter = graphemeCount >= 900
+    val message = remember(text) { BlueskyMessageText(text) }
+    val showCounter = message.graphemes > BlueskyMessageText.MAX_GRAPHEMES - 100 || message.exceedsByteLimit
 
     Row(
         modifier =
@@ -963,9 +969,14 @@ internal fun MessageInputBar(
 
             if (showCounter) {
                 Text(
-                    text = "$graphemeCount/1000",
+                    text =
+                        if (message.exceedsByteLimit) {
+                            "Message exceeds the 10,000-byte limit"
+                        } else {
+                            "${message.graphemes}/${BlueskyMessageText.MAX_GRAPHEMES}"
+                        },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (message.exceedsLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier =
                         Modifier
                             .align(Alignment.End)
@@ -976,7 +987,7 @@ internal fun MessageInputBar(
 
         FilledIconButton(
             onClick = onSend,
-            enabled = (text.isNotBlank() || hasStagedEmbed) && !isOverLimit,
+            enabled = message.canSend(hasStagedEmbed),
             modifier =
                 Modifier
                     .size(48.dp)

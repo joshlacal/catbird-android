@@ -48,6 +48,7 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 @Composable
 fun ContentMediaSettingsScreen(
     onBack: () -> Unit,
+    onSmartFiltersClick: () -> Unit,
     onExternalMediaClick: () -> Unit = {},
     onFollowingFeedPrefsClick: () -> Unit = {},
     onThreadPrefsClick: () -> Unit = {},
@@ -84,6 +85,13 @@ fun ContentMediaSettingsScreen(
                 )
             }
 
+            item {
+                ListItem(
+                    headlineContent = { Text("Smart filters") },
+                    supportingContent = { Text("Choose which posts to collapse or hide in Home") },
+                    modifier = Modifier.clickable(onClick = onSmartFiltersClick),
+                )
+            }
             item {
                 ListItem(
                     headlineContent = { Text("Following feed preferences") },

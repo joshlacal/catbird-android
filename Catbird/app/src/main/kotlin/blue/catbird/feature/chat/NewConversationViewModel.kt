@@ -67,6 +67,21 @@ class NewConversationViewModel
         val uiState: StateFlow<NewConversationUiState> = _uiState.asStateFlow()
 
         private var searchJob: Job? = null
+        private var initialRecipientDid: String? = null
+
+        fun preselectRecipient(did: String) {
+            if (did.isBlank() || did == initialRecipientDid) return
+            initialRecipientDid = did
+            val fallback = TypeaheadProfile(did = did, handle = "", displayName = did, avatarUrl = null)
+            _uiState.update { it.copy(selectedParticipants = listOf(fallback)) }
+            viewModelScope.launch {
+                val profile = searchRepository.getProfiles(listOf(did)).getOrNull()?.firstOrNull { it.did == did } ?: return@launch
+                val participant = TypeaheadProfile(profile.did, profile.handle, profile.displayName, profile.avatarUrl)
+                _uiState.update { state ->
+                    state.copy(selectedParticipants = state.selectedParticipants.map { if (it.did == did) participant else it })
+                }
+            }
+        }
 
         /**
          * Set once the user picks a chat type, searches or selects someone. Until then the chat
@@ -107,13 +122,17 @@ class NewConversationViewModel
         }
 
         private fun resetForKind(kind: ChatKind) {
+            if (_uiState.value.kind == kind) return
+            searchJob?.cancel()
             _uiState.update {
                 it.copy(
                     kind = kind,
                     query = "",
                     searchResults = emptyList(),
                     bskySearchResults = emptyList(),
-                    selectedParticipants = emptyList(),
+                    selectedParticipants = it.selectedParticipants.filter { person -> person.did == initialRecipientDid },
+                    groupName = "",
+                    isSearching = false,
                     error = null,
                 )
             }
@@ -257,8 +276,8 @@ class NewConversationViewModel
                 return
             }
 
+            _uiState.update { it.copy(isCreating = true, error = null) }
             viewModelScope.launch(ioDispatcher) {
-                _uiState.update { it.copy(isCreating = true, error = null) }
                 try {
                     val name = state.groupName.takeIf { it.isNotBlank() }
                     val participantDids = state.selectedParticipants.map { it.did }

@@ -86,9 +86,9 @@ import blue.catbird.ui.components.CollectionDetailHeaderCard
 import blue.catbird.ui.components.CollectionMemberCard
 import blue.catbird.ui.components.DetailErrorState
 import blue.catbird.ui.components.DetailLoadingState
-import blue.catbird.ui.components.DetailPillTabRow
 import blue.catbird.ui.components.LazyListLoadMoreEffect
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.components.rememberHighlightedPostText
 import coil3.compose.AsyncImage
 
@@ -524,42 +524,13 @@ private fun CurateListContent(
     LazyListLoadMoreEffect(listState = membersListState, onLoadMore = onLoadMoreMembers)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        CollectionDetailHeaderCard(
-            title = state.list.name,
-            creatorHandle = state.list.creator.handle,
-            onCreatorClick = { onNavigateToProfile(state.list.creator.did) },
-            leadingBadge = { ListAvatarBadge(list = state.list) },
-            cornerRadius = 22.dp,
-            headerRowVerticalAlignment = Alignment.Top,
-            badgeSpacing = 16.dp,
-            titleMaxLines = Int.MAX_VALUE,
-            titleOverflow = TextOverflow.Clip,
-            inlineContent =
-                if (!state.list.description.isNullOrBlank()) {
-                    {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = rememberHighlightedPostText(state.list.description),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    null
-                },
-        )
+        ListHeader(list = state.list, onCreatorClick = { onNavigateToProfile(state.list.creator.did) })
 
-        DetailPillTabRow(
-            tabs =
-                listOf(
-                    ListDetailTab.POSTS to "Posts",
-                    ListDetailTab.PEOPLE to "People (${state.list.memberCount})",
-                ),
-            selectedTab = state.selectedTab,
-            onSelectTab = onSelectTab,
-            tabHorizontalPadding = 12.dp,
-            maxLines = Int.MAX_VALUE,
-            overflow = TextOverflow.Clip,
+        SectionTabs(
+            tabs = ListDetailTab.entries,
+            selected = state.selectedTab,
+            label = { tab -> if (tab == ListDetailTab.POSTS) "Posts" else "People (${state.list.memberCount})" },
+            onSelect = onSelectTab,
         )
 
         PullToRefreshBox(
@@ -712,30 +683,7 @@ private fun ModListAboutContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "list_header") {
-                CollectionDetailHeaderCard(
-                    title = state.list.name,
-                    creatorHandle = state.list.creator.handle,
-                    onCreatorClick = { onNavigateToProfile(state.list.creator.did) },
-                    leadingBadge = { ListAvatarBadge(list = state.list) },
-                    cornerRadius = 22.dp,
-                    headerRowVerticalAlignment = Alignment.Top,
-                    badgeSpacing = 16.dp,
-                    titleMaxLines = Int.MAX_VALUE,
-                    titleOverflow = TextOverflow.Clip,
-                    inlineContent =
-                        if (!state.list.description.isNullOrBlank()) {
-                            {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = rememberHighlightedPostText(state.list.description),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                )
+                ListHeader(list = state.list, onCreatorClick = { onNavigateToProfile(state.list.creator.did) })
             }
 
             if (state.isOwner) {
@@ -784,6 +732,39 @@ private fun ModListAboutContent(
             }
         }
     }
+}
+
+@Composable
+internal fun ListHeader(
+    list: AppList,
+    onCreatorClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CollectionDetailHeaderCard(
+        title = list.name,
+        creatorHandle = list.creator.handle,
+        onCreatorClick = onCreatorClick,
+        leadingBadge = { ListAvatarBadge(list = list) },
+        modifier = modifier,
+        cornerRadius = 22.dp,
+        headerRowVerticalAlignment = Alignment.Top,
+        badgeSpacing = 16.dp,
+        titleMaxLines = Int.MAX_VALUE,
+        titleOverflow = TextOverflow.Clip,
+        inlineContent =
+            if (!list.description.isNullOrBlank()) {
+                {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = rememberHighlightedPostText(list.description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                null
+            },
+    )
 }
 
 @Composable

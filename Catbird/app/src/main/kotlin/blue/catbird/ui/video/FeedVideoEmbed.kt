@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +47,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -60,6 +62,8 @@ import blue.catbird.ui.components.AltBadge
 import blue.catbird.ui.components.GifBadge
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.format.DateTimeParseException
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -70,6 +74,7 @@ fun FeedVideoEmbed(
     postUri: String,
     modifier: Modifier = Modifier,
     coordinator: FeedPlaybackCoordinator = LocalFeedPlaybackCoordinator.current,
+    createdAt: String? = null,
 ) {
     val context = LocalContext.current
     // Window container (not whole-screen) height, so split-screen visibility is measured correctly.
@@ -78,12 +83,20 @@ fun FeedVideoEmbed(
             .toFloat()
 
     val key = remember(postUri, video.playlist) { "$postUri/${video.playlist}" }
+    val postDate =
+        remember(createdAt) {
+            try {
+                createdAt?.let(Instant::parse)
+            } catch (_: DateTimeParseException) {
+                null
+            }
+        }
     val activeKey by coordinator.activeKey.collectAsStateWithLifecycle()
     val isActive = activeKey == key
     val muted by coordinator.muted.collectAsStateWithLifecycle()
     val videoFeedLauncher = LocalVideoFeedLauncher.current
 
-    val rawRatio = (video.aspectRatio?.let { (w, h) -> w.toFloat() / h.toFloat() }) ?: (16f / 9f)
+    val rawRatio = video.aspectRatio?.takeIf { (w, h) -> w > 0 && h > 0 }?.let { (w, h) -> w.toFloat() / h } ?: (16f / 9f)
     val clampedRatio = rawRatio.coerceAtLeast(0.5f)
 
     var showFullscreen by remember { mutableStateOf(false) }
@@ -110,21 +123,9 @@ fun FeedVideoEmbed(
                 .background(Color.Black)
                 .onGloballyPositioned { coords ->
                     val bounds = coords.boundsInWindow()
-                    val viewTop = bounds.top
-                    val viewBottom = bounds.bottom
-                    val viewHeight = bounds.height
-                    if (viewHeight > 0f && windowHeightPx > 0f) {
-                        val visibleTop = viewTop.coerceIn(0f, windowHeightPx)
-                        val visibleBottom = viewBottom.coerceIn(0f, windowHeightPx)
-                        val visibleHeight = max(0f, visibleBottom - visibleTop)
-                        val visibleFraction = (visibleHeight / viewHeight).coerceIn(0f, 1f)
-
-                        val viewCenterY = (viewTop + viewBottom) / 2f
-                        val screenCenterY = windowHeightPx / 2f
-                        val centerDistance = abs(viewCenterY - screenCenterY)
-
-                        coordinator.reportVisibility(key, visibleFraction, centerDistance)
-                    }
+                    val fullArea = coords.size.width.toFloat() * coords.size.height
+                    val visibleFraction = if (fullArea > 0f) (bounds.width * bounds.height / fullArea).coerceIn(0f, 1f) else 0f
+                    coordinator.reportVisibility(key, visibleFraction, abs(bounds.center.y - windowHeightPx / 2f), postDate)
                 },
         contentAlignment = Alignment.Center,
     ) {
@@ -173,7 +174,7 @@ fun FeedVideoEmbed(
                         Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.6f))
+                            .background(Color.Black)
                             .clickable {
                                 coordinator.requestActivation(key)
                             },
@@ -323,7 +324,7 @@ fun FeedVideoEmbed(
                     // Standard video overlay:
                     // Play/Pause pill + time pill (bottom-left)
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier =
                             Modifier
@@ -332,13 +333,13 @@ fun FeedVideoEmbed(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.6f),
+                            color = Color.Black,
                             modifier =
                                 Modifier
-                                    .size(32.dp)
-                                    .clickable {
+                                    .clickable(role = Role.Button) {
                                         if (player.isPlaying) player.pause() else player.play()
-                                    },
+                                    }.minimumInteractiveComponentSize()
+                                    .size(32.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -357,7 +358,7 @@ fun FeedVideoEmbed(
                             val timeStr = String.format(java.util.Locale.US, "-%d:%02d", minutes, seconds)
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = Color.Black.copy(alpha = 0.6f),
+                                color = Color.Black,
                                 modifier = Modifier.padding(horizontal = 2.dp),
                             ) {
                                 Text(
@@ -379,7 +380,7 @@ fun FeedVideoEmbed(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.6f),
+                                color = Color.Black,
                                 modifier = Modifier.size(32.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -397,15 +398,14 @@ fun FeedVideoEmbed(
                     // Mute/unmute pill (bottom-right)
                     Surface(
                         shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.6f),
+                        color = Color.Black,
                         modifier =
                             Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(8.dp)
-                                .size(32.dp)
-                                .clickable {
-                                    coordinator.setMuted(!muted)
-                                },
+                                .clickable(role = Role.Button) { coordinator.setMuted(!muted) }
+                                .minimumInteractiveComponentSize()
+                                .size(32.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(

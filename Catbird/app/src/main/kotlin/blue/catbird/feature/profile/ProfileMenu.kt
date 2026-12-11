@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -23,11 +24,13 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,7 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import blue.catbird.R
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.BlockConfirmDialog
@@ -62,6 +66,8 @@ fun ProfileMenu(
     canSubscribeToActivity: Boolean = false,
     onActivitySubscription: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onEditLiveStatus: (() -> Unit)? = null,
+    onStreamplaceVideos: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showShareWarningDialog by remember { mutableStateOf(false) }
@@ -137,10 +143,8 @@ fun ProfileMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = { expanded = false },
-        shape =
-            androidx.compose.foundation.shape
-                .RoundedCornerShape(18.dp),
-        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         // 1. Share
         DropdownMenuItem(
@@ -165,6 +169,27 @@ fun ProfileMenu(
                 onSearchPosts()
             },
         )
+
+        if (isMe && hasSession && onEditLiveStatus != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.live_manage)) },
+                leadingIcon = { Icon(Icons.Default.LiveTv, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onEditLiveStatus()
+                },
+            )
+        }
+        if (onStreamplaceVideos != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.streamplace_videos)) },
+                leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onStreamplaceVideos()
+                },
+            )
+        }
 
         if (hasSession && !isMe) {
             // Activity notifications (posts / replies), when the account allows it

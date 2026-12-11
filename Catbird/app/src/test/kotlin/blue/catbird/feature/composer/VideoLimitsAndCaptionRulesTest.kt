@@ -18,15 +18,18 @@ class VideoLimitsAndCaptionRulesTest {
         assertNull(PostComposerViewModel.videoLimitError(DraftPost.MAX_VIDEO_DURATION_MS, okSize))
         assertNull(PostComposerViewModel.videoLimitError(okDuration, DraftPost.MAX_VIDEO_SIZE_BYTES))
         assertEquals(
-            "Videos must be 3 minutes or shorter.",
+            "Videos must be 10 minutes or shorter.",
             PostComposerViewModel.videoLimitError(DraftPost.MAX_VIDEO_DURATION_MS + 1, okSize),
         )
         assertEquals(
-            "Videos must be 100 MB or smaller.",
+            "Videos must be 300 MB or smaller.",
             PostComposerViewModel.videoLimitError(okDuration, DraftPost.MAX_VIDEO_SIZE_BYTES + 1),
         )
-        // Former caps (60 s, 50 MiB) are lifted; 3 min / 100 MB (ISO) is the held-low cap.
-        assertNull(PostComposerViewModel.videoLimitError(180_000L, 100_000_000L))
+        // Upstream caps: 10 min / 300 MB (ISO). The former held-low 3 min / 100 MB no longer binds.
+        assertEquals(600_000L, DraftPost.MAX_VIDEO_DURATION_MS)
+        assertEquals(300_000_000L, DraftPost.MAX_VIDEO_SIZE_BYTES)
+        assertNull(PostComposerViewModel.videoLimitError(600_000L, 300_000_000L))
+        assertNull(PostComposerViewModel.videoLimitError(180_001L, 100_000_001L))
         assertNull(PostComposerViewModel.videoLimitError(61_000L, 51L * 1024 * 1024))
     }
 

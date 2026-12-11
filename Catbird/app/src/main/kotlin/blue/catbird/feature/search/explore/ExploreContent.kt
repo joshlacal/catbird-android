@@ -48,7 +48,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import blue.catbird.theme.LocalCatbirdSemanticColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,9 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +65,10 @@ import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.domain.model.TrendingTopic
+import blue.catbird.domain.search.SavedSearch
 import blue.catbird.feature.search.FeedRowItem
+import blue.catbird.feature.search.SavedSearchesSection
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.StarterPackCard
@@ -80,6 +80,9 @@ import java.util.Locale
 @Composable
 fun ExploreContent(
     uiState: ExploreUiState,
+    savedSearches: List<SavedSearch>,
+    onSavedSearchClick: (SavedSearch) -> Unit,
+    onSavedSearchRemove: (SavedSearch) -> Unit,
     onRefresh: () -> Unit,
     onTopicClick: (TrendingTopic) -> Unit,
     onHideTrending: () -> Unit,
@@ -103,6 +106,11 @@ fun ExploreContent(
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (savedSearches.isNotEmpty()) {
+                item(key = "saved-searches") {
+                    SavedSearchesSection(savedSearches, onSavedSearchClick, onSavedSearchRemove)
+                }
+            }
             // 1. Trending Topics Module
             if (!uiState.trendingHidden) {
                 item {
@@ -183,9 +191,10 @@ private fun TrendingTopicsModule(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -194,9 +203,10 @@ private fun TrendingTopicsModule(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    modifier =
+                        Modifier
+                            .size(32.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -236,9 +246,10 @@ private fun TrendingTopicsModule(
         when (state) {
             is ModuleState.Loading -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(100.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(100.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -261,9 +272,10 @@ private fun TrendingTopicsModule(
                     )
                 } else {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         trends.forEachIndexed { index, topic ->
@@ -288,9 +300,10 @@ private fun TrendingRow(
 ) {
     val isHot = topic.status?.equals("hot", ignoreCase = true) == true || rank <= 2
     val displayLocale = LocalConfiguration.current.locales[0]
-    val categoryLabel = topic.category
-        ?.replace("-", " ")
-        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(displayLocale) else it.toString() }
+    val categoryLabel =
+        topic.category
+            ?.replace("-", " ")
+            ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(displayLocale) else it.toString() }
 
     Surface(
         onClick = onClick,
@@ -300,36 +313,40 @@ private fun TrendingRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Expressive rank badge
             Box(
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(30.dp)
-                    .background(
-                        color = if (rank <= 3) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                    ),
+                modifier =
+                    Modifier
+                        .padding(top = 2.dp)
+                        .size(30.dp)
+                        .background(
+                            color =
+                                if (rank <= 3) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                        ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "$rank",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (rank <= 3) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color =
+                        if (rank <= 3) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                 )
             }
 
@@ -407,15 +424,16 @@ private fun TrendingRow(
                                     model = avatarUrl,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .offset(x = (i * 12).dp)
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .border(
-                                            width = 1.5.dp,
-                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                            shape = CircleShape,
-                                        ),
+                                    modifier =
+                                        Modifier
+                                            .offset(x = (i * 12).dp)
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                shape = CircleShape,
+                                            ),
                                 )
                             }
                         }
@@ -436,20 +454,22 @@ private fun TrendingRow(
                 imageVector = Icons.Default.NorthEast,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                modifier = Modifier
-                    .padding(top = 4.dp)
-                    .size(16.dp),
+                modifier =
+                    Modifier
+                        .padding(top = 4.dp)
+                        .size(16.dp),
             )
         }
     }
 }
 
-private fun formatTrendPostCount(count: Int): String = when {
-    count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000.0).replace(".0M", "M")
-    count >= 10_000 -> String.format(Locale.US, "%.1fK", count / 1_000.0).replace(".0K", "K")
-    count >= 1_000 -> String.format(Locale.US, "%,d", count)
-    else -> count.toString()
-}
+private fun formatTrendPostCount(count: Int): String =
+    when {
+        count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000.0).replace(".0M", "M")
+        count >= 10_000 -> String.format(Locale.US, "%.1fK", count / 1_000.0).replace(".0K", "K")
+        count >= 1_000 -> String.format(Locale.US, "%,d", count)
+        else -> count.toString()
+    }
 
 @Composable
 private fun SuggestedFeedsModule(
@@ -461,9 +481,10 @@ private fun SuggestedFeedsModule(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -487,9 +508,10 @@ private fun SuggestedFeedsModule(
         when (state) {
             is ModuleState.Loading -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(100.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(100.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -509,9 +531,10 @@ private fun SuggestedFeedsModule(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Column {
                         visibleFeeds.forEachIndexed { index, feed ->
@@ -534,9 +557,10 @@ private fun SuggestedFeedsModule(
                     FilledTonalButton(
                         onClick = onExpandFeeds,
                         shape = CircleShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         Text("Load more suggested feeds")
                     }
@@ -558,9 +582,10 @@ private fun SuggestedAccountsModule(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -606,9 +631,10 @@ private fun SuggestedAccountsModule(
         when (state) {
             is ModuleState.Loading -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(100.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(100.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -634,9 +660,10 @@ private fun SuggestedAccountsModule(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                     ) {
                         Column {
                             users.forEachIndexed { index, user ->
@@ -668,19 +695,21 @@ private fun InterestPill(
     onClick: () -> Unit,
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
+        targetValue =
+            if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
         label = "interest_pill_bg",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        targetValue =
+            if (selected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
         label = "interest_pill_fg",
     )
     Surface(
@@ -705,10 +734,11 @@ private fun ExploreUserRow(
     onFollowClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AvatarImage(
@@ -739,10 +769,11 @@ private fun ExploreUserRow(
             FilledTonalButton(
                 onClick = onFollowClick,
                 shape = CircleShape,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
+                colors =
+                    ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
             ) {
                 Text("Following", style = MaterialTheme.typography.labelLarge)
             }
@@ -763,9 +794,10 @@ private fun SuggestedStarterPacksModule(
     onStarterPackClick: (String) -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
     ) {
         Text(
             text = "Suggested Starter Packs",
@@ -808,12 +840,14 @@ private fun ExploreErrorCard(
     detail: String?,
 ) {
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(

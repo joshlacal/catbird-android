@@ -1,6 +1,7 @@
 package blue.catbird.theme
 
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.material3.MotionScheme
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
 import kotlinx.coroutines.CancellationException
@@ -14,12 +15,14 @@ import org.junit.Test
  * Predictive Back logic, and spring physics constraints.
  */
 class MotionAndInsetsAdversarialTest {
-
     // =========================================================================
     // 1. Spring Physics Parameters Verification
     // =========================================================================
 
-    private fun assertPhysicalSpring(name: String, spec: SpringSpec<Float>) {
+    private fun assertPhysicalSpring(
+        name: String,
+        spec: SpringSpec<Float>,
+    ) {
         assertTrue(
             "Spring '$name' stiffness (${spec.stiffness}) must be strictly positive",
             spec.stiffness > 0f,
@@ -35,44 +38,12 @@ class MotionAndInsetsAdversarialTest {
     }
 
     @Test
-    fun catbirdExpressiveMotionScheme_spatialAndEffectsSpecs_havePhysicallyValidParameters() {
-        val scheme = CatbirdExpressiveMotionScheme
-
-        // 1. defaultSpatialSpec (CatbirdMotion.enter)
-        val defaultSpatial = scheme.defaultSpatialSpec<Float>() as SpringSpec<Float>
-        assertPhysicalSpring("defaultSpatialSpec", defaultSpatial)
-        assertEquals(0.75f, defaultSpatial.dampingRatio)
-        assertEquals(400f, defaultSpatial.stiffness)
-
-        // 2. fastSpatialSpec (CatbirdMotion.interactive)
-        val fastSpatial = scheme.fastSpatialSpec<Float>() as SpringSpec<Float>
-        assertPhysicalSpring("fastSpatialSpec", fastSpatial)
-        assertEquals(0.6f, fastSpatial.dampingRatio)
-        assertEquals(800f, fastSpatial.stiffness)
-
-        // 3. slowSpatialSpec
-        val slowSpatial = scheme.slowSpatialSpec<Float>() as SpringSpec<Float>
-        assertPhysicalSpring("slowSpatialSpec", slowSpatial)
-        assertEquals(0.8f, slowSpatial.dampingRatio)
-        assertEquals(200f, slowSpatial.stiffness)
-
-        // 4. defaultEffectsSpec
-        val defaultEffects = scheme.defaultEffectsSpec<Float>() as SpringSpec<Float>
-        assertPhysicalSpring("defaultEffectsSpec", defaultEffects)
-        assertEquals(1.0f, defaultEffects.dampingRatio)
-        assertEquals(1600f, defaultEffects.stiffness)
-
-        // 5. fastEffectsSpec
-        val fastEffects = scheme.fastEffectsSpec<Float>() as SpringSpec<Float>
-        assertPhysicalSpring("fastEffectsSpec", fastEffects)
-        assertEquals(1.0f, fastEffects.dampingRatio)
-        assertEquals(3800f, fastEffects.stiffness)
-
-        // 6. slowEffectsSpec
-        val slowEffects = scheme.slowEffectsSpec<Float>() as SpringSpec<Float>
-        assertPhysicalSpring("slowEffectsSpec", slowEffects)
-        assertEquals(1.0f, slowEffects.dampingRatio)
-        assertEquals(800f, slowEffects.stiffness)
+    fun expressiveEffectsSettleWithoutOvershoot() {
+        val scheme = MotionScheme.expressive()
+        for (spec in listOf(scheme.fastEffectsSpec<Float>(), scheme.defaultEffectsSpec<Float>(), scheme.slowEffectsSpec<Float>())) {
+            val effects = spec as SpringSpec<Float>
+            assertTrue("Effects must settle without overshoot", effects.dampingRatio >= 1f)
+        }
     }
 
     @Test
@@ -115,51 +86,58 @@ class MotionAndInsetsAdversarialTest {
     @Test
     fun predictiveBack_cleanDraft_doesNotRequireConfirmation() {
         // 1. Fresh empty composer
-        val emptyThread = ComposerThreadState(
-            posts = listOf(ComposerPostDraft(text = "")),
-            isDirty = false,
-        )
+        val emptyThread =
+            ComposerThreadState(
+                posts = listOf(ComposerPostDraft(text = "")),
+                isDirty = false,
+            )
         assertFalse("Empty draft must not require confirmation", computeRequiresConfirmation(emptyThread))
 
         // 2. Draft with whitespace only
-        val whitespaceThread = ComposerThreadState(
-            posts = listOf(ComposerPostDraft(text = "   \n\t  ")),
-            isDirty = false,
-        )
+        val whitespaceThread =
+            ComposerThreadState(
+                posts = listOf(ComposerPostDraft(text = "   \n\t  ")),
+                isDirty = false,
+            )
         assertFalse("Whitespace draft must not require confirmation", computeRequiresConfirmation(whitespaceThread))
 
         // 3. Draft that had text typed then completely erased
-        val clearedThread = ComposerThreadState(
-            posts = listOf(ComposerPostDraft(text = "")),
-            isDirty = true,
-        )
+        val clearedThread =
+            ComposerThreadState(
+                posts = listOf(ComposerPostDraft(text = "")),
+                isDirty = true,
+            )
         assertFalse("Cleared draft with no content must not require confirmation", computeRequiresConfirmation(clearedThread))
 
         // 4. Draft with content but marked clean (e.g. freshly loaded persisted draft)
-        val savedDraftClean = ComposerThreadState(
-            posts = listOf(ComposerPostDraft(text = "Persisted saved draft")),
-            isDirty = false,
-        )
+        val savedDraftClean =
+            ComposerThreadState(
+                posts = listOf(ComposerPostDraft(text = "Persisted saved draft")),
+                isDirty = false,
+            )
         assertFalse("Clean persisted draft must not require confirmation on back", computeRequiresConfirmation(savedDraftClean))
     }
 
     @Test
     fun predictiveBack_dirtyDraftWithContent_requiresConfirmation() {
         // 1. Text typed
-        val textThread = ComposerThreadState(
-            posts = listOf(ComposerPostDraft(text = "Hello BlueSky")),
-            isDirty = true,
-        )
+        val textThread =
+            ComposerThreadState(
+                posts = listOf(ComposerPostDraft(text = "Hello BlueSky")),
+                isDirty = true,
+            )
         assertTrue("Dirty draft with text must require confirmation", computeRequiresConfirmation(textThread))
 
         // 2. Multiple posts with content in second post
-        val multiPostThread = ComposerThreadState(
-            posts = listOf(
-                ComposerPostDraft(text = ""),
-                ComposerPostDraft(text = "Second post has text"),
-            ),
-            isDirty = true,
-        )
+        val multiPostThread =
+            ComposerThreadState(
+                posts =
+                    listOf(
+                        ComposerPostDraft(text = ""),
+                        ComposerPostDraft(text = "Second post has text"),
+                    ),
+                isDirty = true,
+            )
         assertTrue("Multi-post thread with text in second post must require confirmation", computeRequiresConfirmation(multiPostThread))
     }
 

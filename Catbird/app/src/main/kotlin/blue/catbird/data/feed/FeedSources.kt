@@ -185,7 +185,7 @@ class PostListFeedSource(
         val data = response.data
             ?: throw IllegalStateException("Failed to load posts (code ${response.responseCode})")
         val posts = withContext(Dispatchers.Default) {
-            data.posts.mapNotNull { it.toFeedPost(logErrors = false) }
+            data.posts.mapNotNull { it.toFeedPost(includeAuthorModeration = true, logErrors = false) }
         }
         return FeedFetchResult(posts = posts, cursor = null)
     }

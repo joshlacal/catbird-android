@@ -48,4 +48,26 @@
     <string name="languages_dialog_title">Select Content Languages</string>
     <string name="languages_search_hint">Search languages</string>
     <string name="languages_done">Done</string>
+    <string name="gallery_image_position">Image %1$d of %2$d</string>
+    <string name="live_manage">Manage live status</string>
+    <string name="live_title">Live status</string>
+    <string name="live_reload">Reload status</string>
+    <string name="live_link">Stream link</string>
+    <string name="live_link_error">Use an HTTPS link from a supported streaming service.</string>
+    <string name="live_duration">Duration</string>
+    <string name="live_minutes">%1$d min</string>
+    <string name="live_hours">%1$d h</string>
+    <string name="live_saving">Saving…</string>
+    <string name="live_update">Update live status</string>
+    <string name="live_publish">Go live</string>
+    <string name="live_end">End live status</string>
+    <string name="live_end_title">End live status?</string>
+    <string name="live_end_body">Your profile will stop showing the live badge.</string>
+    <string name="live_end_confirm">End status</string>
+    <string name="streamplace_videos">Streamplace videos</string>
+    <string name="streamplace_refresh">Refresh</string>
+    <string name="streamplace_untitled">Untitled video</string>
+    <string name="streamplace_retry">Try again</string>
+    <string name="streamplace_empty">No Streamplace videos yet.</string>
+    <string name="streamplace_more">Load more videos</string>
 </resources>

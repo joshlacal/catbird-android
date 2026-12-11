@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.domain.model.StarterPack
 import blue.catbird.domain.model.StarterPackFeed
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
@@ -79,9 +80,9 @@ import blue.catbird.ui.components.CollectionDetailHeaderCard
 import blue.catbird.ui.components.CollectionMemberCard
 import blue.catbird.ui.components.DetailErrorState
 import blue.catbird.ui.components.DetailLoadingState
-import blue.catbird.ui.components.DetailPillTabRow
 import blue.catbird.ui.components.LazyListLoadMoreEffect
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.util.starterPackShareUrl
 
@@ -346,118 +347,28 @@ private fun StarterPackContent(
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Header
-        CollectionDetailHeaderCard(
-            title = state.pack.name,
-            creatorHandle = state.pack.creator.handle,
+        StarterPackHeader(
+            pack = state.pack,
+            isOwner = state.isOwner,
+            isFollowingAll = state.isFollowingAll,
+            onFollowAll = onFollowAll,
+            onOpenShare = onOpenShare,
             onCreatorClick = { onNavigateToProfile(state.pack.creator.did) },
-            leadingBadge = {
-                Surface(
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.padding(14.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            },
-            cornerRadius = 24.dp,
-            headerRowVerticalAlignment = Alignment.CenterVertically,
-            badgeSpacing = 12.dp,
-            titleMaxLines = 2,
-            titleOverflow = TextOverflow.Ellipsis,
-            footerContent = {
-                if (!state.pack.description.isNullOrBlank()) {
-                    Text(
-                        text = rememberHighlightedPostText(state.pack.description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                // Trending / joined count row when >= 25
-                if (state.pack.joinedAllTimeCount >= 25) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.TrendingUp,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "${state.pack.joinedAllTimeCount} people have joined Bluesky via this starter pack!",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-
-                // Primary action button
-                if (state.isOwner) {
-                    Button(
-                        onClick = onOpenShare,
-                        shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Share Starter Pack", fontWeight = FontWeight.SemiBold)
-                    }
-                } else {
-                    Button(
-                        onClick = onFollowAll,
-                        enabled = !state.isFollowingAll,
-                        shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (state.isFollowingAll) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        } else {
-                            Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text("Follow All", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            },
         )
 
         // M3 Expressive Pill Tabs
         if (state.tabs.size > 1) {
-            DetailPillTabRow(
-                tabs =
-                    state.tabs.map { tab ->
-                        val label =
-                            when (tab) {
-                                StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
-                                StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
-                                StarterPackTab.POSTS -> "Posts"
-                            }
-                        tab to label
-                    },
-                selectedTab = state.selectedTab,
-                onSelectTab = onSelectTab,
-                tabHorizontalPadding = 10.dp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            SectionTabs(
+                tabs = state.tabs,
+                selected = state.selectedTab,
+                label = { tab ->
+                    when (tab) {
+                        StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
+                        StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
+                        StarterPackTab.POSTS -> "Posts"
+                    }
+                },
+                onSelect = onSelectTab,
             )
         }
 
@@ -561,6 +472,112 @@ private fun StarterPackContent(
             }
         }
     }
+}
+
+@Composable
+internal fun StarterPackHeader(
+    pack: StarterPack,
+    isOwner: Boolean,
+    isFollowingAll: Boolean,
+    onFollowAll: () -> Unit,
+    onOpenShare: () -> Unit,
+    onCreatorClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CollectionDetailHeaderCard(
+        title = pack.name,
+        creatorHandle = pack.creator.handle,
+        onCreatorClick = onCreatorClick,
+        leadingBadge = {
+            Surface(
+                modifier = Modifier.size(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.padding(14.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        },
+        modifier = modifier,
+        cornerRadius = 24.dp,
+        headerRowVerticalAlignment = Alignment.CenterVertically,
+        badgeSpacing = 12.dp,
+        titleMaxLines = 2,
+        titleOverflow = TextOverflow.Ellipsis,
+        footerContent = {
+            if (!pack.description.isNullOrBlank()) {
+                Text(
+                    text = rememberHighlightedPostText(pack.description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // Trending / joined count row when >= 25
+            if (pack.joinedAllTimeCount >= 25) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.TrendingUp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "${pack.joinedAllTimeCount} people have joined Bluesky via this starter pack!",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            // Primary action button
+            if (isOwner) {
+                Button(
+                    onClick = onOpenShare,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Share Starter Pack", fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                Button(
+                    onClick = onFollowAll,
+                    enabled = !isFollowingAll,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (isFollowingAll) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    } else {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text("Follow All", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+    )
 }
 
 @Composable

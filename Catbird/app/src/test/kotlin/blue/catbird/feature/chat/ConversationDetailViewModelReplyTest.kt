@@ -11,9 +11,11 @@ import blue.catbird.mls.MLSImageSender
 import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.mls.MLSReplyRef
 import blue.catbird.mls.MlsSdkManager
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -34,7 +37,6 @@ import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationDetailViewModelReplyTest {
-
     private val testDispatcher = StandardTestDispatcher()
 
     private val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
@@ -49,9 +51,10 @@ class ConversationDetailViewModelReplyTest {
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        every { sessionManager.getSession() } returns mockk(relaxed = true) {
-            every { did } returns "did:plc:me"
-        }
+        every { sessionManager.getSession() } returns
+            mockk(relaxed = true) {
+                every { did } returns "did:plc:me"
+            }
         every { mlsSdkManager.observeConversation(any()) } returns emptyFlow()
         every { mlsSdkManager.observeReactions(any()) } returns emptyFlow()
         every { mlsSdkManager.getConversationSnapshot(any()) } returns null
@@ -62,16 +65,17 @@ class ConversationDetailViewModelReplyTest {
         Dispatchers.resetMain()
     }
 
-    private fun parentEntity() = MessageEntity(
-        messageID = "m1",
-        currentUserDID = "did:plc:me",
-        conversationID = "convo-1",
-        senderDID = "did:plc:other",
-        plaintext = "Original message",
-        sentAt = Date(),
-        epoch = 1L,
-        sequenceNumber = 1L,
-    )
+    private fun parentEntity() =
+        MessageEntity(
+            messageID = "m1",
+            currentUserDID = "did:plc:me",
+            conversationID = "convo-1",
+            senderDID = "did:plc:other",
+            plaintext = "Original message",
+            sentAt = Date(),
+            epoch = 1L,
+            sequenceNumber = 1L,
+        )
 
     private fun createViewModel(): ConversationDetailViewModel {
         every { mlsSdkManager.observeMessages(any()) } returns flowOf(listOf(parentEntity()))
@@ -92,55 +96,100 @@ class ConversationDetailViewModelReplyTest {
     }
 
     @Test
-    fun `setReplyTarget resolves sender and preview from loaded messages`() = runTest {
-        val vm = createViewModel()
-        advanceUntilIdle()
+    fun `setReplyTarget resolves sender and preview from loaded messages`() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
 
-        vm.setReplyTarget("m1")
+            vm.setReplyTarget("m1")
 
-        val target = vm.uiState.value.replyTarget
-        assertNotNull(target)
-        assertEquals("m1", target!!.messageId)
-        assertEquals("Original message", target.textPreview)
-    }
-
-    @Test
-    fun `clearReplyTarget removes an active reply target`() = runTest {
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        vm.setReplyTarget("m1")
-        assertNotNull(vm.uiState.value.replyTarget)
-
-        vm.clearReplyTarget()
-        assertNull(vm.uiState.value.replyTarget)
-    }
-
-    @Test
-    fun `sendMessage with an active reply target passes replyTo and clears the target`() = runTest {
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        vm.setReplyTarget("m1")
-        vm.sendMessage("My reply")
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) {
-            messageProcessor.sendMessage("convo-1", "My reply", MLSReplyRef("m1"))
+            val target = vm.uiState.value.replyTarget
+            assertNotNull(target)
+            assertEquals("m1", target!!.messageId)
+            assertEquals("Original message", target.textPreview)
         }
-        assertNull(vm.uiState.value.replyTarget)
-    }
 
     @Test
-    fun `sendMessage without a reply target passes null replyTo`() = runTest {
-        val vm = createViewModel()
-        advanceUntilIdle()
+    fun `clearReplyTarget removes an active reply target`() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
 
-        vm.sendMessage("plain message")
-        advanceUntilIdle()
+            vm.setReplyTarget("m1")
+            assertNotNull(vm.uiState.value.replyTarget)
 
-        coVerify(exactly = 1) {
-            messageProcessor.sendMessage("convo-1", "plain message", null)
+            vm.clearReplyTarget()
+            assertNull(vm.uiState.value.replyTarget)
         }
-    }
+
+    @Test
+    fun `sendMessage with an active reply target passes replyTo and clears the target`() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.setReplyTarget("m1")
+            vm.sendMessage("My reply")
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) {
+                messageProcessor.sendMessage("convo-1", "My reply", MLSReplyRef("m1"))
+            }
+            assertNull(vm.uiState.value.replyTarget)
+        }
+
+    @Test
+    fun `successful send preserves the next draft and reply target`() =
+        runTest {
+            val sent = CompletableDeferred<MessageEntity>()
+            coEvery { messageProcessor.sendMessage(any(), any(), any()) } coAnswers { sent.await() }
+            val vm = createViewModel()
+            advanceUntilIdle()
+            vm.sendMessage("first")
+            runCurrent()
+
+            vm.onComposerTextChanged("next draft")
+            vm.setReplyTarget("m1")
+            sent.complete(parentEntity())
+            advanceUntilIdle()
+
+            assertEquals("next draft", vm.getDraft())
+            assertEquals(
+                "m1",
+                vm.uiState.value.replyTarget
+                    ?.messageId,
+            )
+        }
+
+    @Test
+    fun `failed send restores both the unsent text and newer typing`() =
+        runTest {
+            val sent = CompletableDeferred<MessageEntity>()
+            coEvery { messageProcessor.sendMessage(any(), any(), any()) } coAnswers { sent.await() }
+            val vm = createViewModel()
+            advanceUntilIdle()
+            vm.sendMessage("first")
+            runCurrent()
+
+            vm.onComposerTextChanged("next draft")
+            sent.completeExceptionally(IllegalStateException("Offline"))
+            advanceUntilIdle()
+
+            assertEquals("first\nnext draft", vm.getDraft())
+            assertEquals(vm.getDraft(), vm.uiState.value.draftRestored)
+        }
+
+    @Test
+    fun `sendMessage without a reply target passes null replyTo`() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.sendMessage("plain message")
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) {
+                messageProcessor.sendMessage("convo-1", "plain message", null)
+            }
+        }
 }

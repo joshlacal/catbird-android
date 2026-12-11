@@ -59,6 +59,8 @@ project(":petrel-kotlin").projectDir = resolveSiblingKotlinSdkDir(
     propertyName = "petrelKotlinDir",
     canonicalRelativePath = "../../Petrel/kotlin",
 )
+include(":petrel-ozone-kotlin")
+project(":petrel-ozone-kotlin").projectDir = project(":petrel-kotlin").projectDir.resolve("ozone")
 include(":petrel-catbird-kotlin")
 project(":petrel-catbird-kotlin").projectDir = resolveSiblingKotlinSdkDir(
     propertyName = "petrelCatbirdKotlinDir",

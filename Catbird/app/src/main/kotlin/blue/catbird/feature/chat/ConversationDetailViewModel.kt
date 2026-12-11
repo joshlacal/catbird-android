@@ -1,9 +1,7 @@
 package blue.catbird.feature.chat
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Parcelable
-import androidx.core.graphics.scale
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -116,6 +114,8 @@ data class ConversationDetailUiState(
     val isAcceptingInvitation: Boolean = false,
     val isPendingDeviceAccess: Boolean = false,
     val draftRestored: String? = null,
+    val photoForReview: Uri? = null,
+    val photoSendError: String? = null,
 )
 
 @HiltViewModel
@@ -371,11 +371,29 @@ class ConversationDetailViewModel
          * failed record itself is owned by the Rust store.
          */
         fun retryMessage(messageId: String) {
-            val targetMessage = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
-            if (!targetMessage.deliveryStatus.isFailed || messageId in retriedFailedIds.value) return
+            val targetMessage = _uiState.value.messages.firstOrNull { it.id == messageId && it.isOwn && it.deliveryStatus.isFailed }
+            if (targetMessage == null || messageId in retriedFailedIds.value) return
+            val state = _uiState.value
+            if (state.isPendingInvitation || state.quarantine != null || state.isPendingDeviceAccess) return
             retriedFailedIds.update { it + messageId }
-            _uiState.update { state -> state.copy(messages = state.messages.filterNot { it.id == messageId }) }
-            sendMessage(targetMessage.text)
+            _uiState.update { current -> current.copy(messages = current.messages.filterNot { it.id == messageId }) }
+            viewModelScope.launch {
+                try {
+                    withContext(ioDispatcher) {
+                        when (val parsed = targetMessage.parsedMessage) {
+                            is ParsedMlsMessage.PlainText ->
+                                messageProcessor.sendMessage(conversationId, parsed.text, targetMessage.replyTo)
+                            is ParsedMlsMessage.ImageMessage ->
+                                mlsClient.sendPayloadJson(conversationId, targetMessage.text)
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    retriedFailedIds.update { it - messageId }
+                    _uiState.update { it.copy(error = userFriendlySendError(e)) }
+                }
+            }
         }
 
         fun checkPendingInvitation() {
@@ -470,28 +488,27 @@ class ConversationDetailViewModel
             savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
             draftStore?.clear(conversationId)
 
-            // P0-1: messageProcessor.sendMessage() suspends but its body calls
-            // bridge.sendMessage() synchronously, which goes through
-            // MLSPlatformLayer's runBlocking HTTP callback. Dispatch off Main.
-            viewModelScope.launch(ioDispatcher) {
-                _uiState.update { it.copy(isSending = true, error = null, replyTarget = null) }
+            _uiState.update { it.copy(isSending = true, error = null, replyTarget = null, draftRestored = null) }
+            viewModelScope.launch {
                 try {
-                    messageProcessor.sendMessage(
-                        conversationId,
-                        text,
-                        replyTo = replyTarget?.let { MLSReplyRef(it.messageId) },
-                    )
-                    // Only clear saved draft and reply target after success
-                    savedStateHandle.remove<String>("draft_$conversationId")
-                    savedStateHandle.remove<String>(KEY_DRAFT_TEXT)
-                    savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
-                    draftStore?.clear(conversationId)
+                    withContext(ioDispatcher) {
+                        messageProcessor.sendMessage(
+                            conversationId,
+                            text,
+                            replyTo = replyTarget?.let { MLSReplyRef(it.messageId) },
+                        )
+                    }
                     _uiState.update { it.copy(isSending = false) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    // Retain draft across send failure / rejection
-                    savedStateHandle["draft_$conversationId"] = text
-                    savedStateHandle[KEY_DRAFT_TEXT] = text
-                    draftStore?.set(conversationId, text)
+                    val nextDraft = getDraft()
+                    val restored = if (nextDraft.isEmpty()) text else "$text\n$nextDraft"
+                    savedStateHandle["draft_$conversationId"] = restored
+                    savedStateHandle[KEY_DRAFT_TEXT] = restored
+                    draftStore?.set(conversationId, restored)
+                    val restoredTarget = _uiState.value.replyTarget ?: replyTarget
+                    savedStateHandle[KEY_REPLY_TARGET] = restoredTarget
 
                     val errString = e.message.orEmpty()
                     val isInvitationPending =
@@ -503,8 +520,8 @@ class ConversationDetailViewModel
                         it.copy(
                             isSending = false,
                             error = userFriendlySendError(e),
-                            draftRestored = text,
-                            replyTarget = replyTarget,
+                            draftRestored = restored,
+                            replyTarget = restoredTarget,
                             isPendingInvitation = if (isInvitationPending) true else it.isPendingInvitation,
                             isPendingDeviceAccess = if (pendingAccess) true else it.isPendingDeviceAccess,
                         )
@@ -544,110 +561,56 @@ class ConversationDetailViewModel
             _uiState.value = _uiState.value.copy(replyTarget = null)
         }
 
-        fun sendImageMessage(
-            uri: android.net.Uri,
+        fun reviewPhoto(uri: Uri?) {
+            if (!_uiState.value.isSending) {
+                _uiState.update { it.copy(photoForReview = uri, photoSendError = null) }
+            }
+        }
+
+        fun sendReviewedPhoto(
             contentResolver: android.content.ContentResolver,
             altText: String?,
             caption: String,
         ) {
-            if (_uiState.value.quarantine != null) {
-                _uiState.value =
-                    _uiState.value.copy(
-                        error = "Conversation paused. Reset to continue.",
-                    )
+            val state = _uiState.value
+            val uri = state.photoForReview?.takeUnless { state.isSending } ?: return
+            val unavailable =
+                when {
+                    state.isPendingInvitation -> "Accept this invitation before sending messages."
+                    state.quarantine != null -> "Conversation paused. Reset to continue."
+                    state.isPendingDeviceAccess -> "Approve this device before sending messages."
+                    else -> null
+                }
+            if (unavailable != null) {
+                _uiState.update { it.copy(photoSendError = unavailable) }
                 return
             }
 
+            _uiState.update { it.copy(isSending = true, photoSendError = null) }
             viewModelScope.launch(ioDispatcher) {
-                _uiState.value = _uiState.value.copy(isSending = true, error = null)
                 try {
-                    val options =
-                        BitmapFactory.Options().apply {
-                            inJustDecodeBounds = true
-                        }
-                    contentResolver.openInputStream(uri)?.use {
-                        BitmapFactory.decodeStream(it, null, options)
-                    }
-
-                    val srcWidth = options.outWidth
-                    val srcHeight = options.outHeight
-                    if (srcWidth <= 0 || srcHeight <= 0) {
-                        throw IllegalArgumentException("Invalid image dimensions")
-                    }
-
-                    val longestEdge = maxOf(srcWidth, srcHeight)
-                    val maxEdge = 2048
-                    var sampleSize = 1
-                    while (longestEdge / sampleSize > maxEdge) {
-                        sampleSize *= 2
-                    }
-
-                    val decodeOptions =
-                        BitmapFactory.Options().apply {
-                            inSampleSize = sampleSize
-                        }
-                    val bitmap =
-                        contentResolver.openInputStream(uri)?.use {
-                            BitmapFactory.decodeStream(it, null, decodeOptions)
-                        } ?: throw IllegalArgumentException("Could not decode image bitmap")
-
-                    val currentWidth = bitmap.width
-                    val currentHeight = bitmap.height
-                    val scaledBitmap =
-                        if (currentWidth > maxEdge || currentHeight > maxEdge) {
-                            val ratio = currentWidth.toFloat() / currentHeight.toFloat()
-                            val (targetWidth, targetHeight) =
-                                if (currentWidth > currentHeight) {
-                                    maxEdge to (maxEdge / ratio).toInt().coerceAtLeast(1)
-                                } else {
-                                    (maxEdge * ratio).toInt().coerceAtLeast(1) to maxEdge
-                                }
-                            bitmap.scale(targetWidth, targetHeight).also {
-                                if (it !== bitmap) {
-                                    bitmap.recycle()
-                                }
-                            }
-                        } else {
-                            bitmap
-                        }
-
-                    val finalWidth = scaledBitmap.width
-                    val finalHeight = scaledBitmap.height
-
-                    var quality = 90
-                    var compressedBytes: ByteArray? = null
-                    while (quality >= 0) {
-                        val bos = java.io.ByteArrayOutputStream()
-                        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, quality, bos)
-                        val bytes = bos.toByteArray()
-                        if (bytes.size <= 1_000_000) {
-                            compressedBytes = bytes
-                            break
-                        }
-                        quality -= 10
-                    }
-                    scaledBitmap.recycle()
-
-                    val finalBytes = compressedBytes ?: throw IllegalArgumentException("Failed to compress image to <= 1MB")
-
+                    val photo = prepareChatPhoto(contentResolver, uri)
                     mlsImageSender.sendImage(
                         conversationId = conversationId,
-                        imageBytes = finalBytes,
-                        width = finalWidth,
-                        height = finalHeight,
+                        imageBytes = photo.jpeg,
+                        width = photo.width,
+                        height = photo.height,
                         altText = altText,
                         caption = caption,
                     )
 
-                    _uiState.value = _uiState.value.copy(isSending = false)
+                    _uiState.update { it.copy(isSending = false, photoForReview = null) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     val pendingAccess = MlsSdkManager.isPendingDeviceAccessError(e)
-                    _uiState.value =
-                        _uiState.value.copy(
+                    _uiState.update {
+                        it.copy(
                             isSending = false,
-                            isPendingDeviceAccess = if (pendingAccess) true else _uiState.value.isPendingDeviceAccess,
-                            error = userFriendlySendError(e),
+                            isPendingDeviceAccess = pendingAccess || it.isPendingDeviceAccess,
+                            photoSendError = userFriendlySendError(e),
                         )
+                    }
                 }
             }
         }

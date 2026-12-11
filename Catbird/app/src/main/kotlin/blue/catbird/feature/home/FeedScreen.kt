@@ -29,7 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -45,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -138,7 +139,7 @@ fun FeedScreen(
 
     if (uiState.isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            CircularWavyProgressIndicator()
         }
         return
     }
@@ -194,7 +195,7 @@ fun FeedScreen(
                 userDid = uiState.currentUserDid,
                 followingFallbackToDiscover = isFollowing && isIndex0,
                 isFocused = isCurrentPage,
-                scrollToTopSignal = if (isCurrentPage) scrollToTopSignal + localScrollToTopSignal else 0,
+                scrollToTopSignal = scrollToTopSignal + localScrollToTopSignal,
                 onFabExpandedChange = { expanded ->
                     if (isCurrentPage) {
                         isFabExpanded = expanded
@@ -374,7 +375,7 @@ private fun FeedSwitcher(
     LazyRow(
         state = rowState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -405,7 +406,7 @@ private fun FeedSwitcher(
                         .background(background)
                         .selectable(selected = selected, role = Role.Tab, onClick = { onSelectFeed(index) })
                         .heightIn(min = 48.dp)
-                        .widthIn(max = 256.dp)
+                        .widthIn(min = 48.dp, max = 256.dp)
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -449,7 +450,7 @@ private fun FeedPageContainer(
     onDiscoverClick: () -> Unit,
     onNavigateToRoute: (String) -> Unit,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    pageViewModel: FeedPageViewModel = hiltViewModel(key = feedInfo.descriptor.key),
+    pageViewModel: FeedPageViewModel = hiltViewModel(key = "$userDid:${feedInfo.descriptor.key}"),
 ) {
     val pageState by pageViewModel.state.collectAsStateWithLifecycle()
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
@@ -469,7 +470,7 @@ private fun FeedPageContainer(
         }
     }
 
-    LaunchedEffect(feedInfo.descriptor.key) {
+    LaunchedEffect(pageViewModel) {
         pageViewModel.initDescriptor(
             descriptor = feedInfo.descriptor,
             sourceInfo = feedInfo,
@@ -478,16 +479,12 @@ private fun FeedPageContainer(
         )
     }
 
-    LaunchedEffect(isFocused) {
+    DisposableEffect(isFocused, pageViewModel) {
         pageViewModel.setPageFocused(isFocused)
+        onDispose { pageViewModel.setPageFocused(false) }
     }
 
-    LaunchedEffect(scrollToTopSignal) {
-        if (scrollToTopSignal > 0) {
-            listState.animateScrollToItem(0)
-            pageViewModel.onLoadLatest()
-        }
-    }
+    OnFeedRetap(feedInfo.descriptor.key, scrollToTopSignal, isFocused, listState, pageViewModel::onLoadLatest)
 
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
@@ -547,6 +544,7 @@ private fun FeedPageContainer(
             onDiscoverClick = onDiscoverClick,
             onRemoveFeedClick = { pageViewModel.removeFeed(it) },
             onItemVisible = { pageViewModel.onItemVisible(it) },
+            onRevealFilter = pageViewModel::revealFilter,
             contentPadding = contentPadding,
             modifier = Modifier.adaptiveContentWidth(),
         )
@@ -569,5 +567,26 @@ private fun FeedPageContainer(
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp),
         )
+    }
+}
+
+@Composable
+private fun OnFeedRetap(
+    feedKey: String,
+    signal: Int,
+    focused: Boolean,
+    list: LazyListState,
+    loadLatest: () -> Unit,
+) {
+    // Ignore the signal already present when a cached page is first composed.
+    var observed by remember(feedKey) { mutableIntStateOf(signal) }
+    LaunchedEffect(signal) {
+        if (observed != signal) {
+            observed = signal
+            if (focused) {
+                list.animateScrollToItem(0)
+                loadLatest()
+            }
+        }
     }
 }

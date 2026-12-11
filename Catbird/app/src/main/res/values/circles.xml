@@ -1,0 +1,22 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="circle_list_title">Circles</string>
+    <string name="circle_feed_title">Circle feed</string>
+    <string name="circle_thread_title">Circle thread</string>
+    <string name="circle_encrypted">End-to-end encrypted</string>
+    <string name="circle_members_only">Members only</string>
+    <string name="circle_back">Back</string>
+    <string name="circle_refresh">Refresh</string>
+    <string name="circle_retry">Try again</string>
+    <string name="circle_load_more">Load more</string>
+    <string name="circle_failed">Couldn’t load Circles for this account. Check your connection and access, then try again.</string>
+    <string name="circle_unsupported">Your account’s server does not support this version of Circles.</string>
+    <string name="circle_access_required">This account needs access to view these Circles.</string>
+    <string name="circle_disabled">Circles is unavailable for this account.</string>
+    <string name="circle_list_empty">You haven’t joined any circles yet.</string>
+    <string name="circle_feed_empty">There are no posts here yet.</string>
+    <string name="circle_post_unavailable">This post is unavailable.</string>
+    <string name="circle_open_thread">Open Circle thread</string>
+    <string name="circle_like">Like · %1$d</string>
+    <string name="circle_unlike">Unlike · %1$d</string>
+    <string name="circle_like_failed">Couldn’t update your like. Tap to try again.</string>
+</resources>

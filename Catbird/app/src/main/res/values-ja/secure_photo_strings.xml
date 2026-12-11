@@ -1,0 +1,8 @@
+<resources>
+    <string name="secure_photo_description">添付画像</string>
+    <string name="secure_photo_unavailable">写真を表示できません</string>
+    <string name="secure_photo_retry">再試行</string>
+    <string name="secure_photo_zoom">拡大</string>
+    <string name="secure_photo_reset">ズームをリセット</string>
+    <string name="secure_photo_close">写真を閉じる</string>
+</resources>

@@ -4,6 +4,7 @@ import blue.catbird.data.repository.FakeBlueskyConversationRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.ConvoAvailability
+import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSClient
@@ -57,6 +58,41 @@ class NewConversationViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
     }
+
+    @Test
+    fun `profile recipient follows available transport until removed and never starts automatically`() =
+        runTest {
+            val did = "did:plc:charlie"
+            val profile = ProfileView(did, "charlie.test", "Charlie", null, null)
+            coEvery { searchRepo.getProfiles(listOf(did)) } returns Result.success(listOf(profile))
+            val vm = availabilityVm(MutableStateFlow(false), MutableStateFlow(eligible))
+
+            vm.preselectRecipient(did)
+            advanceUntilIdle()
+
+            assertEquals(ChatKind.BLUESKY, vm.uiState.value.kind)
+            assertEquals(
+                profile.displayName,
+                vm.uiState.value.selectedParticipants
+                    .single()
+                    .displayName,
+            )
+            assertEquals(null, vm.uiState.value.createdBlueskyConvoId)
+            assertEquals(null, vm.uiState.value.createdConversationId)
+            vm.setKind(ChatKind.MLS)
+            assertEquals(
+                did,
+                vm.uiState.value.selectedParticipants
+                    .single()
+                    .did,
+            )
+            vm.removeParticipant(did)
+            vm.preselectRecipient(did)
+            assertTrue(
+                vm.uiState.value.selectedParticipants
+                    .isEmpty(),
+            )
+        }
 
     @Test
     fun `setKind switches between MLS and Bluesky mode`() {

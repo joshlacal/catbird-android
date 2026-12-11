@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -30,19 +31,37 @@ import javax.inject.Singleton
 
 enum class PrefCategory(
     val hasInclude: Boolean,
-    val allowDisableInApp: Boolean,
 ) {
-    LIKE(true, true),
-    FOLLOW(true, true),
-    REPLY(true, true),
-    MENTION(true, true),
-    QUOTE(true, true),
-    REPOST(true, true),
-    LIKE_VIA_REPOST(true, true),
-    REPOST_VIA_REPOST(true, true),
-    SUBSCRIBED_POST(false, true),
-    EVERYTHING_ELSE(false, false), // starterpackJoined + verified + unverified
+    LIKE(true),
+    FOLLOW(true),
+    REPLY(true),
+    MENTION(true),
+    QUOTE(true),
+    REPOST(true),
+    LIKE_VIA_REPOST(true),
+    REPOST_VIA_REPOST(true),
+    SUBSCRIBED_POST(false),
+    STARTER_PACK_JOINED(false),
+    VERIFIED(false),
+    UNVERIFIED(false),
 }
+
+internal fun NotificationReason.preferenceCategory(): PrefCategory? =
+    when (this) {
+        NotificationReason.LIKE -> PrefCategory.LIKE
+        NotificationReason.REPOST -> PrefCategory.REPOST
+        NotificationReason.FOLLOW -> PrefCategory.FOLLOW
+        NotificationReason.MENTION -> PrefCategory.MENTION
+        NotificationReason.REPLY -> PrefCategory.REPLY
+        NotificationReason.QUOTE -> PrefCategory.QUOTE
+        NotificationReason.LIKE_VIA_REPOST -> PrefCategory.LIKE_VIA_REPOST
+        NotificationReason.REPOST_VIA_REPOST -> PrefCategory.REPOST_VIA_REPOST
+        NotificationReason.SUBSCRIBED_POST -> PrefCategory.SUBSCRIBED_POST
+        NotificationReason.STARTERPACK_JOINED -> PrefCategory.STARTER_PACK_JOINED
+        NotificationReason.VERIFIED -> PrefCategory.VERIFIED
+        NotificationReason.UNVERIFIED -> PrefCategory.UNVERIFIED
+        NotificationReason.UNKNOWN -> null
+    }
 
 @Serializable
 data class NotificationPref(
@@ -98,9 +117,9 @@ class NotificationPrefsRepositoryImpl
 
         init {
             scope.launch {
-                accountManager.currentDid.collect { did ->
+                accountManager.currentDid.collectLatest { did ->
                     if (did != null) {
-                        loadFromDiskCache(did)
+                        _preferences.value = loadFromDiskCache(did)
                         _isPriorityEnabled.value = prefsForDid(did).getBoolean("priority_enabled", false)
                         refresh()
                     } else {
@@ -130,6 +149,7 @@ class NotificationPrefsRepositoryImpl
 
         override suspend fun refresh(): Result<Unit> =
             runCatching {
+                val did = accountManager.currentDid.value ?: return@runCatching
                 val response =
                     atProtoClient.app.bsky.notification
                         .getPreferences(AppBskyNotificationGetPreferencesParameters())
@@ -138,8 +158,8 @@ class NotificationPrefsRepositoryImpl
                         ?: throw IllegalStateException("Failed to get notification preferences (HTTP ${response.responseCode})")
 
                 val map = mapFromDefs(data.preferences)
-                _preferences.value = map
-                accountManager.currentDid.value?.let { did ->
+                if (accountManager.currentDid.value == did) {
+                    _preferences.value = map
                     saveToDiskCache(did, map)
                 }
                 Unit
@@ -197,14 +217,12 @@ class NotificationPrefsRepositoryImpl
                             AppBskyNotificationPutPreferencesV2Input(
                                 subscribedPost = pref.toSimpleDef(),
                             )
-                        PrefCategory.EVERYTHING_ELSE -> {
-                            val simple = pref.toSimpleDef()
-                            AppBskyNotificationPutPreferencesV2Input(
-                                starterpackJoined = simple,
-                                verified = simple,
-                                unverified = simple,
-                            )
-                        }
+                        PrefCategory.STARTER_PACK_JOINED ->
+                            AppBskyNotificationPutPreferencesV2Input(starterpackJoined = pref.toSimpleDef())
+                        PrefCategory.VERIFIED ->
+                            AppBskyNotificationPutPreferencesV2Input(verified = pref.toSimpleDef())
+                        PrefCategory.UNVERIFIED ->
+                            AppBskyNotificationPutPreferencesV2Input(unverified = pref.toSimpleDef())
                     }
 
                 val response =
@@ -213,7 +231,7 @@ class NotificationPrefsRepositoryImpl
                 if (response.responseCode !in 200..299) {
                     throw IllegalStateException("Failed to update notification preferences (HTTP ${response.responseCode})")
                 }
-                response.data?.preferences?.let {
+                response.data?.preferences?.takeIf { accountManager.currentDid.value == did }?.let {
                     val updatedMap = mapFromDefs(it)
                     _preferences.value = updatedMap
                     if (did != null) {
@@ -223,6 +241,7 @@ class NotificationPrefsRepositoryImpl
                 Unit
             }.onFailure { err ->
                 Timber.e(err, "Failed to put notification preferences, rolling back")
+                if (accountManager.currentDid.value != did) return@onFailure
                 _preferences.value = previous
                 if (did != null && previous != null) {
                     saveToDiskCache(did, previous)
@@ -232,24 +251,7 @@ class NotificationPrefsRepositoryImpl
         }
 
         override suspend fun isPushEnabled(reason: NotificationReason): Boolean {
-            val category =
-                when (reason) {
-                    NotificationReason.LIKE -> PrefCategory.LIKE
-                    NotificationReason.REPOST -> PrefCategory.REPOST
-                    NotificationReason.FOLLOW -> PrefCategory.FOLLOW
-                    NotificationReason.MENTION -> PrefCategory.MENTION
-                    NotificationReason.REPLY -> PrefCategory.REPLY
-                    NotificationReason.QUOTE -> PrefCategory.QUOTE
-                    NotificationReason.LIKE_VIA_REPOST -> PrefCategory.LIKE_VIA_REPOST
-                    NotificationReason.REPOST_VIA_REPOST -> PrefCategory.REPOST_VIA_REPOST
-                    NotificationReason.SUBSCRIBED_POST -> PrefCategory.SUBSCRIBED_POST
-                    NotificationReason.STARTERPACK_JOINED,
-                    NotificationReason.VERIFIED,
-                    NotificationReason.UNVERIFIED,
-                    -> PrefCategory.EVERYTHING_ELSE
-                    NotificationReason.UNKNOWN -> return true
-                }
-
+            val category = reason.preferenceCategory() ?: return true
             val current = _preferences.value
             if (current != null) {
                 return current[category]?.push ?: true
@@ -277,7 +279,9 @@ class NotificationPrefsRepositoryImpl
                 PrefCategory.LIKE_VIA_REPOST to defs.likeViaRepost.toDomain(),
                 PrefCategory.REPOST_VIA_REPOST to defs.repostViaRepost.toDomain(),
                 PrefCategory.SUBSCRIBED_POST to defs.subscribedPost.toDomain(),
-                PrefCategory.EVERYTHING_ELSE to defs.starterpackJoined.toDomain(),
+                PrefCategory.STARTER_PACK_JOINED to defs.starterpackJoined.toDomain(),
+                PrefCategory.VERIFIED to defs.verified.toDomain(),
+                PrefCategory.UNVERIFIED to defs.unverified.toDomain(),
             )
         }
 
@@ -327,16 +331,17 @@ class NotificationPrefsRepositoryImpl
             val raw = prefsForDid(did).getString("prefs_json", null) ?: return null
             return try {
                 val strMap = json.decodeFromString<Map<String, NotificationPref>>(raw)
-                val map =
-                    strMap
-                        .mapNotNull { (k, v) ->
-                            val cat = runCatching { PrefCategory.valueOf(k) }.getOrNull() ?: return@mapNotNull null
-                            cat to v
-                        }.toMap()
-                if (_preferences.value == null) {
-                    _preferences.value = map
+                buildMap {
+                    // Before these channels were editable separately, all three shared this cache key.
+                    strMap["EVERYTHING_ELSE"]?.let { legacy ->
+                        put(PrefCategory.STARTER_PACK_JOINED, legacy)
+                        put(PrefCategory.VERIFIED, legacy)
+                        put(PrefCategory.UNVERIFIED, legacy)
+                    }
+                    for (category in PrefCategory.entries) {
+                        strMap[category.name]?.let { put(category, it) }
+                    }
                 }
-                map
             } catch (e: Exception) {
                 Timber.w(e, "Failed to parse notification prefs from disk")
                 null

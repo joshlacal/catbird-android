@@ -1,0 +1,8 @@
+<resources>
+    <string name="secure_photo_description">Image attachment</string>
+    <string name="secure_photo_unavailable">Photo unavailable</string>
+    <string name="secure_photo_retry">Retry photo</string>
+    <string name="secure_photo_zoom">Zoom in</string>
+    <string name="secure_photo_reset">Reset zoom</string>
+    <string name="secure_photo_close">Close photo</string>
+</resources>

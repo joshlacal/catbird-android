@@ -1090,6 +1090,7 @@ class AuthRepository(
             val currentDid =
                 try {
                     selectionMutex.withLock {
+                        accountManager.refresh()
                         val did =
                             gatewaySessionStore.getCurrentDid()
                                 ?: sessionManager.getGatewaySession()?.did?.takeIf { it.isNotEmpty() }

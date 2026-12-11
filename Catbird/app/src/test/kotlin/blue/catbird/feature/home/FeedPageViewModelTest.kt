@@ -10,6 +10,7 @@ import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.feature.smartfilters.SmartFilterStore
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.util.MainDispatcherRule
 import io.mockk.coEvery
@@ -37,6 +38,7 @@ class FeedPageViewModelTest {
     private val feedbackManager = mockk<FeedFeedbackManager>(relaxed = true)
     private val postInteractionService = mockk<PostInteractionService>(relaxed = true)
     private val prefsRepo = mockk<PreferencesRepository>(relaxed = true)
+    private val smartFilters = mockk<SmartFilterStore>(relaxed = true)
 
     @Test
     fun `poll triggers hasNew when pager reports new posts`() =
@@ -54,6 +56,7 @@ class FeedPageViewModelTest {
                     feedbackManager = feedbackManager,
                     postInteractionService = postInteractionService,
                     preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
                 )
 
             vm.initDescriptor(FeedDescriptor.Following)
@@ -111,6 +114,7 @@ class FeedPageViewModelTest {
                     feedbackManager = feedbackManager,
                     postInteractionService = postInteractionService,
                     preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
                 )
             vm.initDescriptor(FeedDescriptor.Following)
 
@@ -144,6 +148,7 @@ class FeedPageViewModelTest {
                     feedbackManager = feedbackManager,
                     postInteractionService = postInteractionService,
                     preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
                 )
             vm.initDescriptor(FeedDescriptor.Following)
 
@@ -176,6 +181,7 @@ class FeedPageViewModelTest {
                     feedbackManager = feedbackManager,
                     postInteractionService = postInteractionService,
                     preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
                 )
 
             val post = samplePost()

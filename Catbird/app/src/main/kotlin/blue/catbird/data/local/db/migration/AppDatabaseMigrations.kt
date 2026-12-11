@@ -61,4 +61,27 @@ object AppDatabaseMigrations {
                 db.execSQL("ALTER TABLE cached_posts ADD COLUMN facetsJson TEXT DEFAULT NULL")
             }
         }
+
+    val MIGRATION_7_8 =
+        object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_posts ADD COLUMN createdAt TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE cached_posts ADD COLUMN viewerReplyDisabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE cached_posts ADD COLUMN viewerEmbeddingDisabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS saved_searches (
+                        ownerDid TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        query TEXT NOT NULL,
+                        filters TEXT NOT NULL,
+                        tab TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        lastUsed INTEGER NOT NULL,
+                        PRIMARY KEY(ownerDid, name)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
 }

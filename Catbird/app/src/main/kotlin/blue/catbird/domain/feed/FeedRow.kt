@@ -13,6 +13,17 @@ sealed interface FeedRow {
         val cardData: PostCardData? = null,
     ) : FeedRow
 
+    data class CollapsedByFilter(
+        val sliceKey: String,
+        val rule: SmartFilterRule,
+    ) : FeedRow {
+        override val key: String = "smart-filter-${rule.id}-$sliceKey"
+    }
+
+    data object AllFiltered : FeedRow {
+        override val key: String = "smart-filters-empty"
+    }
+
     data class ViewFullThread(
         val uri: String,
         override val key: String,

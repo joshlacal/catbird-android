@@ -15,3 +15,14 @@ data class RecentProfileEntity(
     val did: String,
     val updatedAt: Long,
 )
+
+@Entity(tableName = "saved_searches", primaryKeys = ["ownerDid", "name"])
+data class SavedSearchEntity(
+    val ownerDid: String,
+    val name: String,
+    val query: String,
+    val filters: String,
+    val tab: String,
+    val createdAt: Long,
+    val lastUsed: Long,
+)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,42 +23,90 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
-import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.PostCard
-import blue.catbird.ui.components.PostCardData
 import blue.catbird.ui.components.StarterPackCard
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.first
+
+@Composable
+private fun SearchPageEffect(
+    listState: LazyListState,
+    page: TabPage<*>,
+    onLoadMore: () -> Unit,
+) {
+    val loadMore by rememberUpdatedState(onLoadMore)
+    val ready = page.hasMore && !page.isLoading && !page.isLoadingMore && page.error == null
+    LaunchedEffect(listState, page.cursor, ready) {
+        if (!ready || page.cursor == null) return@LaunchedEffect
+        // Moderation can filter out a whole page while the service still has more results.
+        if (page.items.isNotEmpty()) {
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                val last = layout.visibleItemsInfo.lastOrNull()
+                last != null && last.index >= layout.totalItemsCount - 4
+            }.first { it }
+        }
+        loadMore()
+    }
+}
+
+private fun LazyListScope.searchPageFooter(
+    page: TabPage<*>,
+    onLoadMore: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    if (page.isLoadingMore || page.error != null) {
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (page.isLoadingMore) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                } else {
+                    Text(
+                        text = page.error.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Button(onClick = if (page.failedCursor != null) onLoadMore else onRefresh) {
+                        Text("Retry")
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,17 +128,7 @@ fun PostResultsList(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
 ) {
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            lastVisible >= total - 4
-        }.collect { nearEnd ->
-            if (nearEnd && page.hasMore && !page.isLoadingMore && !page.isLoading) {
-                onLoadMore()
-            }
-        }
-    }
+    SearchPageEffect(listState, page, onLoadMore)
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -103,9 +142,9 @@ fun PostResultsList(
                 }
             }
             page.error != null && page.items.isEmpty() -> {
-                SearchErrorState(error = page.error, onRetry = onRefresh)
+                SearchErrorState(error = page.error, onRetry = if (page.failedCursor != null) onLoadMore else onRefresh)
             }
-            page.items.isEmpty() && page.isFetched -> {
+            page.items.isEmpty() && page.isFetched && !page.hasMore -> {
                 SearchEmptyState(query = query, hasFilters = hasFilters)
             }
             else -> {
@@ -128,38 +167,7 @@ fun PostResultsList(
                         )
                     }
 
-                    if (page.isLoadingMore) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            }
-                        }
-                    } else if (page.error != null) {
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "Failed to load more posts.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Button(onClick = onLoadMore) {
-                                    Text("Retry")
-                                }
-                            }
-                        }
-                    }
+                    searchPageFooter(page, onLoadMore, onRefresh)
                 }
             }
         }
@@ -180,17 +188,7 @@ fun PeopleResultsList(
 ) {
     val listState = rememberLazyListState()
 
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            lastVisible >= total - 4
-        }.collect { nearEnd ->
-            if (nearEnd && page.hasMore && !page.isLoadingMore && !page.isLoading) {
-                onLoadMore()
-            }
-        }
-    }
+    SearchPageEffect(listState, page, onLoadMore)
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -204,9 +202,9 @@ fun PeopleResultsList(
                 }
             }
             page.error != null && page.items.isEmpty() -> {
-                SearchErrorState(error = page.error, onRetry = onRefresh)
+                SearchErrorState(error = page.error, onRetry = if (page.failedCursor != null) onLoadMore else onRefresh)
             }
-            page.items.isEmpty() && page.isFetched -> {
+            page.items.isEmpty() && page.isFetched && !page.hasMore -> {
                 SearchEmptyState(query = query, hasFilters = false)
             }
             else -> {
@@ -226,18 +224,7 @@ fun PeopleResultsList(
                         )
                     }
 
-                    if (page.isLoadingMore) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            }
-                        }
-                    }
+                    searchPageFooter(page, onLoadMore, onRefresh)
                 }
             }
         }
@@ -251,10 +238,11 @@ private fun PersonRowItem(
     onFollowClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AvatarImage(
@@ -321,17 +309,7 @@ fun FeedResultsList(
 ) {
     val listState = rememberLazyListState()
 
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            lastVisible >= total - 4
-        }.collect { nearEnd ->
-            if (nearEnd && page.hasMore && !page.isLoadingMore && !page.isLoading) {
-                onLoadMore()
-            }
-        }
-    }
+    SearchPageEffect(listState, page, onLoadMore)
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -345,9 +323,9 @@ fun FeedResultsList(
                 }
             }
             page.error != null && page.items.isEmpty() -> {
-                SearchErrorState(error = page.error, onRetry = onRefresh)
+                SearchErrorState(error = page.error, onRetry = if (page.failedCursor != null) onLoadMore else onRefresh)
             }
-            page.items.isEmpty() && page.isFetched -> {
+            page.items.isEmpty() && page.isFetched && !page.hasMore -> {
                 SearchEmptyState(query = query, hasFilters = false)
             }
             else -> {
@@ -366,18 +344,7 @@ fun FeedResultsList(
                         )
                     }
 
-                    if (page.isLoadingMore) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            }
-                        }
-                    }
+                    searchPageFooter(page, onLoadMore, onRefresh)
                 }
             }
         }
@@ -390,10 +357,11 @@ fun FeedRowItem(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(16.dp),
         verticalAlignment = Alignment.Top,
     ) {
         if (!feed.avatarUrl.isNullOrBlank()) {
@@ -401,9 +369,10 @@ fun FeedRowItem(
                 model = feed.avatarUrl,
                 contentDescription = feed.displayName,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp)),
+                modifier =
+                    Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp)),
             )
         } else {
             Surface(
@@ -496,17 +465,7 @@ fun StarterPackResultsList(
 ) {
     val listState = rememberLazyListState()
 
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val total = listState.layoutInfo.totalItemsCount
-            lastVisible >= total - 4
-        }.collect { nearEnd ->
-            if (nearEnd && page.hasMore && !page.isLoadingMore && !page.isLoading) {
-                onLoadMore()
-            }
-        }
-    }
+    SearchPageEffect(listState, page, onLoadMore)
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -520,9 +479,9 @@ fun StarterPackResultsList(
                 }
             }
             page.error != null && page.items.isEmpty() -> {
-                SearchErrorState(error = page.error, onRetry = onRefresh)
+                SearchErrorState(error = page.error, onRetry = if (page.failedCursor != null) onLoadMore else onRefresh)
             }
-            page.items.isEmpty() && page.isFetched -> {
+            page.items.isEmpty() && page.isFetched && !page.hasMore -> {
                 SearchEmptyState(query = query, hasFilters = false)
             }
             else -> {
@@ -539,18 +498,7 @@ fun StarterPackResultsList(
                         )
                     }
 
-                    if (page.isLoadingMore) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            }
-                        }
-                    }
+                    searchPageFooter(page, onLoadMore, onRefresh)
                 }
             }
         }
@@ -564,13 +512,14 @@ fun SearchEmptyState(
     modifier: Modifier = Modifier,
 ) {
     CatbirdEmptyState(
-        title = if (hasFilters) {
-            "No results found for “$query” with advanced search filters applied."
-        } else if (query.isNotBlank()) {
-            "No results found for “$query”."
-        } else {
-            "No results found."
-        },
+        title =
+            if (hasFilters) {
+                "No results found for “$query” with advanced search filters applied."
+            } else if (query.isNotBlank()) {
+                "No results found for “$query”."
+            } else {
+                "No results found."
+            },
         message = "Try a different search term or remove some filters.",
         modifier = modifier.fillMaxSize(),
     )

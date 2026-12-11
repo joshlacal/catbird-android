@@ -8,8 +8,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import java.io.ByteArrayOutputStream
 
@@ -26,7 +24,6 @@ import java.io.ByteArrayOutputStream
  * `cid` is a base32 CIDv1 string that must be encoded as a tag-42 link.
  */
 object DagCbor {
-
     private const val TAG_CID = 42L
 
     private object Major {
@@ -46,7 +43,10 @@ object DagCbor {
         return out.toByteArray()
     }
 
-    private fun write(out: ByteArrayOutputStream, element: JsonElement) {
+    private fun write(
+        out: ByteArrayOutputStream,
+        element: JsonElement,
+    ) {
         when (element) {
             is JsonPrimitive -> writePrimitive(out, element)
             is JsonArray -> {
@@ -57,7 +57,10 @@ object DagCbor {
         }
     }
 
-    private fun writePrimitive(out: ByteArrayOutputStream, p: JsonPrimitive) {
+    private fun writePrimitive(
+        out: ByteArrayOutputStream,
+        p: JsonPrimitive,
+    ) {
         val bool = p.booleanOrNull
         if (bool != null) {
             out.write(if (bool) 0xF5 else 0xF4)
@@ -86,11 +89,15 @@ object DagCbor {
         }
     }
 
-    private fun writeObject(out: ByteArrayOutputStream, obj: JsonObject) {
+    private fun writeObject(
+        out: ByteArrayOutputStream,
+        obj: JsonObject,
+    ) {
         // Canonical key order: by encoded byte-string length, then bytewise.
-        val entries = obj.toList().sortedWith(
-            compareBy({ it.first.toByteArray(Charsets.UTF_8).size }, { it.first })
-        )
+        val entries =
+            obj.toList().sortedWith(
+                compareBy({ it.first.toByteArray(Charsets.UTF_8).size }, { it.first }),
+            )
         writeHead(out, Major.MAP, entries.size.toLong())
         for ((k, v) in entries) {
             writeText(out, k)
@@ -98,11 +105,18 @@ object DagCbor {
         }
     }
 
-    private fun writeUnsigned(out: ByteArrayOutputStream, value: Long) {
+    private fun writeUnsigned(
+        out: ByteArrayOutputStream,
+        value: Long,
+    ) {
         writeHead(out, Major.UINT, value)
     }
 
-    private fun writeHead(out: ByteArrayOutputStream, major: Int, value: Long) {
+    private fun writeHead(
+        out: ByteArrayOutputStream,
+        major: Int,
+        value: Long,
+    ) {
         when {
             value < 24 -> out.write(major or value.toInt())
             value <= 0xFF -> {
@@ -130,20 +144,30 @@ object DagCbor {
         }
     }
 
-    private fun writeByteString(out: ByteArrayOutputStream, bytes: ByteArray) {
+    private fun writeByteString(
+        out: ByteArrayOutputStream,
+        bytes: ByteArray,
+    ) {
         writeHead(out, Major.BYTE, bytes.size.toLong())
         out.write(bytes)
     }
 
-    private fun writeText(out: ByteArrayOutputStream, text: String) {
+    private fun writeText(
+        out: ByteArrayOutputStream,
+        text: String,
+    ) {
         val bytes = text.toByteArray(Charsets.UTF_8)
         writeHead(out, Major.TEXT, bytes.size.toLong())
         out.write(bytes)
     }
 
-    /** Detect a CIDv1 base32 string (starts with 'b' followed by base32 multihash). */
-    private fun isCidString(s: String): Boolean =
-        s.length > 1 && s[0] == 'b' && s.all { it in CID_BASE32_ALPHABET }
+    /** Detect a CIDv1 base32 string (starts with 'b' followed by valid CIDv1 header + multihash). */
+    private fun isCidString(s: String): Boolean {
+        if (s.length < 50 || s[0] != 'b' || !s.all { it in CID_BASE32_ALPHABET }) return false
+        val data = base32Decode(s.substring(1))
+        val hashLen = if (data.size >= 6 && data[0] == 0x01.toByte()) data[3].toInt() and 0xFF else 0
+        return hashLen > 0 && data.size == 4 + hashLen
+    }
 
     /**
      * Decode a CIDv1 base32 string into its raw multihash bytes (the payload a

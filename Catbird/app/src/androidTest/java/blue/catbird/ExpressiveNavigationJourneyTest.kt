@@ -1,7 +1,7 @@
 package blue.catbird
 
-import androidx.activity.compose.setContent
 import android.graphics.Bitmap
+import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
@@ -29,16 +29,19 @@ import blue.catbird.data.auth.AuthState
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.CatbirdScaffold
 import blue.catbird.ui.video.pip.LocalVideoPipManager
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /** Pass `-e expressiveScreenshots true` to save the Android-rendered Compose surface. */
-internal fun captureExpressiveScreen(name: String, surface: SemanticsNodeInteraction) {
+internal fun captureExpressiveScreen(
+    name: String,
+    surface: SemanticsNodeInteraction,
+) {
     val arguments = InstrumentationRegistry.getArguments()
     if (arguments.getString("expressiveScreenshots") != "true") return
     val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -46,6 +49,7 @@ internal fun captureExpressiveScreen(name: String, surface: SemanticsNodeInterac
     require(run.all { it.isLetterOrDigit() || it == '-' })
     val directory = File(File(instrumentation.targetContext.cacheDir, "expressive"), run)
     assertTrue(directory.isDirectory || directory.mkdirs())
+    captureTouchTargets(surface, File(directory, "$name.tsv"))
     val output = File(directory, "$name.png")
     val image = surface.captureToImage().asAndroidBitmap()
     output.outputStream().use { stream ->
@@ -133,9 +137,10 @@ class ExpressiveNavigationJourneyTest {
     @Test
     fun settingsOpensAppearanceControls() {
         openSettings()
-        val categoryList = awaitNode(
-            hasScrollToIndexAction() and hasAnyDescendant(hasText("Privacy and security"))
-        )
+        val categoryList =
+            awaitNode(
+                hasScrollToIndexAction() and hasAnyDescendant(hasText("Privacy and security")),
+            )
         categoryList.performScrollToNode(hasText("Appearance"))
         awaitNode(hasText("Appearance")).performClick()
         awaitNode(hasText("Light")).assertIsDisplayed()
@@ -158,9 +163,10 @@ class ExpressiveNavigationJourneyTest {
 
     private fun captureExpressiveScreen(name: String) = captureExpressiveScreen(name, compose.onRoot())
 
-    private fun awaitNode(matcher: SemanticsMatcher) = compose.onNode(matcher).also {
-        compose.waitUntil(15_000) {
-            compose.onAllNodes(matcher).fetchSemanticsNodes().size == 1
+    private fun awaitNode(matcher: SemanticsMatcher) =
+        compose.onNode(matcher).also {
+            compose.waitUntil(15_000) {
+                compose.onAllNodes(matcher).fetchSemanticsNodes().size == 1
+            }
         }
-    }
 }

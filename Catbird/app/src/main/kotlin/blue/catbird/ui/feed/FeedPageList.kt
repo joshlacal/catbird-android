@@ -5,21 +5,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CompassCalibration
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -35,6 +34,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,18 +44,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.minimumInteractiveComponentSize
 import blue.catbird.data.feed.FeedPageState
 import blue.catbird.domain.feed.FeedDescriptor
-import androidx.compose.foundation.layout.PaddingValues
 import blue.catbird.domain.feed.FeedError
 import blue.catbird.domain.feed.FeedRow
 import blue.catbird.domain.feed.InterstitialKind
@@ -92,6 +87,7 @@ fun FeedPageList(
     interstitial: @Composable (InterstitialKind) -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
     modifier: Modifier = Modifier,
+    onRevealFilter: (FeedRow.CollapsedByFilter) -> Unit = {},
 ) {
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
     val currentOnItemVisible by rememberUpdatedState(onItemVisible)
@@ -110,7 +106,10 @@ fun FeedPageList(
     LaunchedEffect(listState) {
         snapshotFlow {
             val total = listState.layoutInfo.totalItemsCount
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val last =
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             total > 0 && last >= total - 4
         }.distinctUntilChanged().collect { isNearBottom ->
             if (isNearBottom && currentState.hasMore && !currentState.isLoadingMore && !currentState.loadMoreError) {
@@ -167,9 +166,10 @@ fun FeedPageList(
                 LazyColumn(
                     state = listState,
                     contentPadding = contentPadding,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("feed_list"),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .testTag("feed_list"),
                 ) {
                     items(
                         items = state.rows,
@@ -194,13 +194,37 @@ fun FeedPageList(
                                 )
                             }
 
+                            is FeedRow.CollapsedByFilter -> {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    Text("Collapsed by Smart Filters", style = MaterialTheme.typography.titleSmall)
+                                    Text(row.rule.kindLabel, style = MaterialTheme.typography.bodyMedium)
+                                    TextButton(
+                                        onClick = { onRevealFilter(row) },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    ) { Text("Show post") }
+                                }
+                                HorizontalDivider()
+                            }
+
+                            FeedRow.AllFiltered -> {
+                                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                    Text("Smart Filters hid these posts.", style = MaterialTheme.typography.bodyLarge)
+                                    if (state.hasMore && !state.isLoadingMore && !state.loadMoreError) {
+                                        TextButton(
+                                            onClick = onLoadMore,
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) { Text("Load older posts") }
+                                    }
+                                }
+                            }
+
                             is FeedRow.ViewFullThread -> {
                                 Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .semantics { role = Role.Button }
-                                        .clickable { onViewFullThread(row.uri) },
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable(role = Role.Button) { onViewFullThread(row.uri) }
+                                            .minimumInteractiveComponentSize(),
                                     color = MaterialTheme.colorScheme.surface,
                                 ) {
                                     Row(
@@ -250,17 +274,18 @@ fun FeedPageList(
 
                             is FeedRow.LoadMoreError -> {
                                 Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .semantics { role = Role.Button }
-                                        .clickable { onRetryLoadMore() },
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable(role = Role.Button) { onRetryLoadMore() }
+                                            .minimumInteractiveComponentSize(),
                                     color = MaterialTheme.colorScheme.errorContainer,
                                 ) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -283,9 +308,10 @@ fun FeedPageList(
 
                             is FeedRow.ShutdownNotice -> {
                                 Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                                 ) {
                                     Row(
@@ -316,9 +342,10 @@ fun FeedPageList(
                     if (state.isLoadingMore) {
                         item(key = "footer-loading-more", contentType = "footer_loading") {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -343,9 +370,10 @@ fun DiscoverFallbackHeader(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -375,9 +403,10 @@ fun FollowingEndOfFeed(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(32.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -406,9 +435,10 @@ private fun FeedEmptyDisplay(
     onDiscoverClick: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(32.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -423,11 +453,12 @@ private fun FeedEmptyDisplay(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (descriptor is FeedDescriptor.Following) {
-                    "Follow interesting people and feeds to see posts here."
-                } else {
-                    "No posts have been published to this feed yet."
-                },
+                text =
+                    if (descriptor is FeedDescriptor.Following) {
+                        "Follow interesting people and feeds to see posts here."
+                    } else {
+                        "No posts have been published to this feed yet."
+                    },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -450,9 +481,10 @@ private fun FeedErrorDisplay(
     onAuthorClick: (String) -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(32.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -496,15 +528,18 @@ private fun FeedErrorDisplay(
     }
 }
 
-private fun feedRowContentType(row: FeedRow): String = when (row) {
-    is FeedRow.Slice -> "feed_slice"
-    is FeedRow.ViewFullThread -> "view_full_thread"
-    is FeedRow.FallbackMarker -> "fallback_marker"
-    is FeedRow.ShowLessFollowup -> "show_less_followup"
-    is FeedRow.LoadMoreError -> "load_more_error"
-    is FeedRow.ShutdownNotice -> "shutdown_notice"
-    is FeedRow.InterstitialSlot -> "interstitial_${row.kind.name}"
-}
+private fun feedRowContentType(row: FeedRow): String =
+    when (row) {
+        is FeedRow.CollapsedByFilter -> "smart_filter_disclosure"
+        FeedRow.AllFiltered -> "all_filtered"
+        is FeedRow.Slice -> "feed_slice"
+        is FeedRow.ViewFullThread -> "view_full_thread"
+        is FeedRow.FallbackMarker -> "fallback_marker"
+        is FeedRow.ShowLessFollowup -> "show_less_followup"
+        is FeedRow.LoadMoreError -> "load_more_error"
+        is FeedRow.ShutdownNotice -> "shutdown_notice"
+        is FeedRow.InterstitialSlot -> "interstitial_${row.kind.name}"
+    }
 
 @Composable
 private fun FeedSliceRowItem(
@@ -574,11 +609,12 @@ private fun FeedSliceRowItem(
         if (!isBottom && isConnected) {
             // Thread connector indicator between items
             Box(
-                modifier = Modifier
-                    .padding(start = 36.dp)
-                    .width(2.dp)
-                    .height(8.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant),
+                modifier =
+                    Modifier
+                        .padding(start = 36.dp)
+                        .width(2.dp)
+                        .height(8.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant),
             )
         } else {
             HorizontalDivider(
@@ -588,4 +624,3 @@ private fun FeedSliceRowItem(
         }
     }
 }
-

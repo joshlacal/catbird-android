@@ -20,7 +20,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -84,8 +84,7 @@ class VideoFeedViewModel
             pager = p
 
             viewModelScope.launch {
-                p.state.collectLatest { pageState ->
-                    val hiddenDids = profileShadowManager.filteredAuthorDids.value
+                combine(p.state, profileShadowManager.filteredAuthorDids, ::Pair).collect { (pageState, hiddenDids) ->
                     val videoItems = mutableListOf<VideoFeedItem>()
 
                     for (slice in pageState.slices) {
@@ -93,8 +92,12 @@ class VideoFeedViewModel
                         if (post.author.did in hiddenDids) continue
 
                         val videoEmbed =
-                            post.embed as? FeedEmbed.Video
-                                ?: (post.embed as? FeedEmbed.RecordWithMedia)?.media as? FeedEmbed.Video
+                            when (val embed = post.embed) {
+                                is FeedEmbed.Video -> embed
+                                is FeedEmbed.RecordWithMedia -> embed.media as? FeedEmbed.Video
+                                is FeedEmbed.LinkedRecord -> embed.media as? FeedEmbed.Video
+                                else -> null
+                            }
                         if (videoEmbed != null) {
                             videoItems.add(
                                 VideoFeedItem(

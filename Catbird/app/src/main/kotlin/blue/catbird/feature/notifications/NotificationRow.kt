@@ -1,6 +1,8 @@
 package blue.catbird.feature.notifications
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,12 +27,14 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,24 +48,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import blue.catbird.theme.LocalCatbirdSemanticColors
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
-import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationType
+import blue.catbird.theme.LocalAccessibilityPreferences
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
-import blue.catbird.ui.components.PostCardData
 import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.ui.components.toPostCardData
 import java.time.Duration
@@ -83,15 +90,17 @@ fun NotificationFeedRow(
     when (item.type) {
         NotificationType.REPLY,
         NotificationType.MENTION,
-        NotificationType.QUOTE -> {
+        NotificationType.QUOTE,
+        -> {
             val post = item.subjectPost
             if (post != null) {
                 val cardData = remember(post) { post.toPostCardData() }
-                val unreadBackground = if (!item.primary.isRead) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
-                } else {
-                    Color.Transparent
-                }
+                val unreadBackground =
+                    if (!item.primary.isRead) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
+                    } else {
+                        Color.Transparent
+                    }
 
                 Box(modifier = modifier.background(unreadBackground)) {
                     PostCard(
@@ -119,7 +128,8 @@ fun NotificationFeedRow(
         NotificationType.UNVERIFIED,
         NotificationType.LIKE_VIA_REPOST,
         NotificationType.REPOST_VIA_REPOST,
-        NotificationType.SUBSCRIBED_POST -> {
+        NotificationType.SUBSCRIBED_POST,
+        -> {
             AggregatedNotificationRow(
                 item = item,
                 onClick = {
@@ -127,7 +137,8 @@ fun NotificationFeedRow(
                         NotificationType.POST_LIKE,
                         NotificationType.REPOST,
                         NotificationType.LIKE_VIA_REPOST,
-                        NotificationType.REPOST_VIA_REPOST -> {
+                        NotificationType.REPOST_VIA_REPOST,
+                        -> {
                             (item.subjectUri ?: item.subjectPost?.uri ?: item.primary.reasonSubject)?.let { onPostClick(it) }
                         }
                         NotificationType.FEEDGEN_LIKE -> {
@@ -136,7 +147,8 @@ fun NotificationFeedRow(
                         NotificationType.FOLLOW,
                         NotificationType.STARTERPACK_JOINED,
                         NotificationType.VERIFIED,
-                        NotificationType.UNVERIFIED -> {
+                        NotificationType.UNVERIFIED,
+                        -> {
                             onAuthorClick(item.primary.author.did)
                         }
                         NotificationType.SUBSCRIBED_POST -> {
@@ -164,20 +176,22 @@ private fun AggregatedNotificationRow(
 ) {
     var isExpanded by rememberSaveable(item.key) { mutableStateOf(false) }
 
-    val unreadBackground = if (!item.primary.isRead) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
-    } else {
-        Color.Transparent
-    }
+    val unreadBackground =
+        if (!item.primary.isRead) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
+        } else {
+            Color.Transparent
+        }
 
     val (icon, iconTint, badgeContainerColor) = getNotificationBadgeStyle(item.type)
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(unreadBackground)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(unreadBackground)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -185,9 +199,10 @@ private fun AggregatedNotificationRow(
         ) {
             // Expressive tonal squircle icon badge
             Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(badgeContainerColor, RoundedCornerShape(12.dp)),
+                modifier =
+                    Modifier
+                        .size(36.dp)
+                        .background(badgeContainerColor, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -202,60 +217,67 @@ private fun AggregatedNotificationRow(
 
             // Body column
             Column(modifier = Modifier.weight(1f)) {
-                // Avatar strip (tappable to expand)
+                val authors = item.authors
+                val group = authors.size > 1
+                val authorLabel =
+                    if (group) {
+                        if (isExpanded) "Hide ${authors.size} people" else "Show ${authors.size} people"
+                    } else {
+                        "View profile for ${item.primary.author.displayName ?: item.primary.author.handle}"
+                    }
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { isExpanded = !isExpanded },
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val displayAuthors = item.authors.take(5)
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy((-6).dp),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .clickable(role = Role.Button) {
+                                    if (group) isExpanded = !isExpanded else onAuthorClick(item.primary.author.did)
+                                }.semantics { contentDescription = authorLabel }
+                                .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        displayAuthors.forEach { author ->
-                            AvatarImage(
-                                avatarUrl = author.avatarUrl,
-                                displayName = author.displayName ?: author.handle,
-                                contentDescription = author.displayName ?: author.handle,
-                                size = 32.dp,
-                                modifier = Modifier
-                                    .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                                    .clip(CircleShape)
-                                    .clickable { onAuthorClick(author.did) },
-                            )
-                        }
-                    }
-
-                    if (item.authors.size > 5) {
-                        val extra = item.authors.size - 5
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 8.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.secondaryContainer,
-                                    CircleShape,
-                                )
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            modifier = Modifier.clearAndSetSemantics {},
+                            horizontalArrangement = Arrangement.spacedBy((-6).dp),
                         ) {
+                            authors.take(3).forEach { author ->
+                                AvatarImage(
+                                    avatarUrl = author.avatarUrl,
+                                    displayName = author.displayName ?: author.handle,
+                                    size = 32.dp,
+                                    modifier = Modifier.border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                                )
+                            }
+                        }
+                        if (authors.size > 3) {
                             Text(
-                                text = "+$extra",
+                                text = "+${authors.size - 3}",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                        }
+                        if (group) {
+                            Icon(
+                                imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.weight(1f))
 
                     if (!item.primary.isRead) {
                         Box(
-                            modifier = Modifier
-                                .padding(end = 6.dp)
-                                .size(8.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                            modifier =
+                                Modifier
+                                    .padding(end = 6.dp)
+                                    .size(8.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
                         )
                     }
 
@@ -268,21 +290,38 @@ private fun AggregatedNotificationRow(
 
                 // Expanded author list
                 AnimatedVisibility(
-                    visible = isExpanded,
-                    enter = expandVertically(),
-                    exit = shrinkVertically(),
+                    visible = group && isExpanded,
+                    enter =
+                        if (LocalAccessibilityPreferences.current.reduceMotion) {
+                            EnterTransition.None
+                        } else {
+                            expandVertically(
+                                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                            )
+                        },
+                    exit =
+                        if (LocalAccessibilityPreferences.current.reduceMotion) {
+                            ExitTransition.None
+                        } else {
+                            shrinkVertically(
+                                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                            )
+                        },
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 4.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 4.dp),
                     ) {
-                        item.authors.forEach { author ->
+                        authors.forEach { author ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onAuthorClick(author.did) }
-                                    .padding(vertical = 4.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button) { onAuthorClick(author.did) }
+                                        .heightIn(min = 48.dp)
+                                        .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 AvatarImage(
@@ -325,34 +364,39 @@ private fun AggregatedNotificationRow(
 
                 // Subject post preview if present (text or media/embed fallback)
                 item.subjectPost?.let { post ->
-                    val previewSnippet = post.text.takeIf { it.isNotBlank() }
-                        ?: when (val embed = post.embed) {
-                            is FeedEmbed.Images -> {
-                                val count = embed.images.size
-                                val label = if (count == 1) "Photo" else "$count photos"
-                                val firstAlt = embed.images.firstOrNull()?.alt?.takeIf { it.isNotBlank() }
-                                if (firstAlt != null) "📷 $label · $firstAlt" else "📷 $label"
-                            }
-                            is FeedEmbed.Video -> {
-                                val alt = embed.alt?.takeIf { it.isNotBlank() }
-                                if (alt != null) "🎬 Video · $alt" else "🎬 Video"
-                            }
-                            is FeedEmbed.External -> {
-                                "🔗 ${embed.link.title.ifBlank { embed.link.uri }}"
-                            }
-                            is FeedEmbed.Record -> {
-                                val quoteText = embed.post.text.takeIf { it.isNotBlank() }
-                                if (quoteText != null) {
-                                    "💬 @${embed.post.author.handle}: $quoteText"
-                                } else {
-                                    "💬 Quoted @${embed.post.author.handle}"
+                    val previewSnippet =
+                        post.text.takeIf { it.isNotBlank() }
+                            ?: when (val embed = post.embed) {
+                                is FeedEmbed.Images -> {
+                                    val count = embed.images.size
+                                    val label = if (count == 1) "Photo" else "$count photos"
+                                    val firstAlt =
+                                        embed.images
+                                            .firstOrNull()
+                                            ?.alt
+                                            ?.takeIf { it.isNotBlank() }
+                                    if (firstAlt != null) "📷 $label · $firstAlt" else "📷 $label"
                                 }
+                                is FeedEmbed.Video -> {
+                                    val alt = embed.alt?.takeIf { it.isNotBlank() }
+                                    if (alt != null) "🎬 Video · $alt" else "🎬 Video"
+                                }
+                                is FeedEmbed.External -> {
+                                    "🔗 ${embed.link.title.ifBlank { embed.link.uri }}"
+                                }
+                                is FeedEmbed.Record -> {
+                                    val quoteText = embed.post.text.takeIf { it.isNotBlank() }
+                                    if (quoteText != null) {
+                                        "💬 @${embed.post.author.handle}: $quoteText"
+                                    } else {
+                                        "💬 Quoted @${embed.post.author.handle}"
+                                    }
+                                }
+                                is FeedEmbed.RecordWithMedia -> {
+                                    "📷 Quoted @${embed.post.author.handle}"
+                                }
+                                else -> null
                             }
-                            is FeedEmbed.RecordWithMedia -> {
-                                "📷 Quoted @${embed.post.author.handle}"
-                            }
-                            else -> null
-                        }
                     if (!previewSnippet.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Surface(
@@ -388,10 +432,12 @@ private fun getNotificationBadgeStyle(type: NotificationType): Triple<ImageVecto
     val feedColor = semanticColors.feedBadge
     return when (type) {
         NotificationType.POST_LIKE,
-        NotificationType.LIKE_VIA_REPOST -> Triple(Icons.Filled.Favorite, likeColor, likeColor.copy(alpha = 0.14f))
+        NotificationType.LIKE_VIA_REPOST,
+        -> Triple(Icons.Filled.Favorite, likeColor, likeColor.copy(alpha = 0.14f))
         NotificationType.FEEDGEN_LIKE -> Triple(Icons.Filled.AutoAwesome, feedColor, feedColor.copy(alpha = 0.14f))
         NotificationType.REPOST,
-        NotificationType.REPOST_VIA_REPOST -> Triple(Icons.Filled.Repeat, repostColor, repostColor.copy(alpha = 0.14f))
+        NotificationType.REPOST_VIA_REPOST,
+        -> Triple(Icons.Filled.Repeat, repostColor, repostColor.copy(alpha = 0.14f))
         NotificationType.FOLLOW -> Triple(Icons.Filled.PersonAdd, primary, primaryBg)
         NotificationType.MENTION -> Triple(Icons.Filled.AlternateEmail, primary, primaryBg)
         NotificationType.REPLY -> Triple(Icons.Filled.ChatBubbleOutline, primary, primaryBg)
@@ -404,52 +450,53 @@ private fun getNotificationBadgeStyle(type: NotificationType): Triple<ImageVecto
     }
 }
 
-private fun buildHeadlineText(item: NotificationItem) = buildAnnotatedString {
-    val authors = item.authors
-    val firstAuthor = authors.firstOrNull()
-    val firstName = firstAuthor?.displayName ?: firstAuthor?.handle ?: "Someone"
+private fun buildHeadlineText(item: NotificationItem) =
+    buildAnnotatedString {
+        val authors = item.authors
+        val firstAuthor = authors.firstOrNull()
+        val firstName = firstAuthor?.displayName ?: firstAuthor?.handle ?: "Someone"
 
-    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-        append(firstName)
-    }
-
-    if (authors.size > 1) {
-        val extra = authors.size - 1
-        append(" and $extra other${if (extra > 1) "s" else ""}")
-    }
-
-    when (item.type) {
-        NotificationType.POST_LIKE -> append(" liked your post")
-        NotificationType.FEEDGEN_LIKE -> append(" liked your custom feed")
-        NotificationType.REPOST -> append(" reposted your post")
-        NotificationType.LIKE_VIA_REPOST -> append(" liked your repost")
-        NotificationType.REPOST_VIA_REPOST -> append(" reposted your repost")
-        NotificationType.FOLLOW -> {
-            if (item.isFollowBack) {
-                append(" followed you back")
-            } else if (item.subjectStarterPackName != null) {
-                append(" followed you via starter pack ${item.subjectStarterPackName}")
-            } else {
-                append(" followed you")
-            }
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+            append(firstName)
         }
-        NotificationType.STARTERPACK_JOINED -> {
-            val packName = item.subjectStarterPackName
-            if (packName != null) {
-                append(" signed up with your starter pack $packName")
-            } else {
-                append(" signed up with your starter pack")
-            }
+
+        if (authors.size > 1) {
+            val extra = authors.size - 1
+            append(" and $extra other${if (extra > 1) "s" else ""}")
         }
-        NotificationType.VERIFIED -> append(" verified you")
-        NotificationType.UNVERIFIED -> append(" removed verification")
-        NotificationType.SUBSCRIBED_POST -> append(" posted new updates")
-        NotificationType.REPLY -> append(" replied to your post")
-        NotificationType.MENTION -> append(" mentioned you")
-        NotificationType.QUOTE -> append(" quoted your post")
-        NotificationType.UNKNOWN -> append(" interacted with you")
+
+        when (item.type) {
+            NotificationType.POST_LIKE -> append(" liked your post")
+            NotificationType.FEEDGEN_LIKE -> append(" liked your custom feed")
+            NotificationType.REPOST -> append(" reposted your post")
+            NotificationType.LIKE_VIA_REPOST -> append(" liked your repost")
+            NotificationType.REPOST_VIA_REPOST -> append(" reposted your repost")
+            NotificationType.FOLLOW -> {
+                if (item.isFollowBack) {
+                    append(" followed you back")
+                } else if (item.subjectStarterPackName != null) {
+                    append(" followed you via starter pack ${item.subjectStarterPackName}")
+                } else {
+                    append(" followed you")
+                }
+            }
+            NotificationType.STARTERPACK_JOINED -> {
+                val packName = item.subjectStarterPackName
+                if (packName != null) {
+                    append(" signed up with your starter pack $packName")
+                } else {
+                    append(" signed up with your starter pack")
+                }
+            }
+            NotificationType.VERIFIED -> append(" verified you")
+            NotificationType.UNVERIFIED -> append(" removed verification")
+            NotificationType.SUBSCRIBED_POST -> append(" posted new updates")
+            NotificationType.REPLY -> append(" replied to your post")
+            NotificationType.MENTION -> append(" mentioned you")
+            NotificationType.QUOTE -> append(" quoted your post")
+            NotificationType.UNKNOWN -> append(" interacted with you")
+        }
     }
-}
 
 private fun formatRelativeTime(dateStr: String): String {
     return try {
