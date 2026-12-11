@@ -1,15 +1,18 @@
 package blue.catbird.theme
 
+import android.app.UiModeManager
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -201,6 +204,20 @@ private fun rememberSystemReduceMotion(context: Context): Boolean {
     return reduceMotion
 }
 
+@RequiresApi(34)
+@Composable
+private fun rememberSystemContrast(context: Context): Float {
+    val manager = remember(context) { context.getSystemService(UiModeManager::class.java) }
+    var contrast by remember(manager) { mutableStateOf(manager?.contrast ?: 0f) }
+    DisposableEffect(manager, context) {
+        val listener = UiModeManager.ContrastChangeListener { contrast = it }
+        manager?.addContrastChangeListener(context.mainExecutor, listener)
+        contrast = manager?.contrast ?: 0f
+        onDispose { manager?.removeContrastChangeListener(listener) }
+    }
+    return contrast
+}
+
 val LocalDarkThemeMode = staticCompositionLocalOf { DarkThemeMode.Dim }
 val LocalAccentColor = staticCompositionLocalOf { AccentColor.Catbird }
 val LocalAccessibilityPreferences = staticCompositionLocalOf { AccessibilityPreferences() }
@@ -250,6 +267,7 @@ private fun readableAccent(
     accent: Color,
     surface: Color,
     ink: Color,
+    minimum: Double = 4.5,
 ): Color {
     val background = surface.luminance()
 
@@ -257,13 +275,40 @@ private fun readableAccent(
         val foreground = color.luminance()
         return (maxOf(foreground, background) + 0.05f) / (minOf(foreground, background) + 0.05f)
     }
-    if (contrast(accent) >= 4.5f) return accent
+    if (contrast(accent) >= minimum) return accent
     // Ten tonal steps are sufficient here. This runs once per palette change.
     for (step in 1..9) {
         val candidate = lerp(accent, ink, step / 10f)
-        if (contrast(candidate) >= 4.5f) return candidate
+        if (contrast(candidate) >= minimum) return candidate
     }
     return ink
+}
+
+/** Increase foreground contrast while retaining the selected palette and surface tones. */
+internal fun ColorScheme.withSystemContrast(contrast: Float): ColorScheme {
+    if (contrast <= 0f) return this
+    val ink = legibleInk(surface)
+    val target = 4.5 + 2.5 * contrast
+
+    fun textColor(color: Color) = readableAccent(color, surface, ink, target)
+    val primaryFill = textColor(primary)
+    val secondaryFill = textColor(secondary)
+    val tertiaryFill = textColor(tertiary)
+    val errorFill = textColor(error)
+    return copy(
+        primary = primaryFill,
+        onPrimary = legibleInk(primaryFill),
+        secondary = secondaryFill,
+        onSecondary = legibleInk(secondaryFill),
+        tertiary = tertiaryFill,
+        onTertiary = legibleInk(tertiaryFill),
+        error = errorFill,
+        onError = legibleInk(errorFill),
+        onSurface = textColor(onSurface),
+        onSurfaceVariant = textColor(onSurfaceVariant),
+        outline = readableAccent(outline, surface, ink, 3.0 + contrast),
+        outlineVariant = readableAccent(outlineVariant, surface, ink, 3.0),
+    )
 }
 
 val CatbirdDarkScheme: ColorScheme =
@@ -458,7 +503,7 @@ fun CatbirdTheme(
         )
 
     val isTrueBlack = darkTheme && darkThemeMode == DarkThemeMode.TrueBlack
-    val colorScheme =
+    val baseColorScheme =
         when {
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 val base = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -489,23 +534,30 @@ fun CatbirdTheme(
             else -> CatbirdLightScheme.withAccent(accentColor, darkTheme = false)
         }
 
+    val systemContrast = if (Build.VERSION.SDK_INT >= 34) rememberSystemContrast(context) else 0f
+    val colorScheme = remember(baseColorScheme, systemContrast) { baseColorScheme.withSystemContrast(systemContrast) }
+
     val effectiveEditorial = useEditorialTypography || (uiPreferences?.fontFamily == AppFontFamily.THEME)
     val typography = if (effectiveEditorial) CatbirdEditorialTypography else SystemTypography
 
     val linkColor =
-        remember(colorScheme, accentColor, dynamicColor, darkTheme) {
+        remember(colorScheme, accentColor, dynamicColor, darkTheme, systemContrast) {
             val accent =
                 when {
                     dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> colorScheme.primary
                     darkTheme -> accentColor.textDark
                     else -> accentColor.text
                 }
-            readableAccent(accent, colorScheme.surface, colorScheme.onSurface)
+            readableAccent(accent, colorScheme.surface, colorScheme.onSurface, 4.5 + 2.5 * systemContrast.coerceAtLeast(0f))
         }
 
     val borders =
-        remember(darkTheme, darkThemeMode) {
-            catbirdBordersFor(darkTheme = darkTheme, darkThemeMode = darkThemeMode)
+        remember(darkTheme, darkThemeMode, colorScheme, systemContrast) {
+            if (systemContrast > 0f) {
+                CatbirdBorders(colorScheme.outlineVariant, colorScheme.outline)
+            } else {
+                catbirdBordersFor(darkTheme = darkTheme, darkThemeMode = darkThemeMode)
+            }
         }
     val materials =
         remember(colorScheme, borders, isTrueBlack) {
@@ -541,14 +593,14 @@ fun CatbirdTheme(
         LocalCatbirdMaterials provides materials,
         LocalCatbirdSemanticColors provides semanticColors,
         LocalUiPreferences provides observedUiPrefs,
-        LocalAccessibilityPreferences provides resolvedAccessibility,
+        LocalAccessibilityPreferences provides resolvedAccessibility.copy(reduceMotion = effectiveReduceMotion),
         LocalHapticFeedback provides effectiveHaptic,
         LocalBirdSpriteDrawables provides effectiveBirdSprites,
         LocalReduceMotionOverride provides effectiveReduceMotion,
         LocalCatbirdFeedback provides catbirdFeedback,
     ) {
         MaterialExpressiveTheme(
-            motionScheme = CatbirdExpressiveMotionScheme,
+            motionScheme = MotionScheme.expressive(),
             colorScheme = colorScheme,
             typography = typography,
             shapes = CatbirdShapes,

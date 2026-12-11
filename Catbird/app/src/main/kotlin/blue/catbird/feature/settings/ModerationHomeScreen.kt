@@ -1,7 +1,7 @@
 package blue.catbird.feature.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +26,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -38,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -48,7 +47,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +58,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.prefs.model.LabelPreference
+import blue.catbird.feature.moderation.inbox.moderationInboxEntryTitle
 import blue.catbird.services.moderation.LabelerView
 import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
@@ -70,13 +70,14 @@ import coil3.compose.AsyncImage
 @Composable
 fun ModerationHomeScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToModerationInbox: () -> Unit,
     onNavigateToInteractionSettings: () -> Unit = {},
     onNavigateToModLists: () -> Unit = {},
     onNavigateToMutedAccounts: () -> Unit = {},
     onNavigateToBlockedAccounts: () -> Unit = {},
     onNavigateToVerificationSettings: () -> Unit = {},
     onNavigateToLabeler: (String) -> Unit = {},
-    viewModel: ModerationHomeViewModel = hiltViewModel()
+    viewModel: ModerationHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showMutedWordsSheet by remember { mutableStateOf(false) }
@@ -89,16 +90,17 @@ fun ModerationHomeScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
             )
-        }
+        },
     ) { padding ->
         if (uiState.isLoading) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
@@ -106,11 +108,12 @@ fun ModerationHomeScreen(
         }
 
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ── Section 1: Moderation Tools ──────────────────────────
             item {
@@ -118,18 +121,28 @@ fun ModerationHomeScreen(
                     text = "Moderation tools",
                     style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
                 )
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 ) {
                     Column {
                         NavigationToolRow(
+                            icon = Icons.Default.Inbox,
+                            title = moderationInboxEntryTitle(),
+                            onClick = onNavigateToModerationInbox,
+                        )
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        NavigationToolRow(
                             icon = Icons.Default.ChatBubbleOutline,
                             title = "Interaction settings",
-                            onClick = onNavigateToInteractionSettings
+                            onClick = onNavigateToInteractionSettings,
                         )
                         HorizontalDivider(
                             thickness = 0.5.dp,
@@ -139,7 +152,7 @@ fun ModerationHomeScreen(
                         NavigationToolRow(
                             icon = Icons.Default.Tune,
                             title = "Muted words & tags",
-                            onClick = { showMutedWordsSheet = true }
+                            onClick = { showMutedWordsSheet = true },
                         )
                         HorizontalDivider(
                             thickness = 0.5.dp,
@@ -149,7 +162,7 @@ fun ModerationHomeScreen(
                         NavigationToolRow(
                             icon = Icons.AutoMirrored.Filled.FormatListBulleted,
                             title = "Moderation lists",
-                            onClick = onNavigateToModLists
+                            onClick = onNavigateToModLists,
                         )
                         HorizontalDivider(
                             thickness = 0.5.dp,
@@ -159,7 +172,7 @@ fun ModerationHomeScreen(
                         NavigationToolRow(
                             icon = Icons.AutoMirrored.Filled.VolumeOff,
                             title = "Muted accounts",
-                            onClick = onNavigateToMutedAccounts
+                            onClick = onNavigateToMutedAccounts,
                         )
                         HorizontalDivider(
                             thickness = 0.5.dp,
@@ -169,7 +182,7 @@ fun ModerationHomeScreen(
                         NavigationToolRow(
                             icon = Icons.Default.Block,
                             title = "Blocked accounts",
-                            onClick = onNavigateToBlockedAccounts
+                            onClick = onNavigateToBlockedAccounts,
                         )
                         HorizontalDivider(
                             thickness = 0.5.dp,
@@ -179,7 +192,7 @@ fun ModerationHomeScreen(
                         NavigationToolRow(
                             icon = Icons.Default.CheckCircle,
                             title = "Verification settings",
-                            onClick = onNavigateToVerificationSettings
+                            onClick = onNavigateToVerificationSettings,
                         )
                     }
                 }
@@ -191,18 +204,18 @@ fun ModerationHomeScreen(
                     text = "Content filters",
                     style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
                 )
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -213,13 +226,13 @@ fun ModerationHomeScreen(
                                 Text(
                                     text = "Allow mature or sensitive content to appear on Bluesky.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Spacer(modifier = Modifier.width(16.dp))
                             Switch(
                                 checked = uiState.adultContentEnabled,
-                                onCheckedChange = { viewModel.setAdultContentEnabled(it) }
+                                onCheckedChange = { viewModel.setAdultContentEnabled(it) },
                             )
                         }
 
@@ -234,7 +247,7 @@ fun ModerationHomeScreen(
                             for (item in uiState.globalLabelPrefs) {
                                 GlobalLabelPreferenceRow(
                                     item = item,
-                                    onSelectPref = { pref -> viewModel.setGlobalLabelPref(item.identifier, pref) }
+                                    onSelectPref = { pref -> viewModel.setGlobalLabelPref(item.identifier, pref) },
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                             }
@@ -249,7 +262,7 @@ fun ModerationHomeScreen(
                     text = "Advanced",
                     style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 )
             }
 
@@ -258,33 +271,34 @@ fun ModerationHomeScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Unavailable labelers",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                                 Text(
                                     text = "${uiState.unavailableLabelerDids.size} labeler(s) you subscribe to are no longer active.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                             }
                             Button(
                                 onClick = { viewModel.removeUnavailableLabelers() },
                                 enabled = !uiState.isRemovingUnavailable,
                                 shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                             ) {
                                 Text("Remove")
                             }
@@ -293,10 +307,10 @@ fun ModerationHomeScreen(
                 }
             }
 
-            items(uiState.labelers) { labeler ->
+            items(uiState.labelers, key = { it.did }) { labeler ->
                 LabelerItemCard(
                     labeler = labeler,
-                    onClick = { onNavigateToLabeler(labeler.did) }
+                    onClick = { onNavigateToLabeler(labeler.did) },
                 )
             }
 
@@ -308,7 +322,7 @@ fun ModerationHomeScreen(
 
     if (showMutedWordsSheet) {
         MutedWordsScreen(
-            onDismiss = { showMutedWordsSheet = false }
+            onDismiss = { showMutedWordsSheet = false },
         )
     }
 }
@@ -317,19 +331,20 @@ fun ModerationHomeScreen(
 private fun NavigationToolRow(
     icon: ImageVector,
     title: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Surface(
                 shape = CircleShape,
@@ -341,7 +356,7 @@ private fun NavigationToolRow(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -349,14 +364,14 @@ private fun NavigationToolRow(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -366,36 +381,37 @@ private fun NavigationToolRow(
 fun GlobalLabelPreferenceRow(
     item: GlobalLabelPrefItem,
     onSelectPref: (LabelPreference) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
             text = item.name,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = item.description,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 6.dp)
+            modifier = Modifier.padding(bottom = 6.dp),
         )
 
-        val options = listOf(
-            LabelPreference.IGNORE to "Show",
-            LabelPreference.WARN to "Warn",
-            LabelPreference.HIDE to "Hide"
-        )
+        val options =
+            listOf(
+                LabelPreference.IGNORE to "Show",
+                LabelPreference.WARN to "Warn",
+                LabelPreference.HIDE to "Hide",
+            )
         val selectedIndex = options.indexOfFirst { it.first == item.pref }.coerceAtLeast(0)
 
         SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         ) {
             options.forEachIndexed { index, (pref, label) ->
                 SegmentedButton(
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                     onClick = { onSelectPref(pref) },
-                    selected = index == selectedIndex
+                    selected = index == selectedIndex,
                 ) {
                     Text(label)
                 }
@@ -407,43 +423,47 @@ fun GlobalLabelPreferenceRow(
 @Composable
 private fun LabelerItemCard(
     labeler: LabelerView,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (labeler.avatarUrl != null) {
                 AsyncImage(
                     model = labeler.avatarUrl,
                     contentDescription = null,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
+                    modifier =
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape),
                 )
             } else {
                 Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Label,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -452,19 +472,19 @@ private fun LabelerItemCard(
                 Text(
                     text = labeler.displayName ?: "@${labeler.handle}",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "@${labeler.handle}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (labeler.isRegionallyMandated) {
                     Text(
                         text = "Required in your region",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 2.dp)
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 if (!labeler.description.isNullOrBlank()) {
@@ -473,7 +493,7 @@ private fun LabelerItemCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
-                        modifier = Modifier.padding(top = 2.dp)
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }
@@ -482,7 +502,7 @@ private fun LabelerItemCard(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(18.dp),
             )
         }
     }

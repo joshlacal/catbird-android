@@ -33,6 +33,8 @@ import kotlinx.serialization.json.*
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import blue.catbird.services.moderation.moderationAltTexts
+import blue.catbird.data.local.entities.toReadablePost
 
 /**
  * Repository providing access to AT Protocol feed data.
@@ -146,7 +148,7 @@ class FeedRepositoryImpl
                         }
 
                     if (cachedEntities.isNotEmpty()) {
-                        val domainPosts = cachedEntities.map { it.toDomainModel() }
+                        val domainPosts = cachedEntities.mapNotNull { it.toReadablePost() }
                         val savedCursor =
                             try {
                                 feedCursorDao.getCursor(feedKey, ownerDid)
@@ -230,7 +232,7 @@ class FeedRepositoryImpl
                         if (cached.isNotEmpty()) {
                             emit(
                                 FeedState.Success(
-                                    posts = cached.map { it.toDomainModel() },
+                                    posts = cached.mapNotNull { it.toReadablePost() },
                                     cursor = null,
                                     hasMore = false,
                                 ),
@@ -601,6 +603,10 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
             sliceKind = sliceKind,
             isPinned = reason?.toDomainModel() is FeedReason.Pin,
             facets = parseRecordFacets(pv.record),
+            recordTags = parseRecordTags(pv.record),
+            createdAt = (recordObj?.get("createdAt") as? JsonPrimitive)?.contentOrNull,
+            viewerReplyDisabled = pv.viewer?.replyDisabled == true,
+            viewerEmbeddingDisabled = pv.viewer?.embeddingDisabled == true,
         )
     } catch (e: Exception) {
         Timber.e(e, "Failed to map FeedViewPost")
@@ -618,6 +624,15 @@ internal fun AppBskyFeedDefsPostView.toThreadContext(): ThreadContextPost {
         text = text,
         indexedAt = indexedAt.value,
         facets = parseRecordFacets(record),
+        moderation =
+            FeedModerationMetadata(
+                labels = labels.orEmpty().map { it.toDomainModel() },
+                author = author.toAuthorModerationState(),
+                recordTags = parseRecordTags(record),
+                altTexts = embed?.toDomainModel().moderationAltTexts(),
+            ),
+        viewerReplyDisabled = viewer?.replyDisabled == true,
+        viewerEmbeddingDisabled = viewer?.embeddingDisabled == true,
     )
 }
 
@@ -776,6 +791,8 @@ internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? =
             val mediaEmbed = rwm.media.toMediaEmbed()
             if (quoteEmbed is FeedEmbed.Record && mediaEmbed != null) {
                 FeedEmbed.RecordWithMedia(post = quoteEmbed.post, media = mediaEmbed)
+            } else if (quoteEmbed is FeedEmbed.LinkedRecord) {
+                quoteEmbed.copy(media = mediaEmbed)
             } else {
                 quoteEmbed ?: mediaEmbed
             }
@@ -793,17 +810,32 @@ internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? =
         }
 
         is AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedGalleryView ->
-            FeedEmbed.Unknown("gallery")
+            value.toGalleryImages()
 
         is AppBskyFeedDefsPostViewEmbedUnion.Unexpected ->
             FeedEmbed.Unknown("unexpected")
     }
 
+private fun AppBskyEmbedGalleryView.toGalleryImages(): FeedEmbed.Images? {
+    val images =
+        items.mapNotNull { item ->
+            val image = (item as? AppBskyEmbedGalleryViewItemsUnion.ViewImage)?.value ?: return@mapNotNull null
+            FeedImage(
+                thumb = image.thumbnail.toString(),
+                fullsize = image.fullsize.toString(),
+                alt = image.alt,
+                aspectRatio = image.aspectRatio.pixelDimensions(),
+            )
+        }
+    return if (images.isEmpty()) null else FeedEmbed.Images(images)
+}
+
 @Suppress("UNCHECKED_CAST")
-private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? =
-    when (this) {
+private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? {
+    return when (this) {
         is AppBskyEmbedRecordViewRecordUnion.ViewRecord -> {
             val rec = value as StandaloneRecordViewRecord
+            if (rec.uri.collection == "ing.dasl.masl") return toLinkedRecord()
             val text = ((rec.value as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull ?: ""
             FeedEmbed.Record(
                 post =
@@ -862,14 +894,15 @@ private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? =
                     ),
             )
         }
-        // GeneratorView / ListView / LabelerView / StarterPack quote embeds are not
-        // rendered as post quote cards yet — drop them so we don't show a broken card.
-        else -> null
+        else -> toLinkedRecord()
     }
+}
 
 @Suppress("UNCHECKED_CAST")
 private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? =
     when (this) {
+        is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedGalleryView -> value.toGalleryImages()
+        is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedRecordWithMediaView -> value.media.toMediaEmbed()
         is AppBskyEmbedRecordViewRecordEmbedsUnion.View -> {
             val iv = value as StandaloneImagesView
             FeedEmbed.Images(
@@ -912,6 +945,7 @@ private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? 
 @Suppress("UNCHECKED_CAST")
 private fun AppBskyEmbedRecordWithMediaViewMediaUnion.toMediaEmbed(): FeedEmbed? =
     when (this) {
+        is AppBskyEmbedRecordWithMediaViewMediaUnion.AppBskyEmbedGalleryView -> value.toGalleryImages()
         is AppBskyEmbedRecordWithMediaViewMediaUnion.View -> {
             val iv = value as StandaloneImagesView
             FeedEmbed.Images(

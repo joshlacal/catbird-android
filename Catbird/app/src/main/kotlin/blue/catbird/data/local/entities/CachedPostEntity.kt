@@ -1,12 +1,12 @@
 package blue.catbird.data.local.entities
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import blue.catbird.data.local.db.AppDatabaseConverters
-import blue.catbird.domain.model.AuthorModerationState
 import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedModerationMetadata
 import blue.catbird.domain.model.FeedPost
-import blue.catbird.domain.model.LabelValue
 import blue.catbird.domain.model.ThreadSliceKind
 
 /**
@@ -58,6 +58,9 @@ data class CachedPostEntity(
     val followingAuthor: Boolean = false,
     val facetsJson: String? = null,
     val cachedAt: Long = System.currentTimeMillis(),
+    val createdAt: String? = null,
+    @ColumnInfo(defaultValue = "0") val viewerReplyDisabled: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val viewerEmbeddingDisabled: Boolean = false,
 ) {
     /**
      * Maps this entity back to the domain model [FeedPost].
@@ -79,6 +82,7 @@ data class CachedPostEntity(
                 ThreadSliceKind.SINGLE
             }
 
+        val moderation = AppDatabaseConverters.decodeModeration(labelsJson, uri, indexedAt)
         return FeedPost(
             uri = uri,
             cid = cid,
@@ -95,11 +99,10 @@ data class CachedPostEntity(
             likeUri = likeUri,
             repostUri = repostUri,
             embed = AppDatabaseConverters.decodeFeedEmbed(embedJson),
-            labels =
-                AppDatabaseConverters.toStringList(labelsJson).map {
-                    LabelValue(value = it, src = "", uri = uri, cts = indexedAt)
-                },
-            authorModeration = AuthorModerationState(),
+            labels = moderation.labels,
+            authorModeration = moderation.author,
+            recordTags = moderation.recordTags,
+            contextAltTexts = moderation.altTexts,
             reason = AppDatabaseConverters.decodeFeedReason(reasonJson),
             reply = AppDatabaseConverters.decodeFeedReplyRef(replyJson),
             parentPost = AppDatabaseConverters.decodeThreadContextPost(parentPostJson),
@@ -110,9 +113,20 @@ data class CachedPostEntity(
             reqId = reqId,
             langs = AppDatabaseConverters.toStringList(langsJson),
             facets = AppDatabaseConverters.decodeFacets(facetsJson),
+            createdAt = createdAt,
+            viewerReplyDisabled = viewerReplyDisabled,
+            viewerEmbeddingDisabled = viewerEmbeddingDisabled,
         )
     }
 }
+
+/** A damaged cache entry must never reappear as an unmoderated post. */
+internal fun CachedPostEntity.toReadablePost(): FeedPost? =
+    try {
+        toDomainModel()
+    } catch (_: kotlinx.serialization.SerializationException) {
+        null
+    }
 
 /**
  * Converts a domain [FeedPost] to [CachedPostEntity].
@@ -146,7 +160,7 @@ fun FeedPost.toEntity(
         likeUri = likeUri,
         repostUri = repostUri,
         embedJson = AppDatabaseConverters.encodeFeedEmbed(embed),
-        labelsJson = AppDatabaseConverters.fromStringList(labels.map { it.value }),
+        labelsJson = AppDatabaseConverters.encodeModeration(FeedModerationMetadata(labels, authorModeration, recordTags, contextAltTexts)),
         reasonJson = AppDatabaseConverters.encodeFeedReason(reason),
         replyJson = AppDatabaseConverters.encodeFeedReplyRef(reply),
         parentPostJson = AppDatabaseConverters.encodeThreadContextPost(parentPost),
@@ -158,6 +172,9 @@ fun FeedPost.toEntity(
         langsJson = AppDatabaseConverters.fromStringList(langs),
         followingAuthor = author.following,
         facetsJson = AppDatabaseConverters.encodeFacets(facets),
+        createdAt = createdAt,
+        viewerReplyDisabled = viewerReplyDisabled,
+        viewerEmbeddingDisabled = viewerEmbeddingDisabled,
         cachedAt = cachedAt,
     )
 }

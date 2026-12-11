@@ -50,40 +50,42 @@ internal fun QuotedParentChip(
     val previewText = if (isUnavailable) "" else (preview ?: "")
 
     Box(
-        modifier = modifier
-            .widthIn(max = maxWidth)
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
-            .semantics(mergeDescendants = true) {
-                if (!isUnavailable) {
-                    role = Role.Button
-                    contentDescription = "Replying to $label: $previewText"
-                }
-            }
-            .clickable(enabled = !isUnavailable, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier =
+            modifier
+                .widthIn(max = maxWidth)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+                .semantics(mergeDescendants = true) {
+                    if (!isUnavailable) {
+                        role = Role.Button
+                        contentDescription = "Replying to $label: $previewText"
+                    }
+                }.clickable(enabled = !isUnavailable, role = Role.Button, onClick = onClick)
+                .minimumInteractiveComponentSize()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(if (previewText.isNotBlank()) 28.dp else 16.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                modifier =
+                    Modifier
+                        .width(3.dp)
+                        .height(if (previewText.isNotBlank()) 28.dp else 16.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
             )
             Column {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isUnavailable) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
+                    color =
+                        if (isUnavailable) {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
                     fontStyle = if (isUnavailable) FontStyle.Italic else FontStyle.Normal,
                     maxLines = 1,
                 )
@@ -110,19 +112,21 @@ internal fun ReplyPreviewBar(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(32.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary),
+            modifier =
+                Modifier
+                    .width(3.dp)
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

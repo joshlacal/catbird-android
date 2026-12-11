@@ -19,6 +19,7 @@ import blue.catbird.data.local.entities.LabelerDefsCacheEntity
 import blue.catbird.data.local.entities.OutboxEntity
 import blue.catbird.data.local.entities.PreferencesCacheEntity
 import blue.catbird.data.local.entities.RecentProfileEntity
+import blue.catbird.data.local.entities.SavedSearchEntity
 import blue.catbird.data.local.entities.SearchHistoryEntity
 
 /**
@@ -36,10 +37,11 @@ import blue.catbird.data.local.entities.SearchHistoryEntity
         PreferencesCacheEntity::class,
         LabelerDefsCacheEntity::class,
         SearchHistoryEntity::class,
+        SavedSearchEntity::class,
         RecentProfileEntity::class,
         BlueskyConversationEntity::class,
     ],
-    version = 7,
+    version = 8,
 )
 @TypeConverters(AppDatabaseConverters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -71,6 +73,7 @@ abstract class AppDatabase : RoomDatabase() {
                     blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_4_5,
                     blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_5_6,
                     blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_6_7,
+                    blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_7_8,
                 ).fallbackToDestructiveMigration()
                 .build()
         }

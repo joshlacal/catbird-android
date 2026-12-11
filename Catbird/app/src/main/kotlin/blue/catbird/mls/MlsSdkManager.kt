@@ -577,6 +577,12 @@ class MlsSdkManager private constructor(
 
     fun clientOrNull(): CatbirdMlsClient? = synchronized(clientLock) { activeClient }
 
+    /** Bind a Circle verification to the actual open database as well as the selected account. */
+    internal fun activeCircleClient(accountDid: String): CatbirdMlsClient? =
+        synchronized(clientLock) {
+            activeClient?.takeIf { canonicalDidEquals(activeClientDid, accountDid) && canonicalDidEquals(activeDid, accountDid) }
+        }
+
     fun prepareForBackground() {
         setOutboxDrainSuspended(true)
         val client = synchronized(clientLock) { activeClient } ?: return

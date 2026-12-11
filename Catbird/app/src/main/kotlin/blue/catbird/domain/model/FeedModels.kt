@@ -3,7 +3,7 @@ package blue.catbird.domain.model
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.services.moderation.PostModeration
 
-/**
+/*
  * Domain models for the feed/timeline system.
  *
  * These models decouple the UI layer from the Petrel-generated AT Protocol
@@ -60,6 +60,10 @@ data class FeedPost(
     val authorBlockedForViewer: Boolean = false,
     /** AT Protocol rich-text facets from the record (UTF-8 byte offsets); empty when none. */
     val facets: List<RichTextFacet> = emptyList(),
+    val createdAt: String? = null,
+    val recordTags: List<String> = emptyList(),
+    /** Thread parents retain media descriptions even when the preview omits the media. */
+    val contextAltTexts: List<String> = emptyList(),
 )
 
 /**
@@ -73,6 +77,9 @@ data class ThreadContextPost(
     val text: String,
     val indexedAt: String,
     val facets: List<RichTextFacet> = emptyList(),
+    val viewerReplyDisabled: Boolean = false,
+    val viewerEmbeddingDisabled: Boolean = false,
+    val moderation: FeedModerationMetadata = FeedModerationMetadata(),
 )
 
 /**
@@ -136,6 +143,13 @@ sealed class FeedEmbed {
 
     data class External(
         val link: ExternalLink,
+    ) : FeedEmbed()
+
+    data class LinkedRecord(
+        val label: String,
+        val title: String,
+        val url: String,
+        val media: FeedEmbed? = null,
     ) : FeedEmbed()
 
     data class Record(

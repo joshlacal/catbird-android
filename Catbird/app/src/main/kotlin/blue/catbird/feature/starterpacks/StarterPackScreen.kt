@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -81,6 +83,7 @@ import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.util.starterPackShareUrl
 
@@ -400,56 +403,18 @@ private fun StarterPackContent(
 
         // M3 Expressive Pill Tabs
         if (state.tabs.size > 1) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.tabs.forEach { tab ->
-                    val isSelected = state.selectedTab == tab
-                    val label =
-                        when (tab) {
-                            StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
-                            StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
-                            StarterPackTab.POSTS -> "Posts"
-                        }
-                    Surface(
-                        shape = CircleShape,
-                        color =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .clip(CircleShape)
-                                .clickable { onSelectTab(tab) },
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+            SectionTabs(
+                tabs = state.tabs,
+                selected = state.selectedTab,
+                label = { tab ->
+                    when (tab) {
+                        StarterPackTab.PEOPLE -> "People (${state.pack.listItemCount})"
+                        StarterPackTab.FEEDS -> "Feeds (${state.pack.feeds.size})"
+                        StarterPackTab.POSTS -> "Posts"
                     }
-                }
-            }
+                },
+                onSelect = onSelectTab,
+            )
         }
 
         PullToRefreshBox(
@@ -533,7 +498,7 @@ private fun StarterPackContent(
 }
 
 @Composable
-private fun StarterPackHeader(
+internal fun StarterPackHeader(
     pack: StarterPack,
     isOwner: Boolean,
     isFollowingAll: Boolean,
@@ -583,12 +548,16 @@ private fun StarterPackHeader(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = "by @${pack.creator.handle}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(onClick = onCreatorClick),
-                    )
+                    Box(
+                        modifier = Modifier.clickable(onClick = onCreatorClick).widthIn(min = 48.dp).heightIn(min = 48.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            text = "by @${pack.creator.handle}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
 

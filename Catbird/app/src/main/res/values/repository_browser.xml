@@ -1,0 +1,27 @@
+<resources>
+    <string name="archive_browser_title">Repository browser</string>
+    <string name="archive_browser_open">Open backup</string>
+    <string name="archive_browser_help">Choose an AT Protocol repository backup (.car) from your device. You can download yours from Account settings.</string>
+    <string name="archive_browser_error">Couldn’t read this backup. Choose a complete CAR file up to %1$d MiB for this device.</string>
+    <string name="archive_browser_search">Search records</string>
+    <string name="archive_browser_all">All records</string>
+    <string name="archive_browser_posts">Timeline</string>
+    <string name="archive_browser_connections">Connections</string>
+    <string name="archive_browser_media">Media records</string>
+    <string name="archive_browser_newest">Newest first</string>
+    <string name="archive_browser_oldest">Oldest first</string>
+    <string name="archive_browser_empty">No matching records</string>
+    <string name="archive_browser_summary">%1$d records in %2$d collections</string>
+    <string name="archive_browser_diagnostics">Archive details</string>
+    <string name="archive_browser_diagnostic_data">Revision %1$s\nRoot %2$s\n%3$d block frames</string>
+    <string name="archive_browser_export">Export backup records</string>
+    <string name="archive_browser_export_format">Export format</string>
+    <string name="archive_browser_exported">Records exported</string>
+    <string name="archive_browser_export_error">Couldn’t finish writing the export.</string>
+    <string name="archive_browser_preview_limit">Showing the first 12,000 characters. The JSON export includes the full record.</string>
+    <string name="archive_browser_close">Close</string>
+    <string name="archive_browser_profiles">Profiles</string>
+    <string name="archive_browser_dates">Date range</string>
+    <string name="archive_browser_clear_dates">Clear dates</string>
+    <string name="archive_browser_date_selection">%1$s – %2$s</string>
+</resources>

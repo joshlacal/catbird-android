@@ -18,6 +18,7 @@ import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.util.Graphemes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,7 +28,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import java.text.BreakIterator
 import javax.inject.Inject
 
 data class BskyConversationUiState(
@@ -247,15 +247,15 @@ class BskyConversationViewModel
         }
 
         fun sendMessage(text: String) {
-            if (countChatGraphemes(text) > MAX_CHAT_GRAPHEMES) return
+            val message = BlueskyMessageText(text)
             val embed =
                 _uiState.value.stagedEmbed?.let {
                     BlueskyEmbedInput(postUri = it.uri, postCid = it.cid)
                 }
-            if (text.isBlank() && embed == null) return
+            if (!message.canSend(embed != null)) return
 
             val replyToId = _uiState.value.replyTarget?.id
-            session.send(text, replyToId, embed)
+            session.send(message.value, replyToId, embed)
             typingIndicatorManager?.onLocalMessageSent { }
 
             savedStateHandle.remove<String>("draft_$convoId")
@@ -497,15 +497,19 @@ class BskyConversationViewModel
         }
     }
 
-internal const val MAX_CHAT_GRAPHEMES = 1000
+/** Wire limits from chat.bsky.convo.defs#messageInput, applied to the text sent. */
+internal class BlueskyMessageText(
+    draft: String,
+) {
+    val value = draft.trim()
+    val graphemes = Graphemes.count(value)
+    val exceedsByteLimit = value.toByteArray(Charsets.UTF_8).size > MAX_BYTES
+    val exceedsLimit = exceedsByteLimit || graphemes > MAX_GRAPHEMES
 
-/** User-perceived character count for the Bluesky 1000-grapheme DM limit. */
-internal fun countChatGraphemes(text: String): Int {
-    val iterator = BreakIterator.getCharacterInstance()
-    iterator.setText(text)
-    var count = 0
-    while (iterator.next() != BreakIterator.DONE) {
-        count++
+    fun canSend(hasEmbed: Boolean): Boolean = !exceedsLimit && (value.isNotEmpty() || hasEmbed)
+
+    companion object {
+        const val MAX_GRAPHEMES = 1000
+        const val MAX_BYTES = 10_000
     }
-    return count
 }

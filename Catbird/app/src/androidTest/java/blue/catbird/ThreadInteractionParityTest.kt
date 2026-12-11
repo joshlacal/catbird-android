@@ -1,0 +1,137 @@
+package blue.catbird
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import blue.catbird.domain.model.ThreadItemV2
+import blue.catbird.feature.thread.ThreadDisplayItem
+import blue.catbird.feature.thread.ThreadPostItem
+import blue.catbird.feature.thread.ThreadViewOption
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.CID
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.core.types.Handle
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyFeedDefsViewerState
+import blue.catbird.services.translation.TranslationService
+import blue.catbird.theme.CatbirdTheme
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ThreadInteractionParityTest {
+    @get:Rule val ui = createComposeRule()
+
+    private fun post(
+        key: String,
+        name: String,
+        text: String,
+    ): AppBskyFeedDefsPostView {
+        val did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz"
+        val date = "2026-12-08T12:30:00Z"
+        return AppBskyFeedDefsPostView(
+            uri = ATProtocolURI("at://$did/app.bsky.feed.post/$key"),
+            cid = CID("bafyreig6tezt4cjl2od6b7l3bntyydf3amyjvkqkgzjv5bgwpj7i5uy7mi"),
+            author =
+                AppBskyActorDefsProfileViewBasic(
+                    did = DID.parse(did),
+                    handle = Handle("$key.example"),
+                    displayName = name,
+                ),
+            indexedAt = ATProtocolDate(date),
+            record =
+                buildJsonObject {
+                    put("text", text)
+                    put("createdAt", date)
+                },
+        )
+    }
+
+    @Test
+    fun rootReplyGateAndNestedCollapseRemainReachable() {
+        val root =
+            post("moss", "Moss Journal", "Fresh tracks by the river this morning.").copy(
+                likeCount = 127,
+                repostCount = 12,
+                quoteCount = 3,
+                replyCount = 7,
+                viewer = AppBskyFeedDefsViewerState(replyDisabled = true),
+            )
+        val reply = post("river", "River Journal", "I saw them on the far bank too.")
+        val translation = TranslationService(InstrumentationRegistry.getInstrumentation().targetContext)
+        ui.setContent { ThreadFixture(root, reply, translation) }
+        ui.onNodeWithContentDescription("Reply, 7").assertIsNotEnabled()
+        captureExpressiveScreen("thread-root-and-reply", ui.onRoot())
+        ui.onNodeWithContentDescription("Collapse thread replies").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Expand thread replies").assertExists()
+    }
+
+    @Composable
+    private fun ThreadFixture(
+        root: AppBskyFeedDefsPostView,
+        reply: AppBskyFeedDefsPostView,
+        translation: TranslationService,
+    ) {
+        var collapsed by remember { mutableStateOf(false) }
+        CatbirdTheme(dynamicColor = false) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (post in listOf(root, reply)) {
+                        val anchor = post === root
+                        val depth = if (anchor) 0 else 1
+                        ThreadPostItem(
+                            item =
+                                ThreadDisplayItem.Post(
+                                    key = post.uri.value,
+                                    item = ThreadItemV2(post.uri.value, depth, post),
+                                    isAnchor = anchor,
+                                    depth = depth,
+                                    showChildLine = !anchor,
+                                    hasChildren = !anchor,
+                                    isBranchCollapsed = collapsed,
+                                ),
+                            viewMode = ThreadViewOption.TREE,
+                            translationService = translation,
+                            onRetryTranslate = {},
+                            onPostClick = {},
+                            onToggleCollapse = { collapsed = !collapsed },
+                            onAuthorClick = {},
+                            onReplyClick = {},
+                            onLikeClick = {},
+                            onRepostClick = {},
+                            onQuoteClick = {},
+                            onBookmarkClick = {},
+                            onShareClick = {},
+                            onOverflowClick = {},
+                            onLikedByClick = {},
+                            onRepostedByClick = {},
+                            onQuotesClick = {},
+                            rootControls = {},
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

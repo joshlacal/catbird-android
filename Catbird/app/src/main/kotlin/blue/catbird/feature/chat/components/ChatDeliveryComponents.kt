@@ -15,9 +15,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -32,9 +34,10 @@ internal fun SystemMessage(
         text = text,
         style = MaterialTheme.typography.labelMedium.copy(fontStyle = FontStyle.Italic),
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
         textAlign = TextAlign.Center,
     )
 }
@@ -46,7 +49,7 @@ internal fun FailedMessageRetryButton(
 ) {
     IconButton(
         onClick = onClick,
-        modifier = modifier.size(36.dp),
+        modifier = modifier.size(48.dp),
     ) {
         Icon(
             imageVector = Icons.Default.Refresh,
@@ -74,11 +77,12 @@ internal fun MessageDeliveryFooter(
         Text(
             text = formatMessageTimestamp(timestampMs),
             style = MaterialTheme.typography.labelSmall,
-            color = if (isFailed) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            },
+            color =
+                if (isFailed) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                },
         )
 
         when (deliveryStatus) {
@@ -90,7 +94,8 @@ internal fun MessageDeliveryFooter(
                 )
             }
             MessageDeliveryStatus.FAILED_RETRYABLE,
-            MessageDeliveryStatus.FAILED_TERMINAL -> {
+            MessageDeliveryStatus.FAILED_TERMINAL,
+            -> {
                 Icon(
                     imageVector = Icons.Default.Warning,
                     contentDescription = "Failed to send",
@@ -101,9 +106,10 @@ internal fun MessageDeliveryFooter(
                     text = "Failed — Tap to retry",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.clickable(enabled = onRetryClick != null) {
-                        onRetryClick?.invoke()
-                    },
+                    modifier =
+                        Modifier
+                            .clickable(enabled = onRetryClick != null, role = Role.Button) { onRetryClick?.invoke() }
+                            .minimumInteractiveComponentSize(),
                 )
             }
             MessageDeliveryStatus.DELIVERED -> {

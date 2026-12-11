@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -191,17 +193,8 @@ fun CatbirdScaffold(
     // Track the selected root independently so restored tab state remains stable
     // while destinations transition through the shared navigation graph.
     var currentTab by rememberSaveable { mutableStateOf(Routes.HOME) }
-    LaunchedEffect(currentRoute) {
-        when {
-            currentRoute == Routes.HOME -> currentTab = Routes.HOME
-            currentRoute == Routes.SEARCH || currentRoute?.startsWith("search") == true -> currentTab = Routes.SEARCH
-            currentRoute == Routes.CHATS || currentRoute?.startsWith("chats") == true -> currentTab = Routes.CHATS
-            currentRoute == Routes.NOTIFICATIONS || currentRoute?.startsWith("notifications") == true -> currentTab = Routes.NOTIFICATIONS
-            currentRoute == Routes.MY_PROFILE || currentRoute == Routes.PROFILE -> currentTab = Routes.MY_PROFILE
-            TopLevelDestination.entries.any { it.route == currentRoute } -> {
-                currentTab = currentRoute ?: currentTab
-            }
-        }
+    LaunchedEffect(navBackStackEntry) {
+        navBackStackEntry?.tabRoot()?.let { currentTab = it }
     }
 
     val currentLightboxRequest by lightboxController.current.collectAsStateWithLifecycle()
@@ -351,6 +344,10 @@ fun CatbirdScaffold(
                                 scope.launch { drawerState.close() }
                                 navController.navigate(Routes.FEED_DISCOVERY)
                             },
+                            onNavigateToCircles = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate(Routes.CIRCLES)
+                            },
                             onNavigateToBookmarks = {
                                 scope.launch { drawerState.close() }
                                 navController.navigate(Routes.BOOKMARKS)
@@ -385,33 +382,9 @@ fun CatbirdScaffold(
                 unreadChatCount = unreadChatCount,
                 notificationBadgeLabel = notificationBadgeLabel,
                 onSelect = { destination ->
-                    when {
-                        destination.route == currentTab ||
-                            (destination == TopLevelDestination.Profile && currentRoute?.startsWith("profile") == true) -> {
-                            val entryRoute = if (destination == TopLevelDestination.Profile) Routes.PROFILE else destination.route
-                            runCatching {
-                                navController.getBackStackEntry(entryRoute)
-                            }.getOrNull()?.savedStateHandle?.let { handle ->
-                                val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                handle[SCROLL_TO_TOP_KEY] = current + 1
-                            } ?: runCatching {
-                                navController.getBackStackEntry(destination.route)
-                            }.getOrNull()?.savedStateHandle?.let { handle ->
-                                val current = handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0
-                                handle[SCROLL_TO_TOP_KEY] = current + 1
-                            }
-                        }
-                        currentRoute != destination.route -> {
-                            currentTab = destination.route
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.startDestinationId) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    }
+                    val reselected = destination.route == currentTab
+                    currentTab = destination.route
+                    selectTopLevelDestination(navController, destination, reselected)
                 },
             ) {
                 val contentModifier =
@@ -437,12 +410,15 @@ fun CatbirdScaffold(
                             onClick = { showOutboxSheet = true },
                         )
                     }
-                    CatbirdNavHost(
-                        navController = navController,
-                        isAuthenticated = isAuthenticated,
-                        modifier = navHostModifier.weight(1f),
-                        lightboxController = lightboxController,
-                    )
+                    val utilityScreen = currentRoute?.startsWith("settings") == true || currentRoute?.startsWith("moderation") == true
+                    MaterialTheme(motionScheme = if (utilityScreen) MotionScheme.standard() else MaterialTheme.motionScheme) {
+                        CatbirdNavHost(
+                            navController = navController,
+                            isAuthenticated = isAuthenticated,
+                            modifier = navHostModifier.weight(1f),
+                            lightboxController = lightboxController,
+                        )
+                    }
                 }
 
                 if (showOutboxSheet) {
@@ -481,6 +457,30 @@ fun CatbirdScaffold(
                     activeNuxItem = null
                 },
             )
+        }
+    }
+}
+
+private fun NavBackStackEntry.tabRoot(): String? =
+    when (val route = destination.route) {
+        Routes.PROFILE -> Routes.MY_PROFILE.takeIf { arguments?.getString("did") == "me" }
+        else -> TopLevelDestination.entries.firstOrNull { it.route == route }?.route
+    }
+
+internal fun selectTopLevelDestination(
+    controller: NavHostController,
+    destination: TopLevelDestination,
+    reselected: Boolean,
+) {
+    val entry = controller.currentBackStackEntry ?: return
+    if (reselected && entry.tabRoot() == destination.route) {
+        val handle = entry.savedStateHandle
+        handle[SCROLL_TO_TOP_KEY] = (handle.get<Int>(SCROLL_TO_TOP_KEY) ?: 0) + 1
+    } else if (!reselected || !controller.popBackStack(destination.route, inclusive = false)) {
+        controller.navigate(destination.route) {
+            popUpTo(controller.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = !reselected
         }
     }
 }

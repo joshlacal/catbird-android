@@ -48,4 +48,26 @@
     <string name="languages_dialog_title">コンテンツ言語を選択</string>
     <string name="languages_search_hint">言語を検索</string>
     <string name="languages_done">完了</string>
+    <string name="gallery_image_position">%2$d 枚中 %1$d 枚目の画像</string>
+    <string name="live_manage">ライブステータスの管理</string>
+    <string name="live_title">ライブステータス</string>
+    <string name="live_reload">ステータスを再読み込み</string>
+    <string name="live_link">配信リンク</string>
+    <string name="live_link_error">対応する配信サービスの HTTPS リンクを入力してください。</string>
+    <string name="live_duration">配信時間</string>
+    <string name="live_minutes">%1$d 分</string>
+    <string name="live_hours">%1$d 時間</string>
+    <string name="live_saving">保存中…</string>
+    <string name="live_update">ライブステータスを更新</string>
+    <string name="live_publish">ライブを告知</string>
+    <string name="live_end">ライブステータスを終了</string>
+    <string name="live_end_title">ライブステータスを終了しますか？</string>
+    <string name="live_end_body">プロフィールにライブバッジが表示されなくなります。</string>
+    <string name="live_end_confirm">終了</string>
+    <string name="streamplace_videos">Streamplace の動画</string>
+    <string name="streamplace_refresh">更新</string>
+    <string name="streamplace_untitled">無題の動画</string>
+    <string name="streamplace_retry">再試行</string>
+    <string name="streamplace_empty">Streamplace の動画はまだありません。</string>
+    <string name="streamplace_more">さらに動画を読み込む</string>
 </resources>

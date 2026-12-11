@@ -61,6 +61,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.lists.AddToListsSheet
 import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.feature.profile.live.ProfileLiveSheet
+import blue.catbird.feature.profile.live.ProfileLiveSurface
 import blue.catbird.feature.profile.sections.ProfileEmptyState
 import blue.catbird.feature.profile.sections.ProfileFeedsSection
 import blue.catbird.feature.profile.sections.ProfileLabelsSection
@@ -141,6 +143,13 @@ fun ProfileScreen(
     }
 
     val modUi = uiState.moderation.ui(ModerationContext.PROFILE_VIEW)
+    val mayViewRecordings =
+        profile.viewer.blocking == null &&
+            !profile.viewer.blockedBy &&
+            !profile.viewer.blockingByList &&
+            (uiState.hasSession || "!no-unauthenticated" !in profile.labels)
+    var liveSheet by rememberSaveable(profile.did) { mutableStateOf<ProfileLiveSheet?>(null) }
+    val openRecordings = { liveSheet = ProfileLiveSheet.Videos }
     val feedback = rememberCatbirdFeedback()
     val view = LocalView.current
 
@@ -148,6 +157,20 @@ fun ProfileScreen(
         modui = modUi,
         onBack = onBack,
     ) {
+        liveSheet
+            ?.takeIf {
+                when (it) {
+                    ProfileLiveSheet.Editor -> uiState.isOwnProfile && uiState.hasSession
+                    ProfileLiveSheet.Videos -> mayViewRecordings
+                }
+            }?.let { sheet ->
+                ProfileLiveSurface(
+                    did = profile.did,
+                    sheet = sheet,
+                    onDismiss = { liveSheet = null },
+                    onUpdated = viewModel::loadProfile,
+                )
+            }
         Scaffold(
             contentWindowInsets =
                 WindowInsets.safeDrawing.only(
@@ -267,6 +290,8 @@ fun ProfileScreen(
                                     onReport = { showReportSheet = true },
                                     canSubscribeToActivity = uiState.canSubscribeToActivity,
                                     onActivitySubscription = { showActivitySubscriptionSheet = true },
+                                    onEditLiveStatus = { liveSheet = ProfileLiveSheet.Editor },
+                                    onStreamplaceVideos = openRecordings.takeIf { mayViewRecordings },
                                 )
                             },
                         )

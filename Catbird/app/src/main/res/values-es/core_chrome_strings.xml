@@ -48,4 +48,26 @@
     <string name="languages_dialog_title">Seleccionar idiomas de contenido</string>
     <string name="languages_search_hint">Buscar idiomas</string>
     <string name="languages_done">Listo</string>
+    <string name="gallery_image_position">Imagen %1$d de %2$d</string>
+    <string name="live_manage">Gestionar estado en directo</string>
+    <string name="live_title">Estado en directo</string>
+    <string name="live_reload">Volver a cargar el estado</string>
+    <string name="live_link">Enlace de la transmisión</string>
+    <string name="live_link_error">Usa un enlace HTTPS de un servicio de transmisión compatible.</string>
+    <string name="live_duration">Duración</string>
+    <string name="live_minutes">%1$d min</string>
+    <string name="live_hours">%1$d h</string>
+    <string name="live_saving">Guardando…</string>
+    <string name="live_update">Actualizar el estado</string>
+    <string name="live_publish">Anunciar transmisión</string>
+    <string name="live_end">Finalizar el estado en directo</string>
+    <string name="live_end_title">¿Finalizar el estado en directo?</string>
+    <string name="live_end_body">La insignia de transmisión dejará de aparecer en tu perfil.</string>
+    <string name="live_end_confirm">Finalizar</string>
+    <string name="streamplace_videos">Vídeos de Streamplace</string>
+    <string name="streamplace_refresh">Actualizar</string>
+    <string name="streamplace_untitled">Vídeo sin título</string>
+    <string name="streamplace_retry">Reintentar</string>
+    <string name="streamplace_empty">Todavía no hay vídeos de Streamplace.</string>
+    <string name="streamplace_more">Cargar más vídeos</string>
 </resources>

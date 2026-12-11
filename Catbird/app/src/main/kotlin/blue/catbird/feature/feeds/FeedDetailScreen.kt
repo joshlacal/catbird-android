@@ -267,7 +267,7 @@ fun FeedDetailScreen(
                                     ) {
                                         IconButton(
                                             onClick = { viewModel.toggleLike() },
-                                            modifier = Modifier.size(36.dp),
+                                            modifier = Modifier.size(48.dp),
                                         ) {
                                             Icon(
                                                 imageVector =

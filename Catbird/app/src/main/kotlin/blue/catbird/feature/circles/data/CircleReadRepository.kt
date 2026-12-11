@@ -1,0 +1,247 @@
+package blue.catbird.feature.circles.data
+
+import android.graphics.Bitmap
+import blue.catbird.data.repository.toFeedPost
+import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.mls.MlsSdkManager
+import blue.catbird.petrel.core.types.SpaceRef
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyFeedPost
+import blue.catbird.services.moderation.ModerationContext
+import blue.catbird.services.moderation.ModerationEngine
+import blue.catbird.services.moderation.ModerationUi
+import blue.catbird.services.moderation.toModerationSubject
+import com.fasterxml.jackson.core.JsonToken
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class CircleReadRepository
+    @Inject
+    internal constructor(
+        private val transport: CircleReadTransport,
+        private val mls: MlsSdkManager,
+        private val moderation: ModerationEngine,
+        @param:IoDispatcher private val io: CoroutineDispatcher,
+    ) {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        suspend fun capabilities(accountDid: String): CircleAvailability =
+            withAccount(accountDid) { session ->
+                val probe =
+                    try {
+                        session.request("com.atproto.space.listSpaces", mapOf("spaceType" to CIRCLE, "limit" to "1"))
+                    } catch (_: CircleAccessRequiredException) {
+                        return@withAccount CircleAvailability.AccessRequired
+                    }
+                val unsupported =
+                    when (probe.status) {
+                        501 -> probe.errorName() == "MethodNotImplemented"
+                        404 -> probe.errorName() == "permissioned_endpoint_unavailable"
+                        else -> false
+                    }
+                if (unsupported) {
+                    return@withAccount CircleAvailability.Unsupported
+                }
+                probe.requireObject().requireField("spaces").array()
+                val caps = transport.publicCapabilities()
+                when (caps.requireField("enabled").token) {
+                    JsonToken.VALUE_FALSE -> CircleAvailability.Disabled
+                    JsonToken.VALUE_TRUE ->
+                        if (caps.requireField("protocolRevision").string == "1f510f8e36a973f6fd055da349b586918805ae66") {
+                            CircleAvailability.Available
+                        } else {
+                            CircleAvailability.Unsupported
+                        }
+                    else -> error("Invalid Circle capabilities.")
+                }
+            }
+
+        suspend fun list(
+            accountDid: String,
+            cursor: String? = null,
+        ): CirclePage<CircleInfo> =
+            withAccount(accountDid) { session ->
+                val root = session.request("$CIRCLE.listCircles", cursorParams(cursor)).requireObject()
+                CirclePage(root.requireField("circles").array().map { CircleSummary(it).info }, root["cursor"]?.string)
+            }
+
+        suspend fun feed(
+            accountDid: String,
+            space: String,
+            cursor: String? = null,
+        ): CirclePage<CirclePostItem> =
+            withAccount(accountDid) { session ->
+                val params = mapOf("space" to SpaceRef.parse(space).value, "includeEncrypted" to "true") + cursorParams(cursor)
+                val root = session.request("$CIRCLE.getFeed", params).requireObject()
+                val items =
+                    CirclePostReader(session, transport, mls).use { reader ->
+                        root.requireField("feed").array().map { item ->
+                            val circle = CircleSummary(item.requireField("circle"))
+                            check(circle.space.value == space) { "The Circle response did not match the requested Space." }
+                            val member = item.requireField("post")
+                            val view =
+                                when (member["\$type"]?.string) {
+                                    "app.bsky.feed.defs#feedViewPost" -> member["post"]
+                                    "blue.catbird.circle.defs#encryptedPostView" -> member
+                                    else -> null
+                                }
+                            if (view == null) {
+                                CirclePostItem(member.unavailableId(), null, "This Circle post is unavailable.")
+                            } else {
+                                readItem(view, circle, reader, 0)
+                            }
+                        }
+                    }
+                CirclePage(items, root["cursor"]?.string)
+            }
+
+        suspend fun thread(
+            accountDid: String,
+            space: String,
+            uri: String,
+        ): List<CirclePostItem> =
+            withAccount(accountDid) { session ->
+                val params = mapOf("space" to SpaceRef.parse(space).value, "uri" to uri, "includeEncrypted" to "true")
+                val root = session.request("$CIRCLE.getPostThread", params).requireObject()
+                val circle = CircleSummary(root.requireField("circle"))
+                check(circle.space.value == space)
+                val thread = root.requireField("thread")
+                check(thread.isThreadView(root = true) && thread.requireField("post").requireField("uri").string == uri)
+                CirclePostReader(session, transport, mls).use { reader ->
+                    orderedThread(thread).map { (node, depth) ->
+                        if (!node.isThreadView(root = node === thread) || node["post"] == null) {
+                            CirclePostItem(node["uri"]?.string ?: node.unavailableId(), null, "This Circle post is unavailable.", depth)
+                        } else {
+                            readItem(node.requireField("post"), circle, reader, depth)
+                        }
+                    }
+                }
+            }
+
+        private suspend fun readItem(
+            view: CircleRawJson,
+            circle: CircleSummary,
+            reader: CirclePostReader,
+            depth: Int,
+        ): CirclePostItem {
+            val uri = view["uri"]?.string ?: view.unavailableId()
+
+            fun unavailable(reason: String) = CirclePostItem(uri, null, reason, depth)
+            return try {
+                val record = view.requireField("record")
+                val privatePayload =
+                    if (circle.info.encrypted) {
+                        check(record["\$type"]?.string == ENCRYPTED_POST)
+                        reader.open(view, circle)
+                    } else {
+                        check(record["\$type"]?.string == PUBLIC_POST)
+                        null
+                    }
+                val typed = decodePost(view, privatePayload?.requireField("post") ?: record)
+                val images =
+                    circleImages(reader.session, circle.space.value, typed.author.did.value, record, privatePayload?.requireField("media"))
+                val post =
+                    checkNotNull(typed.toFeedPost(includeAuthorModeration = true, logErrors = false))
+                        .copy(contextAltTexts = images.mapNotNull { it.alt })
+                if (hiddenByModeration(post)) {
+                    unavailable("Hidden by your moderation settings.")
+                } else {
+                    val target = CircleLikeTarget(reader.session, circle.space.value, post)
+                    CirclePostItem(uri, post, null, depth, images, target)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (denied: CircleAccessRequiredException) {
+                throw denied
+            } catch (_: CircleMissingKey) {
+                unavailable("The key for this private post is unavailable on this device.")
+            } catch (_: Exception) {
+                unavailable("This Circle post could not be verified.")
+            }
+        }
+
+        private fun decodePost(
+            view: CircleRawJson,
+            record: CircleRawJson,
+        ): AppBskyFeedDefsPostView {
+            val content = json.parseToJsonElement(record.raw())
+            json.decodeFromJsonElement(AppBskyFeedPost.serializer(), content)
+            val fields = json.parseToJsonElement(view.raw()).jsonObject - "embed"
+            val post = JsonObject(fields + ("record" to content))
+            return json.decodeFromJsonElement(AppBskyFeedDefsPostView.serializer(), post)
+        }
+
+        private fun hiddenByModeration(post: FeedPost): Boolean {
+            val decision = moderation.moderatePost(post.toModerationSubject())
+            val contexts = listOf(ModerationContext.CONTENT_LIST, ModerationContext.CONTENT_MEDIA, ModerationContext.PROFILE_LIST)
+            return contexts.any { decision.ui(it).requiresCover() }
+        }
+
+        private fun ModerationUi.requiresCover() = filter || blur || alert
+
+        suspend fun setLiked(accountDid: String, item: CirclePostItem, liked: Boolean): CirclePostItem = withContext(io) {
+            val target = checkNotNull(item.likeTarget)
+            val post = checkNotNull(item.post)
+            val updated = target.setLiked(accountDid, post, liked)
+            item.copy(post = updated)
+        }
+
+        suspend fun image(
+            accountDid: String,
+            image: CircleImage,
+        ): Bitmap =
+            withAccount(accountDid) { session ->
+                check(image.session.did == accountDid)
+                image.session.checkActive()
+                val params = mapOf("space" to image.space, "did" to image.author, "cid" to image.cid)
+                val response = session.request("$CIRCLE.getMedia", params)
+                check(response.status == 200) { "This Circle image is unavailable." }
+                val bytes = image.checkedBytes(response.bytes)
+                try {
+                    image.session.checkActive()
+                    decodeCirclePhoto(bytes).also { image.session.checkActive() }
+                } finally {
+                    bytes.fill(0)
+                }
+            }
+
+        private suspend fun <T> withAccount(
+            did: String,
+            block: suspend (CircleBoundSession) -> T,
+        ): T =
+            withContext(io) {
+                val session = transport.bind(did)
+                block(session).also { session.checkActive() }
+            }
+
+        private fun cursorParams(cursor: String?): Map<String, String> = if (cursor == null) emptyMap() else mapOf("cursor" to cursor)
+    }
+
+private fun CircleRawJson.isThreadView(root: Boolean = false): Boolean {
+    val type = this["\$type"]?.string
+    return type == "app.bsky.feed.defs#threadViewPost" || (root && type == null)
+}
+
+/** The parent containers can repeat the root in their replies. Visit only the parent chain, then the root subtree. */
+internal fun orderedThread(root: CircleRawJson): List<Pair<CircleRawJson, Int>> =
+    buildList {
+        val parents = generateSequence(root["parent"]) { if (it.isThreadView()) it["parent"] else null }.toList()
+        for (parent in parents.asReversed()) add(parent to 0)
+
+        fun append(
+            node: CircleRawJson,
+            depth: Int,
+        ) {
+            add(node to depth)
+            if (node.isThreadView(root = node === root)) node["replies"]?.array()?.forEach { append(it, depth + 1) }
+        }
+        append(root, 0)
+    }

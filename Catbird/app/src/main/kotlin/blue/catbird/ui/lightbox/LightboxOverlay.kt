@@ -46,8 +46,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -56,7 +57,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,37 +65,45 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
+import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.TabletopContainer
+import blue.catbird.ui.adaptive.currentDevicePosture
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
-import blue.catbird.ui.adaptive.AdaptiveDimensions
-import blue.catbird.ui.adaptive.TabletopContainer
-import blue.catbird.ui.adaptive.currentDevicePosture
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 object LightboxPrefetcher {
-    fun prefetch(context: Context, uris: List<String>) {
+    fun prefetch(
+        context: Context,
+        uris: List<String>,
+    ) {
         val loader = context.imageLoader
         for (uri in uris) {
             if (uri.isNotBlank()) {
                 loader.enqueue(
-                    ImageRequest.Builder(context)
+                    ImageRequest
+                        .Builder(context)
                         .data(uri)
-                        .build()
+                        .build(),
                 )
             }
         }
@@ -141,9 +149,10 @@ fun LightboxOverlay(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
-    val pagerState = rememberPagerState(
-        initialPage = request.initialIndex.coerceIn(0, (request.images.size - 1).coerceAtLeast(0)),
-    ) { request.images.size }
+    val pagerState =
+        rememberPagerState(
+            initialPage = request.initialIndex.coerceIn(0, (request.images.size - 1).coerceAtLeast(0)),
+        ) { request.images.size }
 
     var chromeVisible by remember { mutableStateOf(true) }
     var expandedAlt by remember { mutableStateOf(false) }
@@ -163,16 +172,17 @@ fun LightboxOverlay(
 
     // Permission launcher for saving on Android < 29
     var pendingSaveUri by remember { mutableStateOf<String?>(null) }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            pendingSaveUri?.let { onSave(it) }
-        } else {
-            onShowPermissionError()
+    val permissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { isGranted ->
+            if (isGranted) {
+                pendingSaveUri?.let { onSave(it) }
+            } else {
+                onShowPermissionError()
+            }
+            pendingSaveUri = null
         }
-        pendingSaveUri = null
-    }
 
     fun handleSave(uri: String) {
         if (Build.VERSION.SDK_INT >= 29) {
@@ -214,9 +224,10 @@ fun LightboxOverlay(
     val scrimAlpha = (1f - (abs(currentDragOffset) / (dismissDistancePx * 2f))).coerceIn(0.2f, 1f)
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = scrimAlpha)),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha)),
     ) {
         if (posture.isTabletop) {
             val currentImage = request.images.getOrNull(pagerState.currentPage)
@@ -248,11 +259,12 @@ fun LightboxOverlay(
                             visible = chromeVisible,
                             enter = fadeIn(),
                             exit = fadeOut(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.TopCenter)
-                                .statusBarsPadding()
-                                .displayCutoutPadding(),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter)
+                                    .statusBarsPadding()
+                                    .displayCutoutPadding(),
                         ) {
                             LightboxHeader(
                                 pageCount = request.images.size,
@@ -276,11 +288,12 @@ fun LightboxOverlay(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .navigationBarsPadding()
-                                .displayCutoutPadding()
-                                .padding(20.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .navigationBarsPadding()
+                                    .displayCutoutPadding()
+                                    .padding(20.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -288,15 +301,9 @@ fun LightboxOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Image ${pagerState.currentPage + 1} of ${request.images.size}",
+                                    text = stringResource(R.string.gallery_image_position, pagerState.currentPage + 1, request.images.size),
                                     style = MaterialTheme.typography.titleMedium,
                                 )
-                                if (request.images.size > 1) {
-                                    PagerDots(
-                                        pageCount = request.images.size,
-                                        currentPage = pagerState.currentPage,
-                                    )
-                                }
                             }
 
                             Spacer(modifier = Modifier.height(12.dp))
@@ -313,9 +320,10 @@ fun LightboxOverlay(
                                         text = currentImage!!.alt!!,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .verticalScroll(rememberScrollState()),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .verticalScroll(rememberScrollState()),
                                     )
                                 }
                             } else {
@@ -331,152 +339,160 @@ fun LightboxOverlay(
             )
         } else {
             HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxSize()
-                .offset { IntOffset(0, currentDragOffset.roundToInt()) },
-        ) { pageIndex ->
-            val image = request.images.getOrNull(pageIndex) ?: return@HorizontalPager
-            val zoomableState = rememberZoomableImageState()
-            val zoomFraction = zoomableState.zoomableState.zoomFraction ?: 0f
+                state = pagerState,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .offset { IntOffset(0, currentDragOffset.roundToInt()) },
+            ) { pageIndex ->
+                val image = request.images.getOrNull(pageIndex) ?: return@HorizontalPager
+                val zoomableState = rememberZoomableImageState()
+                val zoomFraction = zoomableState.zoomableState.zoomFraction ?: 0f
 
-            LaunchedEffect(zoomFraction) {
-                if (zoomFraction > 0f && chromeVisible) {
-                    chromeVisible = false
+                LaunchedEffect(zoomFraction) {
+                    if (zoomFraction > 0f && chromeVisible) {
+                        chromeVisible = false
+                    }
+                }
+
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(zoomFraction) {
+                                if (zoomFraction == 0f) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = {
+                                            isDragging = true
+                                            currentDragOffsetY = 0f
+                                        },
+                                        onDragEnd = {
+                                            isDragging = false
+                                            if (abs(currentDragOffsetY) > dismissDistancePx) {
+                                                onClose()
+                                            } else {
+                                                scope.launch {
+                                                    offsetYAnim.snapTo(currentDragOffsetY)
+                                                    offsetYAnim.animateTo(0f)
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            isDragging = false
+                                            scope.launch {
+                                                offsetYAnim.snapTo(currentDragOffsetY)
+                                                offsetYAnim.animateTo(0f)
+                                            }
+                                        },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            currentDragOffsetY += dragAmount
+                                        },
+                                    )
+                                }
+                            },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ZoomableAsyncImage(
+                        model = image.fullsizeUri,
+                        contentDescription = image.alt ?: "Image viewer",
+                        state = zoomableState,
+                        onClick = {
+                            chromeVisible = !chromeVisible
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(zoomFraction) {
-                        if (zoomFraction == 0f) {
-                            detectVerticalDragGestures(
-                                onDragStart = {
-                                    isDragging = true
-                                    currentDragOffsetY = 0f
-                                },
-                                onDragEnd = {
-                                    isDragging = false
-                                    if (abs(currentDragOffsetY) > dismissDistancePx) {
-                                        onClose()
-                                    } else {
-                                        scope.launch {
-                                            offsetYAnim.snapTo(currentDragOffsetY)
-                                            offsetYAnim.animateTo(0f)
-                                        }
-                                    }
-                                },
-                                onDragCancel = {
-                                    isDragging = false
-                                    scope.launch {
-                                        offsetYAnim.snapTo(currentDragOffsetY)
-                                        offsetYAnim.animateTo(0f)
-                                    }
-                                },
-                                onVerticalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    currentDragOffsetY += dragAmount
-                                }
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                ZoomableAsyncImage(
-                    model = image.fullsizeUri,
-                    contentDescription = image.alt ?: "Image viewer",
-                    state = zoomableState,
-                    onClick = {
-                        chromeVisible = !chromeVisible
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-
-        // Header Chrome
-        AnimatedVisibility(
-            visible = chromeVisible && !isDragging,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .displayCutoutPadding(),
-        ) {
-            LightboxHeader(
-                pageCount = request.images.size,
-                currentPage = pagerState.currentPage,
-                onClose = onClose,
-                onShare = {
-                    request.images.getOrNull(pagerState.currentPage)?.let { onShare(it.fullsizeUri) }
-                },
-                onSave = {
-                    request.images.getOrNull(pagerState.currentPage)?.let { handleSave(it.fullsizeUri) }
-                },
-            )
-        }
-
-        // Footer Alt text
-        val currentImage = request.images.getOrNull(pagerState.currentPage)
-        if (currentImage != null && !currentImage.alt.isNullOrBlank()) {
+            // Header Chrome
             AnimatedVisibility(
                 visible = chromeVisible && !isDragging,
                 enter = fadeIn(),
                 exit = fadeOut(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
-                    .padding(16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .displayCutoutPadding(),
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.BottomCenter,
+                LightboxHeader(
+                    pageCount = request.images.size,
+                    currentPage = pagerState.currentPage,
+                    onClose = onClose,
+                    onShare = {
+                        request.images.getOrNull(pagerState.currentPage)?.let { onShare(it.fullsizeUri) }
+                    },
+                    onSave = {
+                        request.images.getOrNull(pagerState.currentPage)?.let { handleSave(it.fullsizeUri) }
+                    },
+                )
+            }
+
+            // Footer Alt text
+            val currentImage = request.images.getOrNull(pagerState.currentPage)
+            if (currentImage != null && !currentImage.alt.isNullOrBlank()) {
+                AnimatedVisibility(
+                    visible = chromeVisible && !isDragging,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .displayCutoutPadding()
+                            .padding(16.dp),
                 ) {
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .widthIn(max = AdaptiveDimensions.MaxDialogWidth)
-                            .fillMaxWidth(),
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.BottomCenter,
                     ) {
-                        val maxOverlayHeight = maxHeight / 2
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color.Black.copy(alpha = 0.7f),
-                            contentColor = Color.White,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateContentSize()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) {
-                                    expandedAlt = !expandedAlt
-                                },
+                        BoxWithConstraints(
+                            modifier =
+                                Modifier
+                                    .widthIn(max = AdaptiveDimensions.MaxDialogWidth)
+                                    .fillMaxWidth(),
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = maxOverlayHeight)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(12.dp),
+                            val maxOverlayHeight = maxHeight / 2
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.Black.copy(alpha = 0.7f),
+                                contentColor = Color.White,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .animateContentSize()
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                        ) {
+                                            expandedAlt = !expandedAlt
+                                        },
                             ) {
-                                Text(
-                                    text = "ALT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.7f),
-                                    modifier = Modifier.padding(bottom = 4.dp),
-                                )
-                                SelectionContainer {
+                                Column(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = maxOverlayHeight)
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(12.dp),
+                                ) {
                                     Text(
-                                        text = currentImage.alt,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White,
-                                        maxLines = if (expandedAlt) Int.MAX_VALUE else 3,
+                                        text = "ALT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.7f),
+                                        modifier = Modifier.padding(bottom = 4.dp),
                                     )
+                                    SelectionContainer {
+                                        Text(
+                                            text = currentImage.alt,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White,
+                                            maxLines = if (expandedAlt) Int.MAX_VALUE else 3,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -484,13 +500,15 @@ fun LightboxOverlay(
                 }
             }
         }
-        }
 
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 80.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .displayCutoutPadding()
+                    .padding(bottom = 80.dp),
         )
     }
 }
@@ -505,19 +523,24 @@ private fun LightboxHeader(
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val chrome =
+        IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        )
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        IconButton(onClick = onClose) {
+        FilledIconButton(onClick = onClose, colors = chrome, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = "Close",
-                tint = Color.White,
             )
         }
 
@@ -531,11 +554,10 @@ private fun LightboxHeader(
         }
 
         Box {
-            IconButton(onClick = { menuExpanded = true }) {
+            FilledIconButton(onClick = { menuExpanded = true }, colors = chrome, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = "Image options",
-                    tint = Color.White,
                 )
             }
 
@@ -568,24 +590,36 @@ private fun PagerDots(
     currentPage: Int,
     modifier: Modifier = Modifier,
 ) {
-    val maxVisibleDots = 10
-    val effectiveCount = pageCount.coerceAtMost(maxVisibleDots)
-
-    Row(
-        modifier = modifier.padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val position = stringResource(R.string.gallery_image_position, currentPage + 1, pageCount)
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = scheme.inverseSurface,
+        contentColor = scheme.inverseOnSurface,
     ) {
-        for (i in 0 until effectiveCount) {
-            val isActive = i == currentPage.coerceAtMost(maxVisibleDots - 1)
-            Box(
-                modifier = Modifier
-                    .size(if (isActive) 8.dp else 6.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isActive) Color.White else Color.White.copy(alpha = 0.4f)
-                    ),
+        if (pageCount > 10) {
+            Text(
+                text = position,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelMedium,
             )
+        } else {
+            Row(
+                modifier = Modifier.semantics { contentDescription = position }.padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(pageCount) { index ->
+                    val active = index == currentPage
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(if (active) 8.dp else 6.dp)
+                                .background(scheme.inverseOnSurface.copy(alpha = if (active) 1f else 0.6f), CircleShape),
+                    )
+                }
+            }
         }
     }
 }
