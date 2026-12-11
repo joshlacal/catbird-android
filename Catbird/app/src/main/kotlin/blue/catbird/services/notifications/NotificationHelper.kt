@@ -8,13 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import timber.log.Timber
 
 object NotificationHelper {
-    private const val TAG = "NotificationHelper"
     private const val REDACTED_MESSAGE_TITLE = "Catbird"
     private const val REDACTED_MESSAGE_BODY = "New message"
 
@@ -89,7 +88,7 @@ object NotificationHelper {
         messageId: String? = null
     ) {
         if (!canPostNotifications(context)) {
-            Log.i(TAG, "Skipping message notification because notifications are disabled or not permitted")
+            Timber.i("Skipping message notification because notifications are disabled or not permitted")
             return
         }
 
@@ -218,7 +217,7 @@ object NotificationHelper {
         body: String
     ) {
         if (!canPostNotifications(context)) {
-            Log.i(TAG, "Skipping system notification because notifications are disabled or not permitted")
+            Timber.i("Skipping system notification because notifications are disabled or not permitted")
             return
         }
 

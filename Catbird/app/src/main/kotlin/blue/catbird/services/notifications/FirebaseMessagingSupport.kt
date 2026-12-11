@@ -1,16 +1,15 @@
 package blue.catbird.services.notifications
 
 import android.content.Context
-import android.util.Log
 import blue.catbird.BuildConfig
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
+import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
 object FirebaseMessagingSupport {
-    private const val TAG = "FirebaseMessagingSupport"
     private const val TOKEN_TIMEOUT_SECONDS = 20L
 
     fun ensureFirebaseApp(context: Context): FirebaseApp? {
@@ -21,16 +20,15 @@ object FirebaseMessagingSupport {
             ?.let { return it }
 
         val options = manualOptionsOrNull() ?: run {
-            Log.i(
-                TAG,
-                "Firebase Messaging is not configured. Add local CATBIRD_FIREBASE_* settings or resource-based Firebase config to enable FCM."
+            Timber.i(
+                "Firebase Messaging is not configured. Add local CATBIRD_FIREBASE_* settings or resource-based Firebase config to enable FCM.",
             )
             return null
         }
 
         return runCatching { FirebaseApp.initializeApp(context, options) }
             .onFailure { error ->
-                Log.w(TAG, "Failed to initialize FirebaseApp from local configuration: ${error.message}")
+                Timber.w("Failed to initialize FirebaseApp from local configuration: ${error.message}")
             }
             .getOrNull()
     }
@@ -45,7 +43,7 @@ object FirebaseMessagingSupport {
                 TimeUnit.SECONDS
             )
         }.onFailure { error ->
-            Log.w(TAG, "Failed to fetch FCM token: ${error.message}")
+            Timber.w("Failed to fetch FCM token: ${error.message}")
         }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
