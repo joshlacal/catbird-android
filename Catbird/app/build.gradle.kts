@@ -706,9 +706,6 @@ dependencies {
     // when consumed as a source subproject, so the app supplies them (missing => NativeSecp256k1UnavailableException).
     implementation(libs.secp256k1.kmp.jni.android)
 
-    // Kotlin
-    implementation(libs.kotlin.stdlib)
-
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
@@ -825,25 +822,25 @@ dependencies {
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
-    // hCaptcha (signup) — JitPack submodule notation (not valid in version catalog)
-    implementation("com.github.hCaptcha.hcaptcha-android-sdk:sdk:5.1.0")
+    // hCaptcha (signup)
+    implementation(libs.hcaptcha.sdk)
     // hCaptcha still requests Jackson 2.13.5. Align its JSON runtime on the
     // maintained compatible 2.x line rather than retaining vulnerable transitives.
-    implementation(platform("com.fasterxml.jackson:jackson-bom:2.22.4"))
+    implementation(platform(libs.jackson.bom))
 
     // Security
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.biometric)
 
     // Browser (Chrome Custom Tabs for OAuth)
-    implementation("androidx.browser:browser:1.10.0")
+    implementation(libs.androidx.browser)
 
     // Firebase Cloud Messaging (configured manually; no Google Services plugin required)
-    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
-    implementation("com.google.firebase:firebase-messaging")
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     // Google Fonts
-    implementation("androidx.compose.ui:ui-text-google-fonts")
+    implementation(libs.androidx.compose.ui.text.google.fonts)
 
     // ProfileInstaller for ART Ahead-Of-Time profile installation
     implementation(libs.androidx.profileinstaller)
@@ -854,7 +851,7 @@ dependencies {
     // unit tests execute real UniFFI/JNA calls against host libcatbird_mls without MockK; APK
     // builds continue to package :mlsffi's Android-only jna@aar.
     testImplementation(libs.jna)
-    testImplementation("com.fasterxml.jackson.core:jackson-databind")
+    testImplementation(libs.jackson.databind)
     testImplementation(libs.mockk)
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
