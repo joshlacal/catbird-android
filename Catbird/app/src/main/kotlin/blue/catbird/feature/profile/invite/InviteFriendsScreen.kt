@@ -118,7 +118,7 @@ internal fun InviteFriendsContent(
                             .widthIn(max = 560.dp)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
+                            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 80.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     InviteCard(state)
