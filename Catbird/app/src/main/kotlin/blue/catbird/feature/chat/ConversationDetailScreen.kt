@@ -11,16 +11,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,30 +71,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.ColorPainter
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -107,25 +96,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.os.bundleOf
-import androidx.hilt.lifecycle.viewmodel.HiltViewModelFactory
-import androidx.lifecycle.DEFAULT_ARGS_KEY
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.SavedStateViewModelFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.CreationExtras
-import androidx.lifecycle.viewmodel.MutableCreationExtras
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
+import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
+import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
 import blue.catbird.feature.chat.components.ReplyPreviewBar
+import blue.catbird.feature.chat.components.ReverseListPaginationEffect
 import blue.catbird.feature.chat.components.SystemMessage
 import blue.catbird.feature.chat.components.TypingIndicatorBubble
 import blue.catbird.feature.chat.components.formatMessageTimestamp
+import blue.catbird.feature.chat.components.nestedScaffoldImePadding
+import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.senderColorForDid
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.mls.MLSImageEmbedData
@@ -142,10 +125,8 @@ import blue.catbird.ui.delight.rememberCatbirdFeedback
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,34 +136,11 @@ fun ConversationDetailScreen(
     onBack: () -> Unit,
     onGroupDetailClick: (String) -> Unit = {},
     viewModel: ConversationDetailViewModel =
-        run {
-            val owner = checkNotNull(LocalViewModelStoreOwner.current)
-            val context = LocalContext.current
-            val factory =
-                remember(owner) {
-                    HiltViewModelFactory(
-                        context = context,
-                        delegateFactory =
-                            (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
-                                ?: SavedStateViewModelFactory(),
-                    )
-                }
-            val defaultExtras = (owner as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
-            val extras =
-                remember(conversationId) {
-                    MutableCreationExtras(defaultExtras).apply {
-                        if (conversationId.isNotBlank()) {
-                            set(DEFAULT_ARGS_KEY, bundleOf("conversationId" to conversationId))
-                        }
-                    }
-                }
-            viewModel(
-                viewModelStoreOwner = owner,
-                key = if (conversationId.isNotBlank()) "mls_$conversationId" else null,
-                factory = factory,
-                extras = extras,
-            )
-        },
+        rememberConversationViewModel(
+            keyPrefix = "mls_",
+            conversationId = conversationId,
+            "conversationId" to conversationId,
+        ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(conversationId, saver = LazyListState.Saver) { LazyListState() }
@@ -204,32 +162,16 @@ fun ConversationDetailScreen(
     // Message whose parent-reply chip was just tapped; briefly highlighted.
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
 
-    val seenMessageIds = remember(conversationId) { mutableSetOf<String>() }
-    var messagesSeeded by remember(conversationId) { mutableStateOf(false) }
-    var latestSeenTimestamp by remember(conversationId) { mutableLongStateOf(0L) }
-    LaunchedEffect(conversationId, uiState.messages, uiState.isLoading) {
-        if (!messagesSeeded) {
-            if (!uiState.isLoading) {
-                uiState.messages.forEach { seenMessageIds.add(it.id) }
-                latestSeenTimestamp = uiState.messages.maxOfOrNull { it.timestamp } ?: 0L
-                messagesSeeded = true
-            }
-        } else {
-            val newlyArrived = uiState.messages.filter { it.id !in seenMessageIds }
-            newlyArrived.forEach { seenMessageIds.add(it.id) }
-            val hasNewIncoming =
-                newlyArrived.any { msg ->
-                    !msg.isOwn && !msg.isSystem && msg.timestamp >= latestSeenTimestamp
-                }
-            val newestTimestamp = uiState.messages.maxOfOrNull { it.timestamp } ?: latestSeenTimestamp
-            if (newestTimestamp > latestSeenTimestamp) {
-                latestSeenTimestamp = newestTimestamp
-            }
-            if (hasNewIncoming) {
-                feedback.play(FeedbackMoment.MESSAGE_RECEIVED, view = view)
-            }
-        }
-    }
+    IncomingMessageFeedbackEffect(
+        conversationId = conversationId,
+        messages = uiState.messages,
+        isLoading = uiState.isLoading,
+        messageId = { it.id },
+        messageTimestampMs = { it.timestamp },
+        isIncomingAlertable = { !it.isOwn && !it.isSystem },
+        feedback = feedback,
+        view = view,
+    )
 
     LaunchedEffect(highlightedMessageId) {
         if (highlightedMessageId != null) {
@@ -277,31 +219,11 @@ fun ConversationDetailScreen(
 
     // Every draft change (typing, failed-send restore) is persisted synchronously by the
     // ViewModel, so the root reads it back here instead of observing the composer text.
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    viewModel.resume()
-                } else if (event == Lifecycle.Event.ON_PAUSE) {
-                    viewModel.background(viewModel.getDraft())
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.background(viewModel.getDraft())
-        }
-    }
-
-    // QA-7: CatbirdScaffold already insets the nav host above the bottom tab bar via its
-    // innerPadding, but Modifier.padding does not consume window insets — so a bare
-    // imePadding() on this nested Scaffold lifted the composer by the full keyboard
-    // height and left a tab-bar-sized gap between the input bar and the tab bar / IME.
-    // Measure how much bottom space the outer scaffold already reserves below this
-    // screen and consume it, so imePadding() only adds the keyboard's actual overlap.
-    val density = LocalDensity.current
-    var consumedBottomPx by remember { mutableIntStateOf(0) }
+    ConversationLifecycleDraftEffect(
+        onResume = viewModel::resume,
+        onBackground = viewModel::background,
+        getDraft = viewModel::getDraft,
+    )
 
     Scaffold(
         topBar = {
@@ -545,17 +467,7 @@ fun ConversationDetailScreen(
             }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        modifier =
-            Modifier
-                .onGloballyPositioned { coordinates ->
-                    // Distance from the bottom of this screen to the bottom of the window —
-                    // i.e. the tab bar (plus system nav inset) the outer scaffold has
-                    // already padded us above. Constant while this screen is visible.
-                    val rootHeight = coordinates.findRootCoordinates().size.height
-                    val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
-                    consumedBottomPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
-                }.consumeWindowInsets(PaddingValues(bottom = with(density) { consumedBottomPx.toDp() }))
-                .imePadding(),
+        modifier = Modifier.nestedScaffoldImePadding(),
     ) { padding ->
         if (uiState.isLoading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -574,21 +486,10 @@ fun ConversationDetailScreen(
                 // Load older messages when the user scrolls near the start of
                 // history. `reverseLayout = true` puts the oldest message at the
                 // largest index, so the tail of visibleItemsInfo is the oldest.
-                LaunchedEffect(listState) {
-                    snapshotFlow {
-                        val total = listState.layoutInfo.totalItemsCount
-                        val lastIndex =
-                            listState.layoutInfo.visibleItemsInfo
-                                .lastOrNull()
-                                ?.index ?: 0
-                        total > 0 && lastIndex >= total - 5
-                    }.distinctUntilChanged()
-                        .collect { isNearOldest ->
-                            if (isNearOldest) {
-                                viewModel.loadOlderMessages()
-                            }
-                        }
-                }
+                ReverseListPaginationEffect(
+                    listState = listState,
+                    onLoadOlder = viewModel::loadOlderMessages,
+                )
 
                 val messageMap = remember(messages) { messages.associateBy { it.id } }
 
