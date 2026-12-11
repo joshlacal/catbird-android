@@ -1,7 +1,6 @@
 package blue.catbird.feature.composer
 
 import android.content.res.Configuration
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -617,7 +616,7 @@ fun PostComposerScreen(
                         onCropImage = { imgId, uriStr ->
                             croppingImageId = imgId
                             val destUri = createCropDestinationUri(context)
-                            cropLauncher.launch(CropImageInput(sourceUri = Uri.parse(uriStr), destinationUri = destUri))
+                            cropLauncher.launch(CropImageInput(sourceUri = uriStr.toUri(), destinationUri = destUri))
                         },
                         onRemoveVideo = { viewModel.removeVideo(post.id) },
                         onRemoveGif = { viewModel.dispatch(ComposerAction.RemoveGif(post.id)) },

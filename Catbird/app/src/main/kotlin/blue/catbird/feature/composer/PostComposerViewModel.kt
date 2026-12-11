@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -429,12 +430,12 @@ class PostComposerViewModel
         private fun attachSharedMediaFromNavArgs() {
             val sharedVideo = ShareIntentParser.decodeSingleUri(sharedVideoUriArg)
             if (sharedVideo != null) {
-                addVideo(Uri.parse(sharedVideo), context.contentResolver)
+                addVideo(sharedVideo.toUri(), context.contentResolver)
                 return
             }
             val sharedImages = ShareIntentParser.decodeUriList(sharedImageUrisArg)
             if (sharedImages.isNotEmpty()) {
-                addImages(sharedImages.map { Uri.parse(it) }, context.contentResolver)
+                addImages(sharedImages.map { it.toUri() }, context.contentResolver)
             }
         }
 
@@ -1447,7 +1448,7 @@ class PostComposerViewModel
                         } else {
                             (maxEdge * ratio).toInt().coerceAtLeast(1) to maxEdge
                         }
-                    Bitmap.createScaledBitmap(bitmap, tw, th, true).also {
+                    bitmap.scale(tw, th).also {
                         if (it != bitmap) bitmap.recycle()
                     }
                 } else {
