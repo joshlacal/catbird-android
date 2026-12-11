@@ -1,5 +1,7 @@
 # Android: where the clean-chat (v2) orchestrator will land
 
+> **Historical design.** This document records the migration to the shared messaging core. For the current Android modules, native bundle and account setup, use the [Android guide](../../README.md).
+
 **Date:** 2026-08-14
 **Purpose:** de-risk the catbird-mls Task 3 landing by mapping, before it arrives, where
 the Android Rust/UniFFI bridge surfaces chat today and what storage namespaces already

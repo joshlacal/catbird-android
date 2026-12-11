@@ -44,17 +44,9 @@ The receipts record input locations relative to the workspace root (the director
 
 ### Reproduce the Petrel-backed bundle
 
-Use the following sibling source revisions with the wrapper above. The build uses Android NDK `30.0.16248370`, Rust `1.99.1`, and the native SDK’s committed Cargo lockfile.
+The Android [sibling lockfile](../sibling-repos.lock.json) identifies the exact Petrel, PetrelCatbird, catbird-mls, catbird-atproto and labyrinth revisions for this checkout. From the Gradle project root, a fresh standalone environment can prepare these with `python3 scripts/checkout-siblings.py --workspace-root ../.. --profile native`. In a shared development workspace, compare the existing siblings with the lockfile before building.
 
-| Checkout | Revision |
-| --- | --- |
-| catbird-mls | `85c194653c967a16f93fcf1c5f29cf0c41aa9e60` |
-| Petrel | `a9b6f98a3c3174e7c511e05d1354f99025e46503` |
-| PetrelCatbird | `18902305a2ea0032778b5d0021ed755785a27eaf` |
-| catbird-atproto | `a74db5ccd43ed9a0a3e6a068bbbfb4014c838b46` |
-| labyrinth | `1bb2cf85bdc3c066f0b3af84536bac99d3e6c33d` |
-
-The linked receipts record the four packaged libraries, their Kotlin bindings, and the build inputs for the federated Android app. The runtime crate graph uses Petrel Rust.
+Use the NDK and Rust versions recorded in the lockfile. The [native build receipt](native-build-manifest.json) identifies the compiler, source revision, enabled features and dependency file hashes for this bundle. After regenerating, use the packaged receipt to verify the stripped libraries and Kotlin bindings.
 
 To stage all four ABIs without updating the app, use `catbird-mls/build-android.sh --no-sync-android-module`.
 
@@ -62,7 +54,6 @@ To stage all four ABIs without updating the app, use `catbird-mls/build-android.
 
 ```bash
 cd ..
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :mlsffi:assembleDebug
 ```
 
