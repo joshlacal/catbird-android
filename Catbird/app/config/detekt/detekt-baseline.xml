@@ -803,8 +803,6 @@
     <ID>ReturnCount:SearchQueryParser.kt:SearchQueryParser$private fun formatIsoDate: String?</ID>
     <ID>ReturnCount:SessionManager.kt:SessionManager$fun getGatewaySession: GatewaySessionData?</ID>
     <ID>ReturnCount:SessionManager.kt:SessionManager$fun getSession: SessionData?</ID>
-    <ID>ReturnCount:ShareIntentHandler.kt:ShareIntentHandler$private fun firstClipUri: Uri?</ID>
-    <ID>ReturnCount:ShareIntentHandler.kt:ShareIntentHandler$private fun handleSendMultiple: ShareIntentResult</ID>
     <ID>ReturnCount:ShareIntentParser.kt:ShareIntentParser$fun decodeSingleUri: String?</ID>
     <ID>ReturnCount:ShareIntentParser.kt:ShareIntentParser$fun decodeUriList: List&lt;String&gt;</ID>
     <ID>ReturnCount:ShareIntentParser.kt:ShareIntentParser$private fun extractMediaUris: List&lt;Uri&gt;</ID>

@@ -1724,17 +1724,6 @@
     </issue>
 
     <issue
-        id="ReportShortcutUsage"
-        message="Calling this method indicates use of dynamic shortcuts, but there are no calls to methods that track shortcut usage, such as `pushDynamicShortcut` or `reportShortcutUsed`. Calling these methods is recommended, as they track shortcut usage and allow launchers to adjust which shortcuts appear based on activation history. Please see https://developer.android.com/develop/ui/views/launch/shortcuts/managing-shortcuts#track-usage"
-        errorLine1="        ShortcutManagerCompat.addDynamicShortcuts(context, shortcuts)"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/kotlin/blue/catbird/services/deeplink/ShortcutManagerHelper.kt"
-            line="45"
-            column="9"/>
-    </issue>
-
-    <issue
         id="UseKtx"
         message="Use the KTX extension function `SharedPreferences.edit` instead?"
         errorLine1="            if (!prefs.edit().putString(key, value).commit()) {"
