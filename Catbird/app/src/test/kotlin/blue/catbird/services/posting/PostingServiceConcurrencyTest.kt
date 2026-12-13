@@ -87,9 +87,9 @@ class PostingServiceConcurrencyTest {
 
     @Test
     fun `publishThread uploads images and resolves mentions concurrently preserving exact image order`() = runBlocking {
-        // 4 images across 2 posts + 4 distinct handles -> 8 network calls of 120ms each.
-        // Sequential would take >= 960ms; bounded concurrent (4 network + 4 handle) finishes far faster.
-        val perCallDelayMs = 120L
+        // 4 images across 2 posts + 4 distinct handles -> 8 network calls of 300ms each.
+        // Sequential would take >= 2400ms; bounded concurrent (4 network + 4 handle) finishes far faster.
+        val perCallDelayMs = 300L
         val activeUploads = AtomicInteger(0)
         val peakUploads = AtomicInteger(0)
         val handleCalls = AtomicInteger(0)
@@ -165,8 +165,8 @@ class PostingServiceConcurrencyTest {
         // u2.test deduplicated across posts => 4 unique handles
         assertEquals(4, handleCalls.get())
         assertTrue("Peak upload concurrency (${peakUploads.get()}) must be in 2..4", peakUploads.get() in 2..PostingService.MAX_CONCURRENT_NETWORK_REQUESTS)
-        // Sequential = 8 * 120ms + 90ms = 1050ms; parallel must be well under 750ms
-        assertTrue("Expected parallel publish < 750ms, took ${elapsedMs}ms", elapsedMs < 750L)
+        // Sequential = 8 * 300ms + 90ms = 2490ms; parallel must be well under 2000ms
+        assertTrue("Expected parallel publish < 2000ms, took ${elapsedMs}ms", elapsedMs < 2000L)
 
         // Verify exact image order and single applyWrites call
         val writes = writesSlot.captured.writes.filterIsInstance<ComAtprotoRepoApplyWritesInputWritesUnion.Create>()

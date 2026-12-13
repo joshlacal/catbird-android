@@ -9,10 +9,14 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.data.repository.MemberRepository
+import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.Member
+import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.toDomain
+import blue.catbird.mls.InviteLinkInfo
+import blue.catbird.mls.InviteLinkModeDto
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsFfiPanicException
@@ -56,365 +60,500 @@ data class GroupDetailUiState(
     val isSavingMetadata: Boolean = false,
     val isUploadingAvatar: Boolean = false,
     val blockSuccess: Boolean = false,
+    val reportSuccess: Boolean = false,
+    val inviteLinks: List<InviteLinkInfo> = emptyList(),
+    val isManagingInviteLinks: Boolean = false,
 )
 
 @HiltViewModel
-class GroupDetailViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
-    private val mlsSdkManager: MlsSdkManager,
-    private val sessionManager: SessionManager,
-    private val mlsClient: MLSClient,
-    private val atProtoClient: ATProtoClient,
-    private val blockCoordinator: MLSBlockCoordinator,
-    @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @param:ApplicationScope private val applicationScope: CoroutineScope,
-    private val appContext: Application? = null,
-    private val memberRepository: MemberRepository? = null,
-    private val imageCompressor: ImageCompressor? = null,
-) : ViewModel() {
+class GroupDetailViewModel
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        private val mlsSdkManager: MlsSdkManager,
+        private val sessionManager: SessionManager,
+        private val mlsClient: MLSClient,
+        private val atProtoClient: ATProtoClient,
+        private val blockCoordinator: MLSBlockCoordinator,
+        @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+        @param:ApplicationScope private val applicationScope: CoroutineScope,
+        private val appContext: Application? = null,
+        private val memberRepository: MemberRepository? = null,
+        private val imageCompressor: ImageCompressor? = null,
+        private val moderationRepository: ModerationRepository? = null,
+    ) : ViewModel() {
+        private val conversationId: String = savedStateHandle["conversationId"] ?: ""
 
-    private val conversationId: String = savedStateHandle["conversationId"] ?: ""
+        private val _uiState = MutableStateFlow(GroupDetailUiState())
+        val uiState: StateFlow<GroupDetailUiState> = _uiState
 
-    private val _uiState = MutableStateFlow(GroupDetailUiState())
-    val uiState: StateFlow<GroupDetailUiState> = _uiState
-
-    init {
-        observeConversation()
-        observeMembers()
-        refreshGroupMetadata()
-    }
-
-    private fun refreshGroupMetadata() {
-        if (conversationId.isBlank()) return
-        viewModelScope.launch(ioDispatcher) {
-            mlsSdkManager.refreshGroupMetadata(conversationId)
+        init {
+            observeConversation()
+            observeMembers()
+            refreshGroupMetadata()
         }
-    }
 
-    private fun Member.toGroupMemberItem(userDid: String) = GroupMemberItem(
-        did = did,
-        handle = handle,
-        displayName = displayName,
-        avatarUrl = avatarURL,
-        role = role,
-        isCurrentUser = did == userDid,
-    )
+        private fun refreshGroupMetadata() {
+            if (conversationId.isBlank()) return
+            viewModelScope.launch(ioDispatcher) {
+                mlsSdkManager.refreshGroupMetadata(conversationId)
+            }
+        }
 
-    private fun observeConversation() {
-        viewModelScope.launch {
-            mlsSdkManager.observeConversation(conversationId).collect { entity ->
-                if (entity != null) {
-                    val historyBackup = withContext(ioDispatcher) {
-                        try {
-                            mlsSdkManager.clientOrNull()?.historyBackupEnabled(conversationId)
-                        } catch (_: blue.catbird.mls.MlsException) {
-                            null
-                        }
+        private fun Member.toGroupMemberItem(userDid: String) =
+            GroupMemberItem(
+                did = did,
+                handle = handle,
+                displayName = displayName,
+                avatarUrl = avatarURL,
+                role = role,
+                isCurrentUser = did == userDid,
+            )
+
+        private fun observeConversation() {
+            viewModelScope.launch {
+                mlsSdkManager.observeConversation(conversationId).collect { entity ->
+                    if (entity != null) {
+                        val historyBackup =
+                            withContext(ioDispatcher) {
+                                try {
+                                    mlsSdkManager.clientOrNull()?.historyBackupEnabled(conversationId)
+                                } catch (_: blue.catbird.mls.MlsException) {
+                                    null
+                                }
+                            }
+                        _uiState.value =
+                            _uiState.value.copy(
+                                historyBackupEnabled = historyBackup,
+                                conversationName = entity.title ?: "Group",
+                                description = entity.description ?: "",
+                                avatarUrl = entity.avatarURL,
+                                mutedUntil = entity.mutedUntil,
+                            )
                     }
-                    _uiState.value = _uiState.value.copy(
-                        historyBackupEnabled = historyBackup,
-                        conversationName = entity.title ?: "Group",
-                        description = entity.description ?: "",
-                        avatarUrl = entity.avatarURL,
-                        mutedUntil = entity.mutedUntil,
-                    )
                 }
             }
         }
-    }
 
-    private fun observeMembers() {
-        val userDid = sessionManager.getSession()?.did ?: return
-        viewModelScope.launch {
-            val membersFlow = memberRepository?.observeActiveMembers(conversationId)
-                ?: mlsSdkManager.observeActiveMembers(conversationId).map { it.toDomain() }
+        private fun observeMembers() {
+            val userDid = sessionManager.getSession()?.did ?: return
+            viewModelScope.launch {
+                val membersFlow =
+                    memberRepository?.observeActiveMembers(conversationId)
+                        ?: mlsSdkManager.observeActiveMembers(conversationId).map { it.toDomain() }
 
-            membersFlow.collect { entities ->
-                val members = entities.map { it.toGroupMemberItem(userDid) }
-                    .sortedWith(
-                        compareByDescending<GroupMemberItem> { it.role == Member.ROLE_ADMIN || it.role == Member.ROLE_OWNER }
-                            .thenBy { it.displayName ?: it.handle ?: it.did }
-                    )
-                _uiState.value = _uiState.value.copy(
-                    members = members,
-                    isLoading = false,
-                    isCurrentUserAdmin = members.any {
-                        it.isCurrentUser && (it.role == Member.ROLE_ADMIN || it.role == Member.ROLE_OWNER)
-                    },
-                )
+                membersFlow.collect { entities ->
+                    val members =
+                        entities
+                            .map { it.toGroupMemberItem(userDid) }
+                            .sortedWith(
+                                compareByDescending<GroupMemberItem> { it.role == Member.ROLE_ADMIN || it.role == Member.ROLE_OWNER }
+                                    .thenBy { it.displayName ?: it.handle ?: it.did },
+                            )
+                    _uiState.value =
+                        _uiState.value.copy(
+                            members = members,
+                            isLoading = false,
+                            isCurrentUserAdmin =
+                                members.any {
+                                    it.isCurrentUser && (it.role == Member.ROLE_ADMIN || it.role == Member.ROLE_OWNER)
+                                },
+                        )
+                }
             }
         }
-    }
 
-    /**
-     * Updates Group Title and Description with admin verification and MLS epoch commit.
-     */
-    fun updateGroupInfo(newTitle: String, newDescription: String) {
-        val userDid = sessionManager.getSession()?.did ?: return
-        val trimmedTitle = newTitle.trim()
-        val trimmedDesc = newDescription.trim()
+        /**
+         * Updates Group Title and Description with admin verification and MLS epoch commit.
+         */
+        fun updateGroupInfo(
+            newTitle: String,
+            newDescription: String,
+        ) {
+            val userDid = sessionManager.getSession()?.did ?: return
+            val trimmedTitle = newTitle.trim()
+            val trimmedDesc = newDescription.trim()
 
-        if (trimmedTitle.isEmpty()) return
+            if (trimmedTitle.isEmpty()) return
 
-        viewModelScope.launch(ioDispatcher) {
-            val selfMember = mlsSdkManager.getMemberSnapshot(conversationId, userDid)
-            if (selfMember == null || selfMember.role != MemberEntity.ROLE_ADMIN) {
-                _uiState.value = _uiState.value.copy(error = "Only group admins can update group info")
-                return@launch
-            }
+            viewModelScope.launch(ioDispatcher) {
+                val selfMember = mlsSdkManager.getMemberSnapshot(conversationId, userDid)
+                if (selfMember == null || selfMember.role != MemberEntity.ROLE_ADMIN) {
+                    _uiState.value = _uiState.value.copy(error = "Only group admins can update group info")
+                    return@launch
+                }
 
-            val convo = mlsSdkManager.getConversationSnapshot(conversationId) ?: return@launch
-            _uiState.value = _uiState.value.copy(isSavingMetadata = true, error = null)
+                val convo = mlsSdkManager.getConversationSnapshot(conversationId) ?: return@launch
+                _uiState.value = _uiState.value.copy(isSavingMetadata = true, error = null)
 
-            try {
-                guardFfi("MLSClient.updateGroupMetadata") {
-                    mlsClient.updateGroupMetadata(
+                try {
+                    guardFfi("MLSClient.updateGroupMetadata") {
+                        mlsClient.updateGroupMetadata(
+                            conversationId = conversationId,
+                            title = trimmedTitle,
+                            description = trimmedDesc.takeIf { it.isNotEmpty() },
+                        )
+                    }
+
+                    mlsSdkManager.updateConversationMetadataLocal(
                         conversationId = conversationId,
                         title = trimmedTitle,
                         description = trimmedDesc.takeIf { it.isNotEmpty() },
+                        avatarUrl = convo.avatarURL,
                     )
+
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isSavingMetadata = false,
+                            conversationName = trimmedTitle,
+                            description = trimmedDesc,
+                        )
+                } catch (e: MlsFfiPanicException) {
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isSavingMetadata = false,
+                            error = "Secure messaging engine error",
+                        )
+                } catch (e: Exception) {
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isSavingMetadata = false,
+                            error = e.message ?: "Failed to update group information",
+                        )
                 }
-
-                mlsSdkManager.updateConversationMetadataLocal(
-                    conversationId = conversationId,
-                    title = trimmedTitle,
-                    description = trimmedDesc.takeIf { it.isNotEmpty() },
-                    avatarUrl = convo.avatarURL,
-                )
-
-                _uiState.value = _uiState.value.copy(
-                    isSavingMetadata = false,
-                    conversationName = trimmedTitle,
-                    description = trimmedDesc,
-                )
-            } catch (e: MlsFfiPanicException) {
-                _uiState.value = _uiState.value.copy(
-                    isSavingMetadata = false,
-                    error = "Secure messaging engine error",
-                )
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isSavingMetadata = false,
-                    error = e.message ?: "Failed to update group information",
-                )
             }
         }
-    }
 
-    /**
-     * Processes cropped avatar URI, compresses image, and commits metadata update to MLS epoch.
-     */
-    fun updateGroupAvatar(croppedUri: Uri) {
-        val userDid = sessionManager.getSession()?.did ?: return
+        /**
+         * Processes cropped avatar URI, compresses image, and commits metadata update to MLS epoch.
+         */
+        fun updateGroupAvatar(croppedUri: Uri) {
+            val userDid = sessionManager.getSession()?.did ?: return
 
-        viewModelScope.launch(ioDispatcher) {
-            val selfMember = mlsSdkManager.getMemberSnapshot(conversationId, userDid)
-            if (selfMember == null || selfMember.role != MemberEntity.ROLE_ADMIN) {
-                _uiState.value = _uiState.value.copy(error = "Only group admins can update group photo")
-                return@launch
-            }
+            viewModelScope.launch(ioDispatcher) {
+                val selfMember = mlsSdkManager.getMemberSnapshot(conversationId, userDid)
+                if (selfMember == null || selfMember.role != MemberEntity.ROLE_ADMIN) {
+                    _uiState.value = _uiState.value.copy(error = "Only group admins can update group photo")
+                    return@launch
+                }
 
-            val convo = mlsSdkManager.getConversationSnapshot(conversationId) ?: return@launch
-            _uiState.value = _uiState.value.copy(isUploadingAvatar = true, error = null)
+                val convo = mlsSdkManager.getConversationSnapshot(conversationId) ?: return@launch
+                _uiState.value = _uiState.value.copy(isUploadingAvatar = true, error = null)
 
-            try {
-                val compressor = imageCompressor
-                    ?: throw IllegalStateException("Image compressor not available")
-                val compressedBytes = compressor.compressAvatar(croppedUri)
-                    .getOrThrow()
+                try {
+                    val compressor =
+                        imageCompressor
+                            ?: throw IllegalStateException("Image compressor not available")
+                    val compressedBytes =
+                        compressor
+                            .compressAvatar(croppedUri)
+                            .getOrThrow()
 
-                val avatarLocator = UUID.randomUUID().toString().lowercase()
+                    val avatarLocator = UUID.randomUUID().toString().lowercase()
 
-                guardFfi("MLSClient.updateGroupMetadata") {
-                    mlsClient.updateGroupMetadata(
+                    guardFfi("MLSClient.updateGroupMetadata") {
+                        mlsClient.updateGroupMetadata(
+                            conversationId = conversationId,
+                            title = convo.title ?: "Group",
+                            description = convo.description,
+                        )
+                    }
+
+                    val filesDir = appContext?.filesDir ?: File(System.getProperty("java.io.tmpdir") ?: ".")
+                    val cacheDir = File(filesDir, "mls_group_avatars").apply { mkdirs() }
+                    val localFile = File(cacheDir, "avatar_${conversationId}_${avatarLocator.take(8)}.jpg")
+                    localFile.writeBytes(compressedBytes)
+                    val localAvatarUri = Uri.fromFile(localFile).toString()
+
+                    mlsSdkManager.updateConversationMetadataLocal(
                         conversationId = conversationId,
                         title = convo.title ?: "Group",
                         description = convo.description,
+                        avatarUrl = localAvatarUri,
                     )
+
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isUploadingAvatar = false,
+                            avatarUrl = localAvatarUri,
+                        )
+                } catch (e: MlsFfiPanicException) {
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isUploadingAvatar = false,
+                            error = "Secure messaging engine error",
+                        )
+                } catch (e: Exception) {
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isUploadingAvatar = false,
+                            error = e.message ?: "Failed to update group avatar",
+                        )
                 }
-
-                val filesDir = appContext?.filesDir ?: File(System.getProperty("java.io.tmpdir") ?: ".")
-                val cacheDir = File(filesDir, "mls_group_avatars").apply { mkdirs() }
-                val localFile = File(cacheDir, "avatar_${conversationId}_${avatarLocator.take(8)}.jpg")
-                localFile.writeBytes(compressedBytes)
-                val localAvatarUri = Uri.fromFile(localFile).toString()
-
-                mlsSdkManager.updateConversationMetadataLocal(
-                    conversationId = conversationId,
-                    title = convo.title ?: "Group",
-                    description = convo.description,
-                    avatarUrl = localAvatarUri,
-                )
-
-                _uiState.value = _uiState.value.copy(
-                    isUploadingAvatar = false,
-                    avatarUrl = localAvatarUri,
-                )
-            } catch (e: MlsFfiPanicException) {
-                _uiState.value = _uiState.value.copy(
-                    isUploadingAvatar = false,
-                    error = "Secure messaging engine error",
-                )
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isUploadingAvatar = false,
-                    error = e.message ?: "Failed to update group avatar",
-                )
             }
         }
-    }
 
-    fun removeMember(did: String) {
-        val actorDid = sessionManager.getSession()?.did.orEmpty()
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(error = null)
-            val result = if (memberRepository != null) {
-                memberRepository.removeMember(conversationId, did)
-            } else {
-                runCatching {
-                    guardFfi("MLSClient.removeMembers") {
-                        mlsClient.removeMembers(conversationId, listOf(did))
+        fun removeMember(did: String) {
+            val actorDid = sessionManager.getSession()?.did.orEmpty()
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.value = _uiState.value.copy(error = null)
+                val result =
+                    if (memberRepository != null) {
+                        memberRepository.removeMember(conversationId, did)
+                    } else {
+                        runCatching {
+                            guardFfi("MLSClient.removeMembers") {
+                                mlsClient.removeMembers(conversationId, listOf(did))
+                            }
+                            mlsSdkManager.deactivateMemberLocal(
+                                conversationId = conversationId,
+                                memberDid = did,
+                                actorDid = actorDid,
+                                eventType = MembershipEventEntity.EVENT_REMOVED,
+                            )
+                        }
                     }
-                    mlsSdkManager.deactivateMemberLocal(
-                        conversationId = conversationId,
-                        memberDid = did,
-                        actorDid = actorDid,
-                        eventType = MembershipEventEntity.EVENT_REMOVED,
-                    )
+                result.onFailure { e ->
+                    _uiState.value =
+                        _uiState.value.copy(
+                            error =
+                                if (e is MlsFfiPanicException) {
+                                    "Secure messaging engine error"
+                                } else {
+                                    (e.message ?: "Failed to remove member")
+                                },
+                        )
                 }
             }
-            result.onFailure { e ->
-                _uiState.value = _uiState.value.copy(
-                    error = if (e is MlsFfiPanicException) "Secure messaging engine error"
-                    else (e.message ?: "Failed to remove member")
-                )
-            }
         }
-    }
 
-    fun leaveGroup() {
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(error = null)
-            val result = if (memberRepository != null) {
-                memberRepository.leaveGroup(conversationId)
-            } else {
-                runCatching {
-                    guardFfi("MLSClient.leaveConversation") {
-                        mlsClient.leaveConversation(conversationId)
+        fun leaveGroup() {
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.value = _uiState.value.copy(error = null)
+                val result =
+                    if (memberRepository != null) {
+                        memberRepository.leaveGroup(conversationId)
+                    } else {
+                        runCatching {
+                            guardFfi("MLSClient.leaveConversation") {
+                                mlsClient.leaveConversation(conversationId)
+                            }
+                        }
                     }
-                }
-            }
-            result.onSuccess {
-                _uiState.value = _uiState.value.copy(didLeave = true)
-            }.onFailure { e ->
-                _uiState.value = _uiState.value.copy(
-                    error = if (e is MlsFfiPanicException) "Secure messaging engine error"
-                    else (e.message ?: "Failed to leave group")
-                )
+                result
+                    .onSuccess {
+                        _uiState.value = _uiState.value.copy(didLeave = true)
+                    }.onFailure { e ->
+                        _uiState.value =
+                            _uiState.value.copy(
+                                error =
+                                    if (e is MlsFfiPanicException) {
+                                        "Secure messaging engine error"
+                                    } else {
+                                        (e.message ?: "Failed to leave group")
+                                    },
+                            )
+                    }
             }
         }
-    }
 
-    fun promoteAdmin(memberDid: String) {
-        promoteToAdmin(memberDid)
-    }
+        fun promoteAdmin(memberDid: String) {
+            promoteToAdmin(memberDid)
+        }
 
-    fun promoteToAdmin(memberDid: String) {
-        val actorDid = sessionManager.getSession()?.did.orEmpty()
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(error = null)
-            val result = if (memberRepository != null) {
-                memberRepository.promoteToAdmin(conversationId, memberDid)
-            } else {
+        fun promoteToAdmin(memberDid: String) {
+            val actorDid = sessionManager.getSession()?.did.orEmpty()
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.value = _uiState.value.copy(error = null)
+                val result =
+                    if (memberRepository != null) {
+                        memberRepository.promoteToAdmin(conversationId, memberDid)
+                    } else {
+                        runCatching {
+                            mlsSdkManager.updateMemberRoleLocal(
+                                conversationId = conversationId,
+                                memberDid = memberDid,
+                                role = MemberEntity.ROLE_ADMIN,
+                                actorDid = actorDid,
+                                eventType = MembershipEventEntity.EVENT_PROMOTED,
+                            )
+                        }
+                    }
+                result.onFailure { e ->
+                    _uiState.value =
+                        _uiState.value.copy(
+                            error = e.message ?: "Failed to promote member to admin",
+                        )
+                }
+            }
+        }
+
+        fun demoteAdmin(memberDid: String) {
+            val actorDid = sessionManager.getSession()?.did.orEmpty()
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.value = _uiState.value.copy(error = null)
+                val result =
+                    if (memberRepository != null) {
+                        memberRepository.demoteFromAdmin(conversationId, memberDid)
+                    } else {
+                        runCatching {
+                            mlsSdkManager.updateMemberRoleLocal(
+                                conversationId = conversationId,
+                                memberDid = memberDid,
+                                role = MemberEntity.ROLE_MEMBER,
+                                actorDid = actorDid,
+                                eventType = MembershipEventEntity.EVENT_DEMOTED,
+                            )
+                        }
+                    }
+                result.onFailure { e ->
+                    _uiState.value =
+                        _uiState.value.copy(
+                            error = e.message ?: "Failed to demote admin",
+                        )
+                }
+            }
+        }
+
+        fun renameGroup(newName: String) {
+            updateGroupInfo(newName, _uiState.value.description)
+        }
+
+        fun updateGroupName(newName: String) {
+            updateGroupInfo(newName, _uiState.value.description)
+        }
+
+        fun blockMember(memberDid: String) {
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.value = _uiState.value.copy(error = null, blockSuccess = false)
+                try {
+                    blockCoordinator.block(memberDid)
+                    _uiState.value = _uiState.value.copy(blockSuccess = true)
+                } catch (e: Exception) {
+                    _uiState.value =
+                        _uiState.value.copy(
+                            error = e.message ?: "Failed to block user",
+                        )
+                }
+            }
+        }
+
+        fun unblockMember(memberDid: String) {
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.value = _uiState.value.copy(error = null)
+                try {
+                    blockCoordinator.unblock(memberDid)
+                } catch (e: Exception) {
+                    _uiState.value =
+                        _uiState.value.copy(
+                            error = e.message ?: "Failed to unblock user",
+                        )
+                }
+            }
+        }
+
+        fun setMuted(mutedUntil: Long?) {
+            viewModelScope.launch(ioDispatcher) {
+                mlsSdkManager.updateMutedUntil(conversationId, mutedUntil)
+            }
+        }
+
+        fun clearBlockSuccess() {
+            _uiState.value = _uiState.value.copy(blockSuccess = false)
+        }
+
+        fun clearReportSuccess() {
+            _uiState.value = _uiState.value.copy(reportSuccess = false)
+        }
+
+        fun refreshInviteLinks() {
+            if (conversationId.isBlank()) return
+            viewModelScope.launch(ioDispatcher) {
+                val links = runCatching { mlsSdkManager.listInviteLinks(conversationId, includeRevoked = false) }.getOrDefault(emptyList())
+                _uiState.value = _uiState.value.copy(inviteLinks = links)
+            }
+        }
+
+        fun createGroupInviteLink(approvalRequired: Boolean) {
+            if (conversationId.isBlank()) return
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.value = _uiState.value.copy(isManagingInviteLinks = true, error = null)
+                val mode = if (approvalRequired) InviteLinkModeDto.APPROVAL_REQUIRED else InviteLinkModeDto.OPEN
+                val handle = sessionManager.getSession()?.handle
                 runCatching {
-                    mlsSdkManager.updateMemberRoleLocal(
+                    mlsSdkManager.createInviteLink(
                         conversationId = conversationId,
-                        memberDid = memberDid,
-                        role = MemberEntity.ROLE_ADMIN,
-                        actorDid = actorDid,
-                        eventType = MembershipEventEntity.EVENT_PROMOTED,
+                        mode = mode,
+                        previewTitle = _uiState.value.conversationName.takeIf { it.isNotBlank() },
+                        previewDescription = _uiState.value.description.takeIf { it.isNotBlank() },
+                        inviterHandle = handle,
                     )
+                    mlsSdkManager.listInviteLinks(conversationId, includeRevoked = false)
+                }.onSuccess { links ->
+                    _uiState.value = _uiState.value.copy(isManagingInviteLinks = false, inviteLinks = links)
+                }.onFailure { err ->
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isManagingInviteLinks = false,
+                            error = err.message ?: "Failed to create invite link",
+                        )
                 }
             }
-            result.onFailure { e ->
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to promote member to admin"
-                )
-            }
         }
-    }
 
-    fun demoteAdmin(memberDid: String) {
-        val actorDid = sessionManager.getSession()?.did.orEmpty()
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(error = null)
-            val result = if (memberRepository != null) {
-                memberRepository.demoteFromAdmin(conversationId, memberDid)
-            } else {
+        fun revokeGroupInviteLink(inviteLinkId: String) {
+            if (conversationId.isBlank()) return
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.value = _uiState.value.copy(isManagingInviteLinks = true, error = null)
                 runCatching {
-                    mlsSdkManager.updateMemberRoleLocal(
-                        conversationId = conversationId,
-                        memberDid = memberDid,
-                        role = MemberEntity.ROLE_MEMBER,
-                        actorDid = actorDid,
-                        eventType = MembershipEventEntity.EVENT_DEMOTED,
-                    )
+                    mlsSdkManager.revokeInviteLink(conversationId, inviteLinkId)
+                    mlsSdkManager.listInviteLinks(conversationId, includeRevoked = false)
+                }.onSuccess { links ->
+                    _uiState.value = _uiState.value.copy(isManagingInviteLinks = false, inviteLinks = links)
+                }.onFailure { err ->
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isManagingInviteLinks = false,
+                            error = err.message ?: "Failed to revoke invite link",
+                        )
                 }
             }
-            result.onFailure { e ->
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to demote admin"
-                )
+        }
+
+        fun reportGroupOrMember(
+            targetDid: String?,
+            reasonType: String,
+        ) {
+            val repo = moderationRepository ?: return
+            val effectiveDid =
+                targetDid?.takeIf { it.isNotBlank() }
+                    ?: _uiState.value.members
+                        .firstOrNull { !it.isCurrentUser }
+                        ?.did
+                    ?: sessionManager.getSession()?.did
+                    ?: return
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.value = _uiState.value.copy(error = null, reportSuccess = false)
+                val subject =
+                    if (!targetDid.isNullOrBlank()) {
+                        ReportSubject.Account(did = targetDid)
+                    } else {
+                        ReportSubject.ConvoMessage(convoId = conversationId, messageId = "", senderDid = effectiveDid)
+                    }
+                repo
+                    .createReport(
+                        reasonType = reasonType,
+                        subject = subject,
+                        reason = ModerationRepository.CATBIRD_CHAT_REPORT_REASON,
+                        labelerDid = ModerationRepository.CATBIRD_FIRST_PARTY_LABELER_DID,
+                    ).fold(
+                        onSuccess = { _uiState.value = _uiState.value.copy(reportSuccess = true) },
+                        onFailure = { e -> _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to submit report") },
+                    )
             }
         }
-    }
 
-    fun renameGroup(newName: String) {
-        updateGroupInfo(newName, _uiState.value.description)
-    }
-
-    fun updateGroupName(newName: String) {
-        updateGroupInfo(newName, _uiState.value.description)
-    }
-
-    fun blockMember(memberDid: String) {
-        viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(error = null, blockSuccess = false)
-            try {
-                blockCoordinator.block(memberDid)
-                _uiState.value = _uiState.value.copy(blockSuccess = true)
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to block user",
-                )
-            }
-        }
-    }
-
-    fun unblockMember(memberDid: String) {
-        viewModelScope.launch(ioDispatcher) {
+        fun clearError() {
             _uiState.value = _uiState.value.copy(error = null)
-            try {
-                blockCoordinator.unblock(memberDid)
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to unblock user",
-                )
-            }
         }
     }
-
-    fun setMuted(mutedUntil: Long?) {
-        viewModelScope.launch(ioDispatcher) {
-            mlsSdkManager.updateMutedUntil(conversationId, mutedUntil)
-        }
-    }
-
-    fun clearBlockSuccess() {
-        _uiState.value = _uiState.value.copy(blockSuccess = false)
-    }
-
-    fun clearError() {
-        _uiState.value = _uiState.value.copy(error = null)
-    }
-}

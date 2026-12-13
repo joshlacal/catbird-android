@@ -705,8 +705,9 @@ class ConversationDetailViewModel
                 moderationRepository
                     .createReport(
                         reasonType = "com.atproto.moderation.defs#reasonSpam",
-                        subject = ReportSubject.Account(did),
-                        reason = "Spam reported from chat conversation",
+                        subject = ReportSubject.ConvoMessage(convoId = conversationId, messageId = "", senderDid = did),
+                        reason = ModerationRepository.CATBIRD_CHAT_REPORT_REASON,
+                        labelerDid = ModerationRepository.CATBIRD_FIRST_PARTY_LABELER_DID,
                     ).fold(
                         onSuccess = {
                             _uiState.value = _uiState.value.copy(reportSuccess = true)

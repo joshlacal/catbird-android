@@ -5,7 +5,6 @@ import blue.catbird.data.prefs.model.ModerationPrefs
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.LabelValue
-import blue.catbird.domain.model.NotificationReason
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -68,39 +67,24 @@ object NotificationSpamShield {
             "did:web:catbird.blue",
         )
 
-    private val EXEMPT_PUSH_TYPES: Set<String> =
-        setOf(
-            "chat",
-            "chat_message",
-            "mls_message",
-            "mls_message_request",
-            "mls_device_added",
-            "deviceadded",
-            "circle_activity",
-        )
-
-    private val looseJson = Json { ignoreUnknownKeys = true }
-
-    fun isSpamLabelValue(rawValue: String): Boolean =
-        rawValue.trim().lowercase(Locale.ROOT) in SPAM_LABEL_VALUES
+    fun isSpamLabelValue(rawValue: String): Boolean = rawValue.trim().lowercase(Locale.ROOT) in SPAM_LABEL_VALUES
 
     fun isCatbirdSpamLabeler(did: String): Boolean {
-        val normalized = canonicalDid(did) ?: return false
-        return normalized in CATBIRD_SPAM_LABELER_DIDS
+        val normalized = canonicalDid(did)
+        return normalized != null && normalized in CATBIRD_SPAM_LABELER_DIDS
     }
 
-    fun canonicalDid(raw: String?): String? {
-        val trimmed = raw?.trim() ?: return null
-        if (trimmed.isEmpty()) return null
-        val root = trimmed.substringBefore('#').trim()
-        return root.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
-    }
+    fun canonicalDid(raw: String?): String? =
+        raw
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.substringBefore('#')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.lowercase(Locale.ROOT)
 
     fun canonicalAtUri(raw: String?): String? {
-        val trimmed = raw?.trim() ?: return null
-        if (trimmed.length <= 5 || !trimmed.startsWith("at://", ignoreCase = true)) return null
-        val remainder = trimmed.substring(5)
-        if (remainder.isEmpty()) return null
+        val remainder = extractAtUriRemainder(raw) ?: return null
         val slashIndex = remainder.indexOf('/')
         return if (slashIndex >= 0) {
             val authority = remainder.substring(0, slashIndex).lowercase(Locale.ROOT)
@@ -110,13 +94,11 @@ object NotificationSpamShield {
         }
     }
 
-    fun atUriAuthority(raw: String?): String? {
-        val trimmed = raw?.trim() ?: return null
-        if (trimmed.length <= 5 || !trimmed.startsWith("at://", ignoreCase = true)) return null
-        val remainder = trimmed.substring(5)
-        val authority = remainder.substringBefore('/')
-        return authority.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
-    }
+    fun atUriAuthority(raw: String?): String? =
+        extractAtUriRemainder(raw)
+            ?.substringBefore('/')
+            ?.takeIf { it.isNotEmpty() }
+            ?.lowercase(Locale.ROOT)
 
     /**
      * Evaluates local zero-latency structural cloak signals:
@@ -136,37 +118,23 @@ object NotificationSpamShield {
         recipientDid: String?,
         isAuthorFollowed: Boolean,
     ): NotificationSpamSignal? {
-        val normalizedReason = reason.trim().lowercase(Locale.ROOT)
         val normPostUri = canonicalAtUri(postUri)
-        val normParentUri = canonicalAtUri(replyParentUri)
-        val normRootUri = canonicalAtUri(replyRootUri)
-
-        if (normPostUri != null && (normParentUri == normPostUri || normRootUri == normPostUri)) {
-            return NotificationSpamSignal.SelfUriReplyCloak
+        val isSelfCloak =
+            normPostUri != null &&
+                (canonicalAtUri(replyParentUri) == normPostUri || canonicalAtUri(replyRootUri) == normPostUri)
+        return when {
+            isSelfCloak -> NotificationSpamSignal.SelfUriReplyCloak
+            isOwnRepoColdMention(
+                reason = reason,
+                postUri = postUri,
+                authorDid = authorDid,
+                replyParentUri = replyParentUri,
+                replyRootUri = replyRootUri,
+                recipientDid = recipientDid,
+                isAuthorFollowed = isAuthorFollowed,
+            ) -> NotificationSpamSignal.OwnRepoColdMentionCloak
+            else -> null
         }
-
-        if (normalizedReason != "mention") return null
-        if (isAuthorFollowed) return null
-
-        val normAuthor = canonicalDid(authorDid) ?: atUriAuthority(postUri) ?: return null
-        val normRecipient = canonicalDid(recipientDid)
-        if (normRecipient != null) {
-            if (normAuthor == normRecipient) return null
-            if (atUriAuthority(replyRootUri) == normRecipient) return null
-            if (atUriAuthority(replyParentUri) == normRecipient) return null
-        }
-
-        val parentAuthority = atUriAuthority(replyParentUri)
-        if (parentAuthority != null) {
-            return if (parentAuthority == normAuthor) NotificationSpamSignal.OwnRepoColdMentionCloak else null
-        }
-
-        val rootAuthority = atUriAuthority(replyRootUri)
-        if (rootAuthority != null && rootAuthority == normAuthor) {
-            return NotificationSpamSignal.OwnRepoColdMentionCloak
-        }
-
-        return null
     }
 
     fun evaluateNotification(
@@ -183,24 +151,22 @@ object NotificationSpamShield {
                 subjectPost?.labels.orEmpty(),
                 subjectPost?.authorModeration?.labels.orEmpty(),
             )
-        for (labels in labelSets) {
-            val activeSpam = firstTrustedActiveSpamLabel(labels, moderationPrefs, now)
-            if (activeSpam != null) {
-                return NotificationSpamVerdict(NotificationSpamSignal.SpamLabel(activeSpam))
+        val activeSpam =
+            labelSets.firstNotNullOfOrNull { labels ->
+                firstTrustedActiveSpamLabel(labels, moderationPrefs, now)
             }
+        if (activeSpam != null) {
+            return NotificationSpamVerdict(NotificationSpamSignal.SpamLabel(activeSpam))
         }
 
         val (replyParentUri, replyRootUri) = extractReplyUris(notification.record)
-        val effectiveParent = replyParentUri ?: subjectPost?.reply?.parentUri
-        val effectiveRoot = replyRootUri ?: subjectPost?.reply?.rootUri
-
         val signal =
             evaluateStructuralCloak(
                 reason = notification.reason.apiValue,
                 postUri = notification.uri,
                 authorDid = notification.author.did,
-                replyParentUri = effectiveParent,
-                replyRootUri = effectiveRoot,
+                replyParentUri = replyParentUri ?: subjectPost?.reply?.parentUri,
+                replyRootUri = replyRootUri ?: subjectPost?.reply?.rootUri,
                 recipientDid = viewerDid,
                 isAuthorFollowed = notification.author.isFollowedByViewer,
             )
@@ -210,69 +176,129 @@ object NotificationSpamShield {
     fun evaluatePushData(
         data: Map<String, String>,
         recipientDid: String? = null,
-    ): NotificationSpamVerdict {
-        if (data["suppressedForSpamCloak"]?.equals("true", ignoreCase = true) == true) {
-            return NotificationSpamVerdict(NotificationSpamSignal.SpamLabel("spam"))
-        }
+    ): NotificationSpamVerdict =
+        SpamPushEvaluator.precheckPushSpamVerdict(data) ?: SpamPushEvaluator.evaluatePushStructuralCloak(data, recipientDid)
+}
 
+private val EXEMPT_PUSH_TYPES: Set<String> =
+    setOf(
+        "chat",
+        "chat_message",
+        "mls_message",
+        "mls_message_request",
+        "mls_device_added",
+        "deviceadded",
+        "circle_activity",
+    )
+
+private val PUSH_LABEL_KEYS: List<String> =
+    listOf(
+        "labels",
+        "spamLabels",
+        "spam_labels",
+        "catbirdLabels",
+        "catbird_labels",
+        "spamLabel",
+        "spam_label",
+        "label",
+    )
+
+private val PUSH_FOLLOWED_KEYS: List<String> =
+    listOf("actorFollowed", "actor_followed", "isFollowed", "is_followed")
+
+private val looseJson = Json { ignoreUnknownKeys = true }
+
+private fun extractAtUriRemainder(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    val validPrefix = trimmed.length > 5 && trimmed.startsWith("at://", ignoreCase = true)
+    return if (validPrefix) trimmed.substring(5).takeIf { it.isNotEmpty() } else null
+}
+
+private fun isOwnRepoColdMention(
+    reason: String,
+    postUri: String?,
+    authorDid: String?,
+    replyParentUri: String?,
+    replyRootUri: String?,
+    recipientDid: String?,
+    isAuthorFollowed: Boolean,
+): Boolean {
+    val isColdMention = !isAuthorFollowed && reason.trim().lowercase(Locale.ROOT) == "mention"
+    val normAuthor =
+        if (isColdMention) {
+            NotificationSpamShield.canonicalDid(authorDid) ?: NotificationSpamShield.atUriAuthority(postUri)
+        } else {
+            null
+        }
+    if (normAuthor == null || isViewerParticipant(normAuthor, recipientDid, replyParentUri, replyRootUri)) {
+        return false
+    }
+    val targetAuthority =
+        NotificationSpamShield.atUriAuthority(replyParentUri)
+            ?: NotificationSpamShield.atUriAuthority(replyRootUri)
+    return targetAuthority == normAuthor
+}
+
+private fun isViewerParticipant(
+    normAuthor: String,
+    recipientDid: String?,
+    replyParentUri: String?,
+    replyRootUri: String?,
+): Boolean {
+    val normRecipient = NotificationSpamShield.canonicalDid(recipientDid) ?: return false
+    return normAuthor == normRecipient ||
+        NotificationSpamShield.atUriAuthority(replyRootUri) == normRecipient ||
+        NotificationSpamShield.atUriAuthority(replyParentUri) == normRecipient
+}
+
+private object SpamPushEvaluator {
+    fun precheckPushSpamVerdict(data: Map<String, String>): NotificationSpamVerdict? {
         val rawType = (data["type"] ?: data["kind"])?.trim()?.lowercase(Locale.ROOT)
-        if (rawType != null && rawType in EXEMPT_PUSH_TYPES) {
-            return NotificationSpamVerdict.ALLOW
+        val activeSpamLabel = if (rawType !in EXEMPT_PUSH_TYPES) firstPushSpamLabel(data) else null
+        val reason = data.firstPushValue("reason", "notification_type", "type")?.trim().orEmpty()
+        return when {
+            data["suppressedForSpamCloak"]?.equals("true", ignoreCase = true) == true ->
+                NotificationSpamVerdict(NotificationSpamSignal.SpamLabel("spam"))
+            rawType != null && rawType in EXEMPT_PUSH_TYPES -> NotificationSpamVerdict.ALLOW
+            activeSpamLabel != null -> NotificationSpamVerdict(NotificationSpamSignal.SpamLabel(activeSpamLabel))
+            reason.isEmpty() || reason.lowercase(Locale.ROOT) in EXEMPT_PUSH_TYPES -> NotificationSpamVerdict.ALLOW
+            else -> null
         }
+    }
 
-        val activeSpamLabel = firstPushSpamLabel(data)
-        if (activeSpamLabel != null) {
-            return NotificationSpamVerdict(NotificationSpamSignal.SpamLabel(activeSpamLabel))
-        }
-
-        val reason = (data["reason"] ?: data["notification_type"] ?: data["type"])?.trim().orEmpty()
-        if (reason.isEmpty() || reason.lowercase(Locale.ROOT) in EXEMPT_PUSH_TYPES) {
-            return NotificationSpamVerdict.ALLOW
-        }
-
-        val actorDid = data["actorDid"] ?: data["actor_did"] ?: data["senderDid"] ?: data["sender_did"]
-        val eventPath = data["eventPath"] ?: data["event_path"]
+    fun evaluatePushStructuralCloak(
+        data: Map<String, String>,
+        recipientDid: String?,
+    ): NotificationSpamVerdict {
+        val reason = data.firstPushValue("reason", "notification_type", "type")?.trim().orEmpty()
+        val actorDid = data.firstPushValue("actorDid", "actor_did", "senderDid", "sender_did")
+        val eventPath = data.firstPushValue("eventPath", "event_path")
         val derivedEventUri =
-            if (!actorDid.isNullOrBlank() && !eventPath.isNullOrBlank()) {
-                "at://$actorDid/$eventPath"
-            } else {
-                null
-            }
+            if (!actorDid.isNullOrBlank() && !eventPath.isNullOrBlank()) "at://$actorDid/$eventPath" else null
         val postUri =
-            data["postUri"]
-                ?: data["post_uri"]
-                ?: data["uri"]
-                ?: data["notifUri"]
+            data.firstPushValue("postUri", "post_uri", "uri", "notifUri")
                 ?: derivedEventUri
-                ?: data["subjectUri"]
-                ?: data["subject_uri"]
-                ?: data["subject"]
-
+                ?: data.firstPushValue("subjectUri", "subject_uri", "subject")
         val (recordParent, recordRoot) = extractReplyUrisFromJsonString(data["record"])
         val replyParentUri =
-            data["replyParentUri"]
-                ?: data["reply_parent_uri"]
-                ?: data["parentUri"]
-                ?: data["parent_uri"]
-                ?: recordParent
+            data.firstPushValue("replyParentUri", "reply_parent_uri", "parentUri", "parent_uri") ?: recordParent
         val replyRootUri =
-            data["replyRootUri"]
-                ?: data["reply_root_uri"]
-                ?: data["threadRootUri"]
-                ?: data["thread_root_uri"]
-                ?: data["rootUri"]
-                ?: data["root_uri"]
-                ?: recordRoot
-
-        val resolvedRecipient = recipientDid ?: data["recipientDid"] ?: data["recipient_did"] ?: data["did"]
+            data.firstPushValue(
+                "replyRootUri",
+                "reply_root_uri",
+                "threadRootUri",
+                "thread_root_uri",
+                "rootUri",
+                "root_uri",
+            ) ?: recordRoot
+        val resolvedRecipient = recipientDid ?: data.firstPushValue("recipientDid", "recipient_did", "did")
         val isFollowed =
-            listOf("actorFollowed", "actor_followed", "isFollowed", "is_followed").any { key ->
+            PUSH_FOLLOWED_KEYS.any { key ->
                 val v = data[key]?.trim()?.lowercase(Locale.ROOT)
                 v == "true" || v == "1"
             }
-
         val signal =
-            evaluateStructuralCloak(
+            NotificationSpamShield.evaluateStructuralCloak(
                 reason = reason,
                 postUri = postUri,
                 authorDid = actorDid,
@@ -284,99 +310,129 @@ object NotificationSpamShield {
         return NotificationSpamVerdict(signal)
     }
 
-    private fun firstTrustedActiveSpamLabel(
-        labels: List<LabelValue>,
-        moderationPrefs: ModerationPrefs?,
-        now: Instant,
-    ): String? {
-        if (labels.isEmpty()) return null
+    private fun Map<String, String>.firstPushValue(vararg keys: String): String? = keys.firstNotNullOfOrNull { this[it] }
 
-        data class Key(
-            val src: String,
-            val uri: String,
-            val value: String,
-        )
-
-        val negated = HashSet<Key>()
-        for (label in labels) {
-            if (label.neg) {
-                negated.add(Key(label.src.lowercase(Locale.ROOT), label.uri, label.value.lowercase(Locale.ROOT)))
-            }
+    private fun firstPushSpamLabel(data: Map<String, String>): String? =
+        PUSH_LABEL_KEYS.firstNotNullOfOrNull { key ->
+            parsePushSpamLabelValue(data[key]?.trim().orEmpty())
         }
 
-        val subscribedLabelers =
-            buildSet {
-                add(BLUESKY_MODERATION_DID)
-                moderationPrefs?.labelers?.forEach { add(it.lowercase(Locale.ROOT)) }
-            }
-
-        for (label in labels) {
-            if (!label.isActive(now)) continue
-            val value = label.value.trim().lowercase(Locale.ROOT)
-            if (value !in SPAM_LABEL_VALUES) continue
-
-            val srcLower = label.src.trim().lowercase(Locale.ROOT)
-            if (Key(srcLower, label.uri, value) in negated) continue
-
-            val isTrusted = srcLower in subscribedLabelers || isCatbirdSpamLabeler(srcLower)
-            if (!isTrusted) continue
-
-            val scopedPref = moderationPrefs?.labelersPrefs?.entries
-                ?.firstOrNull { it.key.equals(srcLower, ignoreCase = true) }
-                ?.value
-                ?.get(value)
-            val globalPref = moderationPrefs?.labels?.get(value)
-            if ((scopedPref ?: globalPref) == LabelPreference.IGNORE) continue
-
-            return value
-        }
-        return null
-    }
-
-    private fun extractReplyUris(record: Any?): Pair<String?, String?> {
-        val obj = record as? JsonObject ?: return null to null
-        val reply = obj["reply"] as? JsonObject ?: return null to null
-        val parent = ((reply["parent"] as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
-        val root = ((reply["root"] as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
-        return parent to root
-    }
-
-    private fun extractReplyUrisFromJsonString(raw: String?): Pair<String?, String?> {
-        if (raw.isNullOrBlank()) return null to null
-        val parsed = runCatching { looseJson.parseToJsonElement(raw) }.getOrNull() as? JsonObject ?: return null to null
-        return extractReplyUris(parsed)
-    }
-
-    private fun firstPushSpamLabel(data: Map<String, String>): String? {
-        val keys = listOf("labels", "spamLabels", "spam_labels", "catbirdLabels", "catbird_labels", "spamLabel", "spam_label", "label")
-        for (key in keys) {
-            val raw = data[key]?.trim() ?: continue
-            if (raw.isEmpty()) continue
+    private fun parsePushSpamLabelValue(raw: String): String? {
+        if (raw.isEmpty()) return null
+        val parsedArray =
             if (raw.startsWith("[")) {
-                val arr = runCatching { looseJson.parseToJsonElement(raw) }.getOrNull() as? JsonArray
-                if (arr != null) {
-                    val negated = HashSet<String>()
-                    val positives = mutableListOf<String>()
-                    for (el in arr) {
-                        when (el) {
-                            is JsonPrimitive -> el.contentOrNull?.trim()?.lowercase(Locale.ROOT)?.let { positives.add(it) }
-                            is JsonObject -> {
-                                val valStr = (el["val"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase(Locale.ROOT) ?: continue
-                                val isNeg = (el["neg"] as? JsonPrimitive)?.booleanOrNull == true
-                                if (isNeg) negated.add(valStr) else positives.add(valStr)
-                            }
-                            else -> Unit
-                        }
-                    }
-                    positives.firstOrNull { it !in negated && it in SPAM_LABEL_VALUES }?.let { return it }
-                    continue
+                runCatching { looseJson.parseToJsonElement(raw) }.getOrNull() as? JsonArray
+            } else {
+                null
+            }
+        return if (parsedArray != null) {
+            firstSpamLabelInJsonArray(parsedArray)
+        } else {
+            raw
+                .split(',')
+                .asSequence()
+                .map { it.trim().lowercase(Locale.ROOT) }
+                .firstOrNull { it in NotificationSpamShield.SPAM_LABEL_VALUES }
+        }
+    }
+
+    private fun firstSpamLabelInJsonArray(arr: JsonArray): String? {
+        val negated = HashSet<String>()
+        val positives = mutableListOf<String>()
+        for (el in arr) {
+            collectJsonSpamToken(el, positives, negated)
+        }
+        return positives.firstOrNull { it !in negated && it in NotificationSpamShield.SPAM_LABEL_VALUES }
+    }
+
+    private fun collectJsonSpamToken(
+        element: kotlinx.serialization.json.JsonElement,
+        positives: MutableList<String>,
+        negated: MutableSet<String>,
+    ) {
+        when (element) {
+            is JsonPrimitive ->
+                element.contentOrNull
+                    ?.trim()
+                    ?.lowercase(Locale.ROOT)
+                    ?.let(positives::add)
+            is JsonObject -> {
+                val valStr = (element["val"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase(Locale.ROOT)
+                if (valStr != null) {
+                    val isNeg = (element["neg"] as? JsonPrimitive)?.booleanOrNull == true
+                    if (isNeg) negated.add(valStr) else positives.add(valStr)
                 }
             }
-            for (part in raw.split(',')) {
-                val token = part.trim().lowercase(Locale.ROOT)
-                if (token in SPAM_LABEL_VALUES) return token
-            }
+            else -> Unit
         }
-        return null
     }
+}
+
+private data class SpamLabelKey(
+    val src: String,
+    val uri: String,
+    val value: String,
+)
+
+private fun firstTrustedActiveSpamLabel(
+    labels: List<LabelValue>,
+    moderationPrefs: ModerationPrefs?,
+    now: Instant,
+): String? {
+    if (labels.isEmpty()) return null
+    val negated =
+        labels
+            .asSequence()
+            .filter { it.neg }
+            .map { SpamLabelKey(it.src.lowercase(Locale.ROOT), it.uri, it.value.lowercase(Locale.ROOT)) }
+            .toSet()
+    val subscribedLabelers =
+        buildSet {
+            add(NotificationSpamShield.BLUESKY_MODERATION_DID)
+            moderationPrefs?.labelers?.forEach { add(it.lowercase(Locale.ROOT)) }
+        }
+    return labels.firstNotNullOfOrNull { label ->
+        trustedSpamLabelValueOrNull(label, negated, subscribedLabelers, moderationPrefs, now)
+    }
+}
+
+private fun trustedSpamLabelValueOrNull(
+    label: LabelValue,
+    negated: Set<SpamLabelKey>,
+    subscribedLabelers: Set<String>,
+    moderationPrefs: ModerationPrefs?,
+    now: Instant,
+): String? {
+    val value = label.value.trim().lowercase(Locale.ROOT)
+    val srcLower = label.src.trim().lowercase(Locale.ROOT)
+    val isCandidate =
+        label.isActive(now) &&
+            value in NotificationSpamShield.SPAM_LABEL_VALUES &&
+            SpamLabelKey(srcLower, label.uri, value) !in negated &&
+            (srcLower in subscribedLabelers || NotificationSpamShield.isCatbirdSpamLabeler(srcLower))
+    if (!isCandidate) return null
+    val scopedPref =
+        moderationPrefs
+            ?.labelersPrefs
+            ?.entries
+            ?.firstOrNull { it.key.equals(srcLower, ignoreCase = true) }
+            ?.value
+            ?.get(value)
+    val effectivePref = scopedPref ?: moderationPrefs?.labels?.get(value)
+    return if (effectivePref == LabelPreference.IGNORE) null else value
+}
+
+private fun extractReplyUris(record: Any?): Pair<String?, String?> {
+    val reply = (record as? JsonObject)?.get("reply") as? JsonObject
+    val parent = ((reply?.get("parent") as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
+    val root = ((reply?.get("root") as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
+    return parent to root
+}
+
+private fun extractReplyUrisFromJsonString(raw: String?): Pair<String?, String?> {
+    val parsed =
+        raw
+            ?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { looseJson.parseToJsonElement(it) }.getOrNull() as? JsonObject }
+    return extractReplyUris(parsed)
 }

@@ -1307,6 +1307,16 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1358,6 +1368,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_advance_read_state(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`candidateSeq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_apply_realtime_event_frame(`ptr`: Pointer,`frameBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device_with_key(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,`targetSignaturePublicKey`: RustBuffer.ByValue,`targetAuthGeneration`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1430,6 +1442,8 @@ internal interface UniffiLib : Library {
     ): Byte
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_is_handle_closed(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_backup_unavailable_reason(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_recovery_presence(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_status(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1470,6 +1484,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_pending_group_creation_status(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_pending_group_creations(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_poll_otc_pairing(`ptr`: Pointer,`sixDigitCode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_pre_cutover_wipe_report(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1477,6 +1493,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_prepare_for_background(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_prepare_labyrinth_archive(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_prepare_subscription_ticket(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_preview_invite_link(`ptr`: Pointer,`rawUrlOrFragment`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1539,6 +1557,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_start_otc_pairing_with_generated_code(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sync(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sync_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_unsend_message(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
@@ -1820,6 +1840,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_advance_read_state(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_apply_realtime_event_frame(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device_with_key(
@@ -1892,6 +1914,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_handle_closed(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_backup_unavailable_reason(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_recovery_presence(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_status(
@@ -1932,6 +1956,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_pending_group_creation_status(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_pending_group_creations(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_poll_otc_pairing(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_pre_cutover_wipe_report(
@@ -1939,6 +1965,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_prepare_for_background(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_prepare_labyrinth_archive(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_prepare_subscription_ticket(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_preview_invite_link(
     ): Short
@@ -2001,6 +2029,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_start_otc_pairing_with_generated_code(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync_conversation(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_unsend_message(
     ): Short
@@ -2159,6 +2189,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_advance_read_state() != 30573.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_apply_realtime_event_frame() != 26532.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device() != 6630.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2267,6 +2300,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_handle_closed() != 20885.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_backup_unavailable_reason() != 46433.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_recovery_presence() != 40371.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2327,6 +2363,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_pending_group_creation_status() != 59446.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_pending_group_creations() != 40191.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_poll_otc_pairing() != 57599.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2337,6 +2376,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_prepare_labyrinth_archive() != 16705.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_prepare_subscription_ticket() != 36588.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_preview_invite_link() != 47508.toShort()) {
@@ -2430,6 +2472,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync() != 27939.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync_conversation() != 15333.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_unsend_message() != 31177.toShort()) {
@@ -3105,6 +3150,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `advanceReadState`(`conversationId`: kotlin.String, `candidateSeq`: kotlin.ULong): MailboxReadStateRecord
     
+    fun `applyRealtimeEventFrame`(`frameBytes`: kotlin.ByteArray): kotlin.UInt
+    
     fun `approveDevice`(`targetDeviceId`: kotlin.String)
     
     fun `approveDeviceWithKey`(`targetDeviceId`: kotlin.String, `targetSignaturePublicKey`: kotlin.ByteArray, `targetAuthGeneration`: kotlin.Long)
@@ -3184,6 +3231,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `isHandleClosed`(): kotlin.Boolean
     
+    fun `labyrinthBackupUnavailableReason`(): kotlin.String?
+    
     fun `labyrinthRecoveryPresence`(): LabyrinthRecoveryPresence
     
     fun `labyrinthStatus`(): LabyrinthBackupStatus
@@ -3224,6 +3273,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `pendingGroupCreationStatus`(`conversationId`: kotlin.String): PendingGroupCreationStatus?
     
+    fun `pendingGroupCreations`(): List<PendingGroupCreationStatus>
+    
     fun `pollOtcPairing`(`sixDigitCode`: kotlin.String): OtcPairingPollOutcome
     
     fun `preCutoverWipeReport`(): PreCutoverWipeReport
@@ -3231,6 +3282,8 @@ public interface CatbirdMlsClientInterface {
     fun `prepareForBackground`(): BackgroundCheckpointReport
     
     fun `prepareLabyrinthArchive`(): LabyrinthBackupStatus?
+    
+    fun `prepareSubscriptionTicket`(): kotlin.String
     
     fun `previewInviteLink`(`rawUrlOrFragment`: kotlin.String): InviteLinkPreviewInfo
     
@@ -3293,6 +3346,8 @@ public interface CatbirdMlsClientInterface {
     fun `startOtcPairingWithGeneratedCode`(): OtcInitiatedPairing
     
     fun `sync`(): kotlin.UInt
+    
+    fun `syncConversation`(`conversationId`: kotlin.String): kotlin.UInt
     
     fun `unsendMessage`(`conversationId`: kotlin.String, `messageId`: kotlin.String): kotlin.UInt
     
@@ -3485,6 +3540,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_advance_read_state(
         it, FfiConverterString.lower(`conversationId`),FfiConverterULong.lower(`candidateSeq`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `applyRealtimeEventFrame`(`frameBytes`: kotlin.ByteArray): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_apply_realtime_event_frame(
+        it, FfiConverterByteArray.lower(`frameBytes`),_status)
 }
     }
     )
@@ -3956,6 +4024,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `labyrinthBackupUnavailableReason`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_backup_unavailable_reason(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `labyrinthRecoveryPresence`(): LabyrinthRecoveryPresence {
             return FfiConverterTypeLabyrinthRecoveryPresence.lift(
     callWithPointer {
@@ -4216,6 +4297,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `pendingGroupCreations`(): List<PendingGroupCreationStatus> {
+            return FfiConverterSequenceTypePendingGroupCreationStatus.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_pending_group_creations(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `pollOtcPairing`(`sixDigitCode`: kotlin.String): OtcPairingPollOutcome {
             return FfiConverterTypeOtcPairingPollOutcome.lift(
     callWithPointer {
@@ -4259,6 +4353,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_prepare_labyrinth_archive(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `prepareSubscriptionTicket`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_prepare_subscription_ticket(
         it, _status)
 }
     }
@@ -4656,6 +4763,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_sync(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `syncConversation`(`conversationId`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_sync_conversation(
+        it, FfiConverterString.lower(`conversationId`),_status)
 }
     }
     )
@@ -16079,6 +16199,34 @@ public object FfiConverterSequenceTypeOwnJoinRequestInfo: FfiConverterRustBuffer
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeOwnJoinRequestInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePendingGroupCreationStatus: FfiConverterRustBuffer<List<PendingGroupCreationStatus>> {
+    override fun read(buf: ByteBuffer): List<PendingGroupCreationStatus> {
+        val len = buf.getInt()
+        return List<PendingGroupCreationStatus>(len) {
+            FfiConverterTypePendingGroupCreationStatus.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PendingGroupCreationStatus>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePendingGroupCreationStatus.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PendingGroupCreationStatus>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePendingGroupCreationStatus.write(it, buf)
         }
     }
 }

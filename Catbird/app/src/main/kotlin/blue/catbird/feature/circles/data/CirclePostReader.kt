@@ -11,10 +11,20 @@ internal class CircleSummary(
 ) {
     val space = SpaceRef.parse(checkNotNull(raw.requireField("uri").string))
     val circleId = checkNotNull(raw.requireField("circleId").string).also { check(TID.isValid(it)) }
-    val info = CircleInfo(space.value, checkNotNull(raw.requireField("name").string), space.spaceType == ENCRYPTED_SPACE)
+    private val ownerDid = checkNotNull(raw.requireField("owner").string)
+    val info =
+        CircleInfo(
+            space = space.value,
+            name = checkNotNull(raw.requireField("name").string),
+            encrypted = space.spaceType == ENCRYPTED_SPACE,
+            circleId = circleId,
+            ownerDid = ownerDid,
+            memberCount = raw["memberCount"]?.number?.toInt() ?: 0,
+            latestKeyVersion = raw["latestKeyVersion"]?.number,
+        )
 
     init {
-        check(space.spaceDID == raw.requireField("owner").string && space.spaceType in setOf(CIRCLE, ENCRYPTED_SPACE))
+        check(space.spaceDID == ownerDid && space.spaceType in setOf(CIRCLE, ENCRYPTED_SPACE))
     }
 }
 

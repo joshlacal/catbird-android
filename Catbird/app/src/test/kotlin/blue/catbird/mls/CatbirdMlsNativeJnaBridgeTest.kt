@@ -51,16 +51,20 @@ class CatbirdMlsNativeJnaBridgeTest {
         assertEquals(64, nativeHash.length)
         assertEquals(MlsSdkManager.accountDidHashHex(canonicalPlc), nativeHash)
 
-        // Verify fragment stripping, whitespace trimming, and did:web host lowercasing across FFI.
+        // Verify whitespace trimming, did:web host lowercasing, and bare-DID fragment rejection across FFI.
         assertEquals(
             nativeHash,
-            accountDidHashHex("  $canonicalPlc#atproto  "),
+            accountDidHashHex("  $canonicalPlc  "),
+        )
+        assertTrue(
+            "Fragment-bearing account DID must fail native FFI validation",
+            runCatching { accountDidHashHex("  $canonicalPlc#atproto  ") }.isFailure,
         )
         val canonicalWeb = "did:web:alice.example.com"
         val webHash = accountDidHashHex(canonicalWeb)
         assertEquals(
             webHash,
-            accountDidHashHex("  did:web:Alice.Example.COM#atproto_pds  "),
+            accountDidHashHex("  did:web:Alice.Example.COM  "),
         )
         assertEquals(MlsSdkManager.accountDidHashHex(canonicalWeb), webHash)
         assertNotEquals(nativeHash, webHash)
@@ -147,7 +151,7 @@ class CatbirdMlsNativeJnaBridgeTest {
             }
         }
 
-        val rawAliceDid = "  did:web:Alice.Catbird.Blue#atproto  "
+        val rawAliceDid = "  did:web:Alice.Catbird.Blue  "
         val canonicalAliceDid = "did:web:alice.catbird.blue"
         val bobDid = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb"
         val alicePds = "https://alice.catbird.blue"

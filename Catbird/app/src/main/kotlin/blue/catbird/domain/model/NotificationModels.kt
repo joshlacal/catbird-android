@@ -41,7 +41,9 @@ data class NotificationAuthor(
     val labels: List<LabelValue> = emptyList(),
 )
 
-enum class NotificationReason(val apiValue: String) {
+enum class NotificationReason(
+    val apiValue: String,
+) {
     LIKE("like"),
     REPOST("repost"),
     FOLLOW("follow"),
@@ -54,11 +56,11 @@ enum class NotificationReason(val apiValue: String) {
     SUBSCRIBED_POST("subscribed-post"),
     VERIFIED("verified"),
     UNVERIFIED("unverified"),
-    UNKNOWN("");
+    UNKNOWN(""),
+    ;
 
     companion object {
-        fun fromString(value: String): NotificationReason =
-            entries.firstOrNull { it.apiValue == value } ?: UNKNOWN
+        fun fromString(value: String): NotificationReason = entries.firstOrNull { it.apiValue == value } ?: UNKNOWN
     }
 }
 
@@ -92,8 +94,9 @@ data class NotificationItem(
     val isFollowBack: Boolean = false,
 ) {
     val authors: List<NotificationAuthor>
-        get() = (listOf(primary.author) + additional.map { it.author })
-            .distinctBy { it.did }
+        get() =
+            (listOf(primary.author) + additional.map { it.author })
+                .distinctBy { it.did }
 }
 
 data class NotificationFeedPage(

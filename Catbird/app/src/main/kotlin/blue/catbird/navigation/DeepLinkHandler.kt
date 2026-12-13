@@ -3,6 +3,7 @@ package blue.catbird.navigation
 import android.content.Intent
 import android.net.Uri
 import androidx.navigation.NavHostController
+import blue.catbird.BuildConfig
 import timber.log.Timber
 
 /**
@@ -14,13 +15,17 @@ import timber.log.Timber
  * - Share intents: ACTION_SEND text/images
  */
 object DeepLinkHandler {
-
     data class DeepLinkResult(
         val route: String? = null,
         val oauthCallbackUrl: String? = null,
+        val oauthPermissionCallbackUrl: String? = null,
+        val circleAppViewCallbackUri: Uri? = null,
+        val inviteLinkUrl: String? = null,
+        val debugE2eUri: Uri? = null,
         val shareText: String? = null,
         val requiredDid: String? = null,
     )
+
     private val VALID_DID_REGEX = Regex("^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$")
 
     /**
@@ -39,25 +44,29 @@ object DeepLinkHandler {
             if (!notificationRoute.isNullOrBlank()) {
                 val safeRoute = validateNotificationRoute(notificationRoute) ?: return DeepLinkResult()
                 val rawRecipientDid = intent.getStringExtra("notification_recipient_did")?.trim()
-                val safeRecipientDid = when {
-                    rawRecipientDid.isNullOrEmpty() -> null
-                    VALID_DID_REGEX.matches(rawRecipientDid) -> rawRecipientDid
-                    else -> return DeepLinkResult()
-                }
+                val safeRecipientDid =
+                    when {
+                        rawRecipientDid.isNullOrEmpty() -> null
+                        VALID_DID_REGEX.matches(rawRecipientDid) -> rawRecipientDid
+                        else -> return DeepLinkResult()
+                    }
                 return DeepLinkResult(route = safeRoute, requiredDid = safeRecipientDid)
             }
 
             // Notification / Direct conversation routing via authenticated internal Intent extras
-            val conversationId = intent.getStringExtra("conversationId")
-                ?: intent.getStringExtra("convo_id")
+            val conversationId =
+                intent.getStringExtra("conversationId")
+                    ?: intent.getStringExtra("convo_id")
             if (!conversationId.isNullOrBlank()) {
-                val isBsky = intent.getBooleanExtra("is_bsky", false) ||
-                    intent.getBooleanExtra("isBsky", false)
-                val route = if (isBsky) {
-                    Routes.bskyConversation(conversationId)
-                } else {
-                    Routes.conversationDetail(conversationId)
-                }
+                val isBsky =
+                    intent.getBooleanExtra("is_bsky", false) ||
+                        intent.getBooleanExtra("isBsky", false)
+                val route =
+                    if (isBsky) {
+                        Routes.bskyConversation(conversationId)
+                    } else {
+                        Routes.conversationDetail(conversationId)
+                    }
                 return DeepLinkResult(route = route)
             }
         }
@@ -143,51 +152,27 @@ object DeepLinkHandler {
         // Never log the full URI: OAuth query/fragment data is credential-like.
         Timber.d("DeepLink received (scheme=$scheme, host=$host)")
 
-        return when {
-            // OAuth callbacks
-            isRegisteredGatewayCallback(uri) && hasSingleExchangeCode(uri) -> {
-                DeepLinkResult(oauthCallbackUrl = uri.toString())
+        return DeepLinkUrlPredicates.matchSpecialCallbackOrInvite(uri)
+            ?: when {
+                (scheme == "https" && (host == "bsky.app" || host == "catbird.blue")) ||
+                    scheme == "bsky" ||
+                    scheme == "bluesky" -> parseBskyUrl(uri)
+                scheme == "at" -> parseAtUri(uri)
+                scheme == "blue.catbird" -> parseCatbirdUri(host, uri)
+                else -> DeepLinkResult()
             }
-
-            // bsky.app URLs or bsky:// / bluesky:// scheme
-            (scheme == "https" && (host == "bsky.app" || host == "catbird.blue")) ||
-                scheme == "bsky" || scheme == "bluesky" -> parseBskyUrl(uri)
-
-            // AT URIs: at://did/collection/rkey
-            scheme == "at" -> parseAtUri(uri)
-
-            // Custom scheme: blue.catbird://
-            scheme == "blue.catbird" -> parseCatbirdUri(host, uri)
-
-            else -> DeepLinkResult()
-        }
     }
 
-    fun navigate(navController: NavHostController, route: String) {
+    fun navigate(
+        navController: NavHostController,
+        route: String,
+    ) {
         try {
             navController.navigate(route) {
                 launchSingleTop = true
             }
         } catch (e: Exception) {
             Timber.e(e, "Failed to navigate to deep link route: $route")
-        }
-    }
-
-    private fun isRegisteredGatewayCallback(uri: Uri): Boolean =
-        uri.scheme == "https" &&
-            uri.encodedAuthority == "catbird.blue" &&
-            uri.encodedPath == "/oauth/callback" &&
-            uri.fragment == null
-
-    /**
-     * Gateway callbacks carry only ADR-014's short-lived exchange code.
-     * A live session credential in the fragment is never accepted by Android.
-     */
-    private fun hasSingleExchangeCode(uri: Uri): Boolean {
-        val rawQuery = uri.encodedQuery ?: return false
-        if (!rawQuery.startsWith("code=") || rawQuery.length != 48) return false
-        return rawQuery.substring(5).all { char ->
-            char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9' || char == '-' || char == '_'
         }
     }
 
@@ -329,7 +314,10 @@ object DeepLinkHandler {
         }
     }
 
-    private fun parseCatbirdUri(host: String, uri: Uri): DeepLinkResult {
+    private fun parseCatbirdUri(
+        host: String,
+        uri: Uri,
+    ): DeepLinkResult {
         val pathSegments = uri.pathSegments
         return when (host) {
             "conversation" -> {
@@ -344,7 +332,70 @@ object DeepLinkHandler {
                 val did = pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: return DeepLinkResult()
                 DeepLinkResult(route = Routes.profile(did))
             }
+            "e2e" -> {
+                if (BuildConfig.DEBUG && pathSegments.isNotEmpty()) {
+                    DeepLinkResult(debugE2eUri = uri)
+                } else {
+                    DeepLinkResult()
+                }
+            }
             else -> DeepLinkResult()
         }
+    }
+}
+
+private object DeepLinkUrlPredicates {
+    fun matchSpecialCallbackOrInvite(uri: Uri): DeepLinkHandler.DeepLinkResult? =
+        when {
+            isRegisteredGatewayCallback(uri) && hasSingleExchangeCode(uri) ->
+                DeepLinkHandler.DeepLinkResult(oauthCallbackUrl = uri.toString())
+            isRegisteredGatewayPermissionCallback(uri) ->
+                DeepLinkHandler.DeepLinkResult(oauthPermissionCallbackUrl = uri.toString())
+            isCircleAppViewCallback(uri) ->
+                DeepLinkHandler.DeepLinkResult(circleAppViewCallbackUri = uri)
+            isEncryptedInviteLinkUrl(uri) ->
+                DeepLinkHandler.DeepLinkResult(inviteLinkUrl = uri.toString())
+            else -> null
+        }
+
+    fun isRegisteredGatewayCallback(uri: Uri): Boolean =
+        uri.scheme == "https" &&
+            uri.encodedAuthority == "catbird.blue" &&
+            uri.encodedPath == "/oauth/callback" &&
+            uri.fragment == null
+
+    fun isRegisteredGatewayPermissionCallback(uri: Uri): Boolean {
+        val isUniversal =
+            uri.scheme == "https" &&
+                uri.encodedAuthority == "catbird.blue" &&
+                uri.encodedPath == "/oauth/permission-callback" &&
+                uri.fragment == null
+        val isCustomScheme =
+            uri.scheme == "blue.catbird" &&
+                uri.encodedAuthority == "oauth" &&
+                uri.encodedPath == "/permission-callback" &&
+                uri.fragment == null
+        return (isUniversal || isCustomScheme) && !uri.encodedQuery.isNullOrBlank()
+    }
+
+    fun isCircleAppViewCallback(uri: Uri): Boolean =
+        uri.scheme == "blue.catbird" &&
+            uri.encodedAuthority == "oauth" &&
+            uri.encodedPath == "/circle-appview"
+
+    fun isEncryptedInviteLinkUrl(uri: Uri): Boolean =
+        uri.scheme == "https" &&
+            uri.encodedAuthority == "catbird.blue" &&
+            (uri.encodedPath == "/join" || uri.encodedPath == "/chat/join") &&
+            !uri.encodedFragment.isNullOrBlank()
+
+    fun hasSingleExchangeCode(uri: Uri): Boolean {
+        val rawQuery = uri.encodedQuery
+        return rawQuery != null &&
+            rawQuery.startsWith("code=") &&
+            rawQuery.length == 48 &&
+            rawQuery.substring(5).all { char ->
+                char in 'A'..'Z' || char in 'a'..'z' || char in '0'..'9' || char == '-' || char == '_'
+            }
     }
 }

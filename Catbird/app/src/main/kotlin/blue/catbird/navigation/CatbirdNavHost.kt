@@ -410,6 +410,7 @@ fun CatbirdNavHost(
                         CirclesScreen(
                             onBack = { navController.popBackStack() },
                             onOpenCircle = { space -> navController.navigate(Routes.circleFeed(space)) },
+                            onOpenEncryptedSetup = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                         )
                     }
                     composable(Routes.CIRCLE_FEED, arguments = listOf(navArgument("space") { type = NavType.StringType })) { entry ->
@@ -417,6 +418,7 @@ fun CatbirdNavHost(
                         CirclesScreen(
                             onBack = { navController.popBackStack() },
                             onOpenThread = { uri -> navController.navigate(Routes.circleThread(space, uri)) },
+                            onOpenEncryptedSetup = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                         )
                     }
                     composable(
@@ -430,7 +432,10 @@ fun CatbirdNavHost(
                                 },
                             ),
                     ) {
-                        CirclesScreen(onBack = { navController.popBackStack() })
+                        CirclesScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenEncryptedSetup = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
+                        )
                     }
 
                     composable(Routes.INVITE_FRIENDS) {

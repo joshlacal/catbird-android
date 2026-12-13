@@ -10,13 +10,23 @@
     <string name="circle_load_more">Load more</string>
     <string name="circle_failed">Couldn’t load Circles for this account. Check your connection and access, then try again.</string>
     <string name="circle_unsupported">Your account’s server does not support this version of Circles.</string>
-    <string name="circle_access_required">This account needs access to view these Circles.</string>
+    <string name="circle_access_required">Enable Circles permissions for your account to view and post in private Circles.</string>
+    <string name="circle_session_expired">Your Circle authorization expired. Re-authorize to continue.</string>
+    <string name="circle_removed">You no longer have access to this Circle.</string>
     <string name="circle_disabled">Circles is unavailable for this account.</string>
-    <string name="circle_list_empty">You haven’t joined any circles yet.</string>
-    <string name="circle_feed_empty">There are no posts here yet.</string>
+    <string name="circle_list_empty">You haven’t joined or created any Circles yet.</string>
+    <string name="circle_feed_empty">There are no posts in this Circle yet.</string>
     <string name="circle_post_unavailable">This post is unavailable.</string>
     <string name="circle_open_thread">Open Circle thread</string>
     <string name="circle_like">Like · %1$d</string>
     <string name="circle_unlike">Unlike · %1$d</string>
     <string name="circle_like_failed">Couldn’t update your like. Tap to try again.</string>
+    <string name="circle_enable_button">Enable Circles</string>
+    <string name="circle_reauth_button">Re-authorize Circles</string>
+    <string name="circle_new_button">New Circle</string>
+    <string name="circle_compose_button">Post to Circle</string>
+    <string name="circle_reply_button">Reply</string>
+    <string name="circle_manage_members">Manage Circle members</string>
+    <string name="circle_images_disabled_note">Encrypted text posts are active. Photo attachments are currently disabled by this Circle service.</string>
+    <string name="circle_report_disclosure">Catbird receives only account/post identifiers and your selected category — never encrypted post text, media, or keys.</string>
 </resources>

@@ -838,7 +838,7 @@ class AuthRepositoryTest {
         }
 
     @Test
-    fun `logout retires current MLS device while session is live before clearing gateway session and purges state`() =
+    fun `logout closes MLS for sign-out without retiring device or purging SQLCipher storage`() =
         runTest {
             val (repo, client) = createRepository()
             fakeCurrentDid = "did:plc:alice"
@@ -848,20 +848,19 @@ class AuthRepositoryTest {
             repo.restoreSession()
 
             val callOrder = mutableListOf<String>()
-            coEvery { mlsSdkManager.retireCurrentDeviceBounded("did:plc:alice") } coAnswers {
-                callOrder += "retireDevice"
-                true
+            every { mlsSdkManager.closeForSignOut("did:plc:alice") } answers {
+                callOrder += "closeForSignOut"
             }
             coEvery { client.gatewayLogoutViaStrategy("did:plc:alice") } coAnswers {
                 callOrder += "gatewayLogout"
             }
-            every { mlsSdkManager.purgeAccountState("did:plc:alice") } answers {
-                callOrder += "purgeAccountState"
-            }
 
             repo.logout()
 
-            assertEquals(listOf("retireDevice", "gatewayLogout", "purgeAccountState"), callOrder)
+            assertEquals(listOf("closeForSignOut", "gatewayLogout"), callOrder)
+            verify(exactly = 0) { mlsSdkManager.retireCurrentDeviceBounded(any()) }
+            verify(exactly = 0) { mlsSdkManager.purgeAccountState(any()) }
+            verify(exactly = 0) { databaseProvider.deleteDatabase(any()) }
             assertEquals(AuthState.Unauthenticated, repo.authState.value)
         }
 
@@ -1016,7 +1015,7 @@ class AuthRepositoryTest {
         }
 
     @Test
-    fun `sign-out retires the device before the MLS client is closed`() =
+    fun `removeAccount retires the device before the MLS client is closed`() =
         runTest {
             val manager = useRealMlsSdkManager()
             val (repo, client) = createRepository()
@@ -1050,7 +1049,7 @@ class AuthRepositoryTest {
                 order += "retire"
             }
 
-            repo.logout()
+            repo.removeAccount("did:plc:alice")
             initializer.cancelAndJoin()
 
             assertSame("The device is retired through its own client, which must still be open", mlsClient, retiredThrough)
@@ -1260,7 +1259,7 @@ class AuthRepositoryTest {
             }
 
             assertEquals(AuthState.Unauthenticated, repo.authState.value)
-            verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+            verify { mlsSdkManager.closeForSignOut("did:plc:alice") }
             val switched =
                 withContext(Dispatchers.Default) {
                     withTimeout(5_000) { repo.switchAccount("did:plc:bob") }
@@ -1270,14 +1269,14 @@ class AuthRepositoryTest {
         }
 
     @Test
-    fun `incomplete wipe on sign-out raises the notice and acknowledging clears it`() =
+    fun `incomplete wipe on removeAccount raises the notice and acknowledging clears it`() =
         runTest {
             val (repo, _) = signInAliceWithBobSaved()
             assertNull(repo.incompleteWipeNotice.value)
             every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
                 AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
 
-            val outcome = repo.logout()
+            val outcome = repo.removeAccount("did:plc:alice")
 
             assertEquals(LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db")), outcome)
             assertEquals(AuthState.Unauthenticated, repo.authState.value)
@@ -1359,7 +1358,7 @@ class AuthRepositoryTest {
         }
 
     @Test
-    fun `logout and removeAccount report an incomplete wipe and a clean one differently`() =
+    fun `logout preserves storage while removeAccount reports an incomplete wipe`() =
         runTest {
             val (repo, client) = createRepository()
             fakeCurrentDid = "did:plc:alice"
@@ -1367,17 +1366,17 @@ class AuthRepositoryTest {
             coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
             repo.restoreSession()
 
-            assertEquals("Positive control: a clean wipe", LocalWipeOutcome.Complete, repo.logout())
+            assertEquals("Positive control: non-destructive logout", LocalWipeOutcome.Complete, repo.logout())
 
             repo.restoreSession()
             every { mlsSdkManager.purgeAccountState("did:plc:alice") } throws
                 AccountPurgeIncompleteException(listOf("/data/catbird-mls/alice.db"))
             val incomplete = LocalWipeOutcome.Incomplete(listOf("/data/catbird-mls/alice.db"))
 
-            assertEquals(incomplete, repo.logout())
+            assertEquals(LocalWipeOutcome.Complete, repo.logout())
             assertEquals(AuthState.Unauthenticated, repo.authState.value)
             repo.restoreSession()
-            assertEquals(incomplete, repo.logoutCurrentAccount())
+            assertEquals(LocalWipeOutcome.Complete, repo.logoutCurrentAccount())
             repo.restoreSession()
             assertEquals(incomplete, repo.removeAccount("did:plc:alice"))
             coVerify { accountManager.removeAccount("did:plc:alice") }
@@ -1757,7 +1756,8 @@ class AuthRepositoryTest {
 
             assertEquals(listOf("alice-session"), revokedSessions)
             assertNull(fakeSessions["did:plc:alice"])
-            verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+            verify { mlsSdkManager.closeForSignOut("did:plc:alice") }
+            verify(exactly = 0) { mlsSdkManager.purgeAccountState("did:plc:alice") }
             assertEquals(AuthState.Unauthenticated, repo.authState.value)
         }
 
@@ -2002,7 +2002,8 @@ class AuthRepositoryTest {
             assertEquals(listOf("bob-session"), revokedSessions)
             assertEquals(listOf<String?>("did:plc:bob"), pushUnregisteredAs)
             assertNull(fakeSessions["did:plc:bob"])
-            verify { mlsSdkManager.purgeAccountState("did:plc:bob") }
+            verify { mlsSdkManager.closeForSignOut("did:plc:bob") }
+            verify(exactly = 0) { mlsSdkManager.purgeAccountState("did:plc:bob") }
             assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
             assertEquals("did:plc:alice", fakeCurrentDid)
             assertEquals("did:plc:alice", clientBoundDid)
@@ -2056,7 +2057,8 @@ class AuthRepositoryTest {
             }
 
             assertEquals(AuthState.Unauthenticated, repo.authState.value)
-            verify { mlsSdkManager.purgeAccountState("did:plc:alice") }
+            verify { mlsSdkManager.closeForSignOut("did:plc:alice") }
+            verify(exactly = 0) { mlsSdkManager.purgeAccountState(any()) }
             assertNull(sessionManager.getGatewaySession())
         }
 

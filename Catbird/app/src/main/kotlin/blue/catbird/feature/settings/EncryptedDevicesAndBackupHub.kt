@@ -385,6 +385,7 @@ fun EncryptedDevicesAndBackupHub(
                         cardShape = cardShape,
                         onSetMlsOptIn = labyrinthViewModel::setMlsOptIn,
                         onRefreshEligibility = labyrinthViewModel::refreshEligibility,
+                        onGrantPermissions = { labyrinthViewModel.requestPermissionsUpgrade(context) },
                         onEnableBackup = labyrinthViewModel::enableBackup,
                         onEnrollPasskey = { labyrinthViewModel.enrollPasskeyPrf(context) },
                         onRestorePasskey = { labyrinthViewModel.restoreFromPasskeyPrf(context) },
@@ -1148,6 +1149,7 @@ private fun RecoveryAndBackupTabContent(
     onRestoreRecoveryCode: () -> Unit,
     onRequestRemoveRecoveryMethod: (DeviceManagementRecoveryMethod) -> Unit,
     onVerifyAndReindex: () -> Unit,
+    onGrantPermissions: (() -> Unit)? = null,
 ) {
     // Opt-in toggle
     Card(
@@ -1181,6 +1183,7 @@ private fun RecoveryAndBackupTabContent(
         status = spacesStatus,
         mlsEnabled = mlsEnabled,
         onRetry = onRefreshEligibility,
+        onGrantPermissions = onGrantPermissions,
     )
 
     // Unified Message Backup card
