@@ -81,13 +81,20 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
 
         val payload = SocialPushPayload.fromData(data)
         if (payload != null) {
-            runBlocking { handleSocialPush(payload) }
+            runBlocking { handleSocialPush(data, payload) }
         } else {
             Timber.w("Unknown push type: $type")
         }
     }
 
-    private suspend fun handleSocialPush(payload: SocialPushPayload) {
+    private suspend fun handleSocialPush(
+        data: Map<String, String>,
+        payload: SocialPushPayload,
+    ) {
+        if (SocialNotificationRenderer.shouldSuppressPush(data, payload)) {
+            Timber.i("Suppressing cloaked or spam-labeled social push (reason=%s)", payload.reason.apiValue)
+            return
+        }
         unreadNotificationsManager.invalidateCache()
         if (!notificationPrefsRepository.isPushEnabled(payload.reason)) {
             return

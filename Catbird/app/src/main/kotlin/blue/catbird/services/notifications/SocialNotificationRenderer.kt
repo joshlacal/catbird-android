@@ -17,17 +17,43 @@ data class SocialPushPayload(
     val recipientDid: String?,
     val title: String?,
     val body: String?,
+    val actorDid: String? = null,
+    val replyParentUri: String? = null,
+    val threadRootUri: String? = null,
+    val labels: List<String> = emptyList(),
+    val actorFollowed: Boolean = false,
 ) {
     companion object {
         fun fromData(data: Map<String, String>): SocialPushPayload? {
             val reasonStr = data["reason"] ?: data["type"] ?: return null
             val reason = NotificationReason.fromString(reasonStr)
             if (reason == NotificationReason.UNKNOWN) return null
-            val uri = data["uri"] ?: data["notifUri"] ?: return null
-            val subject = data["subject"] ?: data["reasonSubject"]
-            val recipientDid = data["recipientDid"] ?: data["did"]
+            val actorDid = data["actorDid"] ?: data["actor_did"] ?: data["senderDid"] ?: data["sender_did"]
+            val eventPath = data["eventPath"] ?: data["event_path"]
+            val derivedUri =
+                if (!actorDid.isNullOrBlank() && !eventPath.isNullOrBlank()) {
+                    "at://$actorDid/$eventPath"
+                } else {
+                    null
+                }
+            val subject = data["subject"] ?: data["subjectUri"] ?: data["subject_uri"] ?: data["reasonSubject"]
+            val uri = data["uri"] ?: data["notifUri"] ?: derivedUri ?: subject ?: return null
+            val recipientDid = data["recipientDid"] ?: data["recipient_did"] ?: data["did"]
             val title = data["title"]
             val body = data["body"] ?: data["message"]
+            val replyParentUri = data["replyParentUri"] ?: data["reply_parent_uri"] ?: data["parentUri"] ?: data["parent_uri"]
+            val threadRootUri = data["threadRootUri"] ?: data["thread_root_uri"] ?: data["replyRootUri"] ?: data["reply_root_uri"]
+            val labels =
+                (data["labels"] ?: data["spamLabels"] ?: data["spam_labels"] ?: data["spamLabel"] ?: data["spam_label"])
+                    ?.split(',')
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    .orEmpty()
+            val actorFollowed =
+                listOf("actorFollowed", "actor_followed", "isFollowed", "is_followed").any { key ->
+                    val v = data[key]?.trim()?.lowercase()
+                    v == "true" || v == "1"
+                }
             return SocialPushPayload(
                 reason = reason,
                 uri = uri,
@@ -35,6 +61,11 @@ data class SocialPushPayload(
                 recipientDid = recipientDid,
                 title = title,
                 body = body,
+                actorDid = actorDid,
+                replyParentUri = replyParentUri,
+                threadRootUri = threadRootUri,
+                labels = labels,
+                actorFollowed = actorFollowed,
             )
         }
     }
@@ -44,6 +75,27 @@ object SocialNotificationRenderer {
 
     const val SOCIAL_TAG = "bsky-social"
     const val GROUP_KEY = "bsky-social"
+
+    fun shouldSuppressPush(
+        data: Map<String, String>,
+        payload: SocialPushPayload,
+    ): Boolean {
+        if (NotificationSpamShield.evaluatePushData(data, payload.recipientDid).isSuppressed) {
+            return true
+        }
+        if (payload.labels.any { NotificationSpamShield.isSpamLabelValue(it) }) {
+            return true
+        }
+        return NotificationSpamShield.evaluateStructuralCloak(
+            reason = payload.reason.apiValue,
+            postUri = payload.uri,
+            authorDid = payload.actorDid,
+            replyParentUri = payload.replyParentUri,
+            replyRootUri = payload.threadRootUri,
+            recipientDid = payload.recipientDid,
+            isAuthorFollowed = payload.actorFollowed,
+        ) != null
+    }
 
     fun channelIdFor(reason: NotificationReason): String = reason.apiValue
 
