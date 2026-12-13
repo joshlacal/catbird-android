@@ -11,6 +11,7 @@ import blue.catbird.domain.model.NotificationPage
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.domain.model.NotificationType
 import blue.catbird.domain.model.toDisplayCount
+import blue.catbird.domain.model.toDomainModel
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -31,6 +32,7 @@ import blue.catbird.services.moderation.ModerationSubjectProfile
 import blue.catbird.services.moderation.MutedWordMatcher
 import blue.catbird.services.moderation.ViewerRelation
 import blue.catbird.services.moderation.toModerationSubject
+import blue.catbird.services.notifications.NotificationSpamShield
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
@@ -134,8 +136,9 @@ class NotificationRepositoryImpl
 
                 val rawNotifications = data.notifications.map { mapNotification(it) }
 
-                // Filter notifications via moderation and muted words
-                val filtered = rawNotifications.filterNot { shouldDrop(it) }
+                // Filter notifications via zero-latency spam/cloak shield, moderation, and muted words
+                val viewerDid = atProtoClient.getDid()
+                val filtered = rawNotifications.filterNot { shouldDrop(it, viewerDid) }
 
                 // Group notifications
                 val grouped = NotificationGrouping.group(filtered)
@@ -237,6 +240,7 @@ class NotificationRepositoryImpl
                         avatarUrl = notif.author.avatar?.toString(),
                         isFollowedByViewer = isFollowed,
                         followingUri = followingUri,
+                        labels = notif.author.labels?.map { it.toDomainModel() }.orEmpty(),
                     ),
                 reason = NotificationReason.fromString(notif.reason),
                 reasonSubject = notif.reasonSubject?.value,
@@ -247,14 +251,32 @@ class NotificationRepositoryImpl
                 starterPackName = starterPackName,
                 recordSubjectUri = recordSubjectUri,
                 recordCreatedAt = recordCreatedAt,
+                labels = notif.labels?.map { it.toDomainModel() }.orEmpty(),
             )
         }
 
-        private fun shouldDrop(notif: AppNotification): Boolean {
+        private fun shouldDrop(
+            notif: AppNotification,
+            viewerDid: String? = null,
+        ): Boolean {
+            val moderationPrefs = preferencesRepository.preferences.value.moderationPrefs
+
+            // (0) Zero-latency spam label & structural reply-cloak shield (V1 self-URI + V2 own-repo cold mention)
+            if (
+                NotificationSpamShield
+                    .evaluateNotification(
+                        notification = notif,
+                        viewerDid = viewerDid,
+                        moderationPrefs = moderationPrefs,
+                    ).isSuppressed
+            ) {
+                return true
+            }
+
             // (a) Drops hideable-offense author labels
             // (b) For subscribed-post: check muted words
             if (notif.reason == NotificationReason.SUBSCRIBED_POST) {
-                val mutedWords = preferencesRepository.preferences.value.moderationPrefs.mutedWords
+                val mutedWords = moderationPrefs.mutedWords
                 val recordObj = notif.record as? JsonObject
                 val text = (recordObj?.get("text") as? JsonPrimitive)?.contentOrNull ?: ""
                 val match =
@@ -272,13 +294,13 @@ class NotificationRepositoryImpl
             // (c) Followed authors bypass general moderation filter
             if (notif.author.isFollowedByViewer) return false
 
-            // (d) Moderate profile
+            // (d) Moderate profile using actual author labels
             val subject =
                 ModerationSubjectProfile(
                     did = notif.author.did,
                     handle = notif.author.handle,
                     displayName = notif.author.displayName,
-                    labels = emptyList(),
+                    labels = notif.author.labels.mapNotNull { runCatching { it.toAtprotoLabel() }.getOrNull() },
                     viewer = ViewerRelation(following = notif.author.followingUri),
                 )
             val decision = moderationEngine.moderateProfile(subject)
@@ -348,10 +370,21 @@ class NotificationRepositoryImpl
                     return@mapNotNull null
                 }
 
-                // For reply/mention/quote with hydrated post, check if the post is moderated
+                // For reply/mention/quote with hydrated post, check spam shield and moderation
                 if (hydratedPost != null &&
                     (item.type == NotificationType.REPLY || item.type == NotificationType.MENTION || item.type == NotificationType.QUOTE)
                 ) {
+                    if (
+                        NotificationSpamShield
+                            .evaluateNotification(
+                                notification = item.primary,
+                                subjectPost = hydratedPost,
+                                viewerDid = accountScope.ifEmpty { null },
+                                moderationPrefs = preferencesRepository.preferences.value.moderationPrefs,
+                            ).isSuppressed
+                    ) {
+                        return@mapNotNull null
+                    }
                     val decision = moderationEngine.moderatePost(hydratedPost.toModerationSubject())
                     if (decision.ui(ModerationContext.CONTENT_LIST).filter) {
                         return@mapNotNull null

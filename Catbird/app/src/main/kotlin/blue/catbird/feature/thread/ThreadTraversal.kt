@@ -1,6 +1,9 @@
 package blue.catbird.feature.thread
 
 import blue.catbird.domain.model.ThreadItemV2
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 enum class ThreadSortOption(
     val wire: String,
@@ -139,6 +142,11 @@ sealed interface ThreadDisplayItem {
         val targetUri: String,
     ) : ThreadDisplayItem
 
+    data class CollapsedCycle(
+        override val key: String,
+        val collapsedCount: Int,
+    ) : ThreadDisplayItem
+
     data class ShowOtherReplies(
         override val key: String,
     ) : ThreadDisplayItem
@@ -167,6 +175,79 @@ fun effectiveThreadgateHidden(
     return (serverHidden - locallyUnhidden) + locallyHidden
 }
 
+private data class ParentChainAnalysis(
+    val parents: List<ThreadItemV2>,
+    val collapsedCycleCount: Int,
+) {
+    val hasCollapsedCycle: Boolean get() = collapsedCycleCount > 0
+}
+
+private fun recordReplyUris(item: ThreadItemV2): Pair<String?, String?> {
+    val record = item.post?.record as? JsonObject ?: return null to null
+    val reply = record["reply"] as? JsonObject ?: return null to null
+    val parentUri = ((reply["parent"] as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
+    val rootUri = ((reply["root"] as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
+    return parentUri to rootUri
+}
+
+private fun isSelfReferential(item: ThreadItemV2): Boolean {
+    val (parentUri, rootUri) = recordReplyUris(item)
+    return parentUri == item.uri || rootUri == item.uri
+}
+
+private fun analyzeParentChain(
+    rawParents: List<ThreadItemV2>,
+    anchor: ThreadItemV2?,
+): ParentChainAnalysis {
+    if (anchor != null) {
+        if (isSelfReferential(anchor) || rawParents.any { it.uri == anchor.uri }) {
+            return ParentChainAnalysis(parents = emptyList(), collapsedCycleCount = maxOf(1, rawParents.size))
+        }
+    }
+
+    if (rawParents.isEmpty()) {
+        return ParentChainAnalysis(parents = emptyList(), collapsedCycleCount = 0)
+    }
+
+    val keptReversed = mutableListOf<ThreadItemV2>()
+    val keptIndexByUri = HashMap<String, Int>(rawParents.size)
+    val anchorUri = anchor?.uri
+
+    for (idx in rawParents.lastIndex downTo 0) {
+        val candidate = rawParents[idx]
+
+        if (isSelfReferential(candidate)) {
+            val collapsedCount = maxOf(1, rawParents.size - keptReversed.size)
+            return ParentChainAnalysis(parents = keptReversed.asReversed(), collapsedCycleCount = collapsedCount)
+        }
+
+        val existingIdx = keptIndexByUri[candidate.uri]
+        if (existingIdx != null) {
+            keptReversed.subList(existingIdx, keptReversed.size).clear()
+            val collapsedCount = maxOf(1, rawParents.size - keptReversed.size)
+            return ParentChainAnalysis(parents = keptReversed.asReversed(), collapsedCycleCount = collapsedCount)
+        }
+
+        val (parentUri, _) = recordReplyUris(candidate)
+        if (parentUri != null) {
+            if (parentUri == anchorUri) {
+                return ParentChainAnalysis(parents = emptyList(), collapsedCycleCount = rawParents.size)
+            }
+            val targetIdx = keptIndexByUri[parentUri]
+            if (targetIdx != null) {
+                keptReversed.subList(targetIdx, keptReversed.size).clear()
+                val collapsedCount = maxOf(1, rawParents.size - keptReversed.size)
+                return ParentChainAnalysis(parents = keptReversed.asReversed(), collapsedCycleCount = collapsedCount)
+            }
+        }
+
+        keptIndexByUri[candidate.uri] = keptReversed.size
+        keptReversed.add(candidate)
+    }
+
+    return ParentChainAnalysis(parents = keptReversed.asReversed(), collapsedCycleCount = 0)
+}
+
 fun buildThreadDisplay(
     items: List<ThreadItemV2>,
     view: ThreadViewOption,
@@ -183,20 +264,42 @@ fun buildThreadDisplay(
 
     val result = mutableListOf<ThreadDisplayItem>()
 
-    // Find anchor index
+    // Find anchor index FIRST so repeated parent copies of the anchor never clobber it.
     val anchorIdx =
         items
             .indexOfFirst { it.depth == 0 || it.isAnchor }
             .takeIf { it >= 0 } ?: 0
 
-    val parents = if (anchorIdx > 0) items.subList(0, anchorIdx) else emptyList()
+    val rawParents = if (anchorIdx > 0) items.subList(0, anchorIdx) else emptyList()
     val anchor = items.getOrNull(anchorIdx)
-    val rawReplies = if (anchorIdx < items.lastIndex) items.subList(anchorIdx + 1, items.size) else emptyList()
+    val rawRepliesSlice = if (anchorIdx < items.lastIndex) items.subList(anchorIdx + 1, items.size) else emptyList()
 
-    // The server cut ancestors above the topmost returned item: offer to re-anchor there.
-    val topItem = items.first()
-    if (topItem.moreParents && topItem.post != null) {
-        result.add(ThreadDisplayItem.ReadMoreUp("read_more_up_${topItem.uri}", topItem.uri))
+    val parentAnalysis = analyzeParentChain(rawParents = rawParents, anchor = anchor)
+    val parents = parentAnalysis.parents
+
+    // Seed seen URIs with anchor and all parent URIs (including collapsed cyclic parents)
+    // so cyclic or repeated nodes can never produce duplicate LazyColumn keys.
+    val seenUris = HashSet<String>(items.size + serverOtherItems.size)
+    if (anchor != null) seenUris.add(anchor.uri)
+    rawParents.forEach { seenUris.add(it.uri) }
+
+    val rawReplies = rawRepliesSlice.filter { seenUris.add(it.uri) }
+    val uniqueServerOtherItems = serverOtherItems.filter { seenUris.add(it.uri) }
+
+    if (parentAnalysis.hasCollapsedCycle) {
+        // Collapse cyclic/self-referential parent chains into a single clean notice and suppress ReadMoreUp.
+        result.add(
+            ThreadDisplayItem.CollapsedCycle(
+                key = "collapsed_cycle_${anchor?.uri ?: "root"}",
+                collapsedCount = parentAnalysis.collapsedCycleCount,
+            ),
+        )
+    } else {
+        // The server cut ancestors above the topmost returned item: offer to re-anchor there.
+        val topItem = parents.firstOrNull() ?: anchor ?: items.first()
+        if (topItem.moreParents && topItem.post != null) {
+            result.add(ThreadDisplayItem.ReadMoreUp("read_more_up_${topItem.uri}", topItem.uri))
+        }
     }
 
     // Parents
@@ -306,7 +409,7 @@ fun buildThreadDisplay(
     appendMainReplies(result, mainReplies, view, collapsedBranchUris)
 
     // Other items / Show Other Replies
-    val allOtherItems = otherReplies + serverOtherItems
+    val allOtherItems = otherReplies + uniqueServerOtherItems
     if (allOtherItems.isNotEmpty() || hasServerOtherReplies) {
         if (!otherItemsVisible) {
             result.add(ThreadDisplayItem.ShowOtherReplies("show_other_replies"))

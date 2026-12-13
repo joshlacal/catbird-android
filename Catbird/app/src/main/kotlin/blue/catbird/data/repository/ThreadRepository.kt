@@ -239,9 +239,11 @@ class ThreadRepositoryImpl
              * linear [ThreadTree] suitable for display in a LazyColumn.
              */
             fun flattenThread(root: StandaloneThreadViewPost): ThreadTree {
-                // Collect ancestors by walking up the parent chain
+                val visitedUris = mutableSetOf(root.post.uri.value)
+
+                // Collect ancestors by walking up the parent chain with cycle protection
                 val ancestors = mutableListOf<ThreadPost>()
-                collectAncestors(root.parent, ancestors)
+                collectAncestors(root.parent, ancestors, visitedUris)
                 ancestors.reverse() // root-first order
 
                 // Assign depth values: ancestors get 0..n, main gets 0
@@ -257,10 +259,10 @@ class ThreadRepositoryImpl
                         isHighlighted = true,
                     )
 
-                // Flatten replies depth-first
+                // Flatten replies depth-first with cycle protection
                 val replies = mutableListOf<ThreadPost>()
                 root.replies?.forEach { reply ->
-                    collectReplies(reply, depth = 1, replies)
+                    collectReplies(reply, depth = 1, replies, visitedUris)
                 }
 
                 return ThreadTree(
@@ -273,21 +275,23 @@ class ThreadRepositoryImpl
             private fun collectAncestors(
                 parent: AppBskyFeedDefsThreadViewPostParentUnion?,
                 ancestors: MutableList<ThreadPost>,
+                visitedUris: MutableSet<String>,
             ) {
-                when (parent) {
-                    is AppBskyFeedDefsThreadViewPostParentUnion.ThreadViewPost -> {
-                        val parentView = parent.value as StandaloneThreadViewPost
-                        ancestors.add(
-                            ThreadPost(
-                                post = parentView.post,
-                                depth = 0,
-                                isHighlighted = false,
-                            ),
-                        )
-                        collectAncestors(parentView.parent, ancestors)
+                var current = parent
+                while (current is AppBskyFeedDefsThreadViewPostParentUnion.ThreadViewPost) {
+                    val parentView = current.value as StandaloneThreadViewPost
+                    val uri = parentView.post.uri.value
+                    if (!visitedUris.add(uri)) {
+                        break
                     }
-                    // Skip not-found / blocked / unexpected parents
-                    else -> return
+                    ancestors.add(
+                        ThreadPost(
+                            post = parentView.post,
+                            depth = 0,
+                            isHighlighted = false,
+                        ),
+                    )
+                    current = parentView.parent
                 }
             }
 
@@ -295,10 +299,13 @@ class ThreadRepositoryImpl
                 reply: AppBskyFeedDefsThreadViewPostRepliesUnion,
                 depth: Int,
                 replies: MutableList<ThreadPost>,
+                visitedUris: MutableSet<String>,
             ) {
                 when (reply) {
                     is AppBskyFeedDefsThreadViewPostRepliesUnion.ThreadViewPost -> {
                         val replyView = reply.value as StandaloneThreadViewPost
+                        val uri = replyView.post.uri.value
+                        if (!visitedUris.add(uri)) return
                         replies.add(
                             ThreadPost(
                                 post = replyView.post,
@@ -307,7 +314,7 @@ class ThreadRepositoryImpl
                             ),
                         )
                         replyView.replies?.forEach { child ->
-                            collectReplies(child, depth + 1, replies)
+                            collectReplies(child, depth + 1, replies, visitedUris)
                         }
                     }
                     // Skip not-found / blocked / unexpected replies

@@ -415,6 +415,11 @@ fun ThreadScreen(
                                         onClick = { onPostClick(item.targetUri) },
                                     )
                                 }
+                                is ThreadDisplayItem.CollapsedCycle -> {
+                                    CollapsedCycleNoticeItem(
+                                        collapsedCount = item.collapsedCount,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1675,6 +1680,40 @@ private fun CollapsedBranchBadgeRow(
     }
 }
 
+@Composable
+private fun CollapsedCycleNoticeItem(collapsedCount: Int) {
+    val body =
+        if (collapsedCount <= 1) {
+            "A self-referential parent post was collapsed so this thread can be viewed safely."
+        } else {
+            "$collapsedCount circular parent posts were collapsed so this thread can be viewed safely."
+        }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Circular reply chain collapsed",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 private fun threadDisplayItemContentType(item: ThreadDisplayItem): String =
     when (item) {
         is ThreadDisplayItem.Post -> if (item.isAnchor) "root_post" else "thread_row"
@@ -1684,4 +1723,5 @@ private fun threadDisplayItemContentType(item: ThreadDisplayItem): String =
         is ThreadDisplayItem.ShowOtherReplies -> "show_other_replies"
         is ThreadDisplayItem.ReadMore -> "read_more"
         is ThreadDisplayItem.ReadMoreUp -> "read_more_up"
+        is ThreadDisplayItem.CollapsedCycle -> "collapsed_cycle"
     }

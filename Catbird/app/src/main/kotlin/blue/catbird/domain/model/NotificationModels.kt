@@ -38,6 +38,7 @@ data class NotificationAuthor(
     val avatarUrl: String?,
     val isFollowedByViewer: Boolean = false,
     val followingUri: String? = null,
+    val labels: List<LabelValue> = emptyList(),
 )
 
 enum class NotificationReason(val apiValue: String) {
@@ -74,6 +75,7 @@ data class AppNotification(
     val starterPackName: String? = null,
     val recordSubjectUri: String? = null,
     val recordCreatedAt: String? = null,
+    val labels: List<LabelValue> = emptyList(),
 ) {
     val indexedAtInstant: Instant
         get() = runCatching { Instant.parse(indexedAt) }.getOrDefault(Instant.EPOCH)
