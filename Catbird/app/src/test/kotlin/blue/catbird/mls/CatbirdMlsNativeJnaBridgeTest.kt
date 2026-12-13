@@ -8,7 +8,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -24,18 +23,18 @@ import javax.crypto.SecretKey
  * and `signOutAndWipe` with zero MockK mocks.
  */
 class CatbirdMlsNativeJnaBridgeTest {
-
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private fun freshWrappingKey(): SecretKey =
-        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private fun freshWrappingKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
     @Test
     fun `native JNA library loads verifies UniFFI checksums and validates canonical DID hashes`() {
         // Sanity check our pure-JVM BLAKE3 XOF helper against the official empty-input vector.
-        val emptyBlake3Hex = Blake3SingleChunk.xof(ByteArray(0), 32)
-            .joinToString("") { "%02x".format(it) }
+        val emptyBlake3Hex =
+            Blake3SingleChunk
+                .xof(ByteArray(0), 32)
+                .joinToString("") { "%02x".format(it) }
         assertEquals(
             "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
             emptyBlake3Hex,
@@ -79,44 +78,49 @@ class CatbirdMlsNativeJnaBridgeTest {
         chatV2ValidateIdentifier(ChatV2IdentifierKind.DEVICE_ID, sampleDeviceId)
         chatV2ValidateIdentifier(ChatV2IdentifierKind.CONVERSATION_ID, sampleConvoId)
 
-        val upperUuidCheck = runCatching {
-            chatV2ValidateIdentifier(ChatV2IdentifierKind.DEVICE_ID, sampleDeviceId.uppercase())
-        }
+        val upperUuidCheck =
+            runCatching {
+                chatV2ValidateIdentifier(ChatV2IdentifierKind.DEVICE_ID, sampleDeviceId.uppercase())
+            }
         assertTrue("Uppercase UUID must be rejected by native grammar check", upperUuidCheck.isFailure)
 
         val credential = chatV2BasicCredential(canonicalPlc, sampleDeviceId)
         assertTrue(credential.contains(canonicalPlc) && credential.contains(sampleDeviceId))
 
         // Native Spaces I15 eligibility + push inline threshold + pre-cutover wipe over JNA.
-        val eligibleStatus = evaluateSpacesEligibility(
-            SpacesEligibilityInput(
-                accountDid = canonicalPlc,
-                pdsEndpoint = "https://swan.catbird.blue",
-                pdsSupportsSpaces = true,
-                grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES,
+        val eligibleStatus =
+            evaluateSpacesEligibility(
+                SpacesEligibilityInput(
+                    accountDid = canonicalPlc,
+                    pdsEndpoint = "https://swan.catbird.blue",
+                    pdsSupportsSpaces = true,
+                    grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES,
+                ),
             )
-        )
         assertTrue("Native evaluateSpacesEligibility must accept full Wave-2 scopes", eligibleStatus.eligible)
         assertTrue(eligibleStatus.blueskyDmsAvailable)
 
-        val missingInviteLinkStatus = evaluateSpacesEligibility(
-            SpacesEligibilityInput(
-                accountDid = canonicalPlc,
-                pdsEndpoint = "https://swan.catbird.blue",
-                pdsSupportsSpaces = true,
-                grantedOauthScopes = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.map { scope ->
-                    scope.replace("&collection=blue.catbird.labyrinth.inviteLinkSecret", "")
-                },
+        val missingInviteLinkStatus =
+            evaluateSpacesEligibility(
+                SpacesEligibilityInput(
+                    accountDid = canonicalPlc,
+                    pdsEndpoint = "https://swan.catbird.blue",
+                    pdsSupportsSpaces = true,
+                    grantedOauthScopes =
+                        MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.map { scope ->
+                            scope.replace("&collection=blue.catbird.labyrinth.inviteLinkSecret", "")
+                        },
+                ),
             )
-        )
         assertFalse(
             "Native evaluateSpacesEligibility must reject mailbox grant missing inviteLinkSecret (3a)",
             missingInviteLinkStatus.eligible,
         )
 
-        val invalidInviteLink = runCatching {
-            parseInviteLinkUrl("https://catbird.blue/join#not-valid-cbor")
-        }
+        val invalidInviteLink =
+            runCatching {
+                parseInviteLinkUrl("https://catbird.blue/join#not-valid-cbor")
+            }
         assertTrue("Native parseInviteLinkUrl must fail closed on malformed fragment", invalidInviteLink.isFailure)
 
         assertTrue(shouldInlinePushCiphertext(ByteArray(512)))
@@ -143,13 +147,14 @@ class CatbirdMlsNativeJnaBridgeTest {
         val keyStore = AndroidKeyStoreBridge.inMemoryForTesting(sharedWrappingKey)
         val companionKeyStore = AndroidKeyStoreBridge.inMemoryForTesting(freshWrappingKey())
         val observedEvents = mutableListOf<PlatformChangeEvent>()
-        val observer = object : PlatformChangeObserver {
-            override fun onChange(event: PlatformChangeEvent) {
-                synchronized(observedEvents) {
-                    observedEvents += event
+        val observer =
+            object : PlatformChangeObserver {
+                override fun onChange(event: PlatformChangeEvent) {
+                    synchronized(observedEvents) {
+                        observedEvents += event
+                    }
                 }
             }
-        }
 
         val rawAliceDid = "  did:web:Alice.Catbird.Blue  "
         val canonicalAliceDid = "did:web:alice.catbird.blue"
@@ -165,58 +170,67 @@ class CatbirdMlsNativeJnaBridgeTest {
         val aliceCompanionDeviceId = "a11ce005-0000-4000-8000-000000000099"
         val bobDeviceId = "a3e9d7b2-4f6c-4e18-b5a0-c2d1f8e6b937"
 
-        val transport = MlsProtocolTestTransport(
-            pdsHostToDid = mapOf(
-                "alice.catbird.blue" to canonicalAliceDid,
-                "bob.pds.catbird.blue" to bobDid,
-            ),
-            didToPdsEndpoint = mapOf(
-                canonicalAliceDid to alicePds,
-                bobDid to bobPds,
-            ),
-        )
+        val transport =
+            MlsProtocolTestTransport(
+                pdsHostToDid =
+                    mapOf(
+                        "alice.catbird.blue" to canonicalAliceDid,
+                        "bob.pds.catbird.blue" to bobDid,
+                    ),
+                didToPdsEndpoint =
+                    mapOf(
+                        canonicalAliceDid to alicePds,
+                        bobDid to bobPds,
+                    ),
+            )
 
-        val aliceClient = uniffi.catbird_android_fixture.openFixture(
-            config = CatbirdMlsClientConfig(
-                storageRoot = storageRoot.absolutePath,
-                accountDid = rawAliceDid,
-                deviceId = aliceDeviceId,
-                homeDsDid = dsDid,
-                homeDsEndpoint = dsEndpoint,
-                pdsEndpoint = alicePds,
-            ),
-            keystore = keyStore,
-            transport = transport,
-            observer = observer,
-        )
+        val aliceClient =
+            uniffi.catbird_android_fixture.openFixture(
+                config =
+                    CatbirdMlsClientConfig(
+                        storageRoot = storageRoot.absolutePath,
+                        accountDid = rawAliceDid,
+                        deviceId = aliceDeviceId,
+                        homeDsDid = dsDid,
+                        homeDsEndpoint = dsEndpoint,
+                        pdsEndpoint = alicePds,
+                    ),
+                keystore = keyStore,
+                transport = transport,
+                observer = observer,
+            )
 
-        val aliceCompanionClient = uniffi.catbird_android_fixture.openFixture(
-            config = CatbirdMlsClientConfig(
-                storageRoot = companionStorageRoot.absolutePath,
-                accountDid = canonicalAliceDid,
-                deviceId = aliceCompanionDeviceId,
-                homeDsDid = dsDid,
-                homeDsEndpoint = dsEndpoint,
-                pdsEndpoint = alicePds,
-            ),
-            keystore = companionKeyStore,
-            transport = transport,
-            observer = observer,
-        )
+        val aliceCompanionClient =
+            uniffi.catbird_android_fixture.openFixture(
+                config =
+                    CatbirdMlsClientConfig(
+                        storageRoot = companionStorageRoot.absolutePath,
+                        accountDid = canonicalAliceDid,
+                        deviceId = aliceCompanionDeviceId,
+                        homeDsDid = dsDid,
+                        homeDsEndpoint = dsEndpoint,
+                        pdsEndpoint = alicePds,
+                    ),
+                keystore = companionKeyStore,
+                transport = transport,
+                observer = observer,
+            )
 
-        val bobClient = uniffi.catbird_android_fixture.openFixture(
-            config = CatbirdMlsClientConfig(
-                storageRoot = storageRoot.absolutePath,
-                accountDid = bobDid,
-                deviceId = bobDeviceId,
-                homeDsDid = dsDid,
-                homeDsEndpoint = dsEndpoint,
-                pdsEndpoint = bobPds,
-            ),
-            keystore = keyStore,
-            transport = transport,
-            observer = observer,
-        )
+        val bobClient =
+            uniffi.catbird_android_fixture.openFixture(
+                config =
+                    CatbirdMlsClientConfig(
+                        storageRoot = storageRoot.absolutePath,
+                        accountDid = bobDid,
+                        deviceId = bobDeviceId,
+                        homeDsDid = dsDid,
+                        homeDsEndpoint = dsEndpoint,
+                        pdsEndpoint = bobPds,
+                    ),
+                keystore = keyStore,
+                transport = transport,
+                observer = observer,
+            )
 
         try {
             // 1. Canonical DID + accountDidHash across FFI and per-DID SQLCipher file isolation (I8).
@@ -245,11 +259,12 @@ class CatbirdMlsNativeJnaBridgeTest {
 
             val circleKey = aliceClient.circleKeyGenerate()
             assertEquals(32, circleKey.size)
-            val derivedPostKey = aliceClient.circlePostKey(
-                circleKey = circleKey,
-                circleId = "circle-default",
-                postUri = "at://$canonicalAliceDid/app.bsky.feed.post/3ktestpost01",
-            )
+            val derivedPostKey =
+                aliceClient.circlePostKey(
+                    circleKey = circleKey,
+                    circleId = "circle-default",
+                    postUri = "at://$canonicalAliceDid/app.bsky.feed.post/3ktestpost01",
+                )
             assertEquals(32, derivedPostKey.size)
             assertFalse(circleKey.contentEquals(derivedPostKey))
 
@@ -287,21 +302,23 @@ class CatbirdMlsNativeJnaBridgeTest {
 
             // Opening the same encrypted SQLCipher file with a different wrapping key MUST fail auth.
             val wrongKeyStore = AndroidKeyStoreBridge.inMemoryForTesting(freshWrappingKey())
-            val wrongKeyOpen = runCatching {
-                uniffi.catbird_android_fixture.openFixture(
-                    config = CatbirdMlsClientConfig(
-                        storageRoot = storageRoot.absolutePath,
-                        accountDid = canonicalAliceDid,
-                        deviceId = aliceDeviceId,
-                        homeDsDid = dsDid,
-                        homeDsEndpoint = dsEndpoint,
-                        pdsEndpoint = alicePds,
-                    ),
-                    keystore = wrongKeyStore,
-                    transport = transport,
-                    observer = observer,
-                )
-            }
+            val wrongKeyOpen =
+                runCatching {
+                    uniffi.catbird_android_fixture.openFixture(
+                        config =
+                            CatbirdMlsClientConfig(
+                                storageRoot = storageRoot.absolutePath,
+                                accountDid = canonicalAliceDid,
+                                deviceId = aliceDeviceId,
+                                homeDsDid = dsDid,
+                                homeDsEndpoint = dsEndpoint,
+                                pdsEndpoint = alicePds,
+                            ),
+                        keystore = wrongKeyStore,
+                        transport = transport,
+                        observer = observer,
+                    )
+                }
             assertTrue("Opening SQLCipher DB with wrong key must fail authentication", wrongKeyOpen.isFailure)
 
             aliceClient.resumeFromBackground()
@@ -316,7 +333,7 @@ class CatbirdMlsNativeJnaBridgeTest {
             assertTrue(
                 "retireCurrentDevice must query getOwnDevices and publish append-only createRecord",
                 transport.exercisedRoutes().containsAll(
-                    listOf("blue.catbird.chat.getOwnDevices", "com.atproto.repo.createRecord")
+                    listOf("blue.catbird.chat.getOwnDevices", "com.atproto.repo.createRecord"),
                 ),
             )
             assertTrue(
