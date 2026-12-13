@@ -10,7 +10,7 @@
     <string name="circle_load_more">Load more</string>
     <string name="circle_failed">Couldn’t load Circles for this account. Check your connection and access, then try again.</string>
     <string name="circle_unsupported">Your account’s server does not support this version of Circles.</string>
-    <string name="circle_access_required">Enable Circles permissions for your account to view and post in private Circles.</string>
+    <string name="circle_access_required" tools:ignore="UnusedResources">Enable Circles permissions for your account to view and post in private Circles.</string>
     <string name="circle_session_expired">Your Circle authorization expired. Re-authorize to continue.</string>
     <string name="circle_removed">You no longer have access to this Circle.</string>
     <string name="circle_disabled">Circles is unavailable for this account.</string>

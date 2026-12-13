@@ -121,34 +121,15 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="bsky.app"
-                    android:pathPrefix="/hashtag" />
-                <data
-                    android:scheme="https"
-                    android:host="bsky.app"
-                    android:pathPrefix="/search" />
-                <data
-                    android:scheme="https"
-                    android:host="bsky.app"
-                    android:path="/notifications" />
-                <data
-                    android:scheme="https"
-                    android:host="bsky.app"
-                    android:path="/messages" />
-                <data
-                    android:scheme="https"
-                    android:host="bsky.app"
-                    android:pathPrefix="/starter-pack" />
-                <data
-                    android:scheme="https"
-                    android:host="bsky.app"
-                    android:pathPrefix="/start" />
-                <data
-                    android:scheme="https"
-                    android:host="bsky.app"
-                    android:pathPrefix="/starter-pack-short" />
+                <data android:scheme="https" />
+                <data android:host="bsky.app" />
+                <data android:pathPrefix="/hashtag" />
+                <data android:pathPrefix="/search" />
+                <data android:path="/notifications" />
+                <data android:path="/messages" />
+                <data android:pathPrefix="/starter-pack" />
+                <data android:pathPrefix="/start" />
+                <data android:pathPrefix="/starter-pack-short" />
             </intent-filter>
 
             <!-- Deep links: at:// URIs -->
@@ -164,15 +145,10 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="blue.catbird"
-                    android:host="conversation" />
-                <data
-                    android:scheme="blue.catbird"
-                    android:host="profile" />
-                <data
-                    android:scheme="blue.catbird"
-                    android:host="e2e" />
+                <data android:scheme="blue.catbird" />
+                <data android:host="conversation" />
+                <data android:host="profile" />
+                <data android:host="e2e" />
             </intent-filter>
 
             <!-- Share intents: receive text -->
