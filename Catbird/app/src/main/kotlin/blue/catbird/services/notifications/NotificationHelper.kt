@@ -19,9 +19,22 @@ object NotificationHelper {
 
     const val CHANNEL_ID_MESSAGES = "catbird_messages"
     const val CHANNEL_ID_SYSTEM = "catbird_system"
+    const val CHANNEL_ID_LIKE = "like_v2"
+    const val CHANNEL_ID_REPOST = "repost_v2"
+    const val CHANNEL_ID_FOLLOW = "follow_v2"
+    const val CHANNEL_ID_LIKE_VIA_REPOST = "like-via-repost_v2"
+    const val CHANNEL_ID_REPOST_VIA_REPOST = "repost-via-repost_v2"
 
     private const val CHANNEL_NAME_MESSAGES = "Messages"
     private const val CHANNEL_NAME_SYSTEM = "System"
+
+    private val LEGACY_V1_REACTION_CHANNEL_IDS = listOf(
+        "like",
+        "repost",
+        "follow",
+        "like-via-repost",
+        "repost-via-repost",
+    )
 
     const val ACTION_DIRECT_REPLY = "blue.catbird.ACTION_DIRECT_REPLY"
     const val ACTION_MARK_AS_READ = "blue.catbird.ACTION_MARK_AS_READ"
@@ -34,22 +47,36 @@ object NotificationHelper {
     fun createNotificationChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
 
+        // Delete legacy loud v1 reaction channels so upgraded installs adopt IMPORTANCE_LOW *_v2 channels.
+        for (legacyId in LEGACY_V1_REACTION_CHANNEL_IDS) {
+            manager.deleteNotificationChannel(legacyId)
+        }
+
         // Group for Bluesky social channels
         val bskyGroup = android.app.NotificationChannelGroup(
             "bluesky",
-            "Bluesky activity"
+            "Bluesky activity",
         )
         manager.createNotificationChannelGroup(bskyGroup)
 
-        val socialChannels = listOf(
-            "like" to "Likes",
-            "repost" to "Reposts",
+        val passiveReactionChannels = listOf(
+            CHANNEL_ID_LIKE to "Likes",
+            CHANNEL_ID_REPOST to "Reposts",
+            CHANNEL_ID_FOLLOW to "New followers",
+            CHANNEL_ID_LIKE_VIA_REPOST to "Likes of your reposts",
+            CHANNEL_ID_REPOST_VIA_REPOST to "Reposts of your reposts",
+        ).map { (id, name) ->
+            NotificationChannel(id, name, NotificationManager.IMPORTANCE_LOW).apply {
+                group = "bluesky"
+                enableVibration(false)
+                setSound(null, null)
+            }
+        }
+
+        val activeSocialChannels = listOf(
             "reply" to "Replies",
             "mention" to "Mentions",
             "quote" to "Quotes",
-            "follow" to "New followers",
-            "like-via-repost" to "Likes of your reposts",
-            "repost-via-repost" to "Reposts of your reposts",
             "subscribed-post" to "Activity from others",
         ).map { (id, name) ->
             NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
@@ -61,7 +88,7 @@ object NotificationHelper {
         val messagesChannel = NotificationChannel(
             CHANNEL_ID_MESSAGES,
             CHANNEL_NAME_MESSAGES,
-            NotificationManager.IMPORTANCE_HIGH
+            NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = "New message notifications"
             enableVibration(true)
@@ -70,12 +97,14 @@ object NotificationHelper {
         val systemChannel = NotificationChannel(
             CHANNEL_ID_SYSTEM,
             CHANNEL_NAME_SYSTEM,
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_LOW,
         ).apply {
             description = "System notifications (key package refresh, etc.)"
         }
 
-        manager.createNotificationChannels(socialChannels + listOf(messagesChannel, systemChannel))
+        manager.createNotificationChannels(
+            passiveReactionChannels + activeSocialChannels + listOf(messagesChannel, systemChannel),
+        )
     }
 
     fun showMessageNotification(
@@ -85,7 +114,7 @@ object NotificationHelper {
         body: String,
         conversationId: String? = null,
         isBsky: Boolean = false,
-        messageId: String? = null
+        messageId: String? = null,
     ) {
         if (!canPostNotifications(context)) {
             Timber.i("Skipping message notification because notifications are disabled or not permitted")
@@ -104,7 +133,7 @@ object NotificationHelper {
             context,
             notificationId,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
         val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID_MESSAGES)
@@ -163,13 +192,13 @@ object NotificationHelper {
                 context,
                 notificationId,
                 replyIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
 
             val replyAction = NotificationCompat.Action.Builder(
                 android.R.drawable.ic_menu_send,
                 "Reply",
-                replyPendingIntent
+                replyPendingIntent,
             )
                 .addRemoteInput(remoteInput)
                 .setAllowGeneratedReplies(true)
@@ -190,13 +219,13 @@ object NotificationHelper {
                 context,
                 notificationId + 100_000,
                 markReadIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
             val markReadAction = NotificationCompat.Action.Builder(
                 android.R.drawable.checkbox_on_background,
                 "Mark as Read",
-                markReadPendingIntent
+                markReadPendingIntent,
             )
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
                 .build()
@@ -214,7 +243,7 @@ object NotificationHelper {
         context: Context,
         notificationId: Int,
         title: String,
-        body: String
+        body: String,
     ) {
         if (!canPostNotifications(context)) {
             Timber.i("Skipping system notification because notifications are disabled or not permitted")
@@ -229,7 +258,7 @@ object NotificationHelper {
             context,
             notificationId,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_SYSTEM)
@@ -256,7 +285,7 @@ object NotificationHelper {
 
         return ContextCompat.checkSelfPermission(
             context,
-            Manifest.permission.POST_NOTIFICATIONS
+            Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
     }
 }

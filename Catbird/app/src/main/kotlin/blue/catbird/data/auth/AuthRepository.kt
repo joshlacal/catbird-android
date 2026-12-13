@@ -399,7 +399,7 @@ class AuthRepository(
         pushToken: String,
         did: String,
     ) {
-        val registrar = BskyPushRegistrar(context, atProtoClient)
+        val registrar = BskyPushRegistrar(context, atProtoClient, gatewaySessionStore)
         boundedTeardownCall("Push unregistration") { registrar.unregister(pushToken, storedDidFor(did)) }
     }
 
