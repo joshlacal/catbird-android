@@ -1,13 +1,16 @@
 package blue.catbird.services.notifications
 
+import android.content.Context
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import blue.catbird.data.auth.AndroidGatewaySessionStore
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.notifications.UnreadNotificationsManager
 import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.mls.CatbirdFirebaseMessagingService
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.workers.BskyPushTokenSyncWorker
 import blue.catbird.workers.MLSKeyPackageRefreshWorker
 import com.google.firebase.messaging.RemoteMessage
@@ -19,11 +22,14 @@ import javax.inject.Inject
 /**
  * Manifest-registered FCM service inheriting clean-slate `chat.entry` decryption
  * from [CatbirdFirebaseMessagingService] while preserving Bluesky social push
- * delivery (`SocialPushPayload` + `BskyPushTokenSyncWorker`).
+ * delivery (`SocialPushPayload` + `BskyPushTokenSyncWorker`) and Bluesky `chat_message`
+ * notifications.
  */
 @AndroidEntryPoint
 class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
     @Inject lateinit var sessionManager: SessionManager
+
+    @Inject lateinit var gatewaySessionStore: AndroidGatewaySessionStore
 
     @Inject lateinit var settingsRepository: SettingsRepository
 
@@ -47,7 +53,16 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
             Timber.d("Ignoring push without data payload")
             return
         }
+        runBlocking {
+            handleDataMessage(data = data, context = applicationContext)
+        }
+    }
 
+    internal suspend fun handleDataMessage(
+        data: Map<String, String>,
+        context: Context = applicationContext,
+        isForegroundedOverride: Boolean? = null,
+    ) {
         val wake = parseAccountWake(data)
         if (wake != null) {
             if (!settingsRepository.notifyDirectMessages || !sdkManager.isMlsChatEnabled()) {
@@ -59,7 +74,7 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
             }
             val preview =
                 handleMlsPushWake(
-                    context = applicationContext,
+                    context = context,
                     storageRoot = sdkManager.storageRootPath(),
                     keystore = keyStoreBridge,
                     transport = sdkManager.pushFetchTransportOrNull(),
@@ -74,23 +89,106 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
         val type = data["type"]
         if (type == TYPE_KEY_PACKAGE_LOW || type == LEGACY_TYPE_KEY_PACKAGE_LOW) {
             if (sessionManager.getGatewaySession() != null && sdkManager.isMlsChatEnabled()) {
-                MLSKeyPackageRefreshWorker.enqueue(applicationContext)
+                MLSKeyPackageRefreshWorker.enqueue(context)
             }
+            return
+        }
+
+        if (type == TYPE_CHAT_MESSAGE) {
+            handleChatMessagePush(data, context, isForegroundedOverride)
             return
         }
 
         val payload = SocialPushPayload.fromData(data)
         if (payload != null) {
-            runBlocking { handleSocialPush(data, payload) }
+            handleSocialPush(data, payload, context, isForegroundedOverride)
         } else {
             Timber.w("Unknown push type: $type")
         }
     }
 
+    internal fun isRecipientSignedIn(recipientDid: String?): Boolean {
+        val target = recipientDid?.trim()?.takeIf { it.isNotBlank() } ?: return true
+        val canonicalTarget = MlsSdkManager.stripDidFragment(target)
+        if (!gatewaySessionStore.peekSession(target).isNullOrBlank() ||
+            !gatewaySessionStore.peekSession(canonicalTarget).isNullOrBlank()
+        ) {
+            return true
+        }
+        val activeGatewayDid = sessionManager.getGatewaySession()?.did
+        if (!activeGatewayDid.isNullOrBlank() &&
+            MlsSdkManager.canonicalDidEquals(activeGatewayDid, canonicalTarget)
+        ) {
+            return true
+        }
+        val activeOAuthDid = sessionManager.getSession()?.did
+        if (!activeOAuthDid.isNullOrBlank() &&
+            MlsSdkManager.canonicalDidEquals(activeOAuthDid, canonicalTarget)
+        ) {
+            return true
+        }
+        return false
+    }
+
+    private fun isAppForegrounded(override: Boolean?): Boolean {
+        if (override != null) return override
+        return try {
+            ProcessLifecycleOwner
+                .get()
+                .lifecycle.currentState
+                .isAtLeast(Lifecycle.State.RESUMED)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun handleChatMessagePush(
+        data: Map<String, String>,
+        context: Context,
+        isForegroundedOverride: Boolean?,
+    ) {
+        if (!settingsRepository.notifyDirectMessages) return
+        val recipientDid = data["recipientDid"] ?: data["did"]
+        if (!isRecipientSignedIn(recipientDid)) {
+            Timber.i("Ignoring chat_message push for signed-out recipient $recipientDid")
+            return
+        }
+        if (isAppForegrounded(isForegroundedOverride)) return
+
+        val convoId = (data["convoId"] ?: data["conversationId"] ?: data["convo_id"])?.takeIf { it.isNotBlank() }
+        val messageId = (data["messageId"] ?: data["message_id"])?.takeIf { it.isNotBlank() }
+        val senderDid = (data["senderDid"] ?: data["sender_did"])?.takeIf { it.isNotBlank() }
+        val title =
+            data["title"]?.takeIf { it.isNotBlank() }
+                ?: data["actorLabel"]?.takeIf { it.isNotBlank() }
+                ?: senderDid
+                ?: "Catbird"
+        val body =
+            (data["messageText"] ?: data["body"] ?: data["message"])?.takeIf { it.isNotBlank() }
+                ?: "Sent you a message"
+        val notificationId = ((convoId ?: messageId ?: title).hashCode() and 0x7fffffff)
+
+        NotificationHelper.showMessageNotification(
+            context = context,
+            notificationId = notificationId,
+            title = title,
+            body = body,
+            conversationId = convoId,
+            isBsky = true,
+            messageId = messageId,
+        )
+    }
+
     private suspend fun handleSocialPush(
         data: Map<String, String>,
         payload: SocialPushPayload,
+        context: Context,
+        isForegroundedOverride: Boolean?,
     ) {
+        if (!isRecipientSignedIn(payload.recipientDid)) {
+            Timber.i("Ignoring social push for signed-out recipient ${payload.recipientDid}")
+            return
+        }
         if (SocialNotificationRenderer.shouldSuppressPush(data, payload)) {
             Timber.i("Suppressing cloaked or spam-labeled social push (reason=%s)", payload.reason.apiValue)
             return
@@ -102,8 +200,12 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
 
         val legacyAllowed =
             when (payload.reason) {
-                NotificationReason.LIKE -> settingsRepository.notifyLikes
-                NotificationReason.REPOST -> settingsRepository.notifyReposts
+                NotificationReason.LIKE,
+                NotificationReason.LIKE_VIA_REPOST,
+                -> settingsRepository.notifyLikes
+                NotificationReason.REPOST,
+                NotificationReason.REPOST_VIA_REPOST,
+                -> settingsRepository.notifyReposts
                 NotificationReason.FOLLOW -> settingsRepository.notifyFollows
                 NotificationReason.MENTION -> settingsRepository.notifyMentions
                 NotificationReason.REPLY -> settingsRepository.notifyReplies
@@ -111,22 +213,13 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
                 else -> true
             }
         if (!legacyAllowed) return
+        if (isAppForegrounded(isForegroundedOverride)) return
 
-        val isForegrounded =
-            try {
-                ProcessLifecycleOwner
-                    .get()
-                    .lifecycle.currentState
-                    .isAtLeast(Lifecycle.State.RESUMED)
-            } catch (_: Throwable) {
-                false
-            }
-        if (isForegrounded) return
-
-        SocialNotificationRenderer.show(this, payload)
+        SocialNotificationRenderer.show(context, payload)
     }
 
     companion object {
+        private const val TYPE_CHAT_MESSAGE = "chat_message"
         private const val TYPE_KEY_PACKAGE_LOW = "key_package_replenish_request"
         private const val LEGACY_TYPE_KEY_PACKAGE_LOW = "keyPackageLowInventory"
     }
