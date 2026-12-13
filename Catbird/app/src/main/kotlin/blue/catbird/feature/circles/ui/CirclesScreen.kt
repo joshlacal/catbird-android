@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import blue.catbird.feature.circles.data.CircleReportReason
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -61,6 +60,7 @@ import blue.catbird.feature.circles.data.CircleAvailability
 import blue.catbird.feature.circles.data.CircleImage
 import blue.catbird.feature.circles.data.CircleInfo
 import blue.catbird.feature.circles.data.CirclePostItem
+import blue.catbird.feature.circles.data.CircleReportReason
 import blue.catbird.feature.circles.media.CirclePhotos
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdSemanticColors

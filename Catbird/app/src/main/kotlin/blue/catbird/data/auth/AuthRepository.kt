@@ -890,25 +890,6 @@ class AuthRepository(
         }
 
     /**
-     * Caller holds [selectionMutex] and has signed [did] out or fenced it ([beginSignOut],
-     * [fenceAccount]). The one ordered teardown of an account's sessions, used by every
-     * sign-out and removal so that none of them can forget a step:
-     *
-     * 1. retire [did]'s encrypted chat device, while its session is still stored. First, so
-     *    that the chat client, held open for this step, is held no longer than it needs;
-     * 2. unregister this device's Bluesky push token for [did] (when a token is known);
-     * 3. revoke [did]'s direct OAuth session, when the app has one configured;
-     * 4. revoke and delete [did]'s gateway session;
-     * 5. wipe [did]'s local encrypted chat data.
-     *
-     * Every network step names [did] and goes out with that account's own session, so the
-     * teardown is the same whether or not [did] is the signed-in account, and is unaffected by
-     * which account the session store has selected. Each network step is bounded.
-     *
-     * @return whether the local encrypted chat wipe removed everything.
-     */
-
-    /**
      * Non-destructive sign-out of [did]: closes the active MLS SQLCipher handle without retiring
      * the device on the server or deleting local `<did_hash>.db` / Keystore keys (matching iOS
      * `closeMLSForSignOut()`), unregisters push, and revokes the OAuth/gateway session.
@@ -930,6 +911,23 @@ class AuthRepository(
         return LocalWipeOutcome.Complete
     }
 
+    /**
+     * Caller holds [selectionMutex] and has signed [did] out or fenced it ([beginSignOut],
+     * [fenceAccount]). The one ordered destructive teardown of an account's sessions:
+     *
+     * 1. retire [did]'s encrypted chat device, while its session is still stored. First, so
+     *    that the chat client, held open for this step, is held no longer than it needs;
+     * 2. unregister this device's Bluesky push token for [did] (when a token is known);
+     * 3. revoke [did]'s direct OAuth session, when the app has one configured;
+     * 4. revoke and delete [did]'s gateway session;
+     * 5. wipe [did]'s local encrypted chat data.
+     *
+     * Every network step names [did] and goes out with that account's own session, so the
+     * teardown is the same whether or not [did] is the signed-in account, and is unaffected by
+     * which account the session store has selected. Each network step is bounded.
+     *
+     * @return whether the local encrypted chat wipe removed everything.
+     */
     private suspend fun tearDownSession(
         did: String,
         pushToken: String?,
