@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.net.toUri
 import blue.catbird.R
 import blue.catbird.domain.model.NotificationReason
@@ -17,7 +18,12 @@ data class SocialPushPayload(
     val recipientDid: String?,
     val title: String?,
     val body: String?,
+    val subtitle: String? = null,
     val actorDid: String? = null,
+    val actorLabel: String? = null,
+    val threadId: String? = null,
+    val collapseKey: String? = null,
+    val interruptionLevel: String? = null,
     val replyParentUri: String? = null,
     val threadRootUri: String? = null,
     val labels: List<String> = emptyList(),
@@ -26,24 +32,38 @@ data class SocialPushPayload(
     companion object {
         private val FOLLOWED_FLAG_KEYS = listOf("actorFollowed", "actor_followed", "isFollowed", "is_followed")
 
+        private fun parseReason(raw: String): NotificationReason =
+            when (raw) {
+                "via_like" -> NotificationReason.LIKE_VIA_REPOST
+                "via_repost" -> NotificationReason.REPOST_VIA_REPOST
+                "activity_post", "activity_reply" -> NotificationReason.SUBSCRIBED_POST
+                else -> NotificationReason.fromString(raw)
+            }
+
         fun fromData(data: Map<String, String>): SocialPushPayload? {
             val reason =
                 data
                     .firstSocialValue("reason", "type")
-                    ?.let(NotificationReason::fromString)
+                    ?.let(::parseReason)
                     ?.takeIf { it != NotificationReason.UNKNOWN }
                     ?: return null
             val actorDid = data.firstSocialValue("actorDid", "actor_did", "senderDid", "sender_did")
             val subject = data.firstSocialValue("subject", "subjectUri", "subject_uri", "reasonSubject")
-            val uri = resolvePushNotificationUri(data, actorDid, subject) ?: return null
+            val uri = resolvePushNotificationUri(data, reason, actorDid, subject) ?: return null
+
             return SocialPushPayload(
                 reason = reason,
                 uri = uri,
                 subject = subject,
                 recipientDid = data.firstSocialValue("recipientDid", "recipient_did", "did"),
-                title = data["title"],
+                title = data["title"]?.takeIf { it.isNotBlank() },
                 body = data.firstSocialValue("body", "message"),
+                subtitle = data.firstSocialValue("subtitle"),
                 actorDid = actorDid,
+                actorLabel = data.firstSocialValue("actorLabel", "actor_label"),
+                threadId = data.firstSocialValue("threadId", "thread_id"),
+                collapseKey = data.firstSocialValue("collapseKey", "collapse_key"),
+                interruptionLevel = data.firstSocialValue("interruptionLevel", "interruption_level"),
                 replyParentUri =
                     data.firstSocialValue("replyParentUri", "reply_parent_uri", "parentUri", "parent_uri"),
                 threadRootUri =
@@ -55,12 +75,19 @@ data class SocialPushPayload(
 
         private fun resolvePushNotificationUri(
             data: Map<String, String>,
+            reason: NotificationReason,
             actorDid: String?,
             subject: String?,
         ): String? {
-            val eventPath = data.firstSocialValue("eventPath", "event_path")
+            val eventPath = data.firstSocialValue("eventPath", "event_path")?.trimStart('/')
             val derivedUri =
-                if (!actorDid.isNullOrBlank() && !eventPath.isNullOrBlank()) "at://$actorDid/$eventPath" else null
+                if (!actorDid.isNullOrBlank() && !eventPath.isNullOrBlank()) {
+                    "at://$actorDid/$eventPath"
+                } else if (reason == NotificationReason.FOLLOW && !actorDid.isNullOrBlank()) {
+                    "at://$actorDid/app.bsky.graph.follow"
+                } else {
+                    null
+                }
             return data.firstSocialValue("uri", "notifUri") ?: derivedUri ?: subject
         }
 
@@ -78,7 +105,8 @@ data class SocialPushPayload(
                 v == "true" || v == "1"
             }
 
-        private fun Map<String, String>.firstSocialValue(vararg keys: String): String? = keys.firstNotNullOfOrNull { this[it] }
+        private fun Map<String, String>.firstSocialValue(vararg keys: String): String? =
+            keys.firstNotNullOfOrNull { this[it]?.takeIf(String::isNotBlank) }
     }
 }
 
@@ -102,7 +130,52 @@ object SocialNotificationRenderer {
                 isAuthorFollowed = payload.actorFollowed,
             ) != null
 
-    fun channelIdFor(reason: NotificationReason): String = reason.apiValue
+    fun channelIdFor(reason: NotificationReason): String =
+        when (reason) {
+            NotificationReason.LIKE -> NotificationHelper.CHANNEL_ID_LIKE
+            NotificationReason.REPOST -> NotificationHelper.CHANNEL_ID_REPOST
+            NotificationReason.FOLLOW -> NotificationHelper.CHANNEL_ID_FOLLOW
+            NotificationReason.LIKE_VIA_REPOST -> NotificationHelper.CHANNEL_ID_LIKE_VIA_REPOST
+            NotificationReason.REPOST_VIA_REPOST -> NotificationHelper.CHANNEL_ID_REPOST_VIA_REPOST
+            NotificationReason.REPLY,
+            NotificationReason.MENTION,
+            NotificationReason.QUOTE,
+            NotificationReason.SUBSCRIBED_POST,
+            -> reason.apiValue
+            NotificationReason.STARTERPACK_JOINED,
+            NotificationReason.VERIFIED,
+            NotificationReason.UNVERIFIED,
+            NotificationReason.UNKNOWN,
+            -> NotificationReason.SUBSCRIBED_POST.apiValue
+        }
+
+    fun isSpeechReason(reason: NotificationReason): Boolean =
+        reason == NotificationReason.REPLY ||
+            reason == NotificationReason.MENTION ||
+            reason == NotificationReason.QUOTE
+
+    fun isPassiveReactionReason(reason: NotificationReason): Boolean =
+        reason == NotificationReason.LIKE ||
+            reason == NotificationReason.REPOST ||
+            reason == NotificationReason.FOLLOW ||
+            reason == NotificationReason.LIKE_VIA_REPOST ||
+            reason == NotificationReason.REPOST_VIA_REPOST
+
+    fun groupKeyFor(payload: SocialPushPayload): String =
+        payload.threadId?.takeIf { it.isNotBlank() }
+            ?: "${payload.reason.apiValue}:${payload.subject ?: payload.uri}"
+
+    fun notificationIdFor(payload: SocialPushPayload): Int =
+        when (payload.reason) {
+            NotificationReason.LIKE,
+            NotificationReason.REPOST,
+            NotificationReason.LIKE_VIA_REPOST,
+            NotificationReason.REPOST_VIA_REPOST,
+            ->
+                (payload.collapseKey?.takeIf { it.isNotBlank() } ?: "${payload.reason.apiValue}:${payload.subject ?: payload.uri}")
+                    .hashCode()
+            else -> payload.uri.hashCode()
+        }
 
     fun routeFor(payload: SocialPushPayload): String? =
         when (payload.reason) {
@@ -130,7 +203,7 @@ object SocialNotificationRenderer {
             NotificationReason.FOLLOW,
             NotificationReason.STARTERPACK_JOINED,
             -> {
-                val author = extractHost(payload.uri)
+                val author = extractAtUriHost(payload.uri)
                 if (author.isNotBlank()) {
                     Routes.profile(author)
                 } else {
@@ -144,31 +217,23 @@ object SocialNotificationRenderer {
             -> Routes.NOTIFICATIONS
         }
 
-    private fun extractHost(uriString: String): String =
-        runCatching {
-            val parsed = uriString.toUri()
-            parsed.host?.takeIf { it.isNotBlank() }
-                ?: uriString.substringAfter("at://").substringBefore('/')
-        }.getOrDefault("")
-
     fun show(
         context: Context,
         payload: SocialPushPayload,
     ) {
         val channelId = channelIdFor(payload.reason)
+        val notificationId = notificationIdFor(payload)
         val route = routeFor(payload) ?: Routes.NOTIFICATIONS
-
         val intent =
             Intent(context, NotificationTrampolineActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("notification_route", route)
                 payload.recipientDid?.let { putExtra("notification_recipient_did", it) }
             }
-
         val pendingIntent =
             PendingIntent.getActivity(
                 context,
-                payload.uri.hashCode(),
+                notificationId,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
@@ -176,8 +241,7 @@ object SocialNotificationRenderer {
         val (defaultTitle, defaultBody) = defaultCopyFor(payload.reason)
         val displayTitle = payload.title?.takeIf { it.isNotBlank() } ?: defaultTitle
         val displayBody = payload.body?.takeIf { it.isNotBlank() } ?: defaultBody
-
-        val notification =
+        val builder =
             NotificationCompat
                 .Builder(context, channelId)
                 .setSmallIcon(R.mipmap.ic_launcher)
@@ -185,19 +249,83 @@ object SocialNotificationRenderer {
                 .setContentText(displayBody)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
-                .setGroup(GROUP_KEY)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .build()
+                .setGroup(groupKeyFor(payload))
+
+        payload.subtitle?.takeIf { it.isNotBlank() }?.let(builder::setSubText)
+
+        if (isSpeechReason(payload.reason)) {
+            applySpeechStyle(builder, payload, displayTitle, displayBody)
+        } else {
+            val passive = isPassiveReactionReason(payload.reason) || payload.interruptionLevel == "passive"
+            applyBigTextStyle(
+                builder = builder,
+                payload = payload,
+                displayBody = displayBody,
+                priority = if (passive) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT,
+                silent = passive,
+            )
+        }
 
         try {
-            NotificationManagerCompat.from(context).notify(
-                SOCIAL_TAG,
-                payload.uri.hashCode(),
-                notification,
-            )
+            NotificationManagerCompat.from(context).notify(SOCIAL_TAG, notificationId, builder.build())
         } catch (_: SecurityException) {
             // Ignored if permission was revoked
         }
+    }
+
+    private fun applySpeechStyle(
+        builder: NotificationCompat.Builder,
+        payload: SocialPushPayload,
+        displayTitle: String,
+        displayBody: String,
+    ) {
+        val speakerName =
+            payload.actorLabel?.takeIf { it.isNotBlank() }
+                ?: payload.actorDid?.takeIf { it.isNotBlank() }
+                ?: displayTitle
+        val speakerKey = payload.actorDid?.takeIf { it.isNotBlank() } ?: speakerName
+        val userPerson =
+            Person
+                .Builder()
+                .setName("You")
+                .setKey(payload.recipientDid?.takeIf { it.isNotBlank() } ?: "user_self")
+                .build()
+        val speakerPerson =
+            Person
+                .Builder()
+                .setName(speakerName)
+                .setKey(speakerKey)
+                .build()
+
+        val messagingStyle =
+            NotificationCompat
+                .MessagingStyle(userPerson)
+                .setGroupConversation(false)
+                .addMessage(displayBody, System.currentTimeMillis(), speakerPerson)
+
+        builder
+            .setStyle(messagingStyle)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+    }
+
+    private fun applyBigTextStyle(
+        builder: NotificationCompat.Builder,
+        payload: SocialPushPayload,
+        displayBody: String,
+        priority: Int,
+        silent: Boolean,
+    ) {
+        val bigTextStyle = NotificationCompat.BigTextStyle().bigText(displayBody)
+        val subtitle = payload.subtitle?.takeIf { it.isNotBlank() }
+        if (subtitle != null) {
+            bigTextStyle.setSummaryText(subtitle)
+        }
+        builder
+            .setStyle(bigTextStyle)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setPriority(priority)
+            .setSilent(silent)
     }
 
     private fun defaultCopyFor(reason: NotificationReason): Pair<String, String> =
@@ -217,3 +345,10 @@ object SocialNotificationRenderer {
             NotificationReason.UNKNOWN -> "Bluesky notification" to "New activity on Bluesky"
         }
 }
+
+private fun extractAtUriHost(uriString: String): String =
+    runCatching {
+        val parsed = uriString.toUri()
+        parsed.host?.takeIf { it.isNotBlank() }
+            ?: uriString.substringAfter("at://").substringBefore('/')
+    }.getOrDefault("")
