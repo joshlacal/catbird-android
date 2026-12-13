@@ -65,9 +65,13 @@
                     android:scheme="https"
                     android:host="catbird.blue"
                     android:path="/oauth/callback" />
+                <data
+                    android:scheme="https"
+                    android:host="catbird.blue"
+                    android:path="/oauth/permission-callback" />
             </intent-filter>
 
-            <!-- OAuth callback: custom scheme (dev/fallback) -->
+            <!-- OAuth callback: custom scheme (dev/fallback & Circle AppView consent) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -76,6 +80,29 @@
                     android:scheme="blue.catbird"
                     android:host="oauth"
                     android:path="/callback" />
+                <data
+                    android:scheme="blue.catbird"
+                    android:host="oauth"
+                    android:path="/permission-callback" />
+                <data
+                    android:scheme="blue.catbird"
+                    android:host="oauth"
+                    android:path="/circle-appview" />
+            </intent-filter>
+
+            <!-- Encrypted group invite links: https://catbird.blue/join#... -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="catbird.blue"
+                    android:path="/join" />
+                <data
+                    android:scheme="https"
+                    android:host="catbird.blue"
+                    android:path="/chat/join" />
             </intent-filter>
 
             <!-- Deep links: bsky.app profile & post URLs -->

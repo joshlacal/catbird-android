@@ -35,6 +35,7 @@ internal class CircleBoundSession(
     val did: String,
     val checkActive: () -> Unit,
     private val apply: suspend (String) -> CircleHttpResult = { error("Space writes are unavailable.") },
+    private val postProcedure: suspend (String, String) -> CircleHttpResult = { _, _ -> error("Space procedures are unavailable.") },
     private val get: suspend (String, Map<String, String>) -> CircleHttpResult,
 ) {
     suspend fun request(
@@ -50,9 +51,19 @@ internal class CircleBoundSession(
         return checked(apply(body))
     }
 
+    suspend fun post(
+        method: String,
+        body: String,
+    ): CircleHttpResult {
+        checkActive()
+        return checked(postProcedure(method, body))
+    }
+
     private fun checked(result: CircleHttpResult): CircleHttpResult {
         checkActive()
-        if (result.status == 401 || result.status == 403) throw CircleAccessRequiredException()
+        if (result.status == 401 || result.status == 403) {
+            throw CircleAccessRequiredException(statusCode = result.status, errorCode = result.errorName())
+        }
         return result
     }
 }
@@ -88,21 +99,27 @@ internal class CircleReadTransport
                     "The active account changed."
                 }
             }
-            val write = { body: String ->
+            val buildPost = { method: String, body: String ->
                 Request
                     .Builder()
                     .url(
                         gateway
                             .newBuilder()
                             .addPathSegment("xrpc")
-                            .addPathSegment(SPACE_APPLY_WRITES)
+                            .addPathSegment(method)
                             .build(),
                     ).header("Authorization", "Bearer $sessionId")
-                    .header("Accept", "application/json")
-                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .apply {
+                        requestHeaders(method).forEach { (name, value) -> header(name, value) }
+                    }.post(body.toRequestBody("application/json".toMediaType()))
                     .build()
             }
-            return CircleBoundSession(did, checkActive, { read(privateHttp, write(it)) }) { method, params ->
+            return CircleBoundSession(
+                did = did,
+                checkActive = checkActive,
+                apply = { read(privateHttp, buildPost(SPACE_APPLY_WRITES, it)) },
+                postProcedure = { method, body -> read(privateHttp, buildPost(method, body)) },
+            ) { method, params ->
                 val url =
                     gateway
                         .newBuilder()
@@ -126,19 +143,24 @@ internal class CircleReadTransport
                 check(client.getAuthMode() == AuthMode.OAuth && client.getActiveDid() == did) { "The active account changed." }
             }
             checkActive()
-            val write: suspend (String) -> CircleHttpResult = { body ->
+            val postProc: suspend (String, String) -> CircleHttpResult = { method, body ->
                 client.networkService.withDirectOAuthAccount(did) {
                     val response =
                         client.networkService.performRequest<ByteArray>(
                             method = "POST",
-                            endpoint = SPACE_APPLY_WRITES,
-                            headers = mapOf("Content-Type" to "application/json", "Accept" to "application/json"),
+                            endpoint = method,
+                            headers = requestHeaders(method) + ("Content-Type" to "application/json"),
                             body = body,
                         )
                     CircleHttpResult(response.responseCode, response.data ?: response.errorBody.orEmpty().encodeToByteArray())
                 }
             }
-            return CircleBoundSession(did, checkActive, write) { method, params ->
+            return CircleBoundSession(
+                did = did,
+                checkActive = checkActive,
+                apply = { body -> postProc(SPACE_APPLY_WRITES, body) },
+                postProcedure = postProc,
+            ) { method, params ->
                 client.networkService.withDirectOAuthAccount(did) {
                     val response =
                         client.networkService.performRequest<ByteArray>(
@@ -190,6 +212,26 @@ internal class CircleReadTransport
             val body = response.requireObject()
             check(body.requireField("uri").string == "at://$did/$collection/$key")
             return body.requireField("value")
+        }
+
+        suspend fun hasPublishedCollectionRecords(
+            did: String,
+            pds: HttpUrl,
+            collection: String,
+        ): Boolean {
+            val url =
+                pds
+                    .newBuilder()
+                    .addPathSegment("xrpc")
+                    .addPathSegment("com.atproto.repo.listRecords")
+                    .addQueryParameter("repo", did)
+                    .addQueryParameter("collection", collection)
+                    .addQueryParameter("limit", "1")
+                    .build()
+            val response = publicGet(url)
+            if (response.status != 200) return false
+            val records = runCatching { response.requireObject()["records"]?.array() }.getOrNull()
+            return !records.isNullOrEmpty()
         }
 
         private suspend fun publicGet(url: HttpUrl): CircleHttpResult =

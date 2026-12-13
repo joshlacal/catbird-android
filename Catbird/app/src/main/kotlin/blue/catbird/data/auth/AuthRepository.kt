@@ -6,15 +6,22 @@ import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.MlsSessionEvidence
 import blue.catbird.petrel.auth.gateway.GatewayException
+import blue.catbird.petrel.auth.gateway.GatewayScopeGrantMatching
 import blue.catbird.petrel.auth.token.TokenRefreshResult
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.AuthMode
+import blue.catbird.petrel.client.gatewayAttemptUpgradeRecovery
+import blue.catbird.petrel.client.gatewayCancelScopeUpgrade
 import blue.catbird.petrel.client.gatewayCheckSession
+import blue.catbird.petrel.client.gatewayCompleteScopeUpgrade
+import blue.catbird.petrel.client.gatewayFetchGrantedScopes
 import blue.catbird.petrel.client.gatewayHandleCallback
+import blue.catbird.petrel.client.gatewayIsPermissionCallbackUrl
 import blue.catbird.petrel.client.gatewayLogoutViaStrategy
 import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.petrel.client.gatewayStartOAuthFlow
 import blue.catbird.petrel.client.gatewayStartOAuthFlowForSignUp
+import blue.catbird.petrel.client.gatewayStartScopeUpgrade
 import blue.catbird.petrel.client.onSessionInvalidated
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.generated.ComAtprotoIdentityResolveDidParameters
@@ -125,6 +132,18 @@ class AuthRepository(
      * navigate to the sign-in screen do not lose the warning when their own screen closes.
      */
     val incompleteWipeNotice: StateFlow<LocalWipeOutcome.Incomplete?> = _incompleteWipeNotice.asStateFlow()
+
+    private val _scopeUpgradeVersion = MutableStateFlow(0L)
+    val scopeUpgradeVersion: StateFlow<Long> = _scopeUpgradeVersion.asStateFlow()
+
+    private val _lastScopeUpgradeError = MutableStateFlow<String?>(null)
+    val lastScopeUpgradeError: StateFlow<String?> = _lastScopeUpgradeError.asStateFlow()
+
+    private val circleAppViewAuthorizedDids = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    fun clearScopeUpgradeError() {
+        _lastScopeUpgradeError.value = null
+    }
 
     fun acknowledgeIncompleteWipe() {
         _incompleteWipeNotice.value = null
@@ -888,10 +907,34 @@ class AuthRepository(
      *
      * @return whether the local encrypted chat wipe removed everything.
      */
+
+    /**
+     * Non-destructive sign-out of [did]: closes the active MLS SQLCipher handle without retiring
+     * the device on the server or deleting local `<did_hash>.db` / Keystore keys (matching iOS
+     * `closeMLSForSignOut()`), unregisters push, and revokes the OAuth/gateway session.
+     */
+    private suspend fun signOutSessionNonDestructive(
+        did: String,
+        pushToken: String?,
+    ): LocalWipeOutcome {
+        invalidateCircleAppViewAuth(did)
+        runCatching { mlsImageCache?.evictAccount(did) }
+            .onFailure { Timber.w("MLS image cache eviction failed: ${it.message}") }
+        runCatching { mlsSdkManager.closeForSignOut(did) }
+            .onFailure { Timber.w("MLS closeForSignOut failed: ${it.message}") }
+        if (pushToken != null) unregisterPushFor(pushToken, did)
+        atProtoClient.authService?.let { authService ->
+            boundedTeardownCall("OAuth logout") { authService.logout(did) }
+        }
+        signOutOfGateway(did)
+        return LocalWipeOutcome.Complete
+    }
+
     private suspend fun tearDownSession(
         did: String,
         pushToken: String?,
     ): LocalWipeOutcome {
+        invalidateCircleAppViewAuth(did)
         runCatching { mlsSdkManager.retireCurrentDeviceBounded(did) }
             .onFailure { Timber.w("MLS device retirement failed: ${it.message}") }
         if (pushToken != null) unregisterPushFor(pushToken, did)
@@ -903,8 +946,9 @@ class AuthRepository(
     }
 
     /**
-     * Log out only the current session (retains the account row so it can be
-     * re-logged-in later). For full removal use [removeAccount].
+     * Log out only the current session (retains the account row and local encrypted SQLCipher
+     * storage so it can be re-logged-in later without losing history or minting a new MLS leaf).
+     * For full removal use [removeAccount].
      */
     suspend fun logoutCurrentAccount(): LocalWipeOutcome {
         // Looked up before the selection lock is taken: it can take up to 20 s and does not
@@ -916,7 +960,7 @@ class AuthRepository(
                 Timber.i("Logging out current account: $currentDid")
                 val wipe =
                     if (currentDid != null) {
-                        tearDownSession(currentDid, pushToken)
+                        signOutSessionNonDestructive(currentDid, pushToken)
                     } else {
                         clearClientAuthorization()
                         LocalWipeOutcome.Complete
@@ -934,13 +978,9 @@ class AuthRepository(
     }
 
     /**
-     * Sign out the saved account [did], whether or not it is the signed-in one, and keep its
-     * account row so it can sign in again later. For full removal use [removeAccount].
-     *
-     * When [did] is not the signed-in account, the signed-in account is left exactly as it is:
-     * still published, still selected, the gateway client still authorised as it.
-     *
-     * @return whether the local encrypted chat wipe removed everything.
+     * Sign out the saved account [did], whether or not it is the signed-in one, preserving its
+     * account row and local encrypted SQLCipher database so it can sign in again later.
+     * For full removal use [removeAccount].
      */
     suspend fun logoutAccount(did: String): LocalWipeOutcome {
         Timber.i("Logging out account: $did")
@@ -948,7 +988,7 @@ class AuthRepository(
         return exclusiveAccountTeardown {
             try {
                 val wasSignedIn = fenceAccount(did)
-                val wipe = tearDownSession(did, pushToken)
+                val wipe = signOutSessionNonDestructive(did, pushToken)
                 if (wasSignedIn) {
                     synchronized(stateLock) {
                         sessionManager.clearSession()
@@ -1047,6 +1087,7 @@ class AuthRepository(
         exclusiveAccountTeardown {
             Timber.i("Purging local data for account: $did")
             try {
+                invalidateCircleAppViewAuth(did)
                 val wasSignedIn = fenceAccount(did)
                 // Revoked here, while the session id is still stored: the removal below deletes it.
                 signOutOfGateway(did)
@@ -1557,7 +1598,139 @@ class AuthRepository(
     }
 
     /**
-     * Log out the current user.
+     * Progressive gateway scope upgrade (`/auth/upgrade`) & standalone Circle AppView consent.
+     */
+    fun isPermissionCallbackUrl(rawUrl: String): Boolean = atProtoClient.gatewayIsPermissionCallbackUrl(rawUrl)
+
+    suspend fun fetchGrantedGatewayScopes(): Set<String>? =
+        withContext(Dispatchers.IO) {
+            runCatching { atProtoClient.gatewayFetchGrantedScopes() }.getOrNull()
+        }
+
+    suspend fun hasGatewayScopes(
+        requiredScopes: Collection<String>,
+        did: String? = null,
+    ): Boolean {
+        val targetDid = did ?: (_authState.value as? AuthState.Authenticated)?.did
+        val granted = if (targetDid != null) fetchGrantedGatewayScopes() else null
+        return if (targetDid == null || granted == null) {
+            false
+        } else {
+            GatewayScopeGrantMatching.grants(
+                granted = granted,
+                coverAll = requiredScopes.toSet(),
+                accountDid = MlsSdkManager.stripDidFragment(targetDid),
+            )
+        }
+    }
+
+    suspend fun beginGatewayScopeUpgrade(additionalScopes: List<String>): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                _lastScopeUpgradeError.value = null
+                val activeDid =
+                    (_authState.value as? AuthState.Authenticated)?.did
+                        ?: throw GatewayException.MissingSession()
+                val storedDid = storedDidFor(activeDid)
+                runCatching { atProtoClient.gatewayAttemptUpgradeRecovery(storedDid) }
+                atProtoClient.gatewayStartScopeUpgrade(
+                    requesting = additionalScopes.toSet(),
+                    expectedDid = storedDid,
+                )
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                _lastScopeUpgradeError.value = err.message ?: "Could not start permission request."
+            }
+        }
+
+    suspend fun completeGatewayScopeUpgrade(callbackUrl: String): Result<Set<String>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                _lastScopeUpgradeError.value = null
+                val activeDid =
+                    (_authState.value as? AuthState.Authenticated)?.did
+                        ?: throw GatewayException.MissingSession()
+                val storedDid = storedDidFor(activeDid)
+                val granted =
+                    atProtoClient.gatewayCompleteScopeUpgrade(
+                        callbackUrl = callbackUrl,
+                        expectedDid = storedDid,
+                    )
+                selectionMutex.withLock {
+                    val promotedSession = gatewaySessionStore.getSession(storedDid)
+                    if (!promotedSession.isNullOrBlank() && sameAccount((_authState.value as? AuthState.Authenticated)?.did, activeDid)) {
+                        sessionManager.saveGatewaySession(
+                            did = activeDid,
+                            gatewaySessionId = promotedSession,
+                            handle = sessionManager.getGatewaySession()?.handle,
+                        )
+                    }
+                }
+                runCatching { refreshMLSEligibility(activeDid) }
+                _scopeUpgradeVersion.update { it + 1 }
+                granted
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                if (err !is GatewayException.UpgradeCancelled) {
+                    _lastScopeUpgradeError.value = err.message ?: "Could not grant requested permissions."
+                }
+                _scopeUpgradeVersion.update { it + 1 }
+            }
+        }
+
+    suspend fun cancelGatewayScopeUpgrade() {
+        val activeDid = (_authState.value as? AuthState.Authenticated)?.did ?: return
+        withContext(Dispatchers.IO) {
+            runCatching { atProtoClient.gatewayCancelScopeUpgrade(storedDidFor(activeDid)) }
+        }
+    }
+
+    fun buildCircleAppViewAuthUrl(did: String): String {
+        val canonical = MlsSdkManager.stripDidFragment(did)
+        val encoded = java.net.URLEncoder.encode(canonical, "UTF-8")
+        return "https://circles.catbird.blue/oauth/start?did=$encoded"
+    }
+
+    fun isCircleAppViewAuthorized(did: String): Boolean = MlsSdkManager.stripDidFragment(did) in circleAppViewAuthorizedDids
+
+    fun markCircleAppViewAuthorized(did: String) {
+        val canonical = MlsSdkManager.stripDidFragment(did)
+        if (canonical.isNotBlank()) {
+            circleAppViewAuthorizedDids += canonical
+        }
+    }
+
+    fun invalidateCircleAppViewAuth(did: String) {
+        circleAppViewAuthorizedDids -= MlsSdkManager.stripDidFragment(did)
+    }
+
+    fun completeCircleAppViewCallback(uri: android.net.Uri): Boolean {
+        val isMatch =
+            uri.scheme.equals("blue.catbird", ignoreCase = true) &&
+                uri.host.equals("oauth", ignoreCase = true) &&
+                uri.path == "/circle-appview"
+        val activeDid = (_authState.value as? AuthState.Authenticated)?.did
+        val callbackDid = uri.getQueryParameter("did")
+        val validTarget =
+            isMatch &&
+                activeDid != null &&
+                (callbackDid.isNullOrBlank() || sameAccount(callbackDid, activeDid))
+        if (validTarget && activeDid != null) {
+            val failure = uri.getQueryParameter("error")
+            if (!failure.isNullOrBlank()) {
+                invalidateCircleAppViewAuth(activeDid)
+                _lastScopeUpgradeError.value = "Circles authorization declined: $failure"
+            } else {
+                markCircleAppViewAuthorized(activeDid)
+                _lastScopeUpgradeError.value = null
+            }
+            _scopeUpgradeVersion.update { it + 1 }
+        }
+        return validTarget
+    }
+
+    /**
+     * Log out the current user (non-destructive to local MLS SQLCipher storage & device leaf).
      */
     suspend fun logout(): LocalWipeOutcome {
         // Looked up before the selection lock is taken: it can take up to 20 s.
@@ -1568,7 +1741,7 @@ class AuthRepository(
 
             try {
                 if (currentDid != null) {
-                    wipe = tearDownSession(currentDid, pushToken)
+                    wipe = signOutSessionNonDestructive(currentDid, pushToken)
                 } else {
                     // Nobody is signed in, so there is nobody to name and no session to revoke.
                     // No saved account is touched; the client is left with no credentials.

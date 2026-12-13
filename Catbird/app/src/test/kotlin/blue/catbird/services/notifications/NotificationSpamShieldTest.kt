@@ -87,14 +87,22 @@ class NotificationSpamShieldTest {
     }
 
     @Test
-    fun untrustedLabelerNegatedAndExpiredSpamLabelsDoNotSuppress() {
+    fun untrustedLabelerAndNegatedSpamLabelsDoNotSuppress() {
         val now = Instant.parse("2026-12-13T12:00:00Z")
         val uri = "at://$friendDid/app.bsky.feed.post/post1"
 
         val untrusted =
             notification(
                 authorDid = friendDid,
-                labels = listOf(LabelValue("mention-spam", src = "did:web:stranger.test", uri = uri, cts = "2026-12-12T12:00:00Z")),
+                labels =
+                    listOf(
+                        LabelValue(
+                            value = "mention-spam",
+                            src = "did:web:stranger.test",
+                            uri = uri,
+                            cts = "2026-12-12T12:00:00Z",
+                        ),
+                    ),
             )
         assertFalse(NotificationSpamShield.evaluateNotification(untrusted, viewerDid = viewerDid, now = now).isSuppressed)
 
@@ -103,11 +111,28 @@ class NotificationSpamShieldTest {
                 authorDid = friendDid,
                 labels =
                     listOf(
-                        LabelValue("compromised-account", src = "did:web:labeler.catbird.blue", uri = uri, cts = "2026-12-12T12:00:00Z"),
-                        LabelValue("compromised-account", src = "did:web:labeler.catbird.blue", uri = uri, cts = "2026-12-12T13:00:00Z", neg = true),
+                        LabelValue(
+                            value = "compromised-account",
+                            src = "did:web:labeler.catbird.blue",
+                            uri = uri,
+                            cts = "2026-12-12T12:00:00Z",
+                        ),
+                        LabelValue(
+                            value = "compromised-account",
+                            src = "did:web:labeler.catbird.blue",
+                            uri = uri,
+                            cts = "2026-12-12T13:00:00Z",
+                            neg = true,
+                        ),
                     ),
             )
         assertFalse(NotificationSpamShield.evaluateNotification(negated, viewerDid = viewerDid, now = now).isSuppressed)
+    }
+
+    @Test
+    fun expiredAndIgnoredSpamLabelsDoNotSuppress() {
+        val now = Instant.parse("2026-12-13T12:00:00Z")
+        val uri = "at://$friendDid/app.bsky.feed.post/post1"
 
         val expired =
             notification(
@@ -137,11 +162,24 @@ class NotificationSpamShieldTest {
         val ignoredSpam =
             notification(
                 authorDid = friendDid,
-                labels = listOf(LabelValue("spam", src = NotificationSpamShield.BLUESKY_MODERATION_DID, uri = uri, cts = "2026-12-12T12:00:00Z")),
+                labels =
+                    listOf(
+                        LabelValue(
+                            value = "spam",
+                            src = NotificationSpamShield.BLUESKY_MODERATION_DID,
+                            uri = uri,
+                            cts = "2026-12-12T12:00:00Z",
+                        ),
+                    ),
             )
-        assertFalse(
-            NotificationSpamShield.evaluateNotification(ignoredSpam, viewerDid = viewerDid, moderationPrefs = ignoredPrefs, now = now).isSuppressed,
-        )
+        val ignoredVerdict =
+            NotificationSpamShield.evaluateNotification(
+                notification = ignoredSpam,
+                viewerDid = viewerDid,
+                moderationPrefs = ignoredPrefs,
+                now = now,
+            )
+        assertFalse(ignoredVerdict.isSuppressed)
     }
 
     @Test

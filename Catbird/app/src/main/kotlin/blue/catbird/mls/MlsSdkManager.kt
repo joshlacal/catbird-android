@@ -260,6 +260,9 @@ class MlsSdkManager private constructor(
     val pendingRecoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?> =
         _pendingRecoveryNoticeFlow.asStateFlow()
 
+    private val _inviteLinkChangesFlow = MutableStateFlow(0L)
+    val inviteLinkChangesFlow: StateFlow<Long> = _inviteLinkChangesFlow.asStateFlow()
+
     internal val changeObserver =
         object : PlatformChangeObserver {
             override fun onChange(event: PlatformChangeEvent) {
@@ -285,11 +288,13 @@ class MlsSdkManager private constructor(
                     }
 
                     is PlatformChangeEvent.InviteLinksUpdated -> {
+                        _inviteLinkChangesFlow.update { it + 1 }
                         refreshConversations()
                         getMembersSnapshot(event.conversationId)
                     }
 
                     is PlatformChangeEvent.JoinRequestsUpdated -> {
+                        _inviteLinkChangesFlow.update { it + 1 }
                         refreshConversations()
                         getMembersSnapshot(event.conversationId)
                     }
@@ -480,7 +485,7 @@ class MlsSdkManager private constructor(
                         blueskyDmsAvailable = true,
                         reason = SpacesUnavailableReason.MissingOAuthScopes(missingScopes),
                         userMessage =
-                            "Sign out and sign back in to grant encrypted chat permissions, then retry. " +
+                            "Approve encrypted chat permissions for your account to finish setup. " +
                                 "Standard Bluesky DMs remain active.",
                     )
                 evidence.accountPdsEndpoint.isNullOrBlank() ->
@@ -683,6 +688,32 @@ class MlsSdkManager private constructor(
         _messagesByConvoFlow.value = emptyMap()
         _reactionsByConvoFlow.value = emptyMap()
         conversationChanges.update { it + 1 }
+    }
+
+    /**
+     * Non-destructive sign-out closure matching iOS `closeMLSForSignOut()`: fences [did],
+     * closes the SQLCipher handle and clears in-memory state WITHOUT calling
+     * [retireCurrentDeviceBounded] or wiping local `<did_hash>.db` / Keystore keys.
+     *
+     * Re-signing into [did] on this device resumes the existing enrolled device identity
+     * and local conversation/key state without minting a duplicate MLS leaf.
+     */
+    fun closeForSignOut(did: String) {
+        val canonicalDid = stripDidFragment(did)
+        if (canonicalDid.isBlank()) return
+        synchronized(clientLock) {
+            invalidateAccountLocked(normalizeAccountDid(canonicalDid))
+            if (canonicalDidEquals(activeClientDid, canonicalDid) ||
+                (activeClientDid == null && canonicalDidEquals(activeDid, canonicalDid))
+            ) {
+                closeActiveClientLocked()
+            }
+            if (canonicalDidEquals(activeDid, canonicalDid)) {
+                activeDid = null
+                activeGrantedScopes = emptyList()
+                _pendingRecoveryNoticeFlow.value = null
+            }
+        }
     }
 
     /**
@@ -2319,6 +2350,83 @@ class MlsSdkManager private constructor(
         return client.circlePostKey(circleKey, circleId, postUri)
     }
 
+    // -- Encrypted Group Invite Links (`Spec §5.1–§5.4`, `ctl #167/#192`) -----
+
+    fun parseInviteLink(rawUrlOrFragment: String): ParsedInviteLinkDto = parseInviteLinkUrl(rawUrlOrFragment)
+
+    fun previewInviteLink(rawUrlOrFragment: String): InviteLinkPreviewInfo {
+        val parsed = parseInviteLinkUrl(rawUrlOrFragment)
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("Enable encrypted chat to preview and join this group invite link.")
+        return client.previewInviteLink(parsed.canonicalUrl)
+    }
+
+    fun joinViaInviteLink(rawUrlOrFragment: String): RedeemInviteLinkResult {
+        val parsed = parseInviteLinkUrl(rawUrlOrFragment)
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("Enable encrypted chat to join this group invite link.")
+        val result = client.redeemInviteLink(parsed.canonicalUrl)
+        refreshConversations()
+        if (result.conversationId.isNotBlank()) {
+            getMessagesSnapshot(result.conversationId)
+            getMembersSnapshot(result.conversationId)
+        }
+        return result
+    }
+
+    fun createInviteLink(
+        conversationId: String,
+        mode: InviteLinkModeDto = InviteLinkModeDto.OPEN,
+        allowedDids: List<String>? = null,
+        maxUses: UInt? = null,
+        expiresAt: String? = null,
+        replaceInviteLinkId: String? = null,
+        previewTitle: String? = null,
+        previewDescription: String? = null,
+        inviterHandle: String? = null,
+    ): InviteLinkInfo {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("Encrypted chat must be active before creating an invite link.")
+        val created =
+            client.createInviteLink(
+                CreateInviteLinkInput(
+                    conversationId = conversationId,
+                    mode = mode,
+                    allowedDids = allowedDids,
+                    maxUses = maxUses,
+                    expiresAt = expiresAt,
+                    replaceInviteLinkId = replaceInviteLinkId,
+                    previewTitle = previewTitle,
+                    previewDescription = previewDescription,
+                    inviterHandle = inviterHandle,
+                ),
+            )
+        _inviteLinkChangesFlow.update { it + 1 }
+        return created
+    }
+
+    fun listInviteLinks(
+        conversationId: String,
+        includeRevoked: Boolean = false,
+    ): List<InviteLinkInfo> {
+        val client = clientOrNull() ?: return emptyList()
+        return client.listInviteLinks(conversationId, includeRevoked)
+    }
+
+    fun revokeInviteLink(
+        conversationId: String,
+        inviteLinkId: String,
+    ) {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("Encrypted chat must be active before revoking an invite link.")
+        client.revokeInviteLink(conversationId, inviteLinkId)
+        _inviteLinkChangesFlow.update { it + 1 }
+    }
+
     fun listPendingLabyrinthQueue(
         conversationId: String? = null,
         limit: UInt = 100u,
@@ -2487,6 +2595,11 @@ class MlsSdkManager private constructor(
                 encodeDefaults = true
                 ignoreUnknownKeys = true
             }
+
+        const val CIRCLE_SPACE_SCOPE =
+            "space:blue.catbird.circle?action=create&action=delete&action=read_self&action=update&authority=*&collection=*&manage=create&manage=delete&manage=update"
+        const val CIRCLE_ENCRYPTED_SPACE_SCOPE =
+            "space:blue.catbird.circle.encrypted?action=create&action=delete&action=read_self&action=update&authority=*&collection=*&manage=create&manage=delete&manage=update"
 
         val REQUIRED_SPACES_OAUTH_SCOPES: List<String> =
             listOf(
@@ -2883,7 +2996,7 @@ class MlsSdkManager private constructor(
                     blueskyDmsAvailable = true,
                     reason = SpacesUnavailableReason.MissingOAuthScopes(missingScopes = missing),
                     userMessage =
-                        "Sign out and sign back in to grant encrypted chat permissions, then retry. " +
+                        "Approve encrypted chat permissions for your account to finish setup. " +
                             "Standard Bluesky DMs remain active.",
                 )
             }

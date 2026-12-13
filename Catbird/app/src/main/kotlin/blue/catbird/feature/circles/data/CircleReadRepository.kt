@@ -33,13 +33,15 @@ class CircleReadRepository
     ) {
         private val json = Json { ignoreUnknownKeys = true }
 
-        suspend fun capabilities(accountDid: String): CircleAvailability =
+        suspend fun capabilities(accountDid: String): CircleAvailability = capabilitiesDetail(accountDid).availability
+
+        suspend fun capabilitiesDetail(accountDid: String): CircleCapabilitiesInfo =
             withAccount(accountDid) { session ->
                 val probe =
                     try {
                         session.request("com.atproto.space.listSpaces", mapOf("spaceType" to CIRCLE, "limit" to "1"))
                     } catch (_: CircleAccessRequiredException) {
-                        return@withAccount CircleAvailability.AccessRequired
+                        return@withAccount CircleCapabilitiesInfo(CircleAvailability.AccessRequired)
                     }
                 val unsupported =
                     when (probe.status) {
@@ -48,18 +50,24 @@ class CircleReadRepository
                         else -> false
                     }
                 if (unsupported) {
-                    return@withAccount CircleAvailability.Unsupported
+                    return@withAccount CircleCapabilitiesInfo(CircleAvailability.Unsupported)
                 }
                 probe.requireObject().requireField("spaces").array()
                 val caps = transport.publicCapabilities()
+                val supportsImages = caps["supportsImages"]?.token == JsonToken.VALUE_TRUE
+                val supportsEncrypted = caps["supportsEncryptedPosts"]?.token != JsonToken.VALUE_FALSE
                 when (caps.requireField("enabled").token) {
-                    JsonToken.VALUE_FALSE -> CircleAvailability.Disabled
-                    JsonToken.VALUE_TRUE ->
-                        if (caps.requireField("protocolRevision").string == "1f510f8e36a973f6fd055da349b586918805ae66") {
-                            CircleAvailability.Available
-                        } else {
-                            CircleAvailability.Unsupported
-                        }
+                    JsonToken.VALUE_FALSE ->
+                        CircleCapabilitiesInfo(CircleAvailability.Disabled, supportsImages, supportsEncrypted)
+                    JsonToken.VALUE_TRUE -> {
+                        val availability =
+                            if (caps.requireField("protocolRevision").string == CIRCLE_PROTOCOL_REVISION) {
+                                CircleAvailability.Available
+                            } else {
+                                CircleAvailability.Unsupported
+                            }
+                        CircleCapabilitiesInfo(availability, supportsImages, supportsEncrypted)
+                    }
                     else -> error("Invalid Circle capabilities.")
                 }
             }
@@ -69,7 +77,8 @@ class CircleReadRepository
             cursor: String? = null,
         ): CirclePage<CircleInfo> =
             withAccount(accountDid) { session ->
-                val root = session.request("$CIRCLE.listCircles", cursorParams(cursor)).requireObject()
+                val params = if (cursor == null) emptyMap() else mapOf("cursor" to cursor)
+                val root = session.request("$CIRCLE.listCircles", params).requireObject()
                 CirclePage(root.requireField("circles").array().map { CircleSummary(it).info }, root["cursor"]?.string)
             }
 
@@ -79,7 +88,8 @@ class CircleReadRepository
             cursor: String? = null,
         ): CirclePage<CirclePostItem> =
             withAccount(accountDid) { session ->
-                val params = mapOf("space" to SpaceRef.parse(space).value, "includeEncrypted" to "true") + cursorParams(cursor)
+                val cursorMap = if (cursor == null) emptyMap() else mapOf("cursor" to cursor)
+                val params = mapOf("space" to SpaceRef.parse(space).value, "includeEncrypted" to "true") + cursorMap
                 val root = session.request("$CIRCLE.getFeed", params).requireObject()
                 val items =
                     CirclePostReader(session, transport, mls).use { reader ->
@@ -224,8 +234,6 @@ class CircleReadRepository
                 val session = transport.bind(did)
                 block(session).also { session.checkActive() }
             }
-
-        private fun cursorParams(cursor: String?): Map<String, String> = if (cursor == null) emptyMap() else mapOf("cursor" to cursor)
     }
 
 private fun ModerationUi.requiresCover() = filter || blur || alert

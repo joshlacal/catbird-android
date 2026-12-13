@@ -276,9 +276,13 @@ class Golden50ConformanceTest {
                 val kotlinHash = MlsSdkManager.accountDidHashHex(device.did)
                 assertEquals("Kotlin vs native JNA accountDidHashHex mismatch for ${device.did}", nativeHash, kotlinHash)
                 assertEquals(
-                    "Fragment-padded DID must hash identically across FFI for ${device.did}",
+                    "Whitespace-padded DID must hash identically across FFI for ${device.did}",
                     nativeHash,
-                    accountDidHashHex("  ${device.did}#atproto  "),
+                    accountDidHashHex("  ${device.did}  "),
+                )
+                assertTrue(
+                    "Fragment-bearing DID must be rejected across FFI for ${device.did}",
+                    runCatching { accountDidHashHex("  ${device.did}#atproto  ") }.isFailure,
                 )
                 val basicCred = chatV2BasicCredential(device.did, device.deviceId)
                 assertTrue(basicCred.contains(device.did) && basicCred.contains(device.deviceId))

@@ -6,7 +6,6 @@ package blue.catbird.mls
  * scoped strictly to explicit diagnostics views.
  */
 object EncryptedChatCopy {
-
     /**
      * Stable fingerprint of an account's encrypted-chat eligibility status.
      * Used to persist banner dismissal until the underlying eligibility reason changes.
@@ -34,7 +33,7 @@ object EncryptedChatCopy {
         if (status.eligible) return "Available"
         return when (status.reason) {
             is SpacesUnavailableReason.Available -> "Available"
-            is SpacesUnavailableReason.MissingOAuthScopes -> "Sign in again to finish setup"
+            is SpacesUnavailableReason.MissingOAuthScopes -> "Grant permissions to finish setup"
             is SpacesUnavailableReason.PdsDoesNotSupportSpaces -> {
                 val msg = status.userMessage
                 when {
@@ -62,7 +61,7 @@ object EncryptedChatCopy {
             is SpacesUnavailableReason.Available ->
                 "Encrypted chat is available for your account."
             is SpacesUnavailableReason.MissingOAuthScopes ->
-                "Sign out and sign back in to grant encrypted chat permissions, then check again. Standard Bluesky DMs remain active."
+                "Approve encrypted chat permissions for your account to finish setup. Standard Bluesky DMs remain active."
             is SpacesUnavailableReason.PdsDoesNotSupportSpaces -> {
                 if (raw.contains("check your connection", ignoreCase = true) ||
                     raw.contains("retry", ignoreCase = true)
@@ -76,13 +75,17 @@ object EncryptedChatCopy {
     }
 
     /** Technical details reserved exclusively for the collapsed Advanced & Diagnostics section. */
-    fun diagnosticSummary(status: SpacesEligibilityStatus, backupStatus: LabyrinthBackupStatus): String {
-        val reasonDetail = when (val reason = status.reason) {
-            is SpacesUnavailableReason.Available -> "server_support=available"
-            is SpacesUnavailableReason.MissingOAuthScopes ->
-                "missing_permissions=${reason.missingScopes.size}"
-            is SpacesUnavailableReason.PdsDoesNotSupportSpaces -> "server_support=unavailable"
-        }
+    fun diagnosticSummary(
+        status: SpacesEligibilityStatus,
+        backupStatus: LabyrinthBackupStatus,
+    ): String {
+        val reasonDetail =
+            when (val reason = status.reason) {
+                is SpacesUnavailableReason.Available -> "server_support=available"
+                is SpacesUnavailableReason.MissingOAuthScopes ->
+                    "missing_permissions=${reason.missingScopes.size}"
+                is SpacesUnavailableReason.PdsDoesNotSupportSpaces -> "server_support=unavailable"
+            }
         val backupState = if (backupStatus.backupEnabled) "enabled" else "disabled"
         return "Backup: $backupState · Epoch ${backupStatus.epochSeq} · $reasonDetail"
     }

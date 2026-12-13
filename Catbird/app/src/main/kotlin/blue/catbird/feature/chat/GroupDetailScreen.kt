@@ -9,7 +9,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +29,8 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
@@ -63,7 +64,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,22 +82,30 @@ data class SquareCropInput(
 )
 
 class SquareCropContract : ActivityResultContract<SquareCropInput, Uri?>() {
-    override fun createIntent(context: Context, input: SquareCropInput): Intent {
-        val options = UCrop.Options().apply {
-            setCompressionFormat(android.graphics.Bitmap.CompressFormat.JPEG)
-            setCompressionQuality(90)
-            setCircleDimmedLayer(true)
-            setShowCropGrid(false)
-            setHideBottomControls(false)
-        }
-        return UCrop.of(input.sourceUri, input.destinationUri)
+    override fun createIntent(
+        context: Context,
+        input: SquareCropInput,
+    ): Intent {
+        val options =
+            UCrop.Options().apply {
+                setCompressionFormat(android.graphics.Bitmap.CompressFormat.JPEG)
+                setCompressionQuality(90)
+                setCircleDimmedLayer(true)
+                setShowCropGrid(false)
+                setHideBottomControls(false)
+            }
+        return UCrop
+            .of(input.sourceUri, input.destinationUri)
             .withAspectRatio(1f, 1f)
             .withMaxResultSize(1000, 1000)
             .withOptions(options)
             .getIntent(context)
     }
 
-    override fun parseResult(resultCode: Int, intent: Intent?): Uri? {
+    override fun parseResult(
+        resultCode: Int,
+        intent: Intent?,
+    ): Uri? {
         if (resultCode == Activity.RESULT_OK && intent != null) {
             return UCrop.getOutput(intent)
         }
@@ -125,26 +133,31 @@ fun GroupDetailScreen(
     var showLeaveDialog by remember { mutableStateOf(false) }
     var showMuteSheet by remember { mutableStateOf(false) }
     var showEditInfoSheet by remember { mutableStateOf(false) }
+    var showInviteLinksSheet by remember { mutableStateOf(false) }
+    var reportTargetDid by remember { mutableStateOf<String?>(null) }
+    var showReportDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     var blockTargetDid by remember { mutableStateOf<String?>(null) }
     val isMuted = isMutedNow(uiState.mutedUntil)
 
-    val cropLauncher = rememberLauncherForActivityResult(
-        contract = SquareCropContract()
-    ) { croppedUri ->
-        if (croppedUri != null) {
-            viewModel.updateGroupAvatar(croppedUri)
+    val cropLauncher =
+        rememberLauncherForActivityResult(
+            contract = SquareCropContract(),
+        ) { croppedUri ->
+            if (croppedUri != null) {
+                viewModel.updateGroupAvatar(croppedUri)
+            }
         }
-    }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { sourceUri ->
-        if (sourceUri != null) {
-            val destUri = createSquareCropDestinationUri(context)
-            cropLauncher.launch(SquareCropInput(sourceUri, destUri))
+    val photoPickerLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia(),
+        ) { sourceUri ->
+            if (sourceUri != null) {
+                val destUri = createSquareCropDestinationUri(context)
+                cropLauncher.launch(SquareCropInput(sourceUri, destUri))
+            }
         }
-    }
 
     LaunchedEffect(uiState.didLeave) {
         if (uiState.didLeave) onLeft()
@@ -154,6 +167,13 @@ fun GroupDetailScreen(
         if (uiState.blockSuccess) {
             snackbarHostState.showSnackbar("Blocked member successfully")
             viewModel.clearBlockSuccess()
+        }
+    }
+
+    LaunchedEffect(uiState.reportSuccess) {
+        if (uiState.reportSuccess) {
+            snackbarHostState.showSnackbar("Report sent to Catbird moderation")
+            viewModel.clearReportSuccess()
         }
     }
 
@@ -183,16 +203,18 @@ fun GroupDetailScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
             ) {
                 // Header with Group Avatar, Title & Description
                 item {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 20.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         // Group Avatar with Edit Badge Overlay
@@ -208,12 +230,13 @@ fun GroupDetailScreen(
 
                             if (uiState.isUploadingAvatar) {
                                 Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .background(
-                                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f),
-                                            shape = CircleShape,
-                                        ),
+                                    modifier =
+                                        Modifier
+                                            .matchParentSize()
+                                            .background(
+                                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f),
+                                                shape = CircleShape,
+                                            ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CircularProgressIndicator(
@@ -226,13 +249,14 @@ fun GroupDetailScreen(
                                 IconButton(
                                     onClick = {
                                         photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                                         )
                                     },
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
-                                        .semantics { contentDescription = "Change group photo" },
+                                    modifier =
+                                        Modifier
+                                            .size(28.dp)
+                                            .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
+                                            .semantics { contentDescription = "Change group photo" },
                                 ) {
                                     Icon(
                                         Icons.Default.Edit,
@@ -324,9 +348,10 @@ fun GroupDetailScreen(
                 // Notifications row
                 item {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -349,8 +374,11 @@ fun GroupDetailScreen(
                         }
                         TextButton(
                             onClick = {
-                                if (isMuted) viewModel.setMuted(null)
-                                else showMuteSheet = true
+                                if (isMuted) {
+                                    viewModel.setMuted(null)
+                                } else {
+                                    showMuteSheet = true
+                                }
                             },
                         ) {
                             Text(if (isMuted) "Unmute" else "Mute")
@@ -360,25 +388,46 @@ fun GroupDetailScreen(
 
                 item { HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp)) }
 
-                // Add member (admin only)
+                // Add member & Invite Links (admin only)
                 if (uiState.isCurrentUserAdmin) {
                     item {
-                        FilledTonalButton(
-                            onClick = onAddMember,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            shape = RoundedCornerShape(16.dp),
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                Icons.Default.PersonAdd,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                "  Add Member",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
+                            FilledTonalButton(
+                                onClick = onAddMember,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.PersonAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    "  Add Member",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.refreshInviteLinks()
+                                    showInviteLinksSheet = true
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.Link,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    "  Invite Links",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
                         }
                     }
                 }
@@ -386,9 +435,10 @@ fun GroupDetailScreen(
                 // Members section header with "View all" and "View history"
                 item {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -424,6 +474,10 @@ fun GroupDetailScreen(
                         onPromote = { viewModel.promoteAdmin(member.did) },
                         onDemote = { viewModel.demoteAdmin(member.did) },
                         onBlock = { blockTargetDid = member.did },
+                        onReport = {
+                            reportTargetDid = member.did
+                            showReportDialog = true
+                        },
                     )
                 }
 
@@ -445,13 +499,39 @@ fun GroupDetailScreen(
                     )
                 }
 
+                // Report & Leave group
+                item {
+                    OutlinedButton(
+                        onClick = {
+                            reportTargetDid = null
+                            showReportDialog = true
+                        },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Flag,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            "  Report Group",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+
                 // Leave group
                 item {
                     OutlinedButton(
                         onClick = { showLeaveDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) {
                         Text(
@@ -541,6 +621,32 @@ fun GroupDetailScreen(
             },
         )
     }
+
+    if (showInviteLinksSheet) {
+        ManageGroupInviteLinksSheet(
+            links = uiState.inviteLinks,
+            busy = uiState.isManagingInviteLinks,
+            onDismiss = { showInviteLinksSheet = false },
+            onCreateLink = viewModel::createGroupInviteLink,
+            onRevokeLink = viewModel::revokeGroupInviteLink,
+        )
+    }
+
+    if (showReportDialog) {
+        EncryptedChatReportDialog(
+            title = if (reportTargetDid != null) "Report Member" else "Report Encrypted Group",
+            onDismiss = {
+                showReportDialog = false
+                reportTargetDid = null
+            },
+            onSubmit = { reasonType ->
+                val target = reportTargetDid
+                showReportDialog = false
+                reportTargetDid = null
+                viewModel.reportGroupOrMember(target, reasonType)
+            },
+        )
+    }
 }
 
 @Composable
@@ -551,14 +657,16 @@ private fun MemberRow(
     onPromote: () -> Unit,
     onDemote: () -> Unit,
     onBlock: () -> Unit,
+    onReport: () -> Unit = {},
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val isAdmin = member.role == Member.ROLE_ADMIN || member.role == Member.ROLE_OWNER
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -679,6 +787,16 @@ private fun MemberRow(
                             },
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("Report") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Flag, contentDescription = null)
+                        },
+                        onClick = {
+                            showMenu = false
+                            onReport()
+                        },
+                    )
                     DropdownMenuItem(
                         text = {
                             Text(

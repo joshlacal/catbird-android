@@ -240,7 +240,10 @@ class NotificationRepositoryImpl
                         avatarUrl = notif.author.avatar?.toString(),
                         isFollowedByViewer = isFollowed,
                         followingUri = followingUri,
-                        labels = notif.author.labels?.map { it.toDomainModel() }.orEmpty(),
+                        labels =
+                            notif.author.labels
+                                ?.map { it.toDomainModel() }
+                                .orEmpty(),
                     ),
                 reason = NotificationReason.fromString(notif.reason),
                 reasonSubject = notif.reasonSubject?.value,

@@ -413,6 +413,10 @@ jobs:
         env:
           CATBIRD_MLS_HOST_DYLIB: ${{ github.workspace }}/android/Catbird/mlsffi/build/host-jna/linux-x86-64/libcatbird_android_fixture.so
         run: |
+          extra_args=()
+          if [[ -f "${{ github.workspace }}/catbird-sim/fixtures/golden_50/MANIFEST.sha256" ]]; then
+            extra_args+=("-PcatbirdGolden50Dir=${{ github.workspace }}/catbird-sim/fixtures/golden_50")
+          fi
           ./gradlew --no-daemon \
             -PcatbirdStrictSiblingPins=true \
             -PcatbirdSiblingOnly=Petrel,PetrelCatbird,catbird-mls,catbird-atproto,labyrinth \
@@ -420,6 +424,7 @@ jobs:
             -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
             -PcatbirdEnableNativeTests=true \
+            "${extra_args[@]}" \
             :verifySiblingPins \
             :mlsffi:verifyMlsJniBundle \
             :app:testDebugNativeUnitTest

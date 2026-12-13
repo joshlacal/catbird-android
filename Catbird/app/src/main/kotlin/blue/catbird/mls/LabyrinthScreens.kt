@@ -30,6 +30,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.di.IoDispatcher
+import blue.catbird.util.InAppBrowser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -160,6 +161,23 @@ class LabyrinthViewModel
                     it.copy(statusBanner = "Encrypted chat turned off.", errorMessage = null)
                 }
                 _ownDevices.value = emptyList()
+            }
+        }
+
+        fun requestPermissionsUpgrade(activityContext: Context) {
+            val missing =
+                (sdkManager.spacesStatusFlow.value.reason as? SpacesUnavailableReason.MissingOAuthScopes)?.missingScopes
+                    ?: MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES
+            viewModelScope.launch {
+                val result = authRepository.beginGatewayScopeUpgrade(missing)
+                result
+                    .onSuccess { authUrl ->
+                        InAppBrowser.openUrl(activityContext, authUrl, useInApp = true)
+                    }.onFailure { err ->
+                        _feedback.update {
+                            it.copy(errorMessage = err.message ?: "Could not start permission request.")
+                        }
+                    }
             }
         }
 
@@ -711,13 +729,16 @@ internal fun LabyrinthRecoveryAttentionCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LabyrinthEligibilityCard(
     status: SpacesEligibilityStatus,
     mlsEnabled: Boolean,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onGrantPermissions: (() -> Unit)? = null,
 ) {
+    val missingScopes = status.reason is SpacesUnavailableReason.MissingOAuthScopes
     Card(
         modifier = modifier.fillMaxWidth().testTag("labyrinth_eligibility_card"),
         shape = RoundedCornerShape(24.dp),
@@ -731,8 +752,15 @@ internal fun LabyrinthEligibilityCard(
             )
             Text(EncryptedChatCopy.eligibilityMessage(status), style = MaterialTheme.typography.bodySmall)
             if (mlsEnabled && !status.eligible) {
-                OutlinedButton(onClick = onRetry, shape = CircleShape) {
-                    Text("Check Again")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (missingScopes && onGrantPermissions != null) {
+                        Button(onClick = onGrantPermissions, shape = CircleShape) {
+                            Text("Grant Permissions")
+                        }
+                    }
+                    OutlinedButton(onClick = onRetry, shape = CircleShape) {
+                        Text("Check Again")
+                    }
                 }
             }
         }

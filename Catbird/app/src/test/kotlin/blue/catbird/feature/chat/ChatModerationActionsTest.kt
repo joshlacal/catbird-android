@@ -107,15 +107,16 @@ class ChatModerationActionsTest {
             applicationScope = CoroutineScope(Dispatchers.Unconfined)
         )
 
-        coEvery { moderationRepository.createReport(any<String>(), any<ReportSubject>(), any()) } returns Result.success(Unit)
+        coEvery { moderationRepository.createReport(any<String>(), any<ReportSubject>(), any(), any()) } returns Result.success(Unit)
 
         viewModel.reportSpam("did:alice")
 
         coVerify {
             moderationRepository.createReport(
                 reasonType = "com.atproto.moderation.defs#reasonSpam",
-                subject = ReportSubject.Account("did:alice"),
-                reason = any()
+                subject = ReportSubject.ConvoMessage(convoId = "convo-123", messageId = "", senderDid = "did:alice"),
+                reason = any(),
+                labelerDid = ModerationRepository.CATBIRD_FIRST_PARTY_LABELER_DID,
             )
         }
     }

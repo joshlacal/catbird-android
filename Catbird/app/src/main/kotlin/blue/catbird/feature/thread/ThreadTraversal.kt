@@ -183,10 +183,9 @@ private data class ParentChainAnalysis(
 }
 
 private fun recordReplyUris(item: ThreadItemV2): Pair<String?, String?> {
-    val record = item.post?.record as? JsonObject ?: return null to null
-    val reply = record["reply"] as? JsonObject ?: return null to null
-    val parentUri = ((reply["parent"] as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
-    val rootUri = ((reply["root"] as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
+    val reply = (item.post?.record as? JsonObject)?.get("reply") as? JsonObject
+    val parentUri = ((reply?.get("parent") as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
+    val rootUri = ((reply?.get("root") as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull
     return parentUri to rootUri
 }
 
@@ -195,57 +194,75 @@ private fun isSelfReferential(item: ThreadItemV2): Boolean {
     return parentUri == item.uri || rootUri == item.uri
 }
 
+private fun hasAnchorCycle(
+    rawParents: List<ThreadItemV2>,
+    anchor: ThreadItemV2?,
+): Boolean = anchor != null && (isSelfReferential(anchor) || rawParents.any { it.uri == anchor.uri })
+
+private fun detectParentStepCycle(
+    candidate: ThreadItemV2,
+    anchorUri: String?,
+    keptReversed: MutableList<ThreadItemV2>,
+    keptIndexByUri: Map<String, Int>,
+    totalRawParents: Int,
+): ParentChainAnalysis? {
+    val existingIdx = keptIndexByUri[candidate.uri]
+    val (parentUri, _) = recordReplyUris(candidate)
+    val targetIdx = parentUri?.let(keptIndexByUri::get)
+    return when {
+        isSelfReferential(candidate) ->
+            ParentChainAnalysis(
+                parents = keptReversed.asReversed(),
+                collapsedCycleCount = maxOf(1, totalRawParents - keptReversed.size),
+            )
+        existingIdx != null -> {
+            keptReversed.subList(existingIdx, keptReversed.size).clear()
+            ParentChainAnalysis(
+                parents = keptReversed.asReversed(),
+                collapsedCycleCount = maxOf(1, totalRawParents - keptReversed.size),
+            )
+        }
+        parentUri != null && parentUri == anchorUri ->
+            ParentChainAnalysis(parents = emptyList(), collapsedCycleCount = totalRawParents)
+        targetIdx != null -> {
+            keptReversed.subList(targetIdx, keptReversed.size).clear()
+            ParentChainAnalysis(
+                parents = keptReversed.asReversed(),
+                collapsedCycleCount = maxOf(1, totalRawParents - keptReversed.size),
+            )
+        }
+        else -> null
+    }
+}
+
 private fun analyzeParentChain(
     rawParents: List<ThreadItemV2>,
     anchor: ThreadItemV2?,
 ): ParentChainAnalysis {
-    if (anchor != null) {
-        if (isSelfReferential(anchor) || rawParents.any { it.uri == anchor.uri }) {
-            return ParentChainAnalysis(parents = emptyList(), collapsedCycleCount = maxOf(1, rawParents.size))
-        }
-    }
-
-    if (rawParents.isEmpty()) {
-        return ParentChainAnalysis(parents = emptyList(), collapsedCycleCount = 0)
+    if (hasAnchorCycle(rawParents, anchor)) {
+        return ParentChainAnalysis(parents = emptyList(), collapsedCycleCount = maxOf(1, rawParents.size))
     }
 
     val keptReversed = mutableListOf<ThreadItemV2>()
     val keptIndexByUri = HashMap<String, Int>(rawParents.size)
-    val anchorUri = anchor?.uri
+    var cycleResult: ParentChainAnalysis? = null
 
     for (idx in rawParents.lastIndex downTo 0) {
         val candidate = rawParents[idx]
-
-        if (isSelfReferential(candidate)) {
-            val collapsedCount = maxOf(1, rawParents.size - keptReversed.size)
-            return ParentChainAnalysis(parents = keptReversed.asReversed(), collapsedCycleCount = collapsedCount)
-        }
-
-        val existingIdx = keptIndexByUri[candidate.uri]
-        if (existingIdx != null) {
-            keptReversed.subList(existingIdx, keptReversed.size).clear()
-            val collapsedCount = maxOf(1, rawParents.size - keptReversed.size)
-            return ParentChainAnalysis(parents = keptReversed.asReversed(), collapsedCycleCount = collapsedCount)
-        }
-
-        val (parentUri, _) = recordReplyUris(candidate)
-        if (parentUri != null) {
-            if (parentUri == anchorUri) {
-                return ParentChainAnalysis(parents = emptyList(), collapsedCycleCount = rawParents.size)
-            }
-            val targetIdx = keptIndexByUri[parentUri]
-            if (targetIdx != null) {
-                keptReversed.subList(targetIdx, keptReversed.size).clear()
-                val collapsedCount = maxOf(1, rawParents.size - keptReversed.size)
-                return ParentChainAnalysis(parents = keptReversed.asReversed(), collapsedCycleCount = collapsedCount)
-            }
-        }
-
+        cycleResult =
+            detectParentStepCycle(
+                candidate = candidate,
+                anchorUri = anchor?.uri,
+                keptReversed = keptReversed,
+                keptIndexByUri = keptIndexByUri,
+                totalRawParents = rawParents.size,
+            )
+        if (cycleResult != null) break
         keptIndexByUri[candidate.uri] = keptReversed.size
         keptReversed.add(candidate)
     }
 
-    return ParentChainAnalysis(parents = keptReversed.asReversed(), collapsedCycleCount = 0)
+    return cycleResult ?: ParentChainAnalysis(parents = keptReversed.asReversed(), collapsedCycleCount = 0)
 }
 
 fun buildThreadDisplay(

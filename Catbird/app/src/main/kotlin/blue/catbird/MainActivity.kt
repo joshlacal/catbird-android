@@ -42,7 +42,10 @@ import blue.catbird.data.auth.AuthState
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.settings.ThemeMode
+import blue.catbird.e2e.DebugE2eCommandHandler
+import blue.catbird.feature.chat.InviteLinkJoinDialog
 import blue.catbird.mls.MLSInitializer
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.navigation.Routes
 import blue.catbird.security.BiometricAuthManager
@@ -91,8 +94,13 @@ class MainActivity : AppCompatActivity() {
 
     @Inject lateinit var videoPipManager: VideoPipManager
 
+    @Inject lateinit var mlsSdkManager: MlsSdkManager
+
+    @Inject lateinit var debugE2eCommandHandler: DebugE2eCommandHandler
+
     private var navController: NavHostController? = null
     private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
+    private var pendingInviteLinkUrl by mutableStateOf<String?>(null)
     private var isActivityResumed by mutableStateOf(false)
 
     private val pipActionReceiver =
@@ -343,6 +351,20 @@ class MainActivity : AppCompatActivity() {
                                 AppLockOverlay(
                                     onUnlockClick = { triggerBiometricPrompt() },
                                 )
+                            } else if (isAuthenticated && pendingInviteLinkUrl != null) {
+                                InviteLinkJoinDialog(
+                                    rawInviteUrl = requireNotNull(pendingInviteLinkUrl),
+                                    mlsSdkManager = mlsSdkManager,
+                                    onDismiss = { pendingInviteLinkUrl = null },
+                                    onOpenConversation = { convoId ->
+                                        pendingInviteLinkUrl = null
+                                        DeepLinkHandler.navigate(controller, Routes.conversationDetail(convoId))
+                                    },
+                                    onOpenEncryptedSetup = {
+                                        pendingInviteLinkUrl = null
+                                        DeepLinkHandler.navigate(controller, Routes.SETTINGS_LABYRINTH)
+                                    },
+                                )
                             }
                         }
 
@@ -410,26 +432,42 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val result = DeepLinkHandler.parse(intent)
+        when {
+            BuildConfig.DEBUG && result.debugE2eUri != null ->
+                debugE2eCommandHandler.handle(result.debugE2eUri)
 
-        // OAuth callback — handle immediately
-        result.oauthCallbackUrl?.let { callbackUrl ->
-            lifecycleScope.launch {
-                try {
-                    authRepository.completeGatewayLogin(callbackUrl)
-                } catch (e: Exception) {
-                    Timber.e(e, "OAuth callback failed")
+            result.oauthPermissionCallbackUrl != null -> {
+                lifecycleScope.launch {
+                    authRepository
+                        .completeGatewayScopeUpgrade(result.oauthPermissionCallbackUrl)
+                        .onFailure { e -> Timber.e(e, "Gateway permission upgrade callback failed") }
                 }
             }
-            return
-        }
 
-        // Navigation deep link — always stage in pendingDeepLink and only execute
-        // immediately if the activity is already resumed (on warm start, onNewIntent
-        // arrives before onResume evaluates the app-lock grace period).
-        if (result.route != null) {
-            pendingDeepLink = result
-            if (isActivityResumed) {
-                tryExecutePendingDeepLink()
+            result.circleAppViewCallbackUri != null ->
+                authRepository.completeCircleAppViewCallback(result.circleAppViewCallbackUri)
+
+            result.oauthCallbackUrl != null -> {
+                lifecycleScope.launch {
+                    try {
+                        authRepository.completeGatewayLogin(result.oauthCallbackUrl)
+                    } catch (e: Exception) {
+                        Timber.e(e, "OAuth callback failed")
+                    }
+                }
+            }
+
+            result.inviteLinkUrl != null ->
+                pendingInviteLinkUrl = result.inviteLinkUrl
+
+            result.route != null -> {
+                // Navigation deep link — always stage in pendingDeepLink and only execute
+                // immediately if the activity is already resumed (on warm start, onNewIntent
+                // arrives before onResume evaluates the app-lock grace period).
+                pendingDeepLink = result
+                if (isActivityResumed) {
+                    tryExecutePendingDeepLink()
+                }
             }
         }
     }
