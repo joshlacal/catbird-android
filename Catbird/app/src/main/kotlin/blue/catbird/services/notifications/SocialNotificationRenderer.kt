@@ -203,7 +203,7 @@ object SocialNotificationRenderer {
             NotificationReason.FOLLOW,
             NotificationReason.STARTERPACK_JOINED,
             -> {
-                val author = extractHost(payload.uri)
+                val author = extractAtUriHost(payload.uri)
                 if (author.isNotBlank()) {
                     Routes.profile(author)
                 } else {
@@ -217,29 +217,19 @@ object SocialNotificationRenderer {
             -> Routes.NOTIFICATIONS
         }
 
-    private fun extractHost(uriString: String): String =
-        runCatching {
-            val parsed = uriString.toUri()
-            parsed.host?.takeIf { it.isNotBlank() }
-                ?: uriString.substringAfter("at://").substringBefore('/')
-        }.getOrDefault("")
-
     fun show(
         context: Context,
         payload: SocialPushPayload,
     ) {
         val channelId = channelIdFor(payload.reason)
         val notificationId = notificationIdFor(payload)
-        val groupKey = groupKeyFor(payload)
         val route = routeFor(payload) ?: Routes.NOTIFICATIONS
-
         val intent =
             Intent(context, NotificationTrampolineActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("notification_route", route)
                 payload.recipientDid?.let { putExtra("notification_recipient_did", it) }
             }
-
         val pendingIntent =
             PendingIntent.getActivity(
                 context,
@@ -251,7 +241,6 @@ object SocialNotificationRenderer {
         val (defaultTitle, defaultBody) = defaultCopyFor(payload.reason)
         val displayTitle = payload.title?.takeIf { it.isNotBlank() } ?: defaultTitle
         val displayBody = payload.body?.takeIf { it.isNotBlank() } ?: defaultBody
-
         val builder =
             NotificationCompat
                 .Builder(context, channelId)
@@ -260,38 +249,25 @@ object SocialNotificationRenderer {
                 .setContentText(displayBody)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
-                .setGroup(groupKey)
+                .setGroup(groupKeyFor(payload))
 
-        payload.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
-            builder.setSubText(subtitle)
-        }
+        payload.subtitle?.takeIf { it.isNotBlank() }?.let(builder::setSubText)
 
         if (isSpeechReason(payload.reason)) {
             applySpeechStyle(builder, payload, displayTitle, displayBody)
-        } else if (isPassiveReactionReason(payload.reason) || payload.interruptionLevel == "passive") {
-            applyBigTextStyle(
-                builder = builder,
-                payload = payload,
-                displayBody = displayBody,
-                priority = NotificationCompat.PRIORITY_LOW,
-                silent = true,
-            )
         } else {
+            val passive = isPassiveReactionReason(payload.reason) || payload.interruptionLevel == "passive"
             applyBigTextStyle(
                 builder = builder,
                 payload = payload,
                 displayBody = displayBody,
-                priority = NotificationCompat.PRIORITY_DEFAULT,
-                silent = false,
+                priority = if (passive) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT,
+                silent = passive,
             )
         }
 
         try {
-            NotificationManagerCompat.from(context).notify(
-                SOCIAL_TAG,
-                notificationId,
-                builder.build(),
-            )
+            NotificationManagerCompat.from(context).notify(SOCIAL_TAG, notificationId, builder.build())
         } catch (_: SecurityException) {
             // Ignored if permission was revoked
         }
@@ -369,3 +345,10 @@ object SocialNotificationRenderer {
             NotificationReason.UNKNOWN -> "Bluesky notification" to "New activity on Bluesky"
         }
 }
+
+private fun extractAtUriHost(uriString: String): String =
+    runCatching {
+        val parsed = uriString.toUri()
+        parsed.host?.takeIf { it.isNotBlank() }
+            ?: uriString.substringAfter("at://").substringBefore('/')
+    }.getOrDefault("")

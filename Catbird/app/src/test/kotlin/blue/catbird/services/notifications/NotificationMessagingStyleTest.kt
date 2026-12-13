@@ -23,25 +23,30 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = Application::class)
 class NotificationMessagingStyleTest {
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
     fun `messaging style builds with sender person and messages`() {
-        val userPerson = Person.Builder()
-            .setName("You")
-            .setKey("self")
-            .build()
+        val userPerson =
+            Person
+                .Builder()
+                .setName("You")
+                .setKey("self")
+                .build()
 
-        val senderPerson = Person.Builder()
-            .setName("Alice")
-            .setKey("did:plc:alice")
-            .build()
+        val senderPerson =
+            Person
+                .Builder()
+                .setName("Alice")
+                .setKey("did:plc:alice")
+                .build()
 
-        val style = NotificationCompat.MessagingStyle(userPerson)
-            .setConversationTitle("Project Chat")
-            .setGroupConversation(true)
-            .addMessage("Hello everyone!", System.currentTimeMillis(), senderPerson)
+        val style =
+            NotificationCompat
+                .MessagingStyle(userPerson)
+                .setConversationTitle("Project Chat")
+                .setGroupConversation(true)
+                .addMessage("Hello everyone!", System.currentTimeMillis(), senderPerson)
 
         assertEquals("Project Chat", style.conversationTitle)
         assertTrue(style.isGroupConversation)
@@ -62,13 +67,14 @@ class NotificationMessagingStyleTest {
 
         NotificationHelper.createNotificationChannels(context)
 
-        val passiveIds = setOf(
-            "like_v2",
-            "repost_v2",
-            "follow_v2",
-            "like-via-repost_v2",
-            "repost-via-repost_v2",
-        )
+        val passiveIds =
+            setOf(
+                "like_v2",
+                "repost_v2",
+                "follow_v2",
+                "like-via-repost_v2",
+                "repost-via-repost_v2",
+            )
         val activeSocialIds = setOf("reply", "mention", "quote", "subscribed-post")
 
         assertEquals("Bluesky activity", manager.getNotificationChannelGroup("bluesky").name)
