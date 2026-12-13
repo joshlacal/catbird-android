@@ -239,6 +239,7 @@ fun ProfileScreen(
                             suggestedFollows = uiState.suggestedFollows,
                             showSuggestedFollows = uiState.showSuggestedFollows,
                             hideBadgesPref = uiState.hideBadgesPref,
+                            showAutomatedFunnelCallout = uiState.showAutomatedFunnelCallout,
                             labelerLikedByViewer = uiState.labelerLikedByViewer,
                             labelerLikeCount = uiState.labelerLikeCount,
                             isLabelerSubscribed = uiState.isLabelerSubscribed,

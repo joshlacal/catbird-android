@@ -33,6 +33,7 @@ data class ProfileDetailed(
     val pinnedPostCid: String? = null,
     val verification: VerificationState? = null,
     val labels: List<String> = emptyList(),
+    val labelValues: List<LabelValue> = emptyList(),
     val indexedAt: String? = null,
     val status: LiveStatus? = null,
 ) {
@@ -82,7 +83,7 @@ data class ProfileAssociated(
 
 data class KnownFollowersPreview(
     val count: Int,
-    val followers: List<ProfileView>
+    val followers: List<ProfileView>,
 )
 
 data class VerificationState(
@@ -122,6 +123,7 @@ data class ProfileView(
     val isFollowedBy: Boolean = false,
     val followedBy: String? = null,
     val labels: List<String> = emptyList(),
+    val labelValues: List<LabelValue> = emptyList(),
     val status: LiveStatus? = null,
     val activitySubscription: ActivitySubscription? = null,
 )

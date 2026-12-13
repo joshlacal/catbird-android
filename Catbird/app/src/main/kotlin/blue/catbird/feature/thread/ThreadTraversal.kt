@@ -1,9 +1,12 @@
 package blue.catbird.feature.thread
 
+import blue.catbird.data.prefs.model.ModerationPrefs
 import blue.catbird.domain.model.ThreadItemV2
+import blue.catbird.services.notifications.AutomatedFunnelLabelPolicy
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.time.Instant
 
 enum class ThreadSortOption(
     val wire: String,
@@ -151,10 +154,26 @@ sealed interface ThreadDisplayItem {
         override val key: String,
     ) : ThreadDisplayItem
 
+    data class AutomatedFunnelDisclosure(
+        override val key: String,
+        val hiddenCount: Int,
+        val isExpanded: Boolean,
+    ) : ThreadDisplayItem
+
     data class ReplyComposerPrompt(
         override val key: String,
     ) : ThreadDisplayItem
 }
+
+/**
+ * Configuration for sinking `automated-funnel` replies in [buildThreadDisplay].
+ */
+data class ThreadAutomatedFunnelOptions(
+    val moderationPrefs: ModerationPrefs? = null,
+    val expanded: Boolean = false,
+    val authorFollowedOverrides: Map<String, Boolean> = emptyMap(),
+    val now: Instant = Instant.now(),
+)
 
 /**
  * Threadgate-hidden reply URIs for a thread: the server's `hiddenByThreadgate` flags plus this
@@ -276,6 +295,7 @@ fun buildThreadDisplay(
     hasServerOtherReplies: Boolean = false,
     serverOtherItems: List<ThreadItemV2> = emptyList(),
     collapsedBranchUris: Set<String> = emptySet(),
+    automatedFunnel: ThreadAutomatedFunnelOptions = ThreadAutomatedFunnelOptions(),
 ): List<ThreadDisplayItem> {
     if (items.isEmpty()) return emptyList()
 
@@ -379,54 +399,42 @@ fun buildThreadDisplay(
             ?.author
             ?.did
             ?.toString()
-    val mainReplies = mutableListOf<ThreadItemV2>()
-    val otherReplies = mutableListOf<ThreadItemV2>()
+    val buckets =
+        partitionReplies(
+            rawReplies = rawReplies,
+            viewerDid = viewerDid,
+            anchorAuthorDid = anchorAuthorDid,
+            hiddenPostUris = hiddenPostUris,
+            threadgateHiddenReplies = threadgateHiddenReplies,
+            moderationVerdicts = moderationVerdicts,
+            automatedFunnel = automatedFunnel,
+        )
 
-    var inOtherSubtree = false
-    var otherSubtreeRootDepth = 0
+    // Render main replies with branch folding
+    appendMainReplies(result, buckets.mainReplies, view, collapsedBranchUris)
 
-    for (reply in rawReplies) {
-        val replyAuthorDid =
-            reply.post
-                ?.author
-                ?.did
-                ?.toString()
-        val isMutedAuthor =
-            reply.post
-                ?.author
-                ?.viewer
-                ?.muted == true ||
-                reply.mutedByViewer
-        val isMuted = isMutedAuthor && replyAuthorDid != viewerDid && replyAuthorDid != anchorAuthorDid
-        val isThreadgateHidden = reply.uri in threadgateHiddenReplies
-        val isHiddenForMe = reply.uri in hiddenPostUris
-        val isModerationFiltered = moderationVerdicts[reply.uri] == true
-
-        val shouldBeInOther = isMuted || isThreadgateHidden || isHiddenForMe || isModerationFiltered
-
-        if (inOtherSubtree) {
-            if (reply.depth > otherSubtreeRootDepth) {
-                otherReplies.add(reply)
-                continue
-            } else {
-                inOtherSubtree = false
-            }
-        }
-
-        if (shouldBeInOther) {
-            inOtherSubtree = true
-            otherSubtreeRootDepth = reply.depth
-            otherReplies.add(reply)
-        } else {
-            mainReplies.add(reply)
+    // Sunk automated-funnel replies behind collapsible disclosure row
+    if (buckets.sunkFunnelReplies.isNotEmpty()) {
+        result.add(
+            ThreadDisplayItem.AutomatedFunnelDisclosure(
+                key = "automated_funnel_disclosure_${anchor?.uri ?: "root"}",
+                hiddenCount = buckets.sunkFunnelReplies.size,
+                isExpanded = automatedFunnel.expanded,
+            ),
+        )
+        if (automatedFunnel.expanded) {
+            appendMainReplies(
+                result = result,
+                mainReplies = buckets.sunkFunnelReplies,
+                view = view,
+                collapsedBranchUris = collapsedBranchUris,
+                keyPrefix = "funnel_",
+            )
         }
     }
 
-    // Render main replies with branch folding
-    appendMainReplies(result, mainReplies, view, collapsedBranchUris)
-
     // Other items / Show Other Replies
-    val allOtherItems = otherReplies + uniqueServerOtherItems
+    val allOtherItems = buckets.otherReplies + uniqueServerOtherItems
     if (allOtherItems.isNotEmpty() || hasServerOtherReplies) {
         if (!otherItemsVisible) {
             result.add(ThreadDisplayItem.ShowOtherReplies("show_other_replies"))
@@ -448,6 +456,109 @@ fun buildThreadDisplay(
     return result
 }
 
+private data class ReplyBuckets(
+    val mainReplies: List<ThreadItemV2>,
+    val sunkFunnelReplies: List<ThreadItemV2>,
+    val otherReplies: List<ThreadItemV2>,
+)
+
+private fun partitionReplies(
+    rawReplies: List<ThreadItemV2>,
+    viewerDid: String?,
+    anchorAuthorDid: String?,
+    hiddenPostUris: Set<String>,
+    threadgateHiddenReplies: Set<String>,
+    moderationVerdicts: Map<String, Boolean>,
+    automatedFunnel: ThreadAutomatedFunnelOptions,
+): ReplyBuckets {
+    val mainReplies = mutableListOf<ThreadItemV2>()
+    val sunkFunnelReplies = mutableListOf<ThreadItemV2>()
+    val otherReplies = mutableListOf<ThreadItemV2>()
+
+    var otherSubtreeRootDepth: Int? = null
+    var funnelSubtreeRootDepth: Int? = null
+
+    for (reply in rawReplies) {
+        if (otherSubtreeRootDepth != null && reply.depth <= otherSubtreeRootDepth) {
+            otherSubtreeRootDepth = null
+        }
+        if (funnelSubtreeRootDepth != null && reply.depth <= funnelSubtreeRootDepth) {
+            funnelSubtreeRootDepth = null
+        }
+
+        val replyAuthorDid =
+            reply.post
+                ?.author
+                ?.did
+                ?.toString()
+        when {
+            otherSubtreeRootDepth != null -> otherReplies.add(reply)
+            shouldBucketReplyAsOther(
+                reply = reply,
+                replyAuthorDid = replyAuthorDid,
+                viewerDid = viewerDid,
+                anchorAuthorDid = anchorAuthorDid,
+                hiddenPostUris = hiddenPostUris,
+                threadgateHiddenReplies = threadgateHiddenReplies,
+                moderationVerdicts = moderationVerdicts,
+            ) -> {
+                otherSubtreeRootDepth = reply.depth
+                otherReplies.add(reply)
+            }
+            funnelSubtreeRootDepth != null -> sunkFunnelReplies.add(reply)
+            shouldBucketReplyAsFunnel(reply, replyAuthorDid, viewerDid, automatedFunnel) -> {
+                funnelSubtreeRootDepth = reply.depth
+                sunkFunnelReplies.add(reply)
+            }
+            else -> mainReplies.add(reply)
+        }
+    }
+
+    return ReplyBuckets(
+        mainReplies = mainReplies,
+        sunkFunnelReplies = sunkFunnelReplies,
+        otherReplies = otherReplies,
+    )
+}
+
+private fun shouldBucketReplyAsOther(
+    reply: ThreadItemV2,
+    replyAuthorDid: String?,
+    viewerDid: String?,
+    anchorAuthorDid: String?,
+    hiddenPostUris: Set<String>,
+    threadgateHiddenReplies: Set<String>,
+    moderationVerdicts: Map<String, Boolean>,
+): Boolean {
+    val isMutedAuthor =
+        reply.post
+            ?.author
+            ?.viewer
+            ?.muted == true ||
+            reply.mutedByViewer
+    val isMuted = isMutedAuthor && replyAuthorDid != viewerDid && replyAuthorDid != anchorAuthorDid
+    return isMuted ||
+        reply.uri in threadgateHiddenReplies ||
+        reply.uri in hiddenPostUris ||
+        moderationVerdicts[reply.uri] == true
+}
+
+private fun shouldBucketReplyAsFunnel(
+    reply: ThreadItemV2,
+    replyAuthorDid: String?,
+    viewerDid: String?,
+    automatedFunnel: ThreadAutomatedFunnelOptions,
+): Boolean {
+    val followedOverride = replyAuthorDid?.let { automatedFunnel.authorFollowedOverrides[it] }
+    return AutomatedFunnelLabelPolicy.shouldSinkThreadReply(
+        post = reply.post,
+        viewerDid = viewerDid,
+        isAuthorFollowedOverride = followedOverride,
+        moderationPrefs = automatedFunnel.moderationPrefs,
+        now = automatedFunnel.now,
+    )
+}
+
 /**
  * Appends display items for the main (non-"other") replies with branch folding.
  *
@@ -463,6 +574,7 @@ internal fun appendMainReplies(
     mainReplies: List<ThreadItemV2>,
     view: ThreadViewOption,
     collapsedBranchUris: Set<String>,
+    keyPrefix: String = "",
 ) {
     // Continuations wait until their post's subtree ends (innermost first).
     val pendingReadMore = ArrayDeque<ThreadItemV2>()
@@ -472,7 +584,7 @@ internal fun appendMainReplies(
             val owner = pendingReadMore.removeLast()
             result.add(
                 ThreadDisplayItem.ReadMore(
-                    key = "read_more_${owner.uri}",
+                    key = "${keyPrefix}read_more_${owner.uri}",
                     targetUri = owner.uri,
                     moreCount = owner.moreReplies,
                     depth = owner.depth,
@@ -496,16 +608,22 @@ internal fun appendMainReplies(
             val descendantCount = ThreadTreeAlgorithms.countDescendants(mainReplies, i)
             // Render the collapsed parent post
             when {
-                replyItem.isBlocked -> result.add(ThreadDisplayItem.Tombstone("reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED))
-                replyItem.isNotFound -> result.add(ThreadDisplayItem.Tombstone("reply_notfound_${replyItem.uri}", TombstoneKind.NOT_FOUND))
+                replyItem.isBlocked ->
+                    result.add(
+                        ThreadDisplayItem.Tombstone("${keyPrefix}reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED),
+                    )
+                replyItem.isNotFound ->
+                    result.add(
+                        ThreadDisplayItem.Tombstone("${keyPrefix}reply_notfound_${replyItem.uri}", TombstoneKind.NOT_FOUND),
+                    )
                 replyItem.isNoUnauthenticated ->
                     result.add(
-                        ThreadDisplayItem.Tombstone("reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED),
+                        ThreadDisplayItem.Tombstone("${keyPrefix}reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED),
                     )
                 else -> {
                     result.add(
                         ThreadDisplayItem.Post(
-                            key = replyItem.uri,
+                            key = "$keyPrefix${replyItem.uri}",
                             item = replyItem,
                             isAnchor = false,
                             depth = replyItem.depth,
@@ -518,7 +636,7 @@ internal fun appendMainReplies(
                     // Render compact collapsed badge directly below
                     result.add(
                         ThreadDisplayItem.CollapsedBranchBadge(
-                            key = "collapsed_badge_${replyItem.uri}",
+                            key = "${keyPrefix}collapsed_badge_${replyItem.uri}",
                             rootUri = replyItem.uri,
                             collapsedCount = descendantCount,
                             depth = replyItem.depth,
@@ -538,16 +656,22 @@ internal fun appendMainReplies(
                 }
 
             when {
-                replyItem.isBlocked -> result.add(ThreadDisplayItem.Tombstone("reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED))
-                replyItem.isNotFound -> result.add(ThreadDisplayItem.Tombstone("reply_notfound_${replyItem.uri}", TombstoneKind.NOT_FOUND))
+                replyItem.isBlocked ->
+                    result.add(
+                        ThreadDisplayItem.Tombstone("${keyPrefix}reply_blocked_${replyItem.uri}", TombstoneKind.BLOCKED),
+                    )
+                replyItem.isNotFound ->
+                    result.add(
+                        ThreadDisplayItem.Tombstone("${keyPrefix}reply_notfound_${replyItem.uri}", TombstoneKind.NOT_FOUND),
+                    )
                 replyItem.isNoUnauthenticated ->
                     result.add(
-                        ThreadDisplayItem.Tombstone("reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED),
+                        ThreadDisplayItem.Tombstone("${keyPrefix}reply_nounauth_${replyItem.uri}", TombstoneKind.NO_UNAUTHENTICATED),
                     )
                 else ->
                     result.add(
                         ThreadDisplayItem.Post(
-                            key = replyItem.uri,
+                            key = "$keyPrefix${replyItem.uri}",
                             item = replyItem,
                             isAnchor = false,
                             depth = replyItem.depth,
