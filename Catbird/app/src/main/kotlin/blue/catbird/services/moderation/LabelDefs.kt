@@ -199,5 +199,18 @@ object GlobalLabels {
                     localizedDescription = "Accounts pretending to be someone else",
                     definedBy = null,
                 ),
+            "automated-funnel" to
+                InterpretedLabelDefinition(
+                    identifier = "automated-funnel",
+                    blurs = LabelBlurs.NONE,
+                    severity = LabelSeverity.NONE,
+                    defaultSetting = LabelPreference.WARN,
+                    adultOnly = false,
+                    configurable = true,
+                    localizedName = "Automated Promo Funnel",
+                    localizedDescription =
+                        "This account mass-replies across unrelated threads to drive clicks to an external link.",
+                    definedBy = null,
+                ),
         )
 }

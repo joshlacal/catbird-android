@@ -1,5 +1,6 @@
 package blue.catbird.feature.profile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -55,6 +58,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +72,7 @@ import blue.catbird.feature.profile.verification.VerificationBadge
 import blue.catbird.feature.profile.verification.VerificationsDialog
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationDecision
+import blue.catbird.services.notifications.AutomatedFunnelLabelPolicy
 import blue.catbird.ui.components.BlockConfirmDialog
 import blue.catbird.ui.components.ImageLightbox
 import blue.catbird.ui.components.KnownFollowersRow
@@ -122,6 +128,7 @@ fun ProfileHeader(
     suggestedFollows: List<ProfileView>,
     showSuggestedFollows: Boolean,
     hideBadgesPref: Boolean = false,
+    showAutomatedFunnelCallout: Boolean = false,
     labelerLikedByViewer: Boolean = false,
     labelerLikeCount: Int = 0,
     isLabelerSubscribed: Boolean = false,
@@ -422,7 +429,12 @@ fun ProfileHeader(
                             Icon(
                                 imageVector = if (labelerLikedByViewer) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 contentDescription = if (labelerLikedByViewer) "Unlike labeler" else "Like labeler",
-                                tint = if (labelerLikedByViewer) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint =
+                                    if (labelerLikedByViewer) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 modifier = Modifier.size(18.dp),
                             )
                             if (labelerLikeCount > 0) {
@@ -648,6 +660,12 @@ fun ProfileHeader(
                     }
                 }
 
+                // Neutral bio context callout for accounts with an active automated-funnel label
+                if (showAutomatedFunnelCallout) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    AutomatedFunnelProfileCallout()
+                }
+
                 // Bio with facet highlighting
                 if (!profile.description.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -694,6 +712,44 @@ fun ProfileHeader(
                 onProfileClick = onSuggestedProfileClick,
                 onToggleFollow = onSuggestedProfileToggleFollow,
                 onDismiss = onDismissSuggestedFollows,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AutomatedFunnelProfileCallout(modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("automated_funnel_profile_callout")
+                .semantics(mergeDescendants = true) {},
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .padding(top = 2.dp)
+                        .size(16.dp),
+            )
+            Text(
+                text = AutomatedFunnelLabelPolicy.PROFILE_BIO_CALLOUT_COPY,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

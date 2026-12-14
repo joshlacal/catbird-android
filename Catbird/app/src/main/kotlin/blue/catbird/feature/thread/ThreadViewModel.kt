@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.ModerationPrefs
 import blue.catbird.data.repository.PostInteractionRepository
 import blue.catbird.data.repository.PostgateRepository
 import blue.catbird.data.repository.ProfileRepository
@@ -58,6 +59,7 @@ data class ThreadUiState(
     val rawItems: List<ThreadItemV2> = emptyList(),
     val moderationByUri: Map<String, PostModeration> = emptyMap(),
     val collapsedBranchUris: Set<String> = emptySet(),
+    val automatedFunnelRepliesExpanded: Boolean = false,
     val hasOtherReplies: Boolean = false,
     val otherItemsVisible: Boolean = false,
     val serverOtherItems: List<ThreadItemV2> = emptyList(),
@@ -107,6 +109,7 @@ class ThreadViewModel
             if (_postUri.value == decoded) return
             savedStateHandle["postUri"] = decoded
             _postUri.value = decoded
+            _automatedFunnelRepliesExpanded.value = false
             loadThread()
         }
 
@@ -160,6 +163,7 @@ class ThreadViewModel
         private val _serverOtherItems = MutableStateFlow<List<ThreadItemV2>>(emptyList())
         private val _collapsedBranchUris = MutableStateFlow<Set<String>>(emptySet())
         val collapsedBranchUris: StateFlow<Set<String>> = _collapsedBranchUris.asStateFlow()
+        private val _automatedFunnelRepliesExpanded = MutableStateFlow(false)
         private val _isLoading = MutableStateFlow(true)
         private val _error = MutableStateFlow<String?>(null)
 
@@ -228,7 +232,7 @@ class ThreadViewModel
         private data class ModeratedThread(
             val items: List<ThreadItemV2>,
             val other: OtherRepliesState,
-            val hiddenPosts: Set<String>,
+            val moderationPrefs: ModerationPrefs,
             val decisions: Map<String, PostModeration>,
         )
 
@@ -241,7 +245,7 @@ class ThreadViewModel
                 val decisions = mutableMapOf<String, PostModeration>()
                 val items = moderationEngine.moderateThreadItems(raw, decisions)
                 val otherItems = moderationEngine.moderateThreadItems(other.serverItems, decisions)
-                ModeratedThread(items, other.copy(serverItems = otherItems), prefs.hiddenPosts, decisions)
+                ModeratedThread(items, other.copy(serverItems = otherItems), prefs, decisions)
             }.flowOn(defaultDispatcher)
 
         val uiState: StateFlow<ThreadUiState> =
@@ -249,11 +253,13 @@ class ThreadViewModel
                 moderatedThread,
                 threadgateRepository.locallyHiddenReplies,
                 postShadowManager.revision,
+                profileShadowManager.revision,
                 view,
                 _collapsedBranchUris,
+                _automatedFunnelRepliesExpanded,
                 loadingErrorState,
                 _postUri,
-            ) { moderated, localHidden, _, currentView, collapsedBranches, loadErr, currentUri ->
+            ) { moderated, localHidden, _, _, currentView, collapsedBranches, funnelExpanded, loadErr, currentUri ->
                 val items = moderated.items
                 val otherState = moderated.other
                 val viewerDid = sessionManager.getSession()?.did
@@ -265,23 +271,46 @@ class ThreadViewModel
                         locallyHidden = localHidden[resolvedRootUri].orEmpty(),
                         locallyUnhidden = threadgateRepository.locallyUnhiddenReplies.value[resolvedRootUri].orEmpty(),
                     )
+                val authorFollowedOverrides =
+                    buildMap {
+                        for (item in items) {
+                            val did =
+                                item.post
+                                    ?.author
+                                    ?.did
+                                    ?.toString()
+                                    ?: continue
+                            when (profileShadowManager.shadow(did)?.followingUri) {
+                                is ShadowUri.Pending, is ShadowUri.Set -> put(did, true)
+                                ShadowUri.Cleared -> put(did, false)
+                                null -> Unit
+                            }
+                        }
+                    }
                 val display =
                     buildThreadDisplay(
                         items = items,
                         view = currentView,
                         viewerDid = viewerDid,
-                        hiddenPostUris = moderated.hiddenPosts,
+                        hiddenPostUris = moderated.moderationPrefs.hiddenPosts,
                         threadgateHiddenReplies = localHiddenForRoot,
                         otherItemsVisible = otherState.visible,
                         hasServerOtherReplies = otherState.hasServer,
                         serverOtherItems = otherState.serverItems,
                         collapsedBranchUris = collapsedBranches,
+                        automatedFunnel =
+                            ThreadAutomatedFunnelOptions(
+                                moderationPrefs = moderated.moderationPrefs,
+                                expanded = funnelExpanded,
+                                authorFollowedOverrides = authorFollowedOverrides,
+                            ),
                     )
                 ThreadUiState(
                     displayItems = display,
                     moderationByUri = moderated.decisions,
                     rawItems = items,
                     collapsedBranchUris = collapsedBranches,
+                    automatedFunnelRepliesExpanded = funnelExpanded,
                     hasOtherReplies = otherState.hasServer,
                     otherItemsVisible = otherState.visible,
                     serverOtherItems = otherState.serverItems,
@@ -317,6 +346,10 @@ class ThreadViewModel
 
         fun expandAllBranches() {
             _collapsedBranchUris.value = emptySet()
+        }
+
+        fun toggleAutomatedFunnelReplies() {
+            _automatedFunnelRepliesExpanded.update { !it }
         }
 
         init {

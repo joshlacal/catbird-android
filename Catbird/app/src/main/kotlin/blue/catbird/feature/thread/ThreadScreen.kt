@@ -1,5 +1,6 @@
 package blue.catbird.feature.thread
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -75,6 +78,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +95,7 @@ import blue.catbird.petrel.generated.AppBskyFeedPost
 import blue.catbird.services.interactions.PostShareService
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.services.moderation.PostModeration
+import blue.catbird.services.notifications.AutomatedFunnelLabelPolicy
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
@@ -401,6 +406,13 @@ fun ThreadScreen(
                                 is ThreadDisplayItem.ShowOtherReplies -> {
                                     ShowOtherRepliesButton(
                                         onClick = viewModel::showOtherReplies,
+                                    )
+                                }
+                                is ThreadDisplayItem.AutomatedFunnelDisclosure -> {
+                                    AutomatedFunnelDisclosureRow(
+                                        hiddenCount = item.hiddenCount,
+                                        isExpanded = item.isExpanded,
+                                        onToggle = viewModel::toggleAutomatedFunnelReplies,
                                     )
                                 }
                                 is ThreadDisplayItem.ReadMore -> {
@@ -1681,6 +1693,74 @@ private fun CollapsedBranchBadgeRow(
 }
 
 @Composable
+private fun AutomatedFunnelDisclosureRow(
+    hiddenCount: Int,
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val label =
+        if (isExpanded) {
+            AutomatedFunnelLabelPolicy.threadDisclosureExpandedCopy(hiddenCount)
+        } else {
+            AutomatedFunnelLabelPolicy.threadDisclosureCopy(hiddenCount)
+        }
+    val stateLabel = if (isExpanded) "Expanded" else "Collapsed"
+
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .semantics(mergeDescendants = true) {
+                        stateDescription = stateLabel
+                    }.clickable(role = Role.Button, onClick = onToggle)
+                    .minimumInteractiveComponentSize()
+                    .testTag("automated_funnel_disclosure_row"),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CollapsedCycleNoticeItem(collapsedCount: Int) {
     val body =
         if (collapsedCount <= 1) {
@@ -1721,6 +1801,7 @@ private fun threadDisplayItemContentType(item: ThreadDisplayItem): String =
         is ThreadDisplayItem.Tombstone -> "tombstone"
         is ThreadDisplayItem.ReplyComposerPrompt -> "composer_prompt"
         is ThreadDisplayItem.ShowOtherReplies -> "show_other_replies"
+        is ThreadDisplayItem.AutomatedFunnelDisclosure -> "automated_funnel_disclosure"
         is ThreadDisplayItem.ReadMore -> "read_more"
         is ThreadDisplayItem.ReadMoreUp -> "read_more_up"
         is ThreadDisplayItem.CollapsedCycle -> "collapsed_cycle"

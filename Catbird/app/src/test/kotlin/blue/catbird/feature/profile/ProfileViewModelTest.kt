@@ -14,6 +14,7 @@ import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.FeedPage
+import blue.catbird.domain.model.LabelValue
 import blue.catbird.domain.model.ProfileAssociated
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileViewerState
@@ -409,6 +410,105 @@ class ProfileViewModelTest {
                     ?.viewer
                     ?.activitySubscription,
             )
+        }
+
+    @Test
+    fun `automated-funnel profile callout shows for unfollowed labeled account and hides on follow`() =
+        runTest {
+            val did = "did:plc:expostoo"
+            val label =
+                LabelValue(
+                    value = "automated-funnel",
+                    src = "did:web:intel.catbird.blue",
+                    uri = did,
+                    cts = "2026-12-13T12:00:00Z",
+                )
+            val profile =
+                makeProfile(did).copy(
+                    viewer = ProfileViewerState(following = null),
+                    labels = listOf("automated-funnel"),
+                    labelValues = listOf(label),
+                )
+
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            coEvery { profileRepository.getProfile(did) } returns Result.success(profile)
+            coEvery { profileRepository.getAuthorFeed(did, any(), any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+
+            val vm = newVm(did)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.showAutomatedFunnelCallout)
+
+            // Viewer follows account -> callout disappears immediately
+            profileShadowManager.update(did) { it.copy(followingUri = ShadowUri.Set("at://did:plc:me/app.bsky.graph.follow/1")) }
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.showAutomatedFunnelCallout)
+
+            // Viewer unfollows account -> callout returns
+            profileShadowManager.update(did) { it.copy(followingUri = ShadowUri.Cleared) }
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.showAutomatedFunnelCallout)
+        }
+
+    @Test
+    fun `automated-funnel profile callout stays hidden on own profile and for negated labels`() =
+        runTest {
+            val myDid = "did:plc:me"
+            val ownLabeled =
+                makeProfile(myDid).copy(
+                    labels = listOf("automated-funnel"),
+                    labelValues =
+                        listOf(
+                            LabelValue(
+                                value = "automated-funnel",
+                                src = "did:web:intel.catbird.blue",
+                                uri = myDid,
+                                cts = "2026-12-13T12:00:00Z",
+                            ),
+                        ),
+                )
+            every { sessionManager.getSession() } returns
+                SessionData(did = myDid, email = "me@example.com", handle = "me.bsky.social")
+            coEvery { profileRepository.getProfile(myDid) } returns Result.success(ownLabeled)
+            coEvery { profileRepository.getAuthorFeed(myDid, any(), any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+
+            val ownVm = newVm(myDid)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { ownVm.uiState.collect() }
+            advanceUntilIdle()
+            assertFalse(ownVm.uiState.value.showAutomatedFunnelCallout)
+
+            val otherDid = "did:plc:negated"
+            val negatedProfile =
+                makeProfile(otherDid).copy(
+                    labelValues =
+                        listOf(
+                            LabelValue(
+                                value = "automated-funnel",
+                                src = "did:web:intel.catbird.blue",
+                                uri = otherDid,
+                                cts = "2026-12-13T12:00:00Z",
+                            ),
+                            LabelValue(
+                                value = "automated-funnel",
+                                src = "did:web:intel.catbird.blue",
+                                uri = otherDid,
+                                cts = "2026-12-13T13:00:00Z",
+                                neg = true,
+                            ),
+                        ),
+                )
+            coEvery { profileRepository.getProfile(otherDid) } returns Result.success(negatedProfile)
+            coEvery { profileRepository.getAuthorFeed(otherDid, any(), any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+
+            val negatedVm = newVm(otherDid)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { negatedVm.uiState.collect() }
+            advanceUntilIdle()
+            assertFalse(negatedVm.uiState.value.showAutomatedFunnelCallout)
         }
 
     private fun makeProfile(did: String) =
