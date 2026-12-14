@@ -403,8 +403,8 @@ class LabyrinthViewModel private constructor(
                             isConfirmingQrApproval = false,
                             pendingQrApproval = null,
                             statusBanner =
-                                if (outcome.delegatedOAuth) {
-                                    "Approved ${session.deviceLabel}. It is signing in now."
+                                if (outcome.includedPartridgeHandoff) {
+                                    "Approved ${session.deviceLabel}. Encrypted chat handoff sent."
                                 } else {
                                     "Approved ${session.deviceLabel}. Finish signing in on your new device."
                                 },

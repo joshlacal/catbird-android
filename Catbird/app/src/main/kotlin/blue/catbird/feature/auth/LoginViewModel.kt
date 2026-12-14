@@ -207,10 +207,10 @@ class LoginViewModel private constructor(
     }
 
     /**
-     * Starts P2 unified QR-assisted sign-in on this new device.
+     * Starts hybrid-PQ QR-assisted sign-in & encrypted chat handoff on this new device.
      * Displays a QR code, shows the 2-digit transcript check code once scanned on an existing
-     * trusted device, and either signs in immediately via AS device delegation or seamlessly
-     * launches standard OAuth prefilled with the account DID when delegation isn't advertised.
+     * trusted device, stages any Partridge E2EE handoff, and launches standard ATProto PAR/PKCE
+     * OAuth prefilled with the account DID (with Partridge/Spaces scopes bundled upfront).
      */
     fun startQrLogin() {
         val coordinator = qrCoordinator
@@ -235,7 +235,7 @@ class LoginViewModel private constructor(
             viewModelScope.launch {
                 coordinator.runInitiatorSession { state ->
                     when (state) {
-                        is InitiatorQrState.DelegatedLoginComplete -> {
+                        is InitiatorQrState.HandoffComplete -> {
                             _uiState.update {
                                 it.copy(
                                     showQrLoginDialog = false,
@@ -246,7 +246,7 @@ class LoginViewModel private constructor(
                                 )
                             }
                         }
-                        is InitiatorQrState.FallbackToStandardOAuth -> {
+                        is InitiatorQrState.ContinueWithStandardOAuth -> {
                             _uiState.update {
                                 it.copy(
                                     showQrLoginDialog = false,

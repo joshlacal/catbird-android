@@ -445,7 +445,7 @@ private fun QrLoginDialog(
                 text =
                     when (state) {
                         is InitiatorQrState.ShowingCheckCode -> "Confirm Check Code"
-                        is InitiatorQrState.CompletingLogin -> "Signing You In…"
+                        is InitiatorQrState.CompletingHandoff -> "Signing You In…"
                         is InitiatorQrState.Failed -> "QR Sign-In Unavailable"
                         else -> "Sign In with Another Device"
                     },
@@ -538,9 +538,9 @@ private fun QrLoginDialog(
                             )
                         }
                     }
-                    InitiatorQrState.CompletingLogin,
-                    is InitiatorQrState.DelegatedLoginComplete,
-                    is InitiatorQrState.FallbackToStandardOAuth,
+                    InitiatorQrState.CompletingHandoff,
+                    is InitiatorQrState.HandoffComplete,
+                    is InitiatorQrState.ContinueWithStandardOAuth,
                     -> {
                         CircularProgressIndicator()
                         Text(

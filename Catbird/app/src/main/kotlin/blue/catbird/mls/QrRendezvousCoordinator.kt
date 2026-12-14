@@ -3,12 +3,12 @@ package blue.catbird.mls
 import android.os.Build
 import blue.catbird.BuildConfig
 import blue.catbird.data.auth.AuthRepository
-import blue.catbird.data.auth.DelegatedQrLoginOutcome
-import blue.catbird.petrel.auth.oauth.EphemeralDpopKey
-import blue.catbird.petrel.auth.oauth.OAuthClient
+import blue.catbird.data.auth.QrPartridgeHandoffOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import timber.log.Timber
+import java.security.SecureRandom
+import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,14 +47,14 @@ sealed interface InitiatorQrState {
         val channelUrl: String,
     ) : InitiatorQrState
 
-    data object CompletingLogin : InitiatorQrState
+    data object CompletingHandoff : InitiatorQrState
 
-    data class DelegatedLoginComplete(
+    data class HandoffComplete(
         val did: String,
         val appliedPartridgeHandoff: Boolean,
     ) : InitiatorQrState
 
-    data class FallbackToStandardOAuth(
+    data class ContinueWithStandardOAuth(
         val did: String,
     ) : InitiatorQrState
 
@@ -77,29 +77,28 @@ data class PendingQrApprovalSession(
 )
 
 /**
- * Result of approving a New Device over P2 QR rendezvous.
+ * Result of approving a New Device over hybrid-PQ QR rendezvous.
  */
 data class QrApprovalOutcome(
-    val delegatedOAuth: Boolean,
     val includedPartridgeHandoff: Boolean,
     val targetDid: String,
 )
 
 /**
- * Orchestrates P2 Unified QR-Assisted Login & Linking on Android (`Draft Spec §3–§4`):
+ * Orchestrates 1-scan hybrid-PQ QR Partridge handoff on Android (`Draft Spec §3–§4`):
  *
- * - **New Device (Initiator)**: generates an ephemeral P-256 DPoP keypair (`EphemeralDpopKey`)
+ * - **New Device (Initiator)**: generates a random 32-byte base64url binding nonce
  *   and hybrid `ML-KEM-768 + X25519` offer (`QrRendezvousInitiatorHandle`), publishes stage 1
  *   to the untrusted stateless rendezvous relay, displays the QR code, displays the derived
- *   2-digit transcript check code on stage 2, and redeems either:
- *   - 1-scan AS device delegation (`atproto_device_delegation_endpoint`) + Partridge E2EE handoff, OR
- *   - standard OAuth prefilled with the account DID + deferred Partridge handoff when the PDS/AS
- *     does not advertise device delegation.
- * - **Existing Device (Responder)**: parses either P2 rendezvous JSON or baseline A1
- *   `catbird-pair://v1?s=&c=` URIs; for P2, verifies QR offer digest `k`, posts stage-2
- *   `kem_accept` (zero secrets), requires **biometric/device credential AND matching 2-digit
- *   check code**, probes `.well-known/oauth-authorization-server` via Petrel, seals the encrypted
- *   handoff bundle, and posts stage 3 (or aborts + `DELETE`s the channel on mismatch/cancel).
+ *   2-digit transcript check code on stage 2, receives the Partridge E2EE handoff bundle on
+ *   stage 3, and either applies it immediately to the active session or launches standard
+ *   ATProto PAR/PKCE OAuth prefilled with the account DID (with Partridge/Spaces scopes
+ *   bundled upfront).
+ * - **Existing Device (Responder)**: parses either hybrid-PQ rendezvous JSON or baseline A1
+ *   `catbird-pair://v1?s=&c=` URIs; for hybrid-PQ QR, verifies QR offer digest `k`, posts
+ *   stage-2 `kem_accept` (zero secrets), requires **biometric/device credential AND matching
+ *   2-digit check code**, seals the encrypted Partridge handoff bundle (`delegatedAuthCode = null`),
+ *   and posts stage 3 (or aborts + `DELETE`s the channel on mismatch/cancel).
  */
 @Singleton
 class QrRendezvousCoordinator internal constructor(
@@ -122,6 +121,14 @@ class QrRendezvousCoordinator internal constructor(
         private const val PROTOCOL_VERSION: UByte = 1u
         private const val DEFAULT_POLL_INTERVAL_MS: Long = 1_500L
         private const val MAX_POLL_DURATION_MS: Long = 180_000L
+        private const val BINDING_NONCE_BYTES = 32
+        private val SECURE_RANDOM = SecureRandom()
+
+        fun generateBindingNonceBase64Url(): String {
+            val bytes = ByteArray(BINDING_NONCE_BYTES)
+            SECURE_RANDOM.nextBytes(bytes)
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        }
 
         fun defaultAndroidDeviceLabel(): String {
             val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
@@ -167,8 +174,8 @@ class QrRendezvousCoordinator internal constructor(
     }
 
     /**
-     * Runs the full New Device (pre-login) P2 QR rendezvous session until delegated login
-     * completes, standard OAuth fallback is triggered, or the channel expires / is cancelled.
+     * Runs the New Device hybrid-PQ QR rendezvous session until the Partridge handoff is
+     * applied (post-OAuth) or staged for standard PAR/PKCE OAuth, or the channel expires / is cancelled.
      */
     suspend fun runInitiatorSession(
         relayBaseUrl: String = BuildConfig.CATBIRD_HOME_DS_URL,
@@ -176,18 +183,15 @@ class QrRendezvousCoordinator internal constructor(
         clientId: String = BuildConfig.CATBIRD_OAUTH_CLIENT_ID,
         pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
         maxPollDurationMs: Long = MAX_POLL_DURATION_MS,
-        oauthClientOverride: OAuthClient? = null,
         onState: (InitiatorQrState) -> Unit,
     ) {
         var channelUrl: String? = null
-        var ephemeralKey: EphemeralDpopKey? = null
         try {
             onState(InitiatorQrState.CreatingChannel)
-            val key = EphemeralDpopKey.generate()
-            ephemeralKey = key
+            val bindingNonce = generateBindingNonceBase64Url()
             val initiator =
                 sdkManager.startQrRendezvousInitiator(
-                    jktNew = key.jkt,
+                    jktNew = bindingNonce,
                     clientId = clientId,
                     deviceLabel = deviceLabel,
                 )
@@ -236,7 +240,7 @@ class QrRendezvousCoordinator internal constructor(
                     return
                 }
 
-            onState(InitiatorQrState.CompletingLogin)
+            onState(InitiatorQrState.CompletingHandoff)
             val bundle = initiator.finishHandoff(stage3Payload.bytes)
             // Destroy channel immediately after reading the single-use handoff frame
             relayClient.deleteChannel(created.channelUrl)
@@ -244,23 +248,20 @@ class QrRendezvousCoordinator internal constructor(
 
             val outcome =
                 authRepository
-                    .completeDelegatedQrLogin(
-                        bundle = bundle,
-                        ephemeralKey = key,
-                        oauthClientOverride = oauthClientOverride,
-                    ).getOrThrow()
+                    .stageQrPartridgeHandoff(bundle = bundle)
+                    .getOrThrow()
 
             when (outcome) {
-                is DelegatedQrLoginOutcome.Authenticated ->
+                is QrPartridgeHandoffOutcome.AppliedToActiveSession ->
                     onState(
-                        InitiatorQrState.DelegatedLoginComplete(
+                        InitiatorQrState.HandoffComplete(
                             did = outcome.did,
                             appliedPartridgeHandoff = outcome.appliedPartridgeHandoff,
                         ),
                     )
-                is DelegatedQrLoginOutcome.RequiresStandardOAuthFallback ->
+                is QrPartridgeHandoffOutcome.RequiresStandardOAuth ->
                     onState(
-                        InitiatorQrState.FallbackToStandardOAuth(
+                        InitiatorQrState.ContinueWithStandardOAuth(
                             did = outcome.did,
                         ),
                     )
@@ -279,7 +280,6 @@ class QrRendezvousCoordinator internal constructor(
             channelUrl?.let { url ->
                 runCatching { relayClient.deleteChannel(url) }
             }
-            ephemeralKey = null
         }
     }
 
@@ -322,7 +322,7 @@ class QrRendezvousCoordinator internal constructor(
      * the user enters the 2-digit check code displayed on the New Device.
      *
      * On biometric failure or check-code mismatch, immediately aborts and `DELETE`s the relay
-     * channel without ever requesting OAuth delegation or releasing any Partridge secret.
+     * channel without releasing any Partridge secret.
      */
     suspend fun confirmResponderApproval(
         session: PendingQrApprovalSession,
@@ -355,27 +355,16 @@ class QrRendezvousCoordinator internal constructor(
                     ?: sdkManager.currentDidOrNull()
                     ?: throw IllegalStateException("Sign in to your account before approving a new device.")
 
-            // Probe AS device-delegation support (via Petrel `.well-known/oauth-authorization-server`).
-            // Returns `null` cleanly when the user's PDS/AS does not advertise delegation.
-            val delegation =
-                authRepository
-                    .requestDeviceDelegationForQr(
-                        jktNew = session.requestedJkt,
-                        deviceLabel = session.deviceLabel,
-                        clientId = BuildConfig.CATBIRD_OAUTH_CLIENT_ID,
-                        requestedScopes = AuthRepository.buildUpfrontOAuthScopeString(),
-                    ).getOrNull()
-
             val partridgeHandoff = appHandoffProvider?.invoke(activeDid)
 
             val bundle =
                 RendezvousHandoffBundle(
                     v = PROTOCOL_VERSION,
                     did = MlsSdkManager.stripDidFragment(activeDid),
-                    issuer = delegation?.issuer,
-                    tokenEndpoint = delegation?.token_endpoint,
-                    delegatedAuthCode = delegation?.code,
-                    scope = delegation?.scope,
+                    issuer = null,
+                    tokenEndpoint = null,
+                    delegatedAuthCode = null,
+                    scope = null,
                     appHandoff = partridgeHandoff,
                 )
 
@@ -387,7 +376,6 @@ class QrRendezvousCoordinator internal constructor(
             )
 
             QrApprovalOutcome(
-                delegatedOAuth = delegation != null,
                 includedPartridgeHandoff = partridgeHandoff != null,
                 targetDid = bundle.did,
             )
