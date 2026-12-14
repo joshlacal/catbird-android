@@ -187,7 +187,7 @@ class Golden50ConformanceTest {
 
     private val allowedClientNsidPrefixes = listOf(
         "blue.catbird.chat.",
-        "blue.catbird.labyrinth.",
+        "blue.catbird.partridge.",
         "com.atproto.space.",
     )
 

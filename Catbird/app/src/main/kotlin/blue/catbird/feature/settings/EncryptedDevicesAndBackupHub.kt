@@ -3,7 +3,10 @@ package blue.catbird.feature.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,12 +17,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,7 +33,10 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Devices
@@ -60,18 +68,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.LabyrinthBackupStatus
@@ -80,11 +94,20 @@ import blue.catbird.mls.LabyrinthRecoveryAttentionCard
 import blue.catbird.mls.LabyrinthUiFeedback
 import blue.catbird.mls.LabyrinthViewModel
 import blue.catbird.mls.OwnDeviceLifecycleState
+import blue.catbird.mls.OwnDeviceSecurityAlert
+import blue.catbird.mls.OwnDeviceSecurityBanner
 import blue.catbird.mls.PairingPayloadCodec
+import blue.catbird.mls.PasskeyBundleView
 import blue.catbird.mls.PendingLabyrinthRecoveryNotice
+import blue.catbird.mls.PendingOtcSessionInfo
+import blue.catbird.mls.PendingQrApprovalSession
+import blue.catbird.mls.QrRendezvousCoordinator
 import blue.catbird.mls.SpacesEligibilityStatus
+import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import blue.catbird.util.QrCodeGenerator
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
@@ -112,11 +135,16 @@ fun EncryptedDevicesAndBackupHub(
     labyrinthViewModel: LabyrinthViewModel,
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val deviceState by deviceViewModel.uiState.collectAsStateWithLifecycle()
     val mlsEnabled by labyrinthViewModel.mlsEnabled.collectAsStateWithLifecycle()
     val spacesStatus by labyrinthViewModel.spacesStatus.collectAsStateWithLifecycle()
     val backupStatus by labyrinthViewModel.backupStatus.collectAsStateWithLifecycle()
     val ownDevices by labyrinthViewModel.ownDevices.collectAsStateWithLifecycle()
+    val labyrinthSecurityAlerts by labyrinthViewModel.ownDeviceSecurityAlerts.collectAsStateWithLifecycle()
+    val labyrinthWitnessAnomaly by labyrinthViewModel.witnessAnomaly.collectAsStateWithLifecycle()
+    val compatiblePasskeyBundles by labyrinthViewModel.compatiblePasskeyBundles.collectAsStateWithLifecycle()
+    val pendingOtcSessions by labyrinthViewModel.pendingOtcSessions.collectAsStateWithLifecycle()
     val feedback by labyrinthViewModel.feedback.collectAsStateWithLifecycle()
     val labyrinthRecoveryNotice by labyrinthViewModel.pendingRecoveryNotice.collectAsStateWithLifecycle()
 
@@ -129,6 +157,9 @@ fun EncryptedDevicesAndBackupHub(
     var otcSessionIdInput by rememberSaveable { mutableStateOf("") }
     var pastedPayloadStatus by remember { mutableStateOf<String?>(null) }
     var showManualSessionFallback by rememberSaveable { mutableStateOf(false) }
+    var showQrScanner by rememberSaveable { mutableStateOf(false) }
+    var qrCheckCodeInput by rememberSaveable { mutableStateOf("") }
+    var qrApprovalLocalError by remember { mutableStateOf<String?>(null) }
     var verifyConvoIdInput by rememberSaveable { mutableStateOf("") }
     var showAdvancedDiagnostics by rememberSaveable { mutableStateOf(false) }
 
@@ -141,6 +172,37 @@ fun EncryptedDevicesAndBackupHub(
             deviceViewModel.refresh()
         }
     }
+
+    LaunchedEffect(feedback.scannedBaselinePairing) {
+        feedback.scannedBaselinePairing?.let { parsed ->
+            otcSessionIdInput = parsed.sessionIdHex
+            if (!parsed.code.isNullOrBlank()) {
+                trustedCodeConfirmInput = parsed.code
+            }
+            pastedPayloadStatus = "Pairing QR code scanned and ready to approve."
+            labyrinthViewModel.clearScannedBaselinePairing()
+        }
+    }
+
+    val combinedSecurityAlerts =
+        remember(deviceState.securityAlerts, deviceState.devices, labyrinthSecurityAlerts) {
+            val byId = LinkedHashMap<String, OwnDeviceSecurityAlert>()
+            labyrinthSecurityAlerts.forEach { byId[it.deviceId] = it }
+            deviceState.securityAlerts.forEach { byId[it.deviceId] = it }
+            deviceState.devices
+                .filter { it.requiresSecurityAttention }
+                .forEach { dev ->
+                    byId[dev.deviceId] =
+                        OwnDeviceSecurityAlert(
+                            deviceId = dev.deviceId,
+                            deviceName = dev.deviceName,
+                            status = dev.status,
+                            unrecognized = dev.unrecognized,
+                        )
+                }
+            byId.values.toList()
+        }
+    val combinedWitnessAnomaly = deviceState.witnessAnomaly ?: labyrinthWitnessAnomaly
 
     val activeRecoveryNotice = deviceState.pendingRecoveryNotice ?: labyrinthRecoveryNotice
     val currentPendingApproval =
@@ -218,6 +280,13 @@ fun EncryptedDevicesAndBackupHub(
                     Text("Recovery", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+
+            // Persistent, non-dismissible S4 security banner across all hub tabs
+            OwnDeviceSecurityBanner(
+                alerts = combinedSecurityAlerts,
+                witnessAnomaly = combinedWitnessAnomaly,
+                onReviewAndRevoke = { selectedTab = EncryptedDevicesHubTab.DEVICES },
+            )
 
             if (currentPendingApproval) {
                 Card(
@@ -321,6 +390,7 @@ fun EncryptedDevicesAndBackupHub(
                         mlsEnabled = mlsEnabled,
                         spacesEligible = spacesStatus.eligible,
                         feedback = feedback,
+                        pendingOtcSessions = pendingOtcSessions,
                         otcCodeInput = otcCodeInput,
                         onOtcCodeChange = { otcCodeInput = it },
                         trustedCodeConfirmInput = trustedCodeConfirmInput,
@@ -331,23 +401,36 @@ fun EncryptedDevicesAndBackupHub(
                             pastedPayloadStatus = null
                         },
                         pastedPayloadStatus = pastedPayloadStatus,
+                        onOpenQrScanner = { showQrScanner = true },
                         onPastePayload = {
                             val clipText = readClipboardText(context)
-                            val parsed = PairingPayloadCodec.decode(clipText)
-                            if (parsed != null) {
-                                otcSessionIdInput = parsed.sessionIdHex
-                                if (!parsed.code.isNullOrBlank()) {
-                                    trustedCodeConfirmInput = parsed.code
-                                }
-                                pastedPayloadStatus = "Pairing request pasted and ready to approve."
+                            if (!clipText.isNullOrBlank() && clipText.trim().startsWith("{")) {
+                                labyrinthViewModel.handleScannedQrOnTrustedDevice(clipText)
                             } else {
-                                pastedPayloadStatus = "No valid pairing request found on clipboard."
+                                val parsed = PairingPayloadCodec.decode(clipText)
+                                if (parsed != null) {
+                                    otcSessionIdInput = parsed.sessionIdHex
+                                    if (!parsed.code.isNullOrBlank()) {
+                                        trustedCodeConfirmInput = parsed.code
+                                    }
+                                    pastedPayloadStatus = "Pairing request pasted and ready to approve."
+                                } else {
+                                    pastedPayloadStatus = "No valid pairing request found on clipboard."
+                                }
                             }
+                        },
+                        onSelectPendingSession = { session ->
+                            otcSessionIdInput = session.sessionIdHex
+                            pastedPayloadStatus = "Selected pending device request. Enter 6-digit code if prompted and approve."
                         },
                         showManualSessionFallback = showManualSessionFallback,
                         onToggleManualSessionFallback = { showManualSessionFallback = !showManualSessionFallback },
                         cardShape = cardShape,
                         onStartOffer = labyrinthViewModel::startOtcOffer,
+                        onStartQrOtcPairing = {
+                            labyrinthViewModel.startQrOtcPairing(onPaired = { deviceViewModel.refresh() })
+                        },
+                        onCancelQrOtcPairing = labyrinthViewModel::cancelQrOtcPairing,
                         onStartLiveSession = { labyrinthViewModel.startLiveOtcSession(otcCodeInput) },
                         onRespondLiveSession = {
                             labyrinthViewModel.respondLiveOtcSession(
@@ -373,6 +456,7 @@ fun EncryptedDevicesAndBackupHub(
                         mlsEnabled = mlsEnabled,
                         spacesStatus = spacesStatus,
                         backupStatus = backupStatus,
+                        compatiblePasskeyBundles = compatiblePasskeyBundles,
                         feedback = feedback,
                         deviceState = deviceState,
                         activeRecoveryNotice = activeRecoveryNotice,
@@ -397,6 +481,131 @@ fun EncryptedDevicesAndBackupHub(
                 }
             }
         }
+    }
+
+    if (showQrScanner) {
+        QrCodeScannerDialog(
+            onScanned = { raw ->
+                showQrScanner = false
+                labyrinthViewModel.handleScannedQrOnTrustedDevice(raw)
+            },
+            onDismiss = { showQrScanner = false },
+        )
+    }
+
+    // P2 QR Approval Confirmation: requires BOTH BiometricPrompt AND matching 2-digit check code
+    feedback.pendingQrApproval?.let { pendingSession ->
+        AlertDialog(
+            onDismissRequest = {
+                qrCheckCodeInput = ""
+                qrApprovalLocalError = null
+                labyrinthViewModel.abortPendingQrApproval()
+            },
+            modifier =
+                Modifier
+                    .adaptiveDialogWidth()
+                    .testTag("qr_approval_confirm_dialog"),
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            icon = { Icon(Icons.Default.Fingerprint, contentDescription = null) },
+            title = { Text("Approve ${pendingSession.deviceLabel}?", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Enter the 2-digit check code displayed on ${pendingSession.deviceLabel}, then confirm with biometrics or your device screen lock.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = qrCheckCodeInput,
+                        onValueChange = { next ->
+                            qrCheckCodeInput = QrRendezvousCoordinator.normalizeCheckCode(next)
+                            qrApprovalLocalError = null
+                        },
+                        label = { Text("2-Digit Check Code") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("qr_approval_check_code_input"),
+                    )
+                    qrApprovalLocalError?.let { localErr ->
+                        Text(
+                            text = localErr,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val activity = context.findFragmentActivity()
+                        if (activity == null) {
+                            qrApprovalLocalError =
+                                "Biometric verification requires an active screen-lock activity."
+                            return@Button
+                        }
+                        val codeToSubmit = qrCheckCodeInput
+                        coroutineScope.launch {
+                            val authResult =
+                                BiometricPromptHelper.authenticate(
+                                    activity = activity,
+                                    title = "Approve ${pendingSession.deviceLabel}",
+                                    subtitle = "Confirm your identity to link this new device",
+                                )
+                            when (authResult) {
+                                BiometricPromptHelper.AuthResult.Success -> {
+                                    qrCheckCodeInput = ""
+                                    qrApprovalLocalError = null
+                                    labyrinthViewModel.confirmPendingQrApproval(
+                                        enteredCheckCode = codeToSubmit,
+                                        biometricVerified = true,
+                                        onApproved = { deviceViewModel.refresh() },
+                                    )
+                                }
+                                BiometricPromptHelper.AuthResult.Cancelled -> {
+                                    qrApprovalLocalError = "Verification cancelled."
+                                }
+                                BiometricPromptHelper.AuthResult.Failed -> {
+                                    qrApprovalLocalError = "Verification did not match. Try again."
+                                }
+                                is BiometricPromptHelper.AuthResult.Error -> {
+                                    qrApprovalLocalError = authResult.errString.toString()
+                                }
+                            }
+                        }
+                    },
+                    enabled = qrCheckCodeInput.length == 2 && !feedback.isConfirmingQrApproval,
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("qr_approval_confirm_button"),
+                ) {
+                    if (feedback.isConfirmingQrApproval) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("Verify & Approve")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        qrCheckCodeInput = ""
+                        qrApprovalLocalError = null
+                        labyrinthViewModel.abortPendingQrApproval()
+                    },
+                    shape = CircleShape,
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 
     // Confirmation dialog for device revocation (sole revocation flow across the app)
@@ -748,6 +957,18 @@ private fun HubDeviceRow(
                                 MaterialTheme.colorScheme.tertiaryContainer,
                                 MaterialTheme.colorScheme.onTertiaryContainer,
                             )
+                        OwnDeviceLifecycleState.PDS_ONLY ->
+                            Triple(
+                                "Unlinked record",
+                                MaterialTheme.colorScheme.errorContainer,
+                                MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        OwnDeviceLifecycleState.WITNESS_ANOMALY ->
+                            Triple(
+                                "Directory mismatch",
+                                MaterialTheme.colorScheme.errorContainer,
+                                MaterialTheme.colorScheme.onErrorContainer,
+                            )
                         OwnDeviceLifecycleState.UNKNOWN ->
                             Triple(
                                 "Status unavailable",
@@ -766,6 +987,14 @@ private fun HubDeviceRow(
                     containerColor = statusContainer,
                     contentColor = statusContent,
                 )
+                if (device.unrecognized && !device.isCurrentDevice) {
+                    HubBadgePill(
+                        label = "Unrecognized",
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                        testTag = "unrecognized_device_badge_${device.deviceId}",
+                    )
+                }
             }
             val activitySubtitle =
                 when {
@@ -826,6 +1055,7 @@ private fun PairDeviceTabContent(
     mlsEnabled: Boolean,
     spacesEligible: Boolean,
     feedback: LabyrinthUiFeedback,
+    pendingOtcSessions: List<PendingOtcSessionInfo>,
     otcCodeInput: String,
     onOtcCodeChange: (String) -> Unit,
     trustedCodeConfirmInput: String,
@@ -833,11 +1063,15 @@ private fun PairDeviceTabContent(
     otcSessionIdInput: String,
     onOtcSessionIdChange: (String) -> Unit,
     pastedPayloadStatus: String?,
+    onOpenQrScanner: () -> Unit,
     onPastePayload: () -> Unit,
+    onSelectPendingSession: (PendingOtcSessionInfo) -> Unit,
     showManualSessionFallback: Boolean,
     onToggleManualSessionFallback: () -> Unit,
     cardShape: RoundedCornerShape,
     onStartOffer: () -> Unit,
+    onStartQrOtcPairing: () -> Unit,
+    onCancelQrOtcPairing: () -> Unit,
     onStartLiveSession: () -> Unit,
     onRespondLiveSession: () -> Unit,
     onCompletePairing: () -> Unit,
@@ -870,7 +1104,55 @@ private fun PairDeviceTabContent(
 
             if (role == PairingRole.TRUSTED_DEVICE) {
                 Text(
-                    "Step 1: Show a 6-digit pairing code and enter it on your new device.",
+                    "Scan the QR code on your new device to sign it in and link encrypted chats in one step.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = onOpenQrScanner,
+                    enabled = !feedback.isPreparingQrApproval && !feedback.isConfirmingQrApproval,
+                    shape = CircleShape,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("scan_new_device_qr_button"),
+                ) {
+                    if (feedback.isPreparingQrApproval) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    } else {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text("Scan New Device QR Code")
+                }
+
+                if (pendingOtcSessions.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(
+                        "Pending device requests waiting for approval:",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    pendingOtcSessions.forEach { pending ->
+                        OutlinedButton(
+                            onClick = { onSelectPendingSession(pending) },
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text("Select Request · ${pending.sessionIdHex.take(10)}…")
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    "No camera? Show a 6-digit pairing code and enter it on your new device.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1014,7 +1296,92 @@ private fun PairDeviceTabContent(
                 }
             } else {
                 Text(
-                    "Step 1: Enter the 6-digit pairing code shown on your trusted device.",
+                    "Recommended: Show a pairing QR code on this device and scan it from a trusted device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = onStartQrOtcPairing,
+                    enabled = mlsEnabled && !feedback.isStartingLiveSession && !feedback.isPollingQrOtc,
+                    shape = CircleShape,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("show_pairing_qr_button"),
+                ) {
+                    Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Show Pairing QR Code")
+                }
+
+                feedback.generatedQrPairingUri?.let { qrUri ->
+                    val qrBitmap =
+                        remember(qrUri) {
+                            runCatching { QrCodeGenerator.generate(qrUri, sizePx = 560) }.getOrNull()
+                        }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (qrBitmap != null) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color.White)
+                                        .padding(12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    bitmap = qrBitmap.asImageBitmap(),
+                                    contentDescription = "Device pairing QR code",
+                                    filterQuality = FilterQuality.None,
+                                    modifier =
+                                        Modifier
+                                            .size(200.dp)
+                                            .testTag("pairing_qr_image"),
+                                )
+                            }
+                        }
+                        feedback.generatedQrFormattedCode?.let { formatted ->
+                            SelectionContainer {
+                                Text(
+                                    text = formatted,
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    modifier = Modifier.testTag("pairing_qr_fallback_code"),
+                                )
+                            }
+                        }
+                        if (feedback.isPollingQrOtc) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text(
+                                    text = "Waiting for approval from your trusted device…",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onCancelQrOtcPairing,
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("cancel_pairing_qr_button"),
+                        ) {
+                            Text("Cancel QR Pairing")
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    "No camera? Enter the 6-digit pairing code shown on your trusted device.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1130,6 +1497,7 @@ private fun RecoveryAndBackupTabContent(
     mlsEnabled: Boolean,
     spacesStatus: SpacesEligibilityStatus,
     backupStatus: LabyrinthBackupStatus,
+    compatiblePasskeyBundles: List<PasskeyBundleView>?,
     feedback: LabyrinthUiFeedback,
     deviceState: DeviceManagementUiState,
     activeRecoveryNotice: PendingLabyrinthRecoveryNotice?,
@@ -1276,11 +1644,20 @@ private fun RecoveryAndBackupTabContent(
                         enabled =
                             mlsEnabled &&
                                 !backupStatus.recoveryNeedsAttention &&
-                                !feedback.isPasskeyBusy,
+                                !feedback.isPasskeyBusy &&
+                                (compatiblePasskeyBundles == null || compatiblePasskeyBundles.isNotEmpty() || !backupStatus.hasPasskeyPrf),
                         shape = CircleShape,
                     ) {
                         Text("Restore with Passkey")
                     }
+                }
+                if (compatiblePasskeyBundles != null && compatiblePasskeyBundles.isEmpty() && backupStatus.hasPasskeyPrf) {
+                    Text(
+                        text = "Your saved passkey backup belongs to another app domain. Use QR pairing or your recovery code to restore on Catbird.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("passkey_rpid_mismatch_notice"),
+                    )
                 }
             }
 
@@ -1600,6 +1977,13 @@ private fun readClipboardText(context: Context): String? {
         ?.coerceToText(context)
         ?.toString()
 }
+
+private tailrec fun Context.findFragmentActivity(): FragmentActivity? =
+    when (this) {
+        is FragmentActivity -> this
+        is ContextWrapper -> baseContext.findFragmentActivity()
+        else -> null
+    }
 
 private fun shareText(
     context: Context,

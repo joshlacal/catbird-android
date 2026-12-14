@@ -115,6 +115,9 @@ object DeepLinkHandler {
         if (trimmed == Routes.NOTIFICATIONS) {
             return Routes.NOTIFICATIONS
         }
+        if (trimmed == Routes.DEVICE_MANAGEMENT) {
+            return Routes.DEVICE_MANAGEMENT
+        }
         val parts = trimmed.split('/')
         if (parts.size != 2) return null
         val prefix = parts[0]

@@ -7,8 +7,11 @@ import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.mls.InitiatorQrState
+import blue.catbird.mls.QrRendezvousCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -30,12 +33,15 @@ data class LoginUiState(
     val selectedProvider: AccountProvider = AccountProvider.Bluesky,
     val customPdsUrl: String = "",
     val customPdsError: String? = null,
+    val showQrLoginDialog: Boolean = false,
+    val qrLoginState: InitiatorQrState = InitiatorQrState.Idle,
 )
 
 @HiltViewModel
 class LoginViewModel private constructor(
     private val authRepository: AuthRepository,
     private val settingsRepository: SettingsRepository?,
+    private val qrCoordinator: QrRendezvousCoordinator?,
     private val isAddingAccountMode: Boolean,
     @Suppress("UNUSED_PARAMETER") marker: Unit,
 ) : ViewModel() {
@@ -44,10 +50,12 @@ class LoginViewModel private constructor(
     constructor(
         authRepository: AuthRepository,
         settingsRepository: SettingsRepository,
+        qrCoordinator: QrRendezvousCoordinator,
         savedStateHandle: SavedStateHandle,
     ) : this(
         authRepository = authRepository,
         settingsRepository = settingsRepository,
+        qrCoordinator = qrCoordinator,
         isAddingAccountMode = savedStateHandle.get<Boolean>(ARG_ADD_ACCOUNT) == true,
         marker = Unit,
     )
@@ -55,7 +63,10 @@ class LoginViewModel private constructor(
     internal constructor(
         authRepository: AuthRepository,
         isAddingAccount: Boolean = false,
-    ) : this(authRepository, null, isAddingAccount, Unit)
+        qrCoordinator: QrRendezvousCoordinator? = null,
+    ) : this(authRepository, null, qrCoordinator, isAddingAccount, Unit)
+
+    private var qrLoginJob: Job? = null
 
     private val initialActiveDid: String? =
         (authRepository.authState.value as? AuthState.Authenticated)?.did
@@ -191,7 +202,77 @@ class LoginViewModel private constructor(
     }
 
     override fun onCleared() {
+        qrLoginJob?.cancel()
         onCancelAddAccount()
+    }
+
+    /**
+     * Starts P2 unified QR-assisted sign-in on this new device.
+     * Displays a QR code, shows the 2-digit transcript check code once scanned on an existing
+     * trusted device, and either signs in immediately via AS device delegation or seamlessly
+     * launches standard OAuth prefilled with the account DID when delegation isn't advertised.
+     */
+    fun startQrLogin() {
+        val coordinator = qrCoordinator
+        if (coordinator == null) {
+            _uiState.update {
+                it.copy(
+                    showQrLoginDialog = true,
+                    qrLoginState = InitiatorQrState.Failed("QR sign-in is unavailable in this build."),
+                )
+            }
+            return
+        }
+        qrLoginJob?.cancel()
+        _uiState.update {
+            it.copy(
+                showQrLoginDialog = true,
+                qrLoginState = InitiatorQrState.CreatingChannel,
+                error = null,
+            )
+        }
+        qrLoginJob =
+            viewModelScope.launch {
+                coordinator.runInitiatorSession { state ->
+                    when (state) {
+                        is InitiatorQrState.DelegatedLoginComplete -> {
+                            _uiState.update {
+                                it.copy(
+                                    showQrLoginDialog = false,
+                                    qrLoginState = state,
+                                    isLoading = false,
+                                    isAuthenticated = true,
+                                    error = null,
+                                )
+                            }
+                        }
+                        is InitiatorQrState.FallbackToStandardOAuth -> {
+                            _uiState.update {
+                                it.copy(
+                                    showQrLoginDialog = false,
+                                    qrLoginState = InitiatorQrState.Idle,
+                                    error = null,
+                                )
+                            }
+                            login(state.did)
+                        }
+                        else -> {
+                            _uiState.update { it.copy(qrLoginState = state) }
+                        }
+                    }
+                }
+            }
+    }
+
+    fun cancelQrLogin() {
+        qrLoginJob?.cancel()
+        qrLoginJob = null
+        _uiState.update {
+            it.copy(
+                showQrLoginDialog = false,
+                qrLoginState = InitiatorQrState.Idle,
+            )
+        }
     }
 
     fun login(handle: String) {

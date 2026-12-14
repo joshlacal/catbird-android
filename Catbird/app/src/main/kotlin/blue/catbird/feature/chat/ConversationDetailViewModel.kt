@@ -29,6 +29,7 @@ import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.OwnDeviceLifecycleState
 import blue.catbird.mls.ParsedMlsMessage
+import blue.catbird.mls.PeerRepinProposalInfo
 import blue.catbird.mls.mlsSystemMessageDisplayText
 import blue.catbird.mls.mlsSystemMessageKeyFromText
 import blue.catbird.mls.parseMlsPayload
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,6 +115,11 @@ data class ConversationDetailUiState(
     val isPendingInvitation: Boolean = false,
     val isAcceptingInvitation: Boolean = false,
     val isPendingDeviceAccess: Boolean = false,
+    val peerRepinAlertDids: List<String> = emptyList(),
+    val activeRepinProposal: PeerRepinProposalInfo? = null,
+    val isLoadingRepinProposal: Boolean = false,
+    val isConfirmingRepin: Boolean = false,
+    val witnessAnomaly: String? = null,
     val draftRestored: String? = null,
     val photoForReview: Uri? = null,
     val photoSendError: String? = null,
@@ -151,8 +158,8 @@ class ConversationDetailViewModel
                         else -> e.message.orEmpty()
                     }
                 if (MlsSdkManager.isPendingDeviceAccessMessage(raw)) {
-                    return "This device is waiting for approval. Enter a 6-digit pairing code " +
-                        "from an existing device in Spaces & Backup settings."
+                    return "This device is waiting for approval. Pair it from an existing device " +
+                        "in Encrypted Devices & Backup settings."
                 }
                 if (raw.contains("ConversationQuarantined", ignoreCase = true)) {
                     return "Conversation paused. Reset to continue."
@@ -188,6 +195,7 @@ class ConversationDetailViewModel
         val currentUserDid: String get() = sessionManager.getSession()?.did.orEmpty()
 
         private val senderNames = mutableMapOf<String, String>()
+        private val memberDids = MutableStateFlow<Set<String>>(emptySet())
         private val messageLimit = MutableStateFlow(INITIAL_MESSAGE_LIMIT)
 
         @Volatile
@@ -197,6 +205,7 @@ class ConversationDetailViewModel
             loadConversationInfo()
             observeMessages()
             observeConversation()
+            observeSecurityAlerts()
             observeReactions()
             observeTyping()
             markAsRead()
@@ -210,18 +219,112 @@ class ConversationDetailViewModel
                     messageLimit,
                     mlsSdkManager.observeMessages(conversationId),
                     retriedFailedIds,
-                ) { limit, entities, retried ->
+                    mlsSdkManager.observeConversationSecurityNotices(conversationId).onStart { emit(emptyList()) },
+                ) { limit, entities, retried, securityNotices ->
                     // The Rust store returns the newest sequences first. The timeline consumes oldest first.
                     val bounded = entities.take(limit).asReversed()
                     lastLoadedCount = bounded.size
-                    bounded
-                        .map { it.toChatItem(userDid, senderNames) }
-                        .filterNot { it.id in retried && it.deliveryStatus.isFailed }
+                    val baseItems =
+                        bounded
+                            .map { it.toChatItem(userDid, senderNames) }
+                            .filterNot { it.id in retried && it.deliveryStatus.isFailed }
+                    if (securityNotices.isEmpty()) {
+                        baseItems
+                    } else {
+                        val noticeItems =
+                            securityNotices.map { notice ->
+                                ChatMessageItem(
+                                    id = notice.id,
+                                    senderDid = "",
+                                    senderName = null,
+                                    text = notice.text,
+                                    timestamp = notice.timestampMs,
+                                    isOwn = false,
+                                    isDelivered = true,
+                                    isSystem = true,
+                                    parsedMessage = ParsedMlsMessage.PlainText(notice.text),
+                                )
+                            }
+                        (baseItems + noticeItems).sortedBy { it.timestamp }
+                    }
                 }.flowOn(ioDispatcher)
                     .collect { items ->
                         _uiState.update { it.copy(messages = items, isLoading = false) }
                     }
             }
+        }
+
+        private fun observeSecurityAlerts() {
+            viewModelScope.launch {
+                combine(
+                    mlsSdkManager.observePeerRepinAlerts(),
+                    memberDids,
+                ) { alertedDids, members ->
+                    if (members.isEmpty()) {
+                        alertedDids.sorted()
+                    } else {
+                        alertedDids.filter { it in members }.sorted()
+                    }
+                }.collect { relevant ->
+                    _uiState.update { it.copy(peerRepinAlertDids = relevant) }
+                }
+            }
+            viewModelScope.launch {
+                mlsSdkManager.observeWitnessAnomaly().collect { anomaly ->
+                    _uiState.update { it.copy(witnessAnomaly = anomaly) }
+                }
+            }
+        }
+
+        fun openPeerRepinReview(peerDid: String) {
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.update { it.copy(isLoadingRepinProposal = true, error = null) }
+                runCatching { mlsSdkManager.proposePeerRepin(peerDid) }
+                    .onSuccess { proposal ->
+                        _uiState.update {
+                            it.copy(
+                                isLoadingRepinProposal = false,
+                                activeRepinProposal = proposal,
+                            )
+                        }
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                isLoadingRepinProposal = false,
+                                error = cleanErrorMessage(err),
+                            )
+                        }
+                    }
+            }
+        }
+
+        fun confirmPeerRepin(
+            peerDid: String,
+            offeredHeadHex: String,
+        ) {
+            viewModelScope.launch(ioDispatcher) {
+                _uiState.update { it.copy(isConfirmingRepin = true, error = null) }
+                runCatching { mlsSdkManager.repinPeerHex(peerDid, offeredHeadHex) }
+                    .onSuccess {
+                        _uiState.update {
+                            it.copy(
+                                isConfirmingRepin = false,
+                                activeRepinProposal = null,
+                            )
+                        }
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                isConfirmingRepin = false,
+                                error = cleanErrorMessage(err),
+                            )
+                        }
+                    }
+            }
+        }
+
+        fun dismissPeerRepinReview() {
+            _uiState.update { it.copy(activeRepinProposal = null) }
         }
 
         fun loadOlderMessages() {
@@ -273,6 +376,12 @@ class ConversationDetailViewModel
                         } else {
                             null
                         }
+
+                    memberDids.value =
+                        activeMembers
+                            .filter { !MlsSdkManager.canonicalDidEquals(it.did, userDid) }
+                            .map { MlsSdkManager.stripDidFragment(it.did).lowercase() }
+                            .toSet()
 
                     if (isGroup) {
                         activeMembers.forEach { member ->
@@ -804,8 +913,8 @@ private fun userFriendlySendError(e: Throwable): String {
     val body = e.message.orEmpty()
     return when {
         MlsSdkManager.isPendingDeviceAccessMessage(body) ->
-            "This device is waiting for approval. Enter a 6-digit pairing code " +
-                "from an existing device in Spaces & Backup settings."
+            "This device is waiting for approval. Pair it from an existing device " +
+                "in Encrypted Devices & Backup settings."
         body.contains("ConversationQuarantined", ignoreCase = true) ->
             "Conversation paused. Reset to continue."
         body.contains("NoKeyPackagesPublished") ->

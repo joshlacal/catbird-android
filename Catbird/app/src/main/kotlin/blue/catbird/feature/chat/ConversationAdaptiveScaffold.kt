@@ -68,6 +68,7 @@ fun ConversationAdaptiveScaffold(
     onNavigateToStarterPack: ((String) -> Unit)? = null,
     onGroupDetailClick: ((String) -> Unit)? = null,
     onOpenLabyrinthSettings: () -> Unit = {},
+    onOpenDeviceManagement: () -> Unit = onOpenLabyrinthSettings,
     modifier: Modifier = Modifier,
     initialConversation: SelectedConversation? = null,
 ) {
@@ -119,6 +120,7 @@ fun ConversationAdaptiveScaffold(
                     onRequestsClick = onRequestsClick,
                     onNavigateToProfile = onNavigateToProfile,
                     onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                    onOpenDeviceManagement = onOpenDeviceManagement,
                 )
             }
         },

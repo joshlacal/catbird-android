@@ -337,6 +337,7 @@ fun CatbirdNavHost(
                             onNavigateToStarterPack = { uri -> navController.navigate(Routes.starterPack(uri)) },
                             onGroupDetailClick = { id -> navController.navigate(Routes.groupDetail(id)) },
                             onOpenLabyrinthSettings = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
+                            onOpenDeviceManagement = { navController.navigate(Routes.DEVICE_MANAGEMENT) },
                         )
                     }
                     composable(Routes.CHAT_REQUESTS) {

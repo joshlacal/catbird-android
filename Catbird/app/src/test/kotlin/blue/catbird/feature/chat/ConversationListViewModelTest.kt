@@ -331,7 +331,7 @@ class ConversationListViewModelTest {
             eligible = false,
             blueskyDmsAvailable = true,
             reason = SpacesUnavailableReason.MissingOAuthScopes(listOf("atproto")),
-            userMessage = "Sign out and sign back in to grant encrypted chat permissions, then retry.",
+            userMessage = "Approve encrypted chat permissions to finish setup.",
         )
         advanceUntilIdle()
 

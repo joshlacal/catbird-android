@@ -464,7 +464,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
         assertFalse(encrypted.contains(text))
         val mailboxUrl =
             "https://alice.pds.example.invalid/xrpc/com.atproto.repo.getRecord" +
-                "?repo=$ownerDid&collection=blue.catbird.labyrinth.mailboxKeys&rkey=self"
+                "?repo=$ownerDid&collection=blue.catbird.partridge.mailboxKeys&rkey=self"
         val mailbox = transport.executeHttp(PlatformHttpRequest("GET", mailboxUrl, emptyList(), null))
         assertEquals(200, mailbox.status.toInt())
         val epoch = JSONObject(mailbox.body.decodeToString()).getJSONObject("value").toString()

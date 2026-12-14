@@ -705,7 +705,10 @@ dependencies {
     implementation(project(":petrel-catbird-kotlin"))
     // Petrel K-256 signing/keygen runs in libsecp256k1 via JNI; the SDK ships no Android natives
     // when consumed as a source subproject, so the app supplies them (missing => NativeSecp256k1UnavailableException).
-    implementation(libs.secp256k1.kmp.jni.android)
+    // Petrel's secp256k1-kmp-jvm 0.26.0 already bundles the three jni-common classes, so exclude the legacy 0.24.0 jar.
+    implementation(libs.secp256k1.kmp.jni.android) {
+        exclude(group = "fr.acinq.secp256k1", module = "secp256k1-kmp-jni-common")
+    }
 
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
