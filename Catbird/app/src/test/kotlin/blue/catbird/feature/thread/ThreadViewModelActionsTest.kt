@@ -19,11 +19,14 @@ import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.core.types.CID
 import blue.catbird.petrel.core.types.DID
 import blue.catbird.petrel.core.types.Handle
+import blue.catbird.petrel.core.types.URI
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedDefsViewerState
+import blue.catbird.petrel.generated.ComAtprotoLabelDefsLabel
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
+import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.ui.components.PostActionFeedback
@@ -50,6 +53,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -451,6 +455,126 @@ class ThreadViewModelActionsTest {
             viewModel.toggleReplyVisibility(childReplyUri, hide = true)
             advanceUntilIdle()
             coVerify(exactly = 1) { threadgateRepository.setReplyVisibility(trueRootUri, childReplyUri, true) }
+            collector.cancel()
+        }
+
+    private fun makeFunnelTestItems(
+        anchorUri: String,
+        botDid: String,
+        botReplyUri: String,
+        humanReplyUri: String,
+    ): List<ThreadItemV2> {
+        fun post(
+            uri: String,
+            did: String,
+            handle: String,
+            text: String,
+            authorLabels: List<ComAtprotoLabelDefsLabel>? = null,
+        ) = AppBskyFeedDefsPostView(
+            uri = ATProtocolURI(uri),
+            cid = CID(recordFixtureCid(uri)),
+            author =
+                AppBskyActorDefsProfileViewBasic(
+                    did = DID.parse(did),
+                    handle = Handle(handle),
+                    labels = authorLabels,
+                ),
+            record = JsonObject(mapOf("text" to JsonPrimitive(text))),
+            indexedAt = ATProtocolDate("2026-12-13T12:00:00Z"),
+        )
+        val funnelLabel =
+            ComAtprotoLabelDefsLabel(
+                src = DID.parse("did:web:intel.catbird.blue"),
+                uri = URI.parse(botDid),
+                `val` = "automated-funnel",
+                cts = ATProtocolDate("2026-12-13T12:00:00Z"),
+            )
+        return listOf(
+            ThreadItemV2(uri = anchorUri, depth = 0, post = post(anchorUri, "did:plc:op", "op.bsky.social", "Root"), isAnchor = true),
+            ThreadItemV2(
+                uri = botReplyUri,
+                depth = 1,
+                post = post(botReplyUri, botDid, "expostoo.bsky.social", "Nice dish!", listOf(funnelLabel)),
+            ),
+            ThreadItemV2(
+                uri = humanReplyUri,
+                depth = 1,
+                post = post(humanReplyUri, "did:plc:human", "human.bsky.social", "Real reply"),
+            ),
+        )
+    }
+
+    private fun createFunnelTestViewModel(): ThreadViewModel =
+        ThreadViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("postUri" to encodedUri)),
+            threadRepository = threadRepository,
+            postInteractionRepository = postInteractionRepository,
+            postInteractionService = postInteractionService,
+            postShadowManager = postShadowManager,
+            profileShadowManager = profileShadowManager,
+            profileRepository = profileRepository,
+            preferencesRepository = preferencesRepository,
+            threadMuteRepository = threadMuteRepository,
+            threadgateRepository = threadgateRepository,
+            postgateRepository = postgateRepository,
+            sessionManager = sessionManager,
+            translationService = translationService,
+            applicationScope = appScope,
+            moderationEngine = mockk(relaxed = true),
+            defaultDispatcher = testDispatcher,
+        )
+
+    @Test
+    fun `toggleAutomatedFunnelReplies expands and collapses sunk replies and reacts to follow shadow`() =
+        runTest(testDispatcher) {
+            val botDid = "did:plc:expostoo"
+            val botReplyUri = "at://$botDid/app.bsky.feed.post/reply1"
+            val humanReplyUri = "at://did:plc:human/app.bsky.feed.post/reply2"
+            coEvery { threadRepository.getThreadV2(rawUri, any(), any(), any(), any()) } returns
+                Result.success(
+                    ThreadV2(
+                        items = makeFunnelTestItems(rawUri, botDid, botReplyUri, humanReplyUri),
+                        hasOtherReplies = false,
+                    ),
+                )
+
+            val viewModel = createFunnelTestViewModel()
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+
+            fun postUris() =
+                viewModel.uiState.value.displayItems
+                    .filterIsInstance<ThreadDisplayItem.Post>()
+                    .map { it.item.uri }
+
+            assertFalse(viewModel.uiState.value.automatedFunnelRepliesExpanded)
+            assertEquals(listOf(rawUri, humanReplyUri), postUris())
+            assertEquals(
+                1,
+                viewModel.uiState.value.displayItems
+                    .filterIsInstance<ThreadDisplayItem.AutomatedFunnelDisclosure>()
+                    .single()
+                    .hiddenCount,
+            )
+
+            viewModel.toggleAutomatedFunnelReplies()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.automatedFunnelRepliesExpanded)
+            assertEquals(listOf(rawUri, humanReplyUri, botReplyUri), postUris())
+
+            viewModel.toggleAutomatedFunnelReplies()
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.automatedFunnelRepliesExpanded)
+            assertEquals(listOf(rawUri, humanReplyUri), postUris())
+
+            profileShadowManager.update(botDid) { it.copy(followingUri = ShadowUri.Set("at://did:plc:me/app.bsky.graph.follow/1")) }
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.uiState.value.displayItems
+                    .filterIsInstance<ThreadDisplayItem.AutomatedFunnelDisclosure>()
+                    .isEmpty(),
+            )
+            assertEquals(listOf(rawUri, botReplyUri, humanReplyUri), postUris())
             collector.cancel()
         }
 }

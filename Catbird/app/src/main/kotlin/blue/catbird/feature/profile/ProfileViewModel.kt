@@ -31,6 +31,7 @@ import blue.catbird.services.moderation.ModerationDecision
 import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.ModerationSubjectProfile
 import blue.catbird.services.moderation.ViewerRelation
+import blue.catbird.services.notifications.AutomatedFunnelLabelPolicy
 import blue.catbird.util.combine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Deferred
@@ -134,6 +135,7 @@ data class ProfileUiState(
     val suggestedFollows: List<ProfileView> = emptyList(),
     val showSuggestedFollows: Boolean = false,
     val moderation: ModerationDecision = ModerationDecision(emptyList(), false),
+    val showAutomatedFunnelCallout: Boolean = false,
     val liveStatus: ResolvedLiveStatus = ResolvedLiveStatus.NOT_LIVE,
     val hideBadgesPref: Boolean = false,
     val isLoading: Boolean = true,
@@ -290,6 +292,13 @@ class ProfileViewModel
 
                 val isSubscribed = p?.let { prefs.moderationPrefs.labelers.contains(it.did) } ?: false
                 val labelerPrefsMap = p?.let { prefs.moderationPrefs.labelersPrefs[it.did] } ?: emptyMap()
+                val showAutomatedFunnelCallout =
+                    AutomatedFunnelLabelPolicy.shouldShowProfileCallout(
+                        profile = p,
+                        viewerDid = myDid,
+                        isOwnProfile = isMe,
+                        moderationPrefs = prefs.moderationPrefs,
+                    )
 
                 ProfileUiState(
                     profile = p,
@@ -310,6 +319,7 @@ class ProfileViewModel
                     suggestedFollows = suggestedFollowsList.value,
                     showSuggestedFollows = showSuggestedFollowsState.value,
                     moderation = moderation,
+                    showAutomatedFunnelCallout = showAutomatedFunnelCallout,
                     liveStatus = liveStatus,
                     hideBadgesPref = prefs.verificationHideBadges,
                     isLoading = loading,
