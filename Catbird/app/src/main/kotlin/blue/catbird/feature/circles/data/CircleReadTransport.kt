@@ -197,7 +197,7 @@ internal class CircleReadTransport
             pds: HttpUrl,
             key: String,
         ): CircleRawJson? {
-            val collection = "blue.catbird.labyrinth.mailboxKeys"
+            val collection = "blue.catbird.partridge.mailboxKeys"
             val url =
                 pds
                     .newBuilder()

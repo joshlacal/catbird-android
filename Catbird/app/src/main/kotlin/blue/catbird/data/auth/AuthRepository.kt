@@ -5,9 +5,24 @@ import blue.catbird.mls.AccountPurgeIncompleteException
 import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.MlsSessionEvidence
+import blue.catbird.mls.PartridgeAppHandoff
+import blue.catbird.mls.RendezvousHandoffBundle
 import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.auth.gateway.GatewayScopeGrantMatching
+import blue.catbird.petrel.auth.oauth.AuthorizationServerMetadata
+import blue.catbird.petrel.auth.oauth.ClientAuthenticationMethod
+import blue.catbird.petrel.auth.oauth.DeviceDelegationRequest
+import blue.catbird.petrel.auth.oauth.DeviceDelegationResponse
+import blue.catbird.petrel.auth.oauth.EphemeralDpopKey
+import blue.catbird.petrel.auth.oauth.OAuthClient
+import blue.catbird.petrel.auth.oauth.OAuthDeviceDelegation
+import blue.catbird.petrel.auth.oauth.OAuthException
+import blue.catbird.petrel.auth.oauth.ProtectedResourceMetadata
+import blue.catbird.petrel.auth.oauth.RedeemDeviceDelegationOptions
 import blue.catbird.petrel.auth.token.TokenRefreshResult
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.AuthMode
 import blue.catbird.petrel.client.gatewayAttemptUpgradeRecovery
@@ -84,6 +99,41 @@ class AuthRepository(
             "Your account was closed and you are signed out, but some encrypted chat files could not be removed from " +
                 "this device. Their keys were destroyed, so they cannot be read. Clearing the app's storage in system " +
                 "settings removes them."
+
+        /**
+         * Base ATProto scopes bundled alongside Partridge/Spaces scopes on fresh OAuth logins
+         * so new sign-ins never require a secondary scope-upgrade roundtrip.
+         */
+        val DEFAULT_BASE_OAUTH_SCOPES: List<String> =
+            listOf(
+                "atproto",
+                "transition:generic",
+                "transition:chat.bsky",
+            )
+
+        /**
+         * Partridge/Spaces scopes bundled upfront on fresh logins and requested via
+         * progressive `/auth/upgrade` on existing sessions.
+         */
+        val UPFRONT_PARTRIDGE_OAUTH_SCOPES: List<String> = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES
+
+        /**
+         * Builds the canonical space-delimited OAuth `scope` string for fresh logins and
+         * device-delegation requests, bundling Partridge/Spaces scopes upfront.
+         */
+        fun buildUpfrontOAuthScopeString(additionalScopes: Collection<String> = emptyList()): String {
+            val ordered = LinkedHashSet<String>()
+            DEFAULT_BASE_OAUTH_SCOPES.forEach { ordered.add(it) }
+            UPFRONT_PARTRIDGE_OAUTH_SCOPES.forEach { ordered.add(it) }
+            additionalScopes.map(String::trim).filter(String::isNotEmpty).forEach { ordered.add(it) }
+            return ordered.joinToString(" ")
+        }
+
+        private val WELL_KNOWN_JSON =
+            Json {
+                ignoreUnknownKeys = true
+                isLenient = true
+            }
     }
 
     internal fun pdsEndpointFromDidDocument(
@@ -140,6 +190,25 @@ class AuthRepository(
     val lastScopeUpgradeError: StateFlow<String?> = _lastScopeUpgradeError.asStateFlow()
 
     private val circleAppViewAuthorizedDids = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    /**
+     * Deferred Partridge E2EE handoff received over P2 QR rendezvous when the user's PDS/AS
+     * did not advertise `atproto_device_delegation_endpoint` and the client fell back to
+     * standard OAuth. Applied automatically as soon as MLS initializes for the same DID.
+     */
+    @Volatile
+    private var pendingQrAppHandoff: Pair<String, PartridgeAppHandoff>? = null
+
+    private val unauthenticatedDiscoveryHttp: OkHttpClient by lazy {
+        OkHttpClient
+            .Builder()
+            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(false)
+            .build()
+    }
+
+    fun currentAuthenticatedDidOrNull(): String? = (_authState.value as? AuthState.Authenticated)?.did
 
     fun clearScopeUpgradeError() {
         _lastScopeUpgradeError.value = null
@@ -645,8 +714,26 @@ class AuthRepository(
             )
         if (accepted) {
             mlsSdkManager.enrollChatDeviceIfEligible(userDid)
+            applyPendingQrAppHandoffIfMatched(userDid)
         } else {
             logRefusedHandOff()
+        }
+    }
+
+    private suspend fun applyPendingQrAppHandoffIfMatched(userDid: String) {
+        val pending = pendingQrAppHandoff ?: return
+        if (!sameAccount(pending.first, userDid)) return
+        val certJson = pending.second.siblingLeafCertJson.trim()
+        if (certJson.isNotEmpty()) {
+            runCatching { mlsSdkManager.storeOwnAdmissionProof(certJson) }
+                .onSuccess {
+                    pendingQrAppHandoff = null
+                    Timber.i("Applied deferred QR sibling admission proof for $userDid")
+                }.onFailure { err ->
+                    Timber.w("Deferred QR sibling admission proof skipped: ${err.message}")
+                }
+        } else {
+            pendingQrAppHandoff = null
         }
     }
 
@@ -1683,6 +1770,315 @@ class AuthRepository(
         }
     }
 
+    /**
+     * Progressive `/auth/upgrade` helper specifically for missing Partridge/Spaces OAuth scopes.
+     * Avoids requiring the user to sign out and sign back in.
+     */
+    suspend fun requestPartridgeSpacesScopeUpgrade(missingScopes: List<String>? = null): Result<String> {
+        val requested = missingScopes?.takeIf { it.isNotEmpty() } ?: UPFRONT_PARTRIDGE_OAUTH_SCOPES
+        return beginGatewayScopeUpgrade(requested)
+    }
+
+    /**
+     * Probes `.well-known/oauth-protected-resource` and `.well-known/oauth-authorization-server`
+     * via Petrel's strict metadata validators to determine whether the account's Authorization
+     * Server advertises `atproto_device_delegation_endpoint` and the
+     * `urn:atproto:params:oauth:grant-type:device-delegation` grant type (`P2`).
+     *
+     * Sends ZERO auth headers or cookies to discovery endpoints.
+     */
+    suspend fun probeDeviceDelegationSupport(
+        pdsUrlOrDid: String,
+        allowLoopback: Boolean = false,
+        fetchJson: (suspend (String) -> String?)? = null,
+    ): DeviceDelegationDiscoveryResult =
+        withContext(Dispatchers.IO) {
+            val trimmed = pdsUrlOrDid.trim()
+            val pdsOrigin =
+                if (trimmed.startsWith("did:", ignoreCase = true)) {
+                    val canonicalDid = MlsSdkManager.stripDidFragment(trimmed)
+                    val didDoc =
+                        runCatching {
+                            atProtoClient.com.atproto.identity
+                                .resolveDid(
+                                    ComAtprotoIdentityResolveDidParameters(did = DID.parse(canonicalDid)),
+                                ).data
+                                ?.didDoc
+                        }.getOrNull()
+                    didDoc?.let { pdsEndpointFromDidDocument(canonicalDid, it) }
+                        ?: return@withContext DeviceDelegationDiscoveryResult.unsupported(pdsOrigin = "")
+                } else {
+                    canonicalizeDiscoveryOrigin(trimmed, allowLoopback)
+                        ?: return@withContext DeviceDelegationDiscoveryResult.unsupported(pdsOrigin = trimmed)
+                }
+
+            val fetcher: suspend (String) -> String? =
+                fetchJson ?: { url -> fetchUnauthenticatedWellKnownJson(url) }
+
+            val prBody =
+                fetcher("$pdsOrigin/.well-known/oauth-protected-resource")
+                    ?: return@withContext DeviceDelegationDiscoveryResult.unsupported(pdsOrigin = pdsOrigin)
+            val prMeta =
+                runCatching { WELL_KNOWN_JSON.decodeFromString(ProtectedResourceMetadata.serializer(), prBody) }
+                    .getOrNull()
+                    ?: return@withContext DeviceDelegationDiscoveryResult.unsupported(pdsOrigin = pdsOrigin)
+            val issuer =
+                runCatching { prMeta.validate(pdsOrigin) }
+                    .getOrNull()
+                    ?: return@withContext DeviceDelegationDiscoveryResult.unsupported(pdsOrigin = pdsOrigin)
+
+            val asBody =
+                fetcher("$issuer/.well-known/oauth-authorization-server")
+                    ?: return@withContext DeviceDelegationDiscoveryResult.unsupported(
+                        pdsOrigin = pdsOrigin,
+                        issuer = issuer,
+                    )
+            val asMeta =
+                runCatching { WELL_KNOWN_JSON.decodeFromString(AuthorizationServerMetadata.serializer(), asBody) }
+                    .getOrNull()
+                    ?: return@withContext DeviceDelegationDiscoveryResult.unsupported(
+                        pdsOrigin = pdsOrigin,
+                        issuer = issuer,
+                    )
+            val validated =
+                runCatching { asMeta.validate(issuer, ClientAuthenticationMethod.PrivateKeyJwt) }.getOrNull()
+                    ?: runCatching { asMeta.validate(issuer, ClientAuthenticationMethod.Public) }.getOrNull()
+                    ?: return@withContext DeviceDelegationDiscoveryResult.unsupported(
+                        pdsOrigin = pdsOrigin,
+                        issuer = issuer,
+                    )
+            val resourceOk = runCatching { validated.validatesResource(pdsOrigin) }.isSuccess
+            val endpoint = if (resourceOk) validated.validatedDeviceDelegationEndpoint else null
+            DeviceDelegationDiscoveryResult(
+                pdsOrigin = pdsOrigin,
+                issuer = issuer,
+                authorizationServer = asMeta,
+                deviceDelegationEndpoint = endpoint,
+                supportsDeviceDelegation = endpoint != null,
+            )
+        }
+
+    /**
+     * Existing Device P2 helper: probes whether the signed-in account's AS advertises
+     * `atproto_device_delegation_endpoint` and, if supported, requests a single-use
+     * 60-second delegated authorization code bound to [jktNew].
+     *
+     * Returns `Result.success(null)` cleanly when the AS does not advertise device delegation
+     * so callers fall back seamlessly to standard OAuth + 1-scan `OwnerMailbox` QR pairing.
+     */
+    suspend fun requestDeviceDelegationForQr(
+        jktNew: String,
+        deviceLabel: String?,
+        clientId: String? = null,
+        requestedScopes: String? = null,
+        oauthClientOverride: OAuthClient? = null,
+        allowLoopback: Boolean = false,
+        fetchJson: (suspend (String) -> String?)? = null,
+    ): Result<DeviceDelegationResponse?> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                require(OAuthDeviceDelegation.isValidJkt(jktNew)) {
+                    "Invalid new-device DPoP thumbprint"
+                }
+                val activeDid =
+                    currentAuthenticatedDidOrNull()
+                        ?: throw GatewayException.MissingSession()
+
+                val directOAuthClient = oauthClientOverride ?: atProtoClient.authService?.oauthClient
+                if (directOAuthClient != null) {
+                    val supported =
+                        runCatching { directOAuthClient.supportsDeviceDelegation(activeDid) }.getOrDefault(false)
+                    if (!supported) {
+                        return@runCatching null
+                    }
+                    return@runCatching try {
+                        directOAuthClient.requestDeviceDelegation(
+                            did = activeDid,
+                            request =
+                                DeviceDelegationRequest(
+                                    jkt = jktNew,
+                                    scope = requestedScopes ?: buildUpfrontOAuthScopeString(),
+                                    clientId = clientId,
+                                    deviceLabel = deviceLabel?.take(OAuthDeviceDelegation.MAX_DEVICE_LABEL_BYTES),
+                                ),
+                        )
+                    } catch (_: OAuthException.DeviceDelegationUnsupported) {
+                        null
+                    }
+                }
+
+                // Confidential gateway mode: probe the account's PDS `.well-known/oauth-authorization-server`
+                // first; only call the gateway delegation bridge if the AS advertises delegation.
+                val discovery =
+                    probeDeviceDelegationSupport(
+                        pdsUrlOrDid = activeDid,
+                        allowLoopback = allowLoopback,
+                        fetchJson = fetchJson,
+                    )
+                if (!discovery.supportsDeviceDelegation) {
+                    return@runCatching null
+                }
+
+                val gatewayBase = atProtoClient.networkService.getBaseUrl().trim().trimEnd('/')
+                val payload =
+                    GatewayDeviceDelegationRequest(
+                        jkt = jktNew,
+                        scope = requestedScopes ?: buildUpfrontOAuthScopeString(),
+                        clientId = clientId,
+                        deviceLabel = deviceLabel?.take(OAuthDeviceDelegation.MAX_DEVICE_LABEL_BYTES),
+                    )
+                val response =
+                    atProtoClient.networkService.performRequest<DeviceDelegationResponse>(
+                        method = "POST",
+                        endpoint = "$gatewayBase/auth/device-delegation",
+                        headers = mapOf("Accept" to "application/json", "Content-Type" to "application/json"),
+                        body = payload,
+                    )
+                if (response.responseCode in 200..299 && response.data != null) {
+                    response.data
+                } else {
+                    Timber.i("Gateway device delegation unavailable (HTTP %d); falling back to standard OAuth", response.responseCode)
+                    null
+                }
+            }
+        }
+
+    /**
+     * New Device P2 helper: redeems a received [RendezvousHandoffBundle].
+     *
+     * - When `delegatedAuthCode` and `issuer` are present and Petrel's `OAuthClient` is available,
+     *   redeems via `OAuthClient.redeemDeviceDelegation`, commits the session, initializes MLS,
+     *   and applies `appHandoff.siblingLeafCertJson` (if present).
+     * - When the AS did not advertise delegation (`delegatedAuthCode == null`), caches any
+     *   `appHandoff` in memory and returns [DelegatedQrLoginOutcome.RequiresStandardOAuthFallback]
+     *   so `LoginScreen` proceeds straight into standard OAuth prefilled with `bundle.did`.
+     */
+    suspend fun completeDelegatedQrLogin(
+        bundle: RendezvousHandoffBundle,
+        ephemeralKey: EphemeralDpopKey,
+        oauthClientOverride: OAuthClient? = null,
+    ): Result<DelegatedQrLoginOutcome> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val targetDid = MlsSdkManager.stripDidFragment(bundle.did)
+                require(targetDid.startsWith("did:")) { "Invalid account DID in QR handoff bundle" }
+
+                val code = bundle.delegatedAuthCode?.trim()?.takeIf { it.isNotEmpty() }
+                val issuer = bundle.issuer?.trim()?.takeIf { it.isNotEmpty() }
+                val directOAuthClient = oauthClientOverride ?: atProtoClient.authService?.oauthClient
+
+                if (code == null || issuer == null || directOAuthClient == null) {
+                    bundle.appHandoff?.let { handoff ->
+                        pendingQrAppHandoff = targetDid to handoff
+                    }
+                    return@runCatching DelegatedQrLoginOutcome.RequiresStandardOAuthFallback(
+                        did = targetDid,
+                        pendingAppHandoff = bundle.appHandoff,
+                    )
+                }
+
+                val generation =
+                    synchronized(stateLock) {
+                        val gen = stateGeneration.incrementAndGet()
+                        inFlightOwner = gen
+                        inFlightDid = targetDid
+                        _authState.value = AuthState.Loading
+                        gen
+                    }
+
+                try {
+                    val outcome =
+                        directOAuthClient.redeemDeviceDelegation(
+                            code = code,
+                            issuer = issuer,
+                            key = ephemeralKey,
+                            options =
+                                RedeemDeviceDelegationOptions(
+                                    tokenEndpoint = bundle.tokenEndpoint,
+                                    expectedDid = targetDid,
+                                ),
+                        )
+                    val verifiedDid = outcome.account.did
+                    val revision =
+                        selectionMutex.withLock {
+                            val rev =
+                                claimAccount(generation, verifiedDid)
+                                    ?: throw CancellationException("QR delegated login superseded")
+                            val committed =
+                                commitOAuthSession(
+                                    generation = generation,
+                                    did = verifiedDid,
+                                    handle = outcome.account.handle,
+                                )
+                            if (!committed) throw CancellationException("QR delegated login superseded")
+                            accountManager.setCurrent(verifiedDid)
+                            accountManager.refresh()
+                            rev
+                        }
+                    bundle.appHandoff?.let { handoff ->
+                        pendingQrAppHandoff = verifiedDid to handoff
+                    }
+                    configureDefaultServiceDIDs()
+                    initializeMLSCore(verifiedDid, revision)
+                    val appliedHandoff =
+                        bundle.appHandoff != null && pendingQrAppHandoff == null
+                    val published = publishAuthenticated(generation, verifiedDid)
+                    if (!published) throw CancellationException("QR delegated login superseded")
+                    scheduleAuthenticatedMLSWork()
+                    Timber.i("Delegated QR login succeeded for $verifiedDid")
+                    DelegatedQrLoginOutcome.Authenticated(
+                        did = verifiedDid,
+                        appliedPartridgeHandoff = appliedHandoff,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    publishAuthFailed(generation, e.message ?: "Delegated QR login failed")
+                    throw e
+                } finally {
+                    clearInFlightIfOwned(generation)
+                }
+            }
+        }
+
+    private fun canonicalizeDiscoveryOrigin(
+        raw: String,
+        allowLoopback: Boolean,
+    ): String? {
+        val trimmed = raw.trim().trimEnd('/')
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+        if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null) return null
+        val isLoopback = host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host == "::1"
+        val schemeOk = scheme == "https" || (allowLoopback && scheme == "http" && isLoopback)
+        if (!schemeOk) return null
+        val portSuffix =
+            when {
+                uri.port <= 0 -> ""
+                scheme == "https" && uri.port == 443 -> ""
+                scheme == "http" && uri.port == 80 -> ""
+                else -> ":${uri.port}"
+            }
+        return "$scheme://$host$portSuffix"
+    }
+
+    private fun fetchUnauthenticatedWellKnownJson(url: String): String? {
+        val request =
+            Request
+                .Builder()
+                .url(url)
+                .get()
+                .header("Accept", "application/json")
+                .header("Cache-Control", "no-store")
+                .build()
+        return runCatching {
+            unauthenticatedDiscoveryHttp.newCall(request).execute().use { resp ->
+                if (resp.code == 200) resp.body?.string() else null
+            }
+        }.getOrNull()
+    }
+
     fun buildCircleAppViewAuthUrl(did: String): String {
         val canonical = MlsSdkManager.stripDidFragment(did)
         val encoded = java.net.URLEncoder.encode(canonical, "UTF-8")
@@ -1782,6 +2178,57 @@ private data class MlsGatewaySessionInfo(
     @SerialName("granted_scopes")
     val grantedScopes: List<String>? = null,
 )
+
+@Serializable
+private data class GatewayDeviceDelegationRequest(
+    val jkt: String,
+    val scope: String? = null,
+    @SerialName("client_id")
+    val clientId: String? = null,
+    @SerialName("device_label")
+    val deviceLabel: String? = null,
+)
+
+/**
+ * Discovery result from probing `.well-known/oauth-protected-resource` and
+ * `.well-known/oauth-authorization-server` via Petrel's metadata validators.
+ */
+data class DeviceDelegationDiscoveryResult(
+    val pdsOrigin: String,
+    val issuer: String?,
+    val authorizationServer: AuthorizationServerMetadata?,
+    val deviceDelegationEndpoint: String?,
+    val supportsDeviceDelegation: Boolean,
+) {
+    companion object {
+        fun unsupported(
+            pdsOrigin: String,
+            issuer: String? = null,
+        ): DeviceDelegationDiscoveryResult =
+            DeviceDelegationDiscoveryResult(
+                pdsOrigin = pdsOrigin,
+                issuer = issuer,
+                authorizationServer = null,
+                deviceDelegationEndpoint = null,
+                supportsDeviceDelegation = false,
+            )
+    }
+}
+
+/**
+ * Outcome of redeeming a P2 QR rendezvous handoff bundle on a New Device.
+ */
+sealed interface DelegatedQrLoginOutcome {
+    data class Authenticated(
+        val did: String,
+        val appliedPartridgeHandoff: Boolean,
+    ) : DelegatedQrLoginOutcome
+
+    data class RequiresStandardOAuthFallback(
+        val did: String,
+        val pendingAppHandoff: PartridgeAppHandoff?,
+    ) : DelegatedQrLoginOutcome
+}
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
