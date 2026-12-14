@@ -14,7 +14,7 @@ import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AndroidGatewaySessionStore
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
-import blue.catbird.data.auth.DelegatedQrLoginOutcome
+import blue.catbird.data.auth.QrPartridgeHandoffOutcome
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.feature.auth.LoginContent
@@ -27,8 +27,6 @@ import blue.catbird.feature.settings.DeviceManagementScreen
 import blue.catbird.feature.settings.DeviceManagementViewModel
 import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.navigation.Routes
-import blue.catbird.petrel.auth.oauth.DeviceDelegationResponse
-import blue.catbird.petrel.auth.oauth.OAuthDeviceDelegation
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.gatewayAttemptUpgradeRecovery
 import blue.catbird.petrel.client.gatewayStartScopeUpgrade
@@ -556,88 +554,22 @@ class PartridgeHardeningAndQrLoginTest {
     }
 
     // -------------------------------------------------------------------------
-    // 7. P2 `.well-known` AS Delegation Probe, Relay Client, QR Coordinator & Login UI
+    // 7. Hybrid-PQ QR Relay Client, Coordinator & Partridge Handoff UI
     // -------------------------------------------------------------------------
 
     @Test
-    fun `probeDeviceDelegationSupport detects delegating AS and cleanly falls back on non-delegating PDS`() =
-        runTest {
-            val repo =
-                AuthRepository(
-                    context = mockk<Context>(relaxed = true),
-                    atProtoClient = mockk<ATProtoClient>(relaxed = true),
-                    sessionManager = mockk<SessionManager>(relaxed = true),
-                    databaseProvider = mockk<DatabaseProvider>(relaxed = true),
-                    gatewaySessionStore = mockk<AndroidGatewaySessionStore>(relaxed = true),
-                    accountManager = mockk<AccountManager>(relaxed = true),
-                )
-
-            val delegatingFixtures =
-                mapOf(
-                    "https://swan.catbird.blue/.well-known/oauth-protected-resource" to
-                        """{"resource":"https://swan.catbird.blue","authorization_servers":["https://swan.catbird.blue"]}""",
-                    "https://swan.catbird.blue/.well-known/oauth-authorization-server" to
-                        """{
-                          "issuer":"https://swan.catbird.blue",
-                          "authorization_endpoint":"https://swan.catbird.blue/oauth/authorize",
-                          "token_endpoint":"https://swan.catbird.blue/oauth/token",
-                          "pushed_authorization_request_endpoint":"https://swan.catbird.blue/oauth/par",
-                          "atproto_device_delegation_endpoint":"https://swan.catbird.blue/oauth/device-delegation",
-                          "response_types_supported":["code"],
-                          "grant_types_supported":["authorization_code","refresh_token","${OAuthDeviceDelegation.GRANT_TYPE}"],
-                          "code_challenge_methods_supported":["S256"],
-                          "token_endpoint_auth_methods_supported":["none","private_key_jwt"],
-                          "token_endpoint_auth_signing_alg_values_supported":["ES256"],
-                          "scopes_supported":["atproto"],
-                          "dpop_signing_alg_values_supported":["ES256"],
-                          "authorization_response_iss_parameter_supported":true,
-                          "require_pushed_authorization_requests":true,
-                          "client_id_metadata_document_supported":true,
-                          "require_request_uri_registration":true,
-                          "protected_resources":["https://swan.catbird.blue"]
-                        }""",
-                )
-
-            val supported =
-                repo.probeDeviceDelegationSupport(
-                    pdsUrlOrDid = "https://swan.catbird.blue",
-                    fetchJson = { url -> delegatingFixtures[url] },
-                )
-            assertTrue(supported.supportsDeviceDelegation)
-            assertEquals("https://swan.catbird.blue/oauth/device-delegation", supported.deviceDelegationEndpoint)
-
-            val nonDelegatingFixtures =
-                mapOf(
-                    "https://bsky.social/.well-known/oauth-protected-resource" to
-                        """{"resource":"https://bsky.social","authorization_servers":["https://bsky.social"]}""",
-                    "https://bsky.social/.well-known/oauth-authorization-server" to
-                        """{
-                          "issuer":"https://bsky.social",
-                          "authorization_endpoint":"https://bsky.social/oauth/authorize",
-                          "token_endpoint":"https://bsky.social/oauth/token",
-                          "pushed_authorization_request_endpoint":"https://bsky.social/oauth/par",
-                          "response_types_supported":["code"],
-                          "grant_types_supported":["authorization_code","refresh_token"],
-                          "code_challenge_methods_supported":["S256"],
-                          "token_endpoint_auth_methods_supported":["none","private_key_jwt"],
-                          "token_endpoint_auth_signing_alg_values_supported":["ES256"],
-                          "scopes_supported":["atproto"],
-                          "dpop_signing_alg_values_supported":["ES256"],
-                          "authorization_response_iss_parameter_supported":true,
-                          "require_pushed_authorization_requests":true,
-                          "client_id_metadata_document_supported":true,
-                          "require_request_uri_registration":true,
-                          "protected_resources":["https://bsky.social"]
-                        }""",
-                )
-            val unsupported =
-                repo.probeDeviceDelegationSupport(
-                    pdsUrlOrDid = "https://bsky.social",
-                    fetchJson = { url -> nonDelegatingFixtures[url] },
-                )
-            assertFalse(unsupported.supportsDeviceDelegation)
-            assertNull(unsupported.deviceDelegationEndpoint)
-        }
+    fun `generateBindingNonceBase64Url produces unique 32-byte unpadded base64url nonces`() {
+        val nonceA = QrRendezvousCoordinator.generateBindingNonceBase64Url()
+        val nonceB = QrRendezvousCoordinator.generateBindingNonceBase64Url()
+        assertEquals(43, nonceA.length)
+        assertFalse(nonceA.contains('='))
+        val decoded =
+            java.util.Base64
+                .getUrlDecoder()
+                .decode(nonceA)
+        assertEquals(32, decoded.size)
+        assertTrue("Binding nonces must be random per session", nonceA != nonceB)
+    }
 
     @Test
     fun `OkHttpRendezvousRelayClient enforces zero auth headers, HTTPS, and ETag roundtrip`() =
@@ -764,14 +696,14 @@ class PartridgeHardeningAndQrLoginTest {
         }
 
     @Test
-    fun `QrRendezvousCoordinator enforces biometric and check-code gates and supports delegation plus OAuth fallback`() =
+    fun `QrRendezvousCoordinator enforces biometric and check-code gates and seals Partridge handoff without AS delegation`() =
         runTest {
             val relay = InMemoryRelayTransport()
             val sdkManager = mockk<MlsSdkManager>(relaxed = true)
             val authRepository = mockk<AuthRepository>(relaxed = true)
             val coordinator = QrRendezvousCoordinator(sdkManager, authRepository, relay)
 
-            val jkt = "0123456789abcdef0123456789abcdef0123456789a"
+            val bindingNonce = QrRendezvousCoordinator.generateBindingNonceBase64Url()
             val qrJson = """{"v":1,"r":"https://chat.catbird.blue/rendezvous/ch-1","k":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
             val created = relay.createChannel("https://chat.catbird.blue", byteArrayOf(11, 22))
             val actualQrJson = """{"v":1,"r":"${created.channelUrl}","k":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
@@ -782,7 +714,7 @@ class PartridgeHardeningAndQrLoginTest {
             val mockResponder = mockk<QrRendezvousResponderHandle>(relaxed = true)
             every { mockResponder.kemAcceptBytes() } returns byteArrayOf(33, 44)
             every { mockResponder.deviceLabel() } returns "Pixel 9 (Android)"
-            every { mockResponder.requestedJkt() } returns jkt
+            every { mockResponder.requestedJkt() } returns bindingNonce
             every { mockResponder.checkCode() } returns "47"
             every { mockResponder.sealConfirmedHandoff("47", any()) } returns byteArrayOf(55, 66)
             every { sdkManager.acceptQrRendezvousOffer(actualQrJson, any()) } returns mockResponder
@@ -793,7 +725,7 @@ class PartridgeHardeningAndQrLoginTest {
             assertEquals("47", session.expectedCheckCode)
             assertEquals("\"2\"", relay.currentEtag(created.channelUrl))
 
-            // 2. Biometric failure aborts and DELETES channel without requesting delegation or sealing secrets
+            // 2. Biometric failure aborts and DELETES channel without sealing secrets
             val bioFail =
                 coordinator.confirmResponderApproval(
                     session = session,
@@ -803,10 +735,9 @@ class PartridgeHardeningAndQrLoginTest {
             assertTrue(bioFail.isFailure)
             assertTrue(bioFail.exceptionOrNull() is SecurityException)
             assertTrue("Channel must be deleted on biometric abort", relay.isDeleted(created.channelUrl))
-            coVerify(exactly = 0) { authRepository.requestDeviceDelegationForQr(any(), any(), any(), any()) }
             verify(exactly = 0) { mockResponder.sealConfirmedHandoff(any(), any()) }
 
-            // 3. Check-code mismatch aborts and DELETES channel without requesting delegation or sealing secrets
+            // 3. Check-code mismatch aborts and DELETES channel without sealing secrets
             val ch2 = relay.createChannel("https://chat.catbird.blue", byteArrayOf(11, 22))
             val qr2 = """{"v":1,"r":"${ch2.channelUrl}","k":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
             every { sdkManager.parseQrRendezvous(qr2) } returns
@@ -821,62 +752,50 @@ class PartridgeHardeningAndQrLoginTest {
                 )
             assertTrue(mismatch.isFailure)
             assertTrue("Channel must be deleted on check-code mismatch", relay.isDeleted(ch2.channelUrl))
-            coVerify(exactly = 0) { authRepository.requestDeviceDelegationForQr(any(), any(), any(), any()) }
             verify(exactly = 0) { mockResponder.sealConfirmedHandoff(any(), any()) }
 
-            // 4. Biometric OK + matching check code + delegating AS -> seals & posts stage 3 with delegated code
+            // 4. Biometric OK + matching check code -> seals & posts stage 3 with delegatedAuthCode=null + Partridge handoff
             val ch3 = relay.createChannel("https://chat.catbird.blue", byteArrayOf(11, 22))
             val qr3 = """{"v":1,"r":"${ch3.channelUrl}","k":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
             every { sdkManager.parseQrRendezvous(qr3) } returns
                 QrRendezvousQrPayload(v = 1u, r = ch3.channelUrl, k = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
             every { sdkManager.acceptQrRendezvousOffer(qr3, any()) } returns mockResponder
             every { authRepository.currentAuthenticatedDidOrNull() } returns "did:plc:alice123"
-            coEvery { authRepository.requestDeviceDelegationForQr(jkt, "Pixel 9 (Android)", any(), any()) } returns
-                Result.success(
-                    DeviceDelegationResponse(
-                        code = "delegated-code-xyz",
-                        expires_in = 60,
-                        scope = AuthRepository.buildUpfrontOAuthScopeString(),
-                        jkt = jkt,
-                        issuer = "https://swan.catbird.blue",
-                        token_endpoint = "https://swan.catbird.blue/oauth/token",
-                    ),
+            val sampleHandoff =
+                PartridgeAppHandoff(
+                    partridgeEpochRoot = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                    siblingApproveSig = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                    siblingLeafCertJson = """{"deviceId":"new-dev-1"}""",
                 )
             val session3 = coordinator.prepareResponderApproval(qr3).getOrThrow()
-            val delegatedOutcome =
-                coordinator.confirmResponderApproval(
-                    session = session3,
-                    enteredCheckCode = "47",
-                    biometricVerified = true,
-                ).getOrThrow()
-            assertTrue(delegatedOutcome.delegatedOAuth)
-            assertEquals("did:plc:alice123", delegatedOutcome.targetDid)
+            val approvedOutcome =
+                coordinator
+                    .confirmResponderApproval(
+                        session = session3,
+                        enteredCheckCode = "47",
+                        biometricVerified = true,
+                        appHandoffProvider = { sampleHandoff },
+                    ).getOrThrow()
+            assertTrue(approvedOutcome.includedPartridgeHandoff)
+            assertEquals("did:plc:alice123", approvedOutcome.targetDid)
             assertEquals("\"3\"", relay.currentEtag(ch3.channelUrl))
-            verify(exactly = 1) { mockResponder.sealConfirmedHandoff("47", match { it.delegatedAuthCode == "delegated-code-xyz" }) }
-
-            // 5. Non-delegating PDS fallback (requestDeviceDelegationForQr returns null) -> seals bundle cleanly with null code
-            val ch4 = relay.createChannel("https://chat.catbird.blue", byteArrayOf(11, 22))
-            val qr4 = """{"v":1,"r":"${ch4.channelUrl}","k":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
-            every { sdkManager.parseQrRendezvous(qr4) } returns
-                QrRendezvousQrPayload(v = 1u, r = ch4.channelUrl, k = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-            every { sdkManager.acceptQrRendezvousOffer(qr4, any()) } returns mockResponder
-            coEvery { authRepository.requestDeviceDelegationForQr(jkt, "Pixel 9 (Android)", any(), any()) } returns
-                Result.success(null)
-            val session4 = coordinator.prepareResponderApproval(qr4).getOrThrow()
-            val fallbackOutcome =
-                coordinator.confirmResponderApproval(
-                    session = session4,
-                    enteredCheckCode = "47",
-                    biometricVerified = true,
-                ).getOrThrow()
-            assertFalse(fallbackOutcome.delegatedOAuth)
-            assertEquals("\"3\"", relay.currentEtag(ch4.channelUrl))
-            verify(exactly = 1) { mockResponder.sealConfirmedHandoff("47", match { it.delegatedAuthCode == null && it.did == "did:plc:alice123" }) }
+            verify(exactly = 1) {
+                mockResponder.sealConfirmedHandoff(
+                    "47",
+                    match {
+                        it.delegatedAuthCode == null &&
+                            it.issuer == null &&
+                            it.tokenEndpoint == null &&
+                            it.did == "did:plc:alice123" &&
+                            it.appHandoff == sampleHandoff
+                    },
+                )
+            }
 
             // Silence unused local warning for sample qrJson
             assertTrue(qrJson.contains("\"v\":1"))
 
-            // 6. AuthRepository.completeDelegatedQrLogin falls back cleanly when AS did not delegate
+            // 5. AuthRepository.stageQrPartridgeHandoff caches handoff and routes cleanly to standard OAuth when signed out
             val realAuthRepo =
                 AuthRepository(
                     context = mockk<Context>(relaxed = true),
@@ -886,7 +805,7 @@ class PartridgeHardeningAndQrLoginTest {
                     gatewaySessionStore = mockk<AndroidGatewaySessionStore>(relaxed = true),
                     accountManager = mockk<AccountManager>(relaxed = true),
                 )
-            val fallbackBundle =
+            val handoffBundle =
                 RendezvousHandoffBundle(
                     v = 1u,
                     did = "did:plc:alice123",
@@ -894,22 +813,16 @@ class PartridgeHardeningAndQrLoginTest {
                     tokenEndpoint = null,
                     delegatedAuthCode = null,
                     scope = null,
-                    appHandoff =
-                        PartridgeAppHandoff(
-                            partridgeEpochRoot = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-                            siblingApproveSig = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
-                            siblingLeafCertJson = """{"deviceId":"new-dev-1"}""",
-                        ),
+                    appHandoff = sampleHandoff,
                 )
-            val ephKey = blue.catbird.petrel.auth.oauth.EphemeralDpopKey.generate()
-            val loginOutcome = realAuthRepo.completeDelegatedQrLogin(fallbackBundle, ephKey).getOrThrow()
+            val handoffOutcome = realAuthRepo.stageQrPartridgeHandoff(handoffBundle).getOrThrow()
             assertTrue(
-                "Expected RequiresStandardOAuthFallback when delegatedAuthCode is absent",
-                loginOutcome is DelegatedQrLoginOutcome.RequiresStandardOAuthFallback,
+                "Expected RequiresStandardOAuth when signed out",
+                handoffOutcome is QrPartridgeHandoffOutcome.RequiresStandardOAuth,
             )
-            val fallbackData = loginOutcome as DelegatedQrLoginOutcome.RequiresStandardOAuthFallback
-            assertEquals("did:plc:alice123", fallbackData.did)
-            assertEquals("""{"deviceId":"new-dev-1"}""", fallbackData.pendingAppHandoff?.siblingLeafCertJson)
+            val staged = handoffOutcome as QrPartridgeHandoffOutcome.RequiresStandardOAuth
+            assertEquals("did:plc:alice123", staged.did)
+            assertEquals("""{"deviceId":"new-dev-1"}""", staged.pendingAppHandoff?.siblingLeafCertJson)
         }
 
     @Test
