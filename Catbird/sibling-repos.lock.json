@@ -23,28 +23,28 @@
       "canonicalPath": "../PetrelCatbird",
       "gradleSubprojectPath": "kotlin",
       "gradleProperty": "petrelCatbirdKotlinDir",
-      "revision": "51143a7354ce59a831a36bddab5e0fc56e2bcb23",
+      "revision": "619743d72809d85a1a95cb99f984430582d9da20",
       "requiredFor": ["compile", "jvm-tests", "native-tests", "release"]
     },
     "catbird-mls": {
       "repository": "joshlacal/catbird-mls",
       "url": "https://github.com/joshlacal/catbird-mls.git",
       "canonicalPath": "../catbird-mls",
-      "revision": "17f7f9f56e8060113ee6da42c4fb78447cacc24c",
+      "revision": "5818029b9b5620ff3b82c16460df7cc51efeb697",
       "requiredFor": ["native-tests", "mlsffi-regen"]
     },
     "catbird-atproto": {
       "repository": "joshlacal/catbird-atproto",
       "url": "https://github.com/joshlacal/catbird-atproto.git",
       "canonicalPath": "../catbird-atproto",
-      "revision": "e39b06bdb7f8cb139dd7ebf9c47de6049d1c11df",
+      "revision": "87b4f8b05461f13836b06b796ffc4b42971e6a71",
       "requiredFor": ["native-tests", "mlsffi-regen"]
     },
     "labyrinth": {
       "repository": "joshlacal/labyrinth",
       "url": "https://github.com/joshlacal/labyrinth.git",
       "canonicalPath": "../labyrinth",
-      "revision": "d9ca13123b900bf6e380d879424dc4bf05b14b40",
+      "revision": "0fd437c1df0bb192fe28ef1198518a0942d26c2a",
       "requiredFor": ["native-tests", "mlsffi-regen"]
     },
     "brand-tokens": {
