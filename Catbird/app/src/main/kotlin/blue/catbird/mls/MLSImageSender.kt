@@ -18,7 +18,7 @@ import javax.inject.Singleton
 /**
  * Encrypts and uploads image attachments into the conversation ATProto Space via
  * `CatbirdMlsClient.uploadConversationAttachment` (`com.atproto.space.uploadBlob` +
- * `blue.catbird.labyrinth.attachmentManifest`), embedding the canonical Space locator
+ * `blue.catbird.partridge.attachmentManifest`), embedding the canonical Space locator
  * `"{spaceURI}|{repoDID}|{cid}"` (`FC-07`; mls-ds `uploadBlob` is retired).
  */
 @Singleton

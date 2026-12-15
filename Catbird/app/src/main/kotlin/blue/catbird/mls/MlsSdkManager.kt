@@ -47,6 +47,8 @@ enum class OwnDeviceLifecycleState {
     ACTIVE,
     DORMANT,
     PENDING_APPROVAL,
+    PDS_ONLY,
+    WITNESS_ANOMALY,
     REVOKED,
     UNKNOWN,
 }
@@ -59,10 +61,40 @@ data class OwnDeviceSummary(
     val lastActiveAt: String?,
     val dormantAt: String?,
     val isCurrentDevice: Boolean,
+    val unrecognized: Boolean = false,
 ) {
     val canRevoke: Boolean
         get() = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED && status != OwnDeviceLifecycleState.UNKNOWN
+
+    val requiresSecurityAttention: Boolean
+        get() =
+            !isCurrentDevice &&
+                (
+                    unrecognized ||
+                        status == OwnDeviceLifecycleState.PDS_ONLY ||
+                        status == OwnDeviceLifecycleState.PENDING_APPROVAL ||
+                        status == OwnDeviceLifecycleState.WITNESS_ANOMALY
+                )
 }
+
+data class OwnDeviceSecurityAlert(
+    val deviceId: String,
+    val status: OwnDeviceLifecycleState,
+    val deviceName: String? = null,
+    val unrecognized: Boolean = true,
+    val isWitnessAnomaly: Boolean = false,
+    val detectedAtMs: Long = System.currentTimeMillis(),
+)
+
+data class ConversationSecurityNotice(
+    val id: String,
+    val conversationId: String,
+    val systemMessageType: String,
+    val text: String,
+    val peerDid: String? = null,
+    val deviceId: String? = null,
+    val timestampMs: Long = System.currentTimeMillis(),
+)
 
 data class MlsSessionEvidence(
     val accountPdsEndpoint: String?,
@@ -263,6 +295,23 @@ class MlsSdkManager private constructor(
     private val _inviteLinkChangesFlow = MutableStateFlow(0L)
     val inviteLinkChangesFlow: StateFlow<Long> = _inviteLinkChangesFlow.asStateFlow()
 
+    private val _ownDeviceInventoryFlow = MutableStateFlow<List<OwnDeviceSummary>>(emptyList())
+    val ownDeviceInventoryFlow: StateFlow<List<OwnDeviceSummary>> = _ownDeviceInventoryFlow.asStateFlow()
+
+    private val _ownDeviceSecurityAlertsFlow = MutableStateFlow<List<OwnDeviceSecurityAlert>>(emptyList())
+    val ownDeviceSecurityAlertsFlow: StateFlow<List<OwnDeviceSecurityAlert>> = _ownDeviceSecurityAlertsFlow.asStateFlow()
+
+    private val _conversationSecurityNoticesFlow =
+        MutableStateFlow<Map<String, List<ConversationSecurityNotice>>>(emptyMap())
+    val conversationSecurityNoticesFlow: StateFlow<Map<String, List<ConversationSecurityNotice>>> =
+        _conversationSecurityNoticesFlow.asStateFlow()
+
+    private val _peerRepinAlertsFlow = MutableStateFlow<Set<String>>(emptySet())
+    val peerRepinAlertsFlow: StateFlow<Set<String>> = _peerRepinAlertsFlow.asStateFlow()
+
+    private val _witnessAnomalyFlow = MutableStateFlow<String?>(null)
+    val witnessAnomalyFlow: StateFlow<String?> = _witnessAnomalyFlow.asStateFlow()
+
     internal val changeObserver =
         object : PlatformChangeObserver {
             override fun onChange(event: PlatformChangeEvent) {
@@ -287,20 +336,33 @@ class MlsSdkManager private constructor(
                         refreshGroupMetadata(event.conversationId)
                     }
 
-                    is PlatformChangeEvent.InviteLinksUpdated -> {
+                    is PlatformChangeEvent.InviteLinksUpdated,
+                    is PlatformChangeEvent.JoinRequestsUpdated,
+                    -> {
+                        val convoId =
+                            when (event) {
+                                is PlatformChangeEvent.InviteLinksUpdated -> event.conversationId
+                                is PlatformChangeEvent.JoinRequestsUpdated -> event.conversationId
+                                else -> ""
+                            }
                         _inviteLinkChangesFlow.update { it + 1 }
                         refreshConversations()
-                        getMembersSnapshot(event.conversationId)
+                        getMembersSnapshot(convoId)
                     }
 
-                    is PlatformChangeEvent.JoinRequestsUpdated -> {
-                        _inviteLinkChangesFlow.update { it + 1 }
-                        refreshConversations()
-                        getMembersSnapshot(event.conversationId)
-                    }
+                    is PlatformChangeEvent.LabyrinthStatusChanged -> refreshLabyrinthStatus()
 
-                    is PlatformChangeEvent.LabyrinthStatusChanged ->
-                        refreshLabyrinthStatus()
+                    is PlatformChangeEvent.UnrecognizedOwnDeviceDetected ->
+                        handleUnrecognizedOwnDeviceDetected(event)
+
+                    is PlatformChangeEvent.UnexpectedOwnLeafAdded ->
+                        handleUnexpectedOwnLeafAdded(event)
+
+                    is PlatformChangeEvent.PeerDeviceAdded ->
+                        handlePeerDeviceAdded(event)
+
+                    is PlatformChangeEvent.PeerIdentityKeyChanged ->
+                        handlePeerIdentityKeyChanged(event)
 
                     is PlatformChangeEvent.SpacesEligibilityChanged,
                     is PlatformChangeEvent.Backgrounded,
@@ -308,6 +370,147 @@ class MlsSdkManager private constructor(
                 }
             }
         }
+
+    private fun handleUnrecognizedOwnDeviceDetected(event: PlatformChangeEvent.UnrecognizedOwnDeviceDetected) {
+        val parsedStatus = parseLifecycleStatus(event.status)
+        val isWitness =
+            parsedStatus == OwnDeviceLifecycleState.WITNESS_ANOMALY ||
+                event.status.contains("witness", ignoreCase = true)
+        recordOwnDeviceSecurityAlert(
+            OwnDeviceSecurityAlert(
+                deviceId = event.deviceId,
+                status = if (isWitness) OwnDeviceLifecycleState.WITNESS_ANOMALY else parsedStatus,
+                unrecognized = true,
+                isWitnessAnomaly = isWitness,
+            ),
+        )
+        if (isWitness) {
+            _witnessAnomalyFlow.value =
+                "Transparency witness detected a device directory discrepancy " +
+                "(${event.deviceId.takeLast(6)}). Review your devices."
+        }
+    }
+
+    private fun handleUnexpectedOwnLeafAdded(event: PlatformChangeEvent.UnexpectedOwnLeafAdded) {
+        recordOwnDeviceSecurityAlert(
+            OwnDeviceSecurityAlert(
+                deviceId = event.deviceId,
+                status = OwnDeviceLifecycleState.PDS_ONLY,
+                unrecognized = true,
+            ),
+        )
+        appendConversationSecurityNotice(
+            ConversationSecurityNotice(
+                id = "sec-own-leaf-${event.conversationId}-${event.deviceId}",
+                conversationId = event.conversationId,
+                systemMessageType = MLS_SECURITY_UNEXPECTED_OWN_LEAF,
+                text = formatUnexpectedOwnLeafNotice(event.deviceId),
+                deviceId = event.deviceId,
+            ),
+        )
+    }
+
+    private fun handlePeerDeviceAdded(event: PlatformChangeEvent.PeerDeviceAdded) {
+        val canonicalPeer = stripDidFragment(event.peerDid)
+        val memberName =
+            getMemberSnapshot(event.conversationId, canonicalPeer)?.let {
+                it.displayName ?: it.handle
+            } ?: canonicalPeer.takeLast(12)
+        appendConversationSecurityNotice(
+            ConversationSecurityNotice(
+                id = "sec-peer-dev-${event.conversationId}-$canonicalPeer-${event.deviceId}",
+                conversationId = event.conversationId,
+                systemMessageType = MLS_SECURITY_PEER_DEVICE_ADDED,
+                text = formatPeerDeviceAddedNotice(memberName, event.deviceId),
+                peerDid = canonicalPeer,
+                deviceId = event.deviceId,
+            ),
+        )
+    }
+
+    private fun handlePeerIdentityKeyChanged(event: PlatformChangeEvent.PeerIdentityKeyChanged) {
+        val canonicalPeer = stripDidFragment(event.peerDid)
+        if (canonicalPeer.isEmpty()) return
+        _peerRepinAlertsFlow.update { it + canonicalPeer.lowercase() }
+        val matchingConvos =
+            _membersByConvoFlow.value
+                .filterValues { members ->
+                    members.any { canonicalDidEquals(it.did, canonicalPeer) }
+                }.keys
+        for (convoId in matchingConvos) {
+            val memberName =
+                getMemberSnapshot(convoId, canonicalPeer)?.let {
+                    it.displayName ?: it.handle
+                } ?: canonicalPeer.takeLast(12)
+            appendConversationSecurityNotice(
+                ConversationSecurityNotice(
+                    id = "sec-peer-key-$convoId-$canonicalPeer",
+                    conversationId = convoId,
+                    systemMessageType = MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED,
+                    text = formatPeerIdentityKeyChangedNotice(memberName),
+                    peerDid = canonicalPeer,
+                ),
+            )
+        }
+    }
+
+    internal fun dispatchChangeEventForTesting(event: PlatformChangeEvent) {
+        changeObserver.onChange(event)
+    }
+
+    fun recordDeviceAddedPushAlert(deviceId: String) {
+        val cleaned = deviceId.trim()
+        if (cleaned.isEmpty()) return
+        recordOwnDeviceSecurityAlert(
+            OwnDeviceSecurityAlert(
+                deviceId = cleaned,
+                status = OwnDeviceLifecycleState.PENDING_APPROVAL,
+                unrecognized = true,
+            ),
+        )
+    }
+
+    private fun parseLifecycleStatus(raw: String): OwnDeviceLifecycleState =
+        when (raw.trim().lowercase()) {
+            "active" -> OwnDeviceLifecycleState.ACTIVE
+            "dormant" -> OwnDeviceLifecycleState.DORMANT
+            "pending_approval", "pending" -> OwnDeviceLifecycleState.PENDING_APPROVAL
+            "pds_only" -> OwnDeviceLifecycleState.PDS_ONLY
+            "witness_only", "witness_anomaly" -> OwnDeviceLifecycleState.WITNESS_ANOMALY
+            "revoked" -> OwnDeviceLifecycleState.REVOKED
+            else -> OwnDeviceLifecycleState.UNKNOWN
+        }
+
+    private fun recordOwnDeviceSecurityAlert(alert: OwnDeviceSecurityAlert) {
+        val normalizedId = alert.deviceId.trim().lowercase()
+        if (normalizedId.isEmpty()) return
+        _ownDeviceSecurityAlertsFlow.update { existing ->
+            val filtered = existing.filterNot { it.deviceId.trim().lowercase() == normalizedId }
+            filtered + alert
+        }
+    }
+
+    private fun appendConversationSecurityNotice(notice: ConversationSecurityNotice) {
+        _conversationSecurityNoticesFlow.update { current ->
+            val existing = current[notice.conversationId].orEmpty()
+            if (existing.any { it.id == notice.id }) {
+                current
+            } else {
+                current + (notice.conversationId to (existing + notice))
+            }
+        }
+    }
+
+    fun observeConversationSecurityNotices(conversationId: String): Flow<List<ConversationSecurityNotice>> =
+        conversationSecurityNoticesFlow.map { it[conversationId].orEmpty() }
+
+    fun observeOwnDeviceSecurityAlerts(): Flow<List<OwnDeviceSecurityAlert>> = ownDeviceSecurityAlertsFlow
+
+    fun observeWitnessAnomaly(): Flow<String?> = witnessAnomalyFlow
+
+    fun observeOwnDeviceInventory(): Flow<List<OwnDeviceSummary>> = ownDeviceInventoryFlow
+
+    fun observePeerRepinAlerts(): Flow<Set<String>> = peerRepinAlertsFlow
 
     fun isMlsChatEnabled(): Boolean = mlsOptInReader()
 
@@ -682,6 +885,11 @@ class MlsSdkManager private constructor(
         activeTransport = null
         _labyrinthStatusFlow.value = signedOutBackupStatus()
         _pendingRecoveryNoticeFlow.value = null
+        _ownDeviceInventoryFlow.value = emptyList()
+        _ownDeviceSecurityAlertsFlow.value = emptyList()
+        _conversationSecurityNoticesFlow.value = emptyMap()
+        _peerRepinAlertsFlow.value = emptySet()
+        _witnessAnomalyFlow.value = null
         _conversationsFlow.value = emptyList()
         _requestsFlow.value = emptyList()
         messageReads.clear()
@@ -1890,6 +2098,7 @@ class MlsSdkManager private constructor(
         credentialId: ByteArray,
         prfOutput32: ByteArray,
         accountDid: String,
+        rpId: String? = LabyrinthPasskeyManager.RP_ID,
     ): LabyrinthBackupStatus {
         require(credentialId.isNotEmpty()) { "Passkey credential ID must not be empty" }
         require(prfOutput32.size == 32) { "Passkey PRF secret must be 32 bytes" }
@@ -1897,13 +2106,18 @@ class MlsSdkManager private constructor(
             checkNotNull(recoverySession()?.takeIf { canonicalDidEquals(it.did, accountDid) }) {
                 "The active account changed during passkey registration."
             }
-        val status = session.client.registerPasskeyPrf(credentialId, prfOutput32)
+        val status = session.client.registerPasskeyPrfWithRpId(credentialId, prfOutput32, rpId)
         synchronized(clientLock) {
             check(isCurrent(session)) { "The active account changed during passkey registration." }
             _labyrinthStatusFlow.value = status
         }
         scheduleBackgroundOutboxDrain()
         return status
+    }
+
+    fun listPasskeyBundlesForRpId(rpId: String = LabyrinthPasskeyManager.RP_ID): List<PasskeyBundleView> {
+        val client = clientOrNull() ?: return emptyList()
+        return filterPasskeyBundlesForRpId(client.listPasskeyBundlesForRpId(rpId), rpId)
     }
 
     fun restoreWithPasskeyPrf(
@@ -1989,11 +2203,36 @@ class MlsSdkManager private constructor(
                     isCurrentDevice = true,
                 )
         }
-        return byId.values.sortedWith(
-            compareByDescending<OwnDeviceSummary> { it.isCurrentDevice }
-                .thenBy { it.status == OwnDeviceLifecycleState.REVOKED }
-                .thenBy { it.deviceId },
-        )
+        val sorted =
+            byId.values.sortedWith(
+                compareByDescending<OwnDeviceSummary> { it.isCurrentDevice }
+                    .thenByDescending { it.requiresSecurityAttention }
+                    .thenBy { it.status == OwnDeviceLifecycleState.REVOKED }
+                    .thenBy { it.deviceId },
+            )
+        if (did == currentDidOrNull()) {
+            _ownDeviceInventoryFlow.value = sorted
+            val flaggedAlerts =
+                sorted
+                    .filter { it.requiresSecurityAttention }
+                    .map { summary ->
+                        OwnDeviceSecurityAlert(
+                            deviceId = summary.deviceId,
+                            status = summary.status,
+                            deviceName = summary.deviceName,
+                            unrecognized = summary.unrecognized,
+                            isWitnessAnomaly = summary.status == OwnDeviceLifecycleState.WITNESS_ANOMALY,
+                        )
+                    }
+            _ownDeviceSecurityAlertsFlow.value = flaggedAlerts
+            _witnessAnomalyFlow.value =
+                if (sorted.any { it.status == OwnDeviceLifecycleState.WITNESS_ANOMALY }) {
+                    "Transparency witness detected a device missing from your account directory. Review your devices."
+                } else {
+                    null
+                }
+        }
+        return sorted
     }
 
     fun initiateOtcPairing(): OtcPairingOffer {
@@ -2020,6 +2259,36 @@ class MlsSdkManager private constructor(
         return client.startOtcPairing(sixDigitCode.trim())
     }
 
+    fun startOtcPairingWithGeneratedCode(): OtcInitiatedPairing {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before starting QR/OTC pairing")
+        return client.startOtcPairingWithGeneratedCode()
+    }
+
+    fun pollOtcPairing(sixDigitCode: String): OtcPairingPollOutcome {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before polling OTC pairing")
+        val outcome = client.pollOtcPairing(sixDigitCode.trim())
+        if (outcome is OtcPairingPollOutcome.Completed) {
+            refreshLabyrinthStatus()
+            refreshStateFromSdk(conversationId = null)
+            scheduleBackgroundOutboxDrain()
+        }
+        return outcome
+    }
+
+    fun listPendingOtcSessions(): List<PendingOtcSessionInfo> {
+        val client = clientOrNull() ?: return emptyList()
+        return client.listPendingOtcSessions()
+    }
+
+    fun cancelOtcPairing() {
+        val client = clientOrNull() ?: return
+        client.cancelOtcPairing()
+    }
+
     fun respondOtcPairing(
         sessionIdHex: String,
         sixDigitCode: String? = null,
@@ -2032,6 +2301,90 @@ class MlsSdkManager private constructor(
         refreshStateFromSdk(conversationId = null)
         scheduleBackgroundOutboxDrain()
     }
+
+    fun proposePeerRepin(peerDid: String): PeerRepinProposalInfo {
+        val normalized = stripDidFragment(peerDid)
+        require(normalized.isNotEmpty()) { "Peer DID must not be empty" }
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before proposing a peer repin")
+        return client.proposePeerRepin(normalized)
+    }
+
+    fun repinPeer(
+        peerDid: String,
+        confirmedHead: ByteArray,
+    ) {
+        val normalized = stripDidFragment(peerDid)
+        require(normalized.isNotEmpty()) { "Peer DID must not be empty" }
+        require(confirmedHead.isNotEmpty()) { "Confirmed head must not be empty" }
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before repinning a peer")
+        client.repinPeer(normalized, confirmedHead)
+        _peerRepinAlertsFlow.update { current ->
+            current.filterNot { canonicalDidEquals(it, normalized) }.toSet()
+        }
+    }
+
+    fun repinPeerHex(
+        peerDid: String,
+        confirmedHeadHex: String,
+    ) {
+        val cleanHex = confirmedHeadHex.trim().lowercase()
+        require(cleanHex.isNotEmpty() && cleanHex.length % 2 == 0 && cleanHex.all { it in '0'..'9' || it in 'a'..'f' }) {
+            "Confirmed head hex must be valid even-length hex"
+        }
+        val bytes =
+            ByteArray(cleanHex.length / 2) { idx ->
+                cleanHex.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
+            }
+        repinPeer(peerDid, bytes)
+    }
+
+    fun setWitnessEndpoint(endpoint: String?) {
+        val client = clientOrNull() ?: return
+        client.setWitnessEndpoint(endpoint?.trim()?.takeIf { it.isNotEmpty() })
+    }
+
+    fun signSiblingLeafApproval(
+        targetDeviceId: String,
+        targetSignaturePublicKey: ByteArray,
+        targetAuthGeneration: Long,
+    ): String {
+        val normalized = targetDeviceId.trim()
+        require(normalized.isNotEmpty()) { "Target device ID must not be empty" }
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before signing sibling leaf approval")
+        return client.signSiblingLeafApproval(normalized, targetSignaturePublicKey, targetAuthGeneration)
+    }
+
+    fun issuedSiblingLeafApproval(targetDeviceId: String): String? {
+        val normalized = targetDeviceId.trim()
+        if (normalized.isEmpty()) return null
+        return clientOrNull()?.issuedSiblingLeafApproval(normalized)
+    }
+
+    fun storeOwnAdmissionProof(proofJson: String) {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("MLS client must be active before storing own admission proof")
+        client.storeOwnAdmissionProof(proofJson)
+    }
+
+    fun startQrRendezvousInitiator(
+        jktNew: String,
+        clientId: String? = blue.catbird.BuildConfig.CATBIRD_OAUTH_CLIENT_ID,
+        deviceLabel: String? = null,
+    ): QrRendezvousInitiatorHandle = QrRendezvousInitiatorHandle.start(jktNew, clientId, deviceLabel)
+
+    fun acceptQrRendezvousOffer(
+        qrJson: String,
+        offerBytes: ByteArray,
+    ): QrRendezvousResponderHandle = QrRendezvousResponderHandle.acceptOffer(qrJson, offerBytes)
+
+    fun parseQrRendezvous(qrJson: String): QrRendezvousQrPayload = parseQrRendezvousPayload(qrJson)
 
     fun isDevicePendingApproval(): Boolean = clientOrNull()?.isDevicePendingApproval() ?: false
 
@@ -2605,12 +2958,40 @@ class MlsSdkManager private constructor(
             listOf(
                 "atproto",
                 "blob:*/*",
-                "repo:blue.catbird.labyrinth.mailboxKeys",
+                "repo:blue.catbird.partridge.mailboxKeys",
                 "repo:blue.catbird.chat.device?action=create",
                 "repo:blue.catbird.chat.deviceRevocation?action=create",
-                "space:blue.catbird.labyrinth.mailbox?action=create&action=delete&action=read&action=update&collection=blue.catbird.labyrinth.attachmentManifest&collection=blue.catbird.labyrinth.circleOwnerState&collection=blue.catbird.labyrinth.device&collection=blue.catbird.labyrinth.epoch&collection=blue.catbird.labyrinth.epochMember&collection=blue.catbird.labyrinth.inviteLinkSecret&collection=blue.catbird.labyrinth.otcSession&collection=blue.catbird.labyrinth.ownerBatch&collection=blue.catbird.labyrinth.readState&collection=blue.catbird.labyrinth.virtualDevice&manage=create&manage=delete",
-                "space:blue.catbird.labyrinth.conversation?action=create&action=delete&action=read&action=update&authority=*&collection=blue.catbird.labyrinth.attachmentManifest&collection=blue.catbird.labyrinth.authorRedaction&collection=blue.catbird.labyrinth.batch&collection=blue.catbird.labyrinth.mek",
+                "space:blue.catbird.partridge.mailbox?action=create&action=delete&action=read&action=update" +
+                    "&collection=blue.catbird.partridge.attachmentManifest" +
+                    "&collection=blue.catbird.partridge.circleOwnerState" +
+                    "&collection=blue.catbird.partridge.device" +
+                    "&collection=blue.catbird.partridge.epoch" +
+                    "&collection=blue.catbird.partridge.epochMember" +
+                    "&collection=blue.catbird.partridge.inviteLinkSecret" +
+                    "&collection=blue.catbird.partridge.otcSession" +
+                    "&collection=blue.catbird.partridge.ownerBatch" +
+                    "&collection=blue.catbird.partridge.readState" +
+                    "&collection=blue.catbird.partridge.virtualDevice" +
+                    "&manage=create&manage=delete",
+                "space:blue.catbird.partridge.conversation?action=create&action=delete&action=read&action=update" +
+                    "&authority=*" +
+                    "&collection=blue.catbird.partridge.attachmentManifest" +
+                    "&collection=blue.catbird.partridge.authorRedaction" +
+                    "&collection=blue.catbird.partridge.batch" +
+                    "&collection=blue.catbird.partridge.mek",
             )
+
+        fun filterPasskeyBundlesForRpId(
+            bundles: List<PasskeyBundleView>,
+            rpId: String = LabyrinthPasskeyManager.RP_ID,
+        ): List<PasskeyBundleView> {
+            val expected = rpId.trim()
+            if (expected.isEmpty()) return emptyList()
+            return bundles.filter { bundle ->
+                val actual = bundle.rpId?.trim()
+                actual != null && actual.equals(expected, ignoreCase = true)
+            }
+        }
 
         fun forTesting(
             filesDir: File,
@@ -2862,15 +3243,26 @@ class MlsSdkManager private constructor(
                     val query = grant.substring(qIdx + 1)
                     if (grantedFamily != family || query.isEmpty()) return@any false
 
-                    val params = ArrayList<Pair<String, String>>()
-                    var authority: String? = null
-                    var skey: String? = null
+                    val decodedPairs = ArrayList<Pair<String, String>>()
                     for (pair in query.split('&')) {
                         val eqIdx = pair.indexOf('=')
                         if (eqIdx <= 0) return@any false
                         val key = pair.substring(0, eqIdx)
-                        val value = pair.substring(eqIdx + 1)
+                        val rawVal = pair.substring(eqIdx + 1)
+                        val value = decodeScopeQueryValue(rawVal) ?: return@any false
                         if (value.isEmpty()) return@any false
+                        decodedPairs.add(key to value)
+                    }
+                    if (decodedPairs.none { (key, _) -> key == "action" }) {
+                        for (action in SPACE_DEFAULT_ACTIONS) {
+                            decodedPairs.add("action" to action)
+                        }
+                    }
+
+                    val params = ArrayList<Pair<String, String>>()
+                    var authority: String? = null
+                    var skey: String? = null
+                    for ((key, value) in decodedPairs) {
                         when (key) {
                             "authority" -> {
                                 if (authority != null) return@any false
@@ -2911,7 +3303,7 @@ class MlsSdkManager private constructor(
                         }
                     if (!authorityMatches) return@any false
 
-                    val personal = family == "space:blue.catbird.labyrinth.mailbox"
+                    val personal = family == "space:blue.catbird.partridge.mailbox"
                     if (skey != null && skey != "*" && !(personal && skey == "self")) {
                         return@any false
                     }
@@ -3009,6 +3401,7 @@ class MlsSdkManager private constructor(
         }
 
         private val VALID_SPACE_RECORD_ACTIONS = setOf("read", "read_self", "create", "update", "delete")
+        private val SPACE_DEFAULT_ACTIONS = listOf("read", "create", "update", "delete")
         private val VALID_SPACE_MANAGE_ACTIONS = setOf("create", "update", "delete")
         private val ALL_REPO_RECORD_ACTIONS = setOf("create", "update", "delete")
         private val CREATE_ONLY_REPO_SCOPES =
@@ -3016,6 +3409,38 @@ class MlsSdkManager private constructor(
                 "repo:blue.catbird.chat.device?action=create",
                 "repo:blue.catbird.chat.deviceRevocation?action=create",
             )
+
+        private fun decodeScopeQueryValue(raw: String): String? {
+            val out = java.io.ByteArrayOutputStream(raw.length)
+            var valid = true
+            var i = 0
+            while (i < raw.length && valid) {
+                when (val ch = raw[i]) {
+                    '+' -> out.write(' '.code)
+                    '%' -> {
+                        val decodedByte = decodePercentEncodedByte(raw, i)
+                        if (decodedByte == null) {
+                            valid = false
+                        } else {
+                            out.write(decodedByte)
+                            i += 2
+                        }
+                    }
+                    else -> out.write(ch.toString().toByteArray(Charsets.UTF_8))
+                }
+                i += 1
+            }
+            return if (valid) runCatching { out.toString(Charsets.UTF_8.name()) }.getOrNull() else null
+        }
+
+        private fun decodePercentEncodedByte(
+            raw: String,
+            percentIndex: Int,
+        ): Int? {
+            val hi = raw.getOrNull(percentIndex + 1)?.let { Character.digit(it, 16) } ?: -1
+            val lo = raw.getOrNull(percentIndex + 2)?.let { Character.digit(it, 16) } ?: -1
+            return if (hi >= 0 && lo >= 0) (hi shl 4) or lo else null
+        }
 
         fun buildPushGatewaySigningPayload(
             gatewayDid: String,
@@ -3077,6 +3502,8 @@ class MlsSdkManager private constructor(
                 when (device.status) {
                     "revoked" -> OwnDeviceLifecycleState.REVOKED
                     "pending_approval" -> OwnDeviceLifecycleState.PENDING_APPROVAL
+                    "pds_only" -> OwnDeviceLifecycleState.PDS_ONLY
+                    "witness_only" -> OwnDeviceLifecycleState.WITNESS_ANOMALY
                     "active" ->
                         if (isDeviceDormant(device.dormantAt, device.lastActiveAt, nowMs)) {
                             OwnDeviceLifecycleState.DORMANT
@@ -3093,6 +3520,7 @@ class MlsSdkManager private constructor(
                 lastActiveAt = device.lastActiveAt,
                 dormantAt = device.dormantAt,
                 isCurrentDevice = device.isCurrentDevice,
+                unrecognized = device.unrecognized,
             )
         }
 

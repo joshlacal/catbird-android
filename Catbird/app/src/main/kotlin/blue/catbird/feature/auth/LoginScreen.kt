@@ -2,6 +2,8 @@ package blue.catbird.feature.auth
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,10 +21,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,7 +34,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,22 +56,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,6 +88,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.settings.PendingStarterPackContext
+import blue.catbird.mls.InitiatorQrState
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalCatbirdMaterials
@@ -83,6 +98,7 @@ import blue.catbird.ui.components.WordmarkVariant
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
+import blue.catbird.util.QrCodeGenerator
 
 @Composable
 fun LoginScreen(
@@ -119,6 +135,8 @@ fun LoginScreen(
     LoginContent(
         uiState = uiState,
         onSubmit = viewModel::login,
+        onStartQrLogin = viewModel::startQrLogin,
+        onCancelQrLogin = viewModel::cancelQrLogin,
         onSignUp = viewModel::signUp,
         onModeChange = viewModel::setMode,
         onSelectProvider = viewModel::selectProvider,
@@ -144,6 +162,8 @@ internal fun LoginContent(
     onCustomPdsUrlChange: (String) -> Unit = {},
     onOpenExternalUrl: (String) -> Unit = {},
     onCancel: (() -> Unit)? = null,
+    onStartQrLogin: () -> Unit = {},
+    onCancelQrLogin: () -> Unit = {},
     mascotSlot: (@Composable () -> Unit)? = null,
 ) {
     var handle by rememberSaveable { mutableStateOf("") }
@@ -163,6 +183,7 @@ internal fun LoginContent(
                             onHandleChange = { handle = it },
                             uiState = uiState,
                             onSubmit = onSubmit,
+                            onStartQrLogin = onStartQrLogin,
                             onSwitchToCreateAccount = { onModeChange(LoginMode.CREATE_ACCOUNT) },
                             onDismissLocalWipeNotice = onDismissLocalWipeNotice,
                             onDismissPendingStarterPack = onDismissPendingStarterPack,
@@ -215,6 +236,14 @@ internal fun LoginContent(
                 }
             }
         }
+    }
+
+    if (uiState.showQrLoginDialog) {
+        QrLoginDialog(
+            state = uiState.qrLoginState,
+            onRetry = onStartQrLogin,
+            onDismiss = onCancelQrLogin,
+        )
     }
 
     if (uiState.isAddingAccount && onCancel != null) {
@@ -288,6 +317,7 @@ private fun LoginForm(
     onHandleChange: (String) -> Unit,
     uiState: LoginUiState,
     onSubmit: (String) -> Unit,
+    onStartQrLogin: () -> Unit,
     onSwitchToCreateAccount: () -> Unit,
     onDismissLocalWipeNotice: () -> Unit,
     onDismissPendingStarterPack: () -> Unit,
@@ -367,6 +397,24 @@ private fun LoginForm(
                 }
             }
         }
+        OutlinedButton(
+            onClick = onStartQrLogin,
+            enabled = !uiState.isLoading,
+            shape = CatbirdCornerShapes.pill,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("login_with_qr_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Default.QrCode2,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Sign in with QR Code")
+        }
         if (!compact) {
             OutlinedButton(
                 onClick = onSwitchToCreateAccount,
@@ -378,6 +426,162 @@ private fun LoginForm(
             }
         }
     }
+}
+
+@Composable
+private fun QrLoginDialog(
+    state: InitiatorQrState,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("login_qr_dialog"),
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        icon = { Icon(Icons.Default.QrCode2, contentDescription = null) },
+        title = {
+            Text(
+                text =
+                    when (state) {
+                        is InitiatorQrState.ShowingCheckCode -> "Confirm Check Code"
+                        is InitiatorQrState.CompletingHandoff -> "Signing You In…"
+                        is InitiatorQrState.Failed -> "QR Sign-In Unavailable"
+                        else -> "Sign In with Another Device"
+                    },
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (state) {
+                    InitiatorQrState.Idle,
+                    InitiatorQrState.CreatingChannel,
+                    -> {
+                        CircularProgressIndicator()
+                        Text(
+                            text = "Preparing secure sign-in QR code…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    is InitiatorQrState.ShowingQr -> {
+                        val qrBitmap =
+                            remember(state.qrJson) {
+                                runCatching { QrCodeGenerator.generate(state.qrJson, sizePx = 560) }.getOrNull()
+                            }
+                        if (qrBitmap != null) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color.White)
+                                        .padding(12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    bitmap = qrBitmap.asImageBitmap(),
+                                    contentDescription = "Sign-in QR code",
+                                    filterQuality = FilterQuality.None,
+                                    modifier =
+                                        Modifier
+                                            .size(220.dp)
+                                            .testTag("login_qr_image"),
+                                )
+                            }
+                        }
+                        Text(
+                            text =
+                                "On a device already signed into Catbird, open Encrypted Devices & Backup " +
+                                    "→ Pair Device and scan this QR code.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    is InitiatorQrState.ShowingCheckCode -> {
+                        Text(
+                            text = "Enter this 2-digit check code on your trusted device and confirm with biometrics or screen lock:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = state.checkCode,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.displaySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier =
+                                    Modifier
+                                        .padding(horizontal = 28.dp, vertical = 14.dp)
+                                        .testTag("login_qr_check_code"),
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(
+                                text = "Waiting for approval…",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    InitiatorQrState.CompletingHandoff,
+                    is InitiatorQrState.HandoffComplete,
+                    is InitiatorQrState.ContinueWithStandardOAuth,
+                    -> {
+                        CircularProgressIndicator()
+                        Text(
+                            text = "Completing sign-in and linking encrypted chat…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    is InitiatorQrState.Failed -> {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (state is InitiatorQrState.Failed) {
+                Button(
+                    onClick = onRetry,
+                    shape = CatbirdCornerShapes.pill,
+                ) {
+                    Text("Try Again")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                shape = CatbirdCornerShapes.pill,
+                modifier = Modifier.testTag("login_qr_cancel_button"),
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

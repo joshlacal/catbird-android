@@ -227,13 +227,13 @@ internal class MlsProtocolTestTransport(
         query: Map<String, String>,
         request: PlatformHttpRequest,
     ): PlatformHttpResponse? = when (nsid) {
-        "blue.catbird.labyrinth.getMailboxKeysRecord" -> getMailboxKeysRecord(query)
-        "blue.catbird.labyrinth.publishEpochHead" -> publishEpochHead(callerAccount, request)
-        "blue.catbird.labyrinth.getEpochHead" -> getEpochHead(query)
-        "blue.catbird.labyrinth.getChatDeviceKeys",
-        "blue.catbird.labyrinth.getMemberDevices" -> getChatDeviceKeys(query)
-        "blue.catbird.labyrinth.deleteEpochChain",
-        "blue.catbird.labyrinth.deleteAccountData" -> ok(buildJsonObject {})
+        "blue.catbird.partridge.getMailboxKeysRecord" -> getMailboxKeysRecord(query)
+        "blue.catbird.partridge.publishEpochHead" -> publishEpochHead(callerAccount, request)
+        "blue.catbird.partridge.getEpochHead" -> getEpochHead(query)
+        "blue.catbird.partridge.getChatDeviceKeys",
+        "blue.catbird.partridge.getMemberDevices" -> getChatDeviceKeys(query)
+        "blue.catbird.partridge.deleteEpochChain",
+        "blue.catbird.partridge.deleteAccountData" -> ok(buildJsonObject {})
         else -> null
     }
 
@@ -839,7 +839,7 @@ internal class MlsProtocolTestTransport(
             val repo = query["repo"]?.takeIf { it.isNotBlank() } ?: callerAccount
             return ok(
                 buildJsonObject {
-                    put("uri", "at://$repo/space/blue.catbird.labyrinth.mailbox/self")
+                    put("uri", "at://$repo/space/blue.catbird.partridge.mailbox/self")
                     put("policy", buildJsonObject { put("\$type", "com.atproto.personalspace.policy") })
                 }
             )
@@ -857,7 +857,7 @@ internal class MlsProtocolTestTransport(
                 put(
                     "policy",
                     buildJsonObject {
-                        put("\$type", "blue.catbird.labyrinth.conversationPolicy")
+                        put("\$type", "blue.catbird.partridge.conversationPolicy")
                         put("authority", authority)
                     },
                 )
@@ -1710,7 +1710,7 @@ internal class MlsProtocolTestTransport(
     override fun disconnectRealtimeStream() = Unit
 
     private companion object {
-        const val MAILBOX_KEYS_COLLECTION = "blue.catbird.labyrinth.mailboxKeys"
+        const val MAILBOX_KEYS_COLLECTION = "blue.catbird.partridge.mailboxKeys"
         const val BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
         const val BASE32_LOWER = "abcdefghijklmnopqrstuvwxyz234567"
         val P256_ORDER = BigInteger(

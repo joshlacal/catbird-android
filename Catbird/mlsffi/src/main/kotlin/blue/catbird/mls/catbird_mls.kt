@@ -1317,6 +1317,46 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1442,6 +1482,8 @@ internal interface UniffiLib : Library {
     ): Byte
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_is_handle_closed(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_issued_sibling_leaf_approval(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_backup_unavailable_reason(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_labyrinth_recovery_presence(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1467,6 +1509,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_messages(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`beforeSeq`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_own_join_requests(`ptr`: Pointer,`includeResolved`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_passkey_bundles_for_rp_id(`ptr`: Pointer,`rpId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_pending_labyrinth_queue(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1508,6 +1552,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_register_passkey_prf(`ptr`: Pointer,`credentialId`: RustBuffer.ByValue,`prfOutput32`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_register_passkey_prf_with_rp_id(`ptr`: Pointer,`credentialId`: RustBuffer.ByValue,`prfOutput32`: RustBuffer.ByValue,`rpId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_group_member(`ptr`: Pointer,`actorRole`: RustBuffer.ByValue,`conversationId`: RustBuffer.ByValue,`targetDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_recovery_method(`ptr`: Pointer,`vdeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1544,18 +1590,24 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_set_history_backup_enabled(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_set_witness_endpoint(`ptr`: Pointer,`endpoint`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_setup_recovery_code(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_setup_recovery_code_with_receipt(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sign_out_and_wipe(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sign_sibling_leaf_approval(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,`targetSignaturePublicKey`: RustBuffer.ByValue,`targetAuthGeneration`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_start_fresh_labyrinth_backup(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_start_otc_pairing(`ptr`: Pointer,`sixDigitCode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_start_otc_pairing_with_generated_code(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_store_own_admission_proof(`ptr`: Pointer,`proofJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sync(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_sync_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1630,6 +1682,36 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_pushkeystore_load_cached_chat_dpop_token(`ptr`: Pointer,`accountDidHash`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_clone_qrrendezvousinitiatorhandle(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Pointer
+    fun uniffi_catbird_mls_fn_free_qrrendezvousinitiatorhandle(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_catbird_mls_fn_constructor_qrrendezvousinitiatorhandle_start(`jktNew`: RustBuffer.ByValue,`clientId`: RustBuffer.ByValue,`deviceLabel`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Pointer
+    fun uniffi_catbird_mls_fn_method_qrrendezvousinitiatorhandle_accept_kem_reply(`ptr`: Pointer,`kemAcceptBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_qrrendezvousinitiatorhandle_finish_handoff(`ptr`: Pointer,`handoffFrameBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_qrrendezvousinitiatorhandle_offer_bytes(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_qrrendezvousinitiatorhandle_qr_payload_json(`ptr`: Pointer,`channelUrl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_clone_qrrendezvousresponderhandle(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Pointer
+    fun uniffi_catbird_mls_fn_free_qrrendezvousresponderhandle(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_catbird_mls_fn_constructor_qrrendezvousresponderhandle_accept_offer(`qrJson`: RustBuffer.ByValue,`offerBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Pointer
+    fun uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_check_code(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_device_label(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_kem_accept_bytes(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_requested_jkt(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_seal_confirmed_handoff(`ptr`: Pointer,`enteredCheckCode`: RustBuffer.ByValue,`bundle`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_init_callback_vtable_credentialvalidator(`vtable`: UniffiVTableCallbackInterfaceCredentialValidator,
     ): Unit
     fun uniffi_catbird_mls_fn_init_callback_vtable_epochsecretstorage(`vtable`: UniffiVTableCallbackInterfaceEpochSecretStorage,
@@ -1667,6 +1749,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_func_get_ffi_build_info(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_func_parse_invite_link_url(`rawUrlOrFragment`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_func_parse_qr_rendezvous_payload(`qrJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_func_prepare_clean_chat_request(`auth`: RustBuffer.ByValue,`operation`: RustBuffer.ByValue,`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1816,6 +1900,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_func_parse_invite_link_url(
     ): Short
+    fun uniffi_catbird_mls_checksum_func_parse_qr_rendezvous_payload(
+    ): Short
     fun uniffi_catbird_mls_checksum_func_prepare_clean_chat_request(
     ): Short
     fun uniffi_catbird_mls_checksum_func_process_push_notification(
@@ -1914,6 +2000,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_handle_closed(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_issued_sibling_leaf_approval(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_backup_unavailable_reason(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_recovery_presence(
@@ -1939,6 +2027,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_messages(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_own_join_requests(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_passkey_bundles_for_rp_id(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_pending_labyrinth_queue(
     ): Short
@@ -1980,6 +2070,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_register_passkey_prf(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_register_passkey_prf_with_rp_id(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_recovery_method(
@@ -2016,17 +2108,23 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_history_backup_enabled(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_witness_endpoint(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_setup_recovery_code(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_setup_recovery_code_with_receipt(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_sign_out_and_wipe(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_sign_sibling_leaf_approval(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_start_fresh_labyrinth_backup(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_start_otc_pairing(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_start_otc_pairing_with_generated_code(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_store_own_admission_proof(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync(
     ): Short
@@ -2072,7 +2170,29 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_pushkeystore_load_cached_chat_dpop_token(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_qrrendezvousinitiatorhandle_accept_kem_reply(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_qrrendezvousinitiatorhandle_finish_handoff(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_qrrendezvousinitiatorhandle_offer_bytes(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_qrrendezvousinitiatorhandle_qr_payload_json(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_check_code(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_device_label(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_kem_accept_bytes(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_requested_jkt(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_seal_confirmed_handoff(
+    ): Short
     fun uniffi_catbird_mls_checksum_constructor_catbirdmlsclient_open(
+    ): Short
+    fun uniffi_catbird_mls_checksum_constructor_qrrendezvousinitiatorhandle_start(
+    ): Short
+    fun uniffi_catbird_mls_checksum_constructor_qrrendezvousresponderhandle_accept_offer(
     ): Short
     fun uniffi_catbird_mls_checksum_method_credentialvalidator_validate_credential(
     ): Short
@@ -2151,6 +2271,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_func_parse_invite_link_url() != 989.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_func_parse_qr_rendezvous_payload() != 39605.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_func_prepare_clean_chat_request() != 38872.toShort()) {
@@ -2300,6 +2423,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_is_handle_closed() != 20885.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_issued_sibling_leaf_approval() != 54261.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_labyrinth_backup_unavailable_reason() != 46433.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2337,6 +2463,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_own_join_requests() != 10208.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_passkey_bundles_for_rp_id() != 21387.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_pending_labyrinth_queue() != 20194.toShort()) {
@@ -2399,6 +2528,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_register_passkey_prf() != 59933.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_register_passkey_prf_with_rp_id() != 34098.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member() != 53894.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2453,6 +2585,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_history_backup_enabled() != 41785.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_witness_endpoint() != 26356.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_setup_recovery_code() != 11225.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2462,6 +2597,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_sign_out_and_wipe() != 8292.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_sign_sibling_leaf_approval() != 49554.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_start_fresh_labyrinth_backup() != 54686.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2469,6 +2607,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_start_otc_pairing_with_generated_code() != 19032.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_store_own_admission_proof() != 34332.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_sync() != 27939.toShort()) {
@@ -2537,7 +2678,40 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_pushkeystore_load_cached_chat_dpop_token() != 11225.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_qrrendezvousinitiatorhandle_accept_kem_reply() != 31276.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_qrrendezvousinitiatorhandle_finish_handoff() != 4642.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_qrrendezvousinitiatorhandle_offer_bytes() != 59756.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_qrrendezvousinitiatorhandle_qr_payload_json() != 60008.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_check_code() != 19652.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_device_label() != 58074.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_kem_accept_bytes() != 57635.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_requested_jkt() != 10811.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_qrrendezvousresponderhandle_seal_confirmed_handoff() != 8184.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_constructor_catbirdmlsclient_open() != 52762.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_constructor_qrrendezvousinitiatorhandle_start() != 32893.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_constructor_qrrendezvousresponderhandle_accept_offer() != 4992.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_credentialvalidator_validate_credential() != 26399.toShort()) {
@@ -3231,6 +3405,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `isHandleClosed`(): kotlin.Boolean
     
+    fun `issuedSiblingLeafApproval`(`targetDeviceId`: kotlin.String): kotlin.String?
+    
     fun `labyrinthBackupUnavailableReason`(): kotlin.String?
     
     fun `labyrinthRecoveryPresence`(): LabyrinthRecoveryPresence
@@ -3256,6 +3432,8 @@ public interface CatbirdMlsClientInterface {
     fun `listMessages`(`conversationId`: kotlin.String, `beforeSeq`: kotlin.Long?, `limit`: kotlin.UInt): List<MessageRow>
     
     fun `listOwnJoinRequests`(`includeResolved`: kotlin.Boolean): List<OwnJoinRequestInfo>
+    
+    fun `listPasskeyBundlesForRpId`(`rpId`: kotlin.String): List<PasskeyBundleView>
     
     fun `listPendingLabyrinthQueue`(`conversationId`: kotlin.String?, `limit`: kotlin.UInt): List<QueuedLabyrinthArchivePayload>
     
@@ -3297,6 +3475,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `registerPasskeyPrf`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray): LabyrinthBackupStatus
     
+    fun `registerPasskeyPrfWithRpId`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray, `rpId`: kotlin.String?): LabyrinthBackupStatus
+    
     fun `removeGroupMember`(`actorRole`: MemberRole, `conversationId`: kotlin.String, `targetDid`: kotlin.String)
     
     fun `removeRecoveryMethod`(`vdeviceId`: kotlin.ByteArray): LabyrinthRevocationOutcome
@@ -3333,17 +3513,23 @@ public interface CatbirdMlsClientInterface {
     
     fun `setHistoryBackupEnabled`(`conversationId`: kotlin.String, `enabled`: kotlin.Boolean): MessageRow
     
+    fun `setWitnessEndpoint`(`endpoint`: kotlin.String?)
+    
     fun `setupRecoveryCode`(): kotlin.String
     
     fun `setupRecoveryCodeWithReceipt`(): GeneratedRecoveryCode
     
     fun `signOutAndWipe`()
     
+    fun `signSiblingLeafApproval`(`targetDeviceId`: kotlin.String, `targetSignaturePublicKey`: kotlin.ByteArray, `targetAuthGeneration`: kotlin.Long): kotlin.String
+    
     fun `startFreshLabyrinthBackup`(): LabyrinthBackupStatus
     
     fun `startOtcPairing`(`sixDigitCode`: kotlin.String): OtcInitiatedSession
     
     fun `startOtcPairingWithGeneratedCode`(): OtcInitiatedPairing
+    
+    fun `storeOwnAdmissionProof`(`proofJson`: kotlin.String)
     
     fun `sync`(): kotlin.UInt
     
@@ -4024,6 +4210,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `issuedSiblingLeafApproval`(`targetDeviceId`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_issued_sibling_leaf_approval(
+        it, FfiConverterString.lower(`targetDeviceId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `labyrinthBackupUnavailableReason`(): kotlin.String? {
             return FfiConverterOptionalString.lift(
     callWithPointer {
@@ -4186,6 +4385,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_own_join_requests(
         it, FfiConverterBoolean.lower(`includeResolved`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `listPasskeyBundlesForRpId`(`rpId`: kotlin.String): List<PasskeyBundleView> {
+            return FfiConverterSequenceTypePasskeyBundleView.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_passkey_bundles_for_rp_id(
+        it, FfiConverterString.lower(`rpId`),_status)
 }
     }
     )
@@ -4452,6 +4664,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `registerPasskeyPrfWithRpId`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray, `rpId`: kotlin.String?): LabyrinthBackupStatus {
+            return FfiConverterTypeLabyrinthBackupStatus.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_register_passkey_prf_with_rp_id(
+        it, FfiConverterByteArray.lower(`credentialId`),FfiConverterByteArray.lower(`prfOutput32`),FfiConverterOptionalString.lower(`rpId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `removeGroupMember`(`actorRole`: MemberRole, `conversationId`: kotlin.String, `targetDid`: kotlin.String)
         = 
     callWithPointer {
@@ -4680,6 +4905,18 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsException::class)override fun `setWitnessEndpoint`(`endpoint`: kotlin.String?)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_set_witness_endpoint(
+        it, FfiConverterOptionalString.lower(`endpoint`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(MlsException::class)override fun `setupRecoveryCode`(): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
@@ -4715,6 +4952,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
 }
     }
     
+    
+
+    
+    @Throws(MlsException::class)override fun `signSiblingLeafApproval`(`targetDeviceId`: kotlin.String, `targetSignaturePublicKey`: kotlin.ByteArray, `targetAuthGeneration`: kotlin.Long): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_sign_sibling_leaf_approval(
+        it, FfiConverterString.lower(`targetDeviceId`),FfiConverterByteArray.lower(`targetSignaturePublicKey`),FfiConverterLong.lower(`targetAuthGeneration`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -4754,6 +5004,18 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     }
     )
     }
+    
+
+    
+    @Throws(MlsException::class)override fun `storeOwnAdmissionProof`(`proofJson`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_store_own_admission_proof(
+        it, FfiConverterString.lower(`proofJson`),_status)
+}
+    }
+    
     
 
     
@@ -6740,6 +7002,619 @@ public object FfiConverterTypePushKeystore: FfiConverter<PushKeystore, Pointer> 
     override fun allocationSize(value: PushKeystore) = 8UL
 
     override fun write(value: PushKeystore, buf: ByteBuffer) {
+        // The Rust code always expects pointers written as 8 bytes,
+        // and will fail to compile if they don't fit.
+        buf.putLong(Pointer.nativeValue(lower(value)))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// to the live Rust struct on the other side of the FFI.
+//
+// Each instance implements core operations for working with the Rust `Arc<T>` and the
+// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque pointer to the underlying Rust struct.
+//     Method calls need to read this pointer from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its pointer should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
+//      before it can pass the pointer over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * UniFFI handle for a New Device running P2 hybrid PQ (`ML-KEM-768 + X25519`) QR rendezvous.
+ */
+public interface QrRendezvousInitiatorHandleInterface {
+    
+    fun `acceptKemReply`(`kemAcceptBytes`: kotlin.ByteArray): kotlin.String
+    
+    fun `finishHandoff`(`handoffFrameBytes`: kotlin.ByteArray): RendezvousHandoffBundle
+    
+    fun `offerBytes`(): kotlin.ByteArray
+    
+    fun `qrPayloadJson`(`channelUrl`: kotlin.String): kotlin.String
+    
+    companion object
+}
+
+/**
+ * UniFFI handle for a New Device running P2 hybrid PQ (`ML-KEM-768 + X25519`) QR rendezvous.
+ */
+open class QrRendezvousInitiatorHandle: Disposable, AutoCloseable, QrRendezvousInitiatorHandleInterface {
+
+    constructor(pointer: Pointer) {
+        this.pointer = pointer
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    }
+
+    /**
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noPointer: NoPointer) {
+        this.pointer = null
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    }
+
+    protected val pointer: Pointer?
+    protected val cleanable: UniffiCleaner.Cleanable
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the pointer being freed concurrently.
+        try {
+            return block(this.uniffiClonePointer())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+        override fun run() {
+            pointer?.let { ptr ->
+                uniffiRustCall { status ->
+                    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_free_qrrendezvousinitiatorhandle(ptr, status)
+                }
+            }
+        }
+    }
+
+    fun uniffiClonePointer(): Pointer {
+        return uniffiRustCall() { status ->
+            UniffiLib.INSTANCE.uniffi_catbird_mls_fn_clone_qrrendezvousinitiatorhandle(pointer!!, status)
+        }
+    }
+
+    
+    @Throws(MlsException::class)override fun `acceptKemReply`(`kemAcceptBytes`: kotlin.ByteArray): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_qrrendezvousinitiatorhandle_accept_kem_reply(
+        it, FfiConverterByteArray.lower(`kemAcceptBytes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `finishHandoff`(`handoffFrameBytes`: kotlin.ByteArray): RendezvousHandoffBundle {
+            return FfiConverterTypeRendezvousHandoffBundle.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_qrrendezvousinitiatorhandle_finish_handoff(
+        it, FfiConverterByteArray.lower(`handoffFrameBytes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `offerBytes`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_qrrendezvousinitiatorhandle_offer_bytes(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `qrPayloadJson`(`channelUrl`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_qrrendezvousinitiatorhandle_qr_payload_json(
+        it, FfiConverterString.lower(`channelUrl`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+    companion object {
+        
+    @Throws(MlsException::class) fun `start`(`jktNew`: kotlin.String, `clientId`: kotlin.String?, `deviceLabel`: kotlin.String?): QrRendezvousInitiatorHandle {
+            return FfiConverterTypeQrRendezvousInitiatorHandle.lift(
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_constructor_qrrendezvousinitiatorhandle_start(
+        FfiConverterString.lower(`jktNew`),FfiConverterOptionalString.lower(`clientId`),FfiConverterOptionalString.lower(`deviceLabel`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQrRendezvousInitiatorHandle: FfiConverter<QrRendezvousInitiatorHandle, Pointer> {
+
+    override fun lower(value: QrRendezvousInitiatorHandle): Pointer {
+        return value.uniffiClonePointer()
+    }
+
+    override fun lift(value: Pointer): QrRendezvousInitiatorHandle {
+        return QrRendezvousInitiatorHandle(value)
+    }
+
+    override fun read(buf: ByteBuffer): QrRendezvousInitiatorHandle {
+        // The Rust code always writes pointers as 8 bytes, and will
+        // fail to compile if they don't fit.
+        return lift(Pointer(buf.getLong()))
+    }
+
+    override fun allocationSize(value: QrRendezvousInitiatorHandle) = 8UL
+
+    override fun write(value: QrRendezvousInitiatorHandle, buf: ByteBuffer) {
+        // The Rust code always expects pointers written as 8 bytes,
+        // and will fail to compile if they don't fit.
+        buf.putLong(Pointer.nativeValue(lower(value)))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// to the live Rust struct on the other side of the FFI.
+//
+// Each instance implements core operations for working with the Rust `Arc<T>` and the
+// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque pointer to the underlying Rust struct.
+//     Method calls need to read this pointer from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its pointer should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
+//      before it can pass the pointer over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * UniFFI handle for an Existing Device approving a New Device over P2 hybrid PQ QR rendezvous.
+ */
+public interface QrRendezvousResponderHandleInterface {
+    
+    fun `checkCode`(): kotlin.String
+    
+    fun `deviceLabel`(): kotlin.String?
+    
+    fun `kemAcceptBytes`(): kotlin.ByteArray
+    
+    fun `requestedJkt`(): kotlin.String
+    
+    fun `sealConfirmedHandoff`(`enteredCheckCode`: kotlin.String, `bundle`: RendezvousHandoffBundle): kotlin.ByteArray
+    
+    companion object
+}
+
+/**
+ * UniFFI handle for an Existing Device approving a New Device over P2 hybrid PQ QR rendezvous.
+ */
+open class QrRendezvousResponderHandle: Disposable, AutoCloseable, QrRendezvousResponderHandleInterface {
+
+    constructor(pointer: Pointer) {
+        this.pointer = pointer
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    }
+
+    /**
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noPointer: NoPointer) {
+        this.pointer = null
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    }
+
+    protected val pointer: Pointer?
+    protected val cleanable: UniffiCleaner.Cleanable
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the pointer being freed concurrently.
+        try {
+            return block(this.uniffiClonePointer())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+        override fun run() {
+            pointer?.let { ptr ->
+                uniffiRustCall { status ->
+                    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_free_qrrendezvousresponderhandle(ptr, status)
+                }
+            }
+        }
+    }
+
+    fun uniffiClonePointer(): Pointer {
+        return uniffiRustCall() { status ->
+            UniffiLib.INSTANCE.uniffi_catbird_mls_fn_clone_qrrendezvousresponderhandle(pointer!!, status)
+        }
+    }
+
+    
+    @Throws(MlsException::class)override fun `checkCode`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_check_code(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `deviceLabel`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_device_label(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `kemAcceptBytes`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_kem_accept_bytes(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `requestedJkt`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_requested_jkt(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsException::class)override fun `sealConfirmedHandoff`(`enteredCheckCode`: kotlin.String, `bundle`: RendezvousHandoffBundle): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_qrrendezvousresponderhandle_seal_confirmed_handoff(
+        it, FfiConverterString.lower(`enteredCheckCode`),FfiConverterTypeRendezvousHandoffBundle.lower(`bundle`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+    companion object {
+        
+    @Throws(MlsException::class) fun `acceptOffer`(`qrJson`: kotlin.String, `offerBytes`: kotlin.ByteArray): QrRendezvousResponderHandle {
+            return FfiConverterTypeQrRendezvousResponderHandle.lift(
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_constructor_qrrendezvousresponderhandle_accept_offer(
+        FfiConverterString.lower(`qrJson`),FfiConverterByteArray.lower(`offerBytes`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQrRendezvousResponderHandle: FfiConverter<QrRendezvousResponderHandle, Pointer> {
+
+    override fun lower(value: QrRendezvousResponderHandle): Pointer {
+        return value.uniffiClonePointer()
+    }
+
+    override fun lift(value: Pointer): QrRendezvousResponderHandle {
+        return QrRendezvousResponderHandle(value)
+    }
+
+    override fun read(buf: ByteBuffer): QrRendezvousResponderHandle {
+        // The Rust code always writes pointers as 8 bytes, and will
+        // fail to compile if they don't fit.
+        return lift(Pointer(buf.getLong()))
+    }
+
+    override fun allocationSize(value: QrRendezvousResponderHandle) = 8UL
+
+    override fun write(value: QrRendezvousResponderHandle, buf: ByteBuffer) {
         // The Rust code always expects pointers written as 8 bytes,
         // and will fail to compile if they don't fit.
         buf.putLong(Pointer.nativeValue(lower(value)))
@@ -10194,6 +11069,102 @@ public object FfiConverterTypeParsedInviteLinkDto: FfiConverterRustBuffer<Parsed
 
 
 /**
+ * Application-level Partridge E2EE handoff carried inside `RendezvousHandoffBundle.app_handoff`.
+ */
+data class PartridgeAppHandoff (
+    /**
+     * Base64url-encoded 32-byte Partridge epoch root secret.
+     */
+    var `partridgeEpochRoot`: kotlin.String, 
+    /**
+     * Base64url-encoded 64-byte Ed25519 signature for `approveDevice` / sibling approval.
+     */
+    var `siblingApproveSig`: kotlin.String, 
+    /**
+     * JSON-serialized `blue.catbird.chat.defs#siblingLeafApproval` certificate enabling
+     * immediate dual-proof `add` leaf recovery into existing MLS conversations.
+     */
+    var `siblingLeafCertJson`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePartridgeAppHandoff: FfiConverterRustBuffer<PartridgeAppHandoff> {
+    override fun read(buf: ByteBuffer): PartridgeAppHandoff {
+        return PartridgeAppHandoff(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PartridgeAppHandoff) = (
+            FfiConverterString.allocationSize(value.`partridgeEpochRoot`) +
+            FfiConverterString.allocationSize(value.`siblingApproveSig`) +
+            FfiConverterString.allocationSize(value.`siblingLeafCertJson`)
+    )
+
+    override fun write(value: PartridgeAppHandoff, buf: ByteBuffer) {
+            FfiConverterString.write(value.`partridgeEpochRoot`, buf)
+            FfiConverterString.write(value.`siblingApproveSig`, buf)
+            FfiConverterString.write(value.`siblingLeafCertJson`, buf)
+    }
+}
+
+
+
+/**
+ * Verified metadata for a registered WebAuthn passkey virtual-device bundle (`U3`).
+ */
+data class PasskeyBundleView (
+    var `vdeviceId`: kotlin.ByteArray, 
+    var `credentialId`: kotlin.ByteArray, 
+    var `rpId`: kotlin.String?, 
+    var `createdAt`: kotlin.String, 
+    var `lastUsedAt`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePasskeyBundleView: FfiConverterRustBuffer<PasskeyBundleView> {
+    override fun read(buf: ByteBuffer): PasskeyBundleView {
+        return PasskeyBundleView(
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PasskeyBundleView) = (
+            FfiConverterByteArray.allocationSize(value.`vdeviceId`) +
+            FfiConverterByteArray.allocationSize(value.`credentialId`) +
+            FfiConverterOptionalString.allocationSize(value.`rpId`) +
+            FfiConverterString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`lastUsedAt`)
+    )
+
+    override fun write(value: PasskeyBundleView, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`vdeviceId`, buf)
+            FfiConverterByteArray.write(value.`credentialId`, buf)
+            FfiConverterOptionalString.write(value.`rpId`, buf)
+            FfiConverterString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`lastUsedAt`, buf)
+    }
+}
+
+
+
+/**
  * Safety-number & 72-hour hold metadata for a peer mailbox full-chain reset (`repin_peer`).
  */
 data class PeerRepinProposalInfo (
@@ -10791,6 +11762,52 @@ public object FfiConverterTypePushWakePayload: FfiConverterRustBuffer<PushWakePa
 
 
 /**
+ * Compact QR payload displayed by the New Device (draft spec §4.2 step 5).
+ */
+data class QrRendezvousQrPayload (
+    var `v`: kotlin.UByte, 
+    /**
+     * Relay channel URL (`https://.../rendezvous/<id>`) or `OwnerMailbox` rendezvous URI
+     * (`at:space/<did>/blue.catbird.partridge.mailbox/self#<session_id>`).
+     */
+    var `r`: kotlin.String, 
+    /**
+     * Base64url-encoded 32-byte `offer_digest = SHA-256("ATPROTO-RENDEZVOUS-OFFER-V1" || offer_bytes)`.
+     */
+    var `k`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQrRendezvousQrPayload: FfiConverterRustBuffer<QrRendezvousQrPayload> {
+    override fun read(buf: ByteBuffer): QrRendezvousQrPayload {
+        return QrRendezvousQrPayload(
+            FfiConverterUByte.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: QrRendezvousQrPayload) = (
+            FfiConverterUByte.allocationSize(value.`v`) +
+            FfiConverterString.allocationSize(value.`r`) +
+            FfiConverterString.allocationSize(value.`k`)
+    )
+
+    override fun write(value: QrRendezvousQrPayload, buf: ByteBuffer) {
+            FfiConverterUByte.write(value.`v`, buf)
+            FfiConverterString.write(value.`r`, buf)
+            FfiConverterString.write(value.`k`, buf)
+    }
+}
+
+
+
+/**
  * Durable outbox envelope persisted in `labyrinth_queue.payload_bytes` atomically inside
  * `CatbirdMlsClient::send_message`'s `write_tx` (`Spec §5 I6`, `[CB-30]`, `[CB-22]`).
  */
@@ -11081,6 +12098,104 @@ public object FfiConverterTypeRemoveProposalInfo: FfiConverterRustBuffer<RemoveP
 
     override fun write(value: RemoveProposalInfo, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`removedIndex`, buf)
+    }
+}
+
+
+
+/**
+ * Relay creation metadata returned by `POST /rendezvous` (`201 Created`, draft spec §3.2).
+ */
+data class RendezvousChannelCreated (
+    var `id`: kotlin.String, 
+    var `url`: kotlin.String, 
+    var `expiresIn`: kotlin.ULong, 
+    var `etag`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRendezvousChannelCreated: FfiConverterRustBuffer<RendezvousChannelCreated> {
+    override fun read(buf: ByteBuffer): RendezvousChannelCreated {
+        return RendezvousChannelCreated(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RendezvousChannelCreated) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`url`) +
+            FfiConverterULong.allocationSize(value.`expiresIn`) +
+            FfiConverterString.allocationSize(value.`etag`)
+    )
+
+    override fun write(value: RendezvousChannelCreated, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`url`, buf)
+            FfiConverterULong.write(value.`expiresIn`, buf)
+            FfiConverterString.write(value.`etag`, buf)
+    }
+}
+
+
+
+/**
+ * Unified plaintext handoff bundle encrypted under the hybrid PQ session key (draft spec §4.5).
+ */
+data class RendezvousHandoffBundle (
+    var `v`: kotlin.UByte, 
+    var `did`: kotlin.String, 
+    var `issuer`: kotlin.String?, 
+    var `tokenEndpoint`: kotlin.String?, 
+    var `delegatedAuthCode`: kotlin.String?, 
+    var `scope`: kotlin.String?, 
+    var `appHandoff`: PartridgeAppHandoff?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRendezvousHandoffBundle: FfiConverterRustBuffer<RendezvousHandoffBundle> {
+    override fun read(buf: ByteBuffer): RendezvousHandoffBundle {
+        return RendezvousHandoffBundle(
+            FfiConverterUByte.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypePartridgeAppHandoff.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RendezvousHandoffBundle) = (
+            FfiConverterUByte.allocationSize(value.`v`) +
+            FfiConverterString.allocationSize(value.`did`) +
+            FfiConverterOptionalString.allocationSize(value.`issuer`) +
+            FfiConverterOptionalString.allocationSize(value.`tokenEndpoint`) +
+            FfiConverterOptionalString.allocationSize(value.`delegatedAuthCode`) +
+            FfiConverterOptionalString.allocationSize(value.`scope`) +
+            FfiConverterOptionalTypePartridgeAppHandoff.allocationSize(value.`appHandoff`)
+    )
+
+    override fun write(value: RendezvousHandoffBundle, buf: ByteBuffer) {
+            FfiConverterUByte.write(value.`v`, buf)
+            FfiConverterString.write(value.`did`, buf)
+            FfiConverterOptionalString.write(value.`issuer`, buf)
+            FfiConverterOptionalString.write(value.`tokenEndpoint`, buf)
+            FfiConverterOptionalString.write(value.`delegatedAuthCode`, buf)
+            FfiConverterOptionalString.write(value.`scope`, buf)
+            FfiConverterOptionalTypePartridgeAppHandoff.write(value.`appHandoff`, buf)
     }
 }
 
@@ -11953,6 +13068,62 @@ public object FfiConverterTypeWelcomeResult: FfiConverterRustBuffer<WelcomeResul
 
     override fun write(value: WelcomeResult, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`groupId`, buf)
+    }
+}
+
+
+
+/**
+ * Result of cross-checking a PDS `blue.catbird.chat.device` map against a witness snapshot.
+ */
+data class WitnessCrossCheckReport (
+    var `witnessAvailable`: kotlin.Boolean, 
+    var `anomaliesDetected`: kotlin.Boolean, 
+    /**
+     * Active witness-observed device IDs omitted by the PDS (possible split-view hiding).
+     */
+    var `missingFromPdsDevices`: List<kotlin.String>, 
+    /**
+     * Device IDs whose witness-observed public key contradicts the PDS record.
+     */
+    var `divergentDeviceKeys`: List<kotlin.String>, 
+    /**
+     * Anomaly kind strings recorded by the firehose witness for this actor.
+     */
+    var `recordedAnomalies`: List<kotlin.String>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWitnessCrossCheckReport: FfiConverterRustBuffer<WitnessCrossCheckReport> {
+    override fun read(buf: ByteBuffer): WitnessCrossCheckReport {
+        return WitnessCrossCheckReport(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WitnessCrossCheckReport) = (
+            FfiConverterBoolean.allocationSize(value.`witnessAvailable`) +
+            FfiConverterBoolean.allocationSize(value.`anomaliesDetected`) +
+            FfiConverterSequenceString.allocationSize(value.`missingFromPdsDevices`) +
+            FfiConverterSequenceString.allocationSize(value.`divergentDeviceKeys`) +
+            FfiConverterSequenceString.allocationSize(value.`recordedAnomalies`)
+    )
+
+    override fun write(value: WitnessCrossCheckReport, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`witnessAvailable`, buf)
+            FfiConverterBoolean.write(value.`anomaliesDetected`, buf)
+            FfiConverterSequenceString.write(value.`missingFromPdsDevices`, buf)
+            FfiConverterSequenceString.write(value.`divergentDeviceKeys`, buf)
+            FfiConverterSequenceString.write(value.`recordedAnomalies`, buf)
     }
 }
 
@@ -13641,6 +14812,44 @@ sealed class PlatformChangeEvent {
         companion object
     }
     
+    /**
+     * High-urgency alert when an unrecognized, `pds_only`, `pending_approval`, or
+     * witness-divergent sibling device is detected on this account (`P0 S4`).
+     */
+    data class UnrecognizedOwnDeviceDetected(
+        val `deviceId`: kotlin.String, 
+        val `status`: kotlin.String) : PlatformChangeEvent() {
+        companion object
+    }
+    
+    /**
+     * High-urgency alert when an unrecognized same-DID MLS leaf is merged into a group (`P0 S4`).
+     */
+    data class UnexpectedOwnLeafAdded(
+        val `conversationId`: kotlin.String, 
+        val `deviceId`: kotlin.String) : PlatformChangeEvent() {
+        companion object
+    }
+    
+    /**
+     * Non-blocking inline alert when a peer adds a new device leaf to a group (`P0 S4`).
+     */
+    data class PeerDeviceAdded(
+        val `conversationId`: kotlin.String, 
+        val `peerDid`: kotlin.String, 
+        val `deviceId`: kotlin.String) : PlatformChangeEvent() {
+        companion object
+    }
+    
+    /**
+     * Non-blocking thread alert when a peer's `#atproto` DID signing key changes or
+     * fails a firehose witness cross-check (`P0 S4`).
+     */
+    data class PeerIdentityKeyChanged(
+        val `peerDid`: kotlin.String) : PlatformChangeEvent() {
+        companion object
+    }
+    
     object Backgrounded : PlatformChangeEvent()
     
     
@@ -13680,8 +14889,24 @@ public object FfiConverterTypePlatformChangeEvent : FfiConverterRustBuffer<Platf
             8 -> PlatformChangeEvent.LabyrinthStatusChanged(
                 FfiConverterULong.read(buf),
                 )
-            9 -> PlatformChangeEvent.Backgrounded
-            10 -> PlatformChangeEvent.Resumed
+            9 -> PlatformChangeEvent.UnrecognizedOwnDeviceDetected(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            10 -> PlatformChangeEvent.UnexpectedOwnLeafAdded(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            11 -> PlatformChangeEvent.PeerDeviceAdded(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            12 -> PlatformChangeEvent.PeerIdentityKeyChanged(
+                FfiConverterString.read(buf),
+                )
+            13 -> PlatformChangeEvent.Backgrounded
+            14 -> PlatformChangeEvent.Resumed
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -13743,6 +14968,38 @@ public object FfiConverterTypePlatformChangeEvent : FfiConverterRustBuffer<Platf
                 + FfiConverterULong.allocationSize(value.`epochSeq`)
             )
         }
+        is PlatformChangeEvent.UnrecognizedOwnDeviceDetected -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`deviceId`)
+                + FfiConverterString.allocationSize(value.`status`)
+            )
+        }
+        is PlatformChangeEvent.UnexpectedOwnLeafAdded -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`conversationId`)
+                + FfiConverterString.allocationSize(value.`deviceId`)
+            )
+        }
+        is PlatformChangeEvent.PeerDeviceAdded -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`conversationId`)
+                + FfiConverterString.allocationSize(value.`peerDid`)
+                + FfiConverterString.allocationSize(value.`deviceId`)
+            )
+        }
+        is PlatformChangeEvent.PeerIdentityKeyChanged -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`peerDid`)
+            )
+        }
         is PlatformChangeEvent.Backgrounded -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -13799,12 +15056,36 @@ public object FfiConverterTypePlatformChangeEvent : FfiConverterRustBuffer<Platf
                 FfiConverterULong.write(value.`epochSeq`, buf)
                 Unit
             }
-            is PlatformChangeEvent.Backgrounded -> {
+            is PlatformChangeEvent.UnrecognizedOwnDeviceDetected -> {
                 buf.putInt(9)
+                FfiConverterString.write(value.`deviceId`, buf)
+                FfiConverterString.write(value.`status`, buf)
+                Unit
+            }
+            is PlatformChangeEvent.UnexpectedOwnLeafAdded -> {
+                buf.putInt(10)
+                FfiConverterString.write(value.`conversationId`, buf)
+                FfiConverterString.write(value.`deviceId`, buf)
+                Unit
+            }
+            is PlatformChangeEvent.PeerDeviceAdded -> {
+                buf.putInt(11)
+                FfiConverterString.write(value.`conversationId`, buf)
+                FfiConverterString.write(value.`peerDid`, buf)
+                FfiConverterString.write(value.`deviceId`, buf)
+                Unit
+            }
+            is PlatformChangeEvent.PeerIdentityKeyChanged -> {
+                buf.putInt(12)
+                FfiConverterString.write(value.`peerDid`, buf)
+                Unit
+            }
+            is PlatformChangeEvent.Backgrounded -> {
+                buf.putInt(13)
                 Unit
             }
             is PlatformChangeEvent.Resumed -> {
-                buf.putInt(10)
+                buf.putInt(14)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -14004,6 +15285,168 @@ public object FfiConverterTypeProposalInfo : FfiConverterRustBuffer<ProposalInfo
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Normalized classification of a [`PushWakePayload::kind`] value (`P0 S4`).
+ */
+sealed class PushWakeKind {
+    
+    object Application : PushWakeKind()
+    
+    
+    object Commit : PushWakeKind()
+    
+    
+    object Welcome : PushWakeKind()
+    
+    
+    object Request : PushWakeKind()
+    
+    
+    object DeviceAdded : PushWakeKind()
+    
+    
+    data class Other(
+        val `raw`: kotlin.String) : PushWakeKind() {
+        companion object
+    }
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePushWakeKind : FfiConverterRustBuffer<PushWakeKind>{
+    override fun read(buf: ByteBuffer): PushWakeKind {
+        return when(buf.getInt()) {
+            1 -> PushWakeKind.Application
+            2 -> PushWakeKind.Commit
+            3 -> PushWakeKind.Welcome
+            4 -> PushWakeKind.Request
+            5 -> PushWakeKind.DeviceAdded
+            6 -> PushWakeKind.Other(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PushWakeKind) = when(value) {
+        is PushWakeKind.Application -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PushWakeKind.Commit -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PushWakeKind.Welcome -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PushWakeKind.Request -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PushWakeKind.DeviceAdded -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PushWakeKind.Other -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`raw`)
+            )
+        }
+    }
+
+    override fun write(value: PushWakeKind, buf: ByteBuffer) {
+        when(value) {
+            is PushWakeKind.Application -> {
+                buf.putInt(1)
+                Unit
+            }
+            is PushWakeKind.Commit -> {
+                buf.putInt(2)
+                Unit
+            }
+            is PushWakeKind.Welcome -> {
+                buf.putInt(3)
+                Unit
+            }
+            is PushWakeKind.Request -> {
+                buf.putInt(4)
+                Unit
+            }
+            is PushWakeKind.DeviceAdded -> {
+                buf.putInt(5)
+                Unit
+            }
+            is PushWakeKind.Other -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`raw`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Transport channel carrying the 3-stage handshake.
+ */
+
+enum class QrRendezvousChannelKind {
+    
+    /**
+     * Optional untrusted stateless HTTP relay (`https://<relay>/rendezvous/<id>`).
+     */
+    STATELESS_RELAY,
+    /**
+     * Universal baseline fallback over the user's authenticated `OwnerMailbox` Space.
+     */
+    OWNER_MAILBOX_SPACE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQrRendezvousChannelKind: FfiConverterRustBuffer<QrRendezvousChannelKind> {
+    override fun read(buf: ByteBuffer) = try {
+        QrRendezvousChannelKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: QrRendezvousChannelKind) = 4UL
+
+    override fun write(value: QrRendezvousChannelKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -15453,6 +16896,38 @@ public object FfiConverterOptionalTypeMailboxReadStateRecord: FfiConverterRustBu
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePartridgeAppHandoff: FfiConverterRustBuffer<PartridgeAppHandoff?> {
+    override fun read(buf: ByteBuffer): PartridgeAppHandoff? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePartridgeAppHandoff.read(buf)
+    }
+
+    override fun allocationSize(value: PartridgeAppHandoff?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePartridgeAppHandoff.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PartridgeAppHandoff?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePartridgeAppHandoff.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePendingGroupCreationStatus: FfiConverterRustBuffer<PendingGroupCreationStatus?> {
     override fun read(buf: ByteBuffer): PendingGroupCreationStatus? {
         if (buf.get().toInt() == 0) {
@@ -16209,6 +17684,34 @@ public object FfiConverterSequenceTypeOwnJoinRequestInfo: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypePasskeyBundleView: FfiConverterRustBuffer<List<PasskeyBundleView>> {
+    override fun read(buf: ByteBuffer): List<PasskeyBundleView> {
+        val len = buf.getInt()
+        return List<PasskeyBundleView>(len) {
+            FfiConverterTypePasskeyBundleView.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PasskeyBundleView>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePasskeyBundleView.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PasskeyBundleView>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePasskeyBundleView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePendingGroupCreationStatus: FfiConverterRustBuffer<List<PendingGroupCreationStatus>> {
     override fun read(buf: ByteBuffer): List<PendingGroupCreationStatus> {
         val len = buf.getInt()
@@ -16641,6 +18144,16 @@ public object FfiConverterSequenceTypeUpdateProposalInfo: FfiConverterRustBuffer
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_parse_invite_link_url(
         FfiConverterString.lower(`rawUrlOrFragment`),_status)
+}
+    )
+    }
+    
+
+    @Throws(MlsException::class) fun `parseQrRendezvousPayload`(`qrJson`: kotlin.String): QrRendezvousQrPayload {
+            return FfiConverterTypeQrRendezvousQrPayload.lift(
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_func_parse_qr_rendezvous_payload(
+        FfiConverterString.lower(`qrJson`),_status)
 }
     )
     }

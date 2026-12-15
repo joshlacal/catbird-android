@@ -97,7 +97,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -123,6 +125,7 @@ import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
+import blue.catbird.mls.PeerRepinProposalInfo
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.LocalCatbirdSemanticColors
@@ -238,6 +241,17 @@ fun ConversationDetailScreen(
         onBackground = viewModel::background,
         getDraft = viewModel::getDraft,
     )
+
+    uiState.activeRepinProposal?.let { proposal ->
+        PeerRepinReviewDialog(
+            proposal = proposal,
+            isConfirming = uiState.isConfirmingRepin,
+            onConfirm = {
+                viewModel.confirmPeerRepin(proposal.did, proposal.offeredHeadHex)
+            },
+            onDismiss = viewModel::dismissPeerRepinReview,
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -427,6 +441,18 @@ fun ConversationDetailScreen(
 
                 if (uiState.isPendingDeviceAccess) {
                     PendingDeviceAccessBanner()
+                }
+
+                uiState.witnessAnomaly?.let {
+                    WitnessAnomalyThreadBanner()
+                }
+
+                uiState.peerRepinAlertDids.firstOrNull()?.let { changedPeerDid ->
+                    PeerSafetyKeyChangedBanner(
+                        peerDid = changedPeerDid,
+                        isLoadingProposal = uiState.isLoadingRepinProposal,
+                        onReviewAndVerify = { viewModel.openPeerRepinReview(changedPeerDid) },
+                    )
                 }
 
                 if (uiState.isPendingInvitation) {
@@ -1204,14 +1230,200 @@ internal fun PendingDeviceAccessBanner() {
                 )
                 Text(
                     text =
-                        "Approve this device from an existing signed-in device or enter a 6-digit pairing " +
-                            "code in Spaces & Backup settings to unlock encrypted messages.",
+                        "Approve this device from an existing signed-in device or pair it " +
+                            "in Encrypted Devices & Backup settings to unlock encrypted messages.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
                 )
             }
         }
     }
+}
+
+@Composable
+internal fun PeerSafetyKeyChangedBanner(
+    peerDid: String,
+    isLoadingProposal: Boolean,
+    onReviewAndVerify: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(18.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .testTag("peer_identity_changed_banner"),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Safety Key Changed",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text(
+                    text = "A participant's encryption identity changed. Verify their safety number before trusting new keys.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
+                )
+            }
+            OutlinedButton(
+                onClick = onReviewAndVerify,
+                enabled = !isLoadingProposal,
+                shape = CircleShape,
+                modifier = Modifier.testTag("peer_identity_review_button"),
+            ) {
+                if (isLoadingProposal) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Verify")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WitnessAnomalyThreadBanner() {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(18.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .testTag("conversation_witness_anomaly_banner"),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Directory Integrity Warning",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    text =
+                        "A mismatch was detected between the account directory and observed device records. " +
+                            "Verify participant devices before sharing sensitive info.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PeerRepinReviewDialog(
+    proposal: PeerRepinProposalInfo,
+    isConfirming: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val holdActive = proposal.holdRemainingMs > 0L
+    val holdHours = ((proposal.holdRemainingMs + 3_599_999L) / 3_600_000L).coerceAtLeast(1L)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier =
+            Modifier
+                .adaptiveDialogWidth()
+                .testTag("peer_repin_review_dialog"),
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null) },
+        title = { Text("Verify New Safety Number", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Compare this safety number out-of-band with your contact before accepting their new encryption identity.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                proposal.oldSafetyNumber?.let { oldNumber ->
+                    Text(
+                        text = "Previous safety number",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = oldNumber,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Text(
+                    text = "New safety number",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = proposal.safetyNumber,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("peer_repin_safety_number"),
+                )
+                if (holdActive) {
+                    Text(
+                        text = "Safety hold active: re-pinning unlocks in about $holdHours hour(s) to guard against silent resets.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !holdActive && !isConfirming,
+                shape = CircleShape,
+                modifier = Modifier.testTag("peer_repin_confirm_button"),
+            ) {
+                if (isConfirming) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Verify & Re-pin")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, shape = CircleShape) {
+                Text("Close")
+            }
+        },
+    )
 }
 
 @Composable

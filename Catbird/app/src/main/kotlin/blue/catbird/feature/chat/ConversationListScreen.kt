@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -102,8 +103,10 @@ fun ConversationListScreen(
     onRequestsClick: () -> Unit = {},
     onNavigateToProfile: ((String) -> Unit)? = null,
     onOpenLabyrinthSettings: () -> Unit = {},
+    onOpenDeviceManagement: () -> Unit = onOpenLabyrinthSettings,
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -146,6 +149,8 @@ fun ConversationListScreen(
             }
         },
         onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+        onOpenDeviceManagement = onOpenDeviceManagement,
+        onGrantSpacesPermissions = { viewModel.requestSpacesScopeUpgrade(context) },
         onDismissSpacesBanner = viewModel::dismissSpacesBanner,
     )
 
@@ -284,6 +289,8 @@ internal fun ConversationInboxContent(
     onOpen: (UnifiedConversation) -> Unit,
     onLongPress: (UnifiedConversation) -> Unit,
     onOpenLabyrinthSettings: () -> Unit = {},
+    onOpenDeviceManagement: () -> Unit = onOpenLabyrinthSettings,
+    onGrantSpacesPermissions: (() -> Unit)? = null,
     onDismissSpacesBanner: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -370,6 +377,20 @@ internal fun ConversationInboxContent(
                 }
             } else if (showEmpty) {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    if (uiState.ownDeviceSecurityAlerts.isNotEmpty() || !uiState.witnessAnomaly.isNullOrBlank()) {
+                        blue.catbird.mls.OwnDeviceSecurityBanner(
+                            alerts = uiState.ownDeviceSecurityAlerts,
+                            witnessAnomaly = uiState.witnessAnomaly,
+                            onReviewAndRevoke = onOpenDeviceManagement,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    if (uiState.isCurrentDevicePendingApproval) {
+                        CurrentDevicePendingApprovalGateBanner(
+                            onOpenDevices = onOpenDeviceManagement,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                    }
                     if (uiState.mlsEnabled && !uiState.spacesStatus.eligible && !uiState.isSpacesBannerDismissed) {
                         blue.catbird.mls.SpacesRequiredBanner(
                             status = uiState.spacesStatus,
@@ -377,6 +398,7 @@ internal fun ConversationInboxContent(
                             isDismissed = uiState.isSpacesBannerDismissed,
                             onDismiss = onDismissSpacesBanner,
                             onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                            onGrantPermissions = onGrantSpacesPermissions,
                         )
                     }
                     Box(
@@ -398,6 +420,24 @@ internal fun ConversationInboxContent(
                             .fillMaxSize()
                             .testTag("conversation_list"),
                 ) {
+                    if (uiState.ownDeviceSecurityAlerts.isNotEmpty() || !uiState.witnessAnomaly.isNullOrBlank()) {
+                        item(key = "own_device_security_banner") {
+                            blue.catbird.mls.OwnDeviceSecurityBanner(
+                                alerts = uiState.ownDeviceSecurityAlerts,
+                                witnessAnomaly = uiState.witnessAnomaly,
+                                onReviewAndRevoke = onOpenDeviceManagement,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                    if (uiState.isCurrentDevicePendingApproval) {
+                        item(key = "current_device_pending_approval_gate") {
+                            CurrentDevicePendingApprovalGateBanner(
+                                onOpenDevices = onOpenDeviceManagement,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
                     if (uiState.mlsEnabled && !uiState.spacesStatus.eligible && !uiState.isSpacesBannerDismissed) {
                         item(key = "spaces_required_banner") {
                             blue.catbird.mls.SpacesRequiredBanner(
@@ -406,6 +446,7 @@ internal fun ConversationInboxContent(
                                 isDismissed = uiState.isSpacesBannerDismissed,
                                 onDismiss = onDismissSpacesBanner,
                                 onOpenLabyrinthSettings = onOpenLabyrinthSettings,
+                                onGrantPermissions = onGrantSpacesPermissions,
                             )
                         }
                     }
@@ -446,6 +487,49 @@ internal fun ConversationInboxContent(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CurrentDevicePendingApprovalGateBanner(
+    onOpenDevices: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("chat_list_pending_approval_gate"),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Approve This Device to Unlock Encrypted Chats",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text =
+                    "This device is waiting for approval from a trusted device, passkey, or recovery code " +
+                        "before it can read encrypted chats.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Button(
+                onClick = onOpenDevices,
+                shape = CircleShape,
+                modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("chat_list_unlock_device_button"),
+            ) {
+                Text("Unlock This Device")
             }
         }
     }

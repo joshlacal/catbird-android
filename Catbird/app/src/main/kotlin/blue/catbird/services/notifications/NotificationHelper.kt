@@ -18,6 +18,7 @@ object NotificationHelper {
     private const val REDACTED_MESSAGE_BODY = "New message"
 
     const val CHANNEL_ID_MESSAGES = "catbird_messages"
+    const val CHANNEL_ID_SECURITY = "catbird_security"
     const val CHANNEL_ID_SYSTEM = "catbird_system"
     const val CHANNEL_ID_LIKE = "like_v2"
     const val CHANNEL_ID_REPOST = "repost_v2"
@@ -26,6 +27,7 @@ object NotificationHelper {
     const val CHANNEL_ID_REPOST_VIA_REPOST = "repost-via-repost_v2"
 
     private const val CHANNEL_NAME_MESSAGES = "Messages"
+    private const val CHANNEL_NAME_SECURITY = "Account Security"
     private const val CHANNEL_NAME_SYSTEM = "System"
 
     private val LEGACY_V1_REACTION_CHANNEL_IDS =
@@ -61,6 +63,12 @@ object NotificationHelper {
             )
         manager.createNotificationChannelGroup(bskyGroup)
 
+        manager.createNotificationChannels(
+            buildBlueskyNotificationChannels() + buildCoreNotificationChannels(),
+        )
+    }
+
+    private fun buildBlueskyNotificationChannels(): List<NotificationChannel> {
         val passiveReactionChannels =
             listOf(
                 CHANNEL_ID_LIKE to "Likes",
@@ -89,7 +97,11 @@ object NotificationHelper {
                 }
             }
 
-        val messagesChannel =
+        return passiveReactionChannels + activeSocialChannels
+    }
+
+    private fun buildCoreNotificationChannels(): List<NotificationChannel> =
+        listOf(
             NotificationChannel(
                 CHANNEL_ID_MESSAGES,
                 CHANNEL_NAME_MESSAGES,
@@ -97,21 +109,23 @@ object NotificationHelper {
             ).apply {
                 description = "New message notifications"
                 enableVibration(true)
-            }
-
-        val systemChannel =
+            },
+            NotificationChannel(
+                CHANNEL_ID_SECURITY,
+                CHANNEL_NAME_SECURITY,
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "High-priority alerts when a new or unrecognized device accesses your encrypted chats"
+                enableVibration(true)
+            },
             NotificationChannel(
                 CHANNEL_ID_SYSTEM,
                 CHANNEL_NAME_SYSTEM,
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = "System notifications (key package refresh, etc.)"
-            }
-
-        manager.createNotificationChannels(
-            passiveReactionChannels + activeSocialChannels + listOf(messagesChannel, systemChannel),
+            },
         )
-    }
 
     fun showMessageNotification(
         context: Context,
@@ -261,6 +275,62 @@ object NotificationHelper {
         }
 
         val notification = builder.build()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.notify(notificationId, notification)
+    }
+
+    fun showDeviceSecurityNotification(
+        context: Context,
+        notificationId: Int,
+        title: String,
+        body: String,
+        recipientAccountDid: String? = null,
+    ) {
+        if (!canPostNotifications(context)) {
+            Timber.i("Skipping device security notification because notifications are disabled or not permitted")
+            return
+        }
+
+        val intent =
+            Intent(context, NotificationTrampolineActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("notification_route", blue.catbird.navigation.Routes.DEVICE_MANAGEMENT)
+                recipientAccountDid?.takeIf { it.isNotBlank() }?.let { did ->
+                    putExtra("notification_recipient_did", did)
+                }
+            }
+
+        val pendingIntent =
+            PendingIntent.getActivity(
+                context,
+                notificationId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
+        val reviewAction =
+            NotificationCompat.Action
+                .Builder(
+                    android.R.drawable.ic_dialog_alert,
+                    "Review Devices",
+                    pendingIntent,
+                ).build()
+
+        val notification =
+            NotificationCompat
+                .Builder(context, CHANNEL_ID_SECURITY)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .addAction(reviewAction)
+                .build()
+
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.notify(notificationId, notification)
     }
