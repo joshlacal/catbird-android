@@ -293,13 +293,14 @@ class MlsSdkAndPushTest {
         assertTrue("Full Spaces PDS + scopes must be eligible", fullEligible.eligible)
         assertEquals(SpacesUnavailableReason.Available, fullEligible.reason)
 
-        // Verify Wave-2 + invite-link (`3a`) scope entries (`circleOwnerState`, `inviteLinkSecret`, `readState`, `authorRedaction`, create-only `chat.device` + `chat.deviceRevocation`)
+        // Verify Wave-2 + invite-link (`3a`) Partridge scope entries (`circleOwnerState`, `inviteLinkSecret`,
+        // `readState`, `authorRedaction`, create-only `chat.device` + `chat.deviceRevocation`)
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.contains("repo:blue.catbird.chat.device?action=create"))
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.contains("repo:blue.catbird.chat.deviceRevocation?action=create"))
-        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.circleOwnerState"))
-        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.inviteLinkSecret"))
-        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.labyrinth.readState"))
-        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6].contains("collection=blue.catbird.labyrinth.authorRedaction"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.partridge.circleOwnerState"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.partridge.inviteLinkSecret"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.partridge.readState"))
+        assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6].contains("collection=blue.catbird.partridge.authorRedaction"))
 
         val missingInviteLinkSecret =
             MlsSdkManager.evaluateAccountSpacesEligibility(
@@ -310,7 +311,7 @@ class MlsSdkAndPushTest {
                     MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.take(5) +
                         listOf(
                             MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5]
-                                .replace("&collection=blue.catbird.labyrinth.inviteLinkSecret", ""),
+                                .replace("&collection=blue.catbird.partridge.inviteLinkSecret", ""),
                             MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6],
                         ),
             )
@@ -345,7 +346,7 @@ class MlsSdkAndPushTest {
             "$mailboxFamily?${mailboxQuery.split('&').reversed().joinToString("&")}&action=read_self&manage=update"
         val (_, convoQuery) = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6].split('?', limit = 2)
         val wildcardConvo =
-            "space:blue.catbird.labyrinth.conversation" +
+            "space:blue.catbird.partridge.conversation" +
                 "?authority=*&action=read&action=create&action=update&action=delete&collection=*"
         assertTrue(convoQuery.contains("authorRedaction"))
 
@@ -358,7 +359,7 @@ class MlsSdkAndPushTest {
                     listOf(
                         "transition:generic",
                         "blob:*/*",
-                        "repo:blue.catbird.labyrinth.mailboxKeys",
+                        "repo:blue.catbird.partridge.mailboxKeys",
                         "repo:blue.catbird.chat.device?action=create",
                         "repo:blue.catbird.chat.deviceRevocation?action=create",
                         reorderedSupersetMailbox,
@@ -373,10 +374,10 @@ class MlsSdkAndPushTest {
         // Missing `circleOwnerState` or `authorRedaction`, duplicate `authority=`, or create-only `mailboxKeys` must fail closed.
         val missingCircleOwner =
             MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5]
-                .replace("&collection=blue.catbird.labyrinth.circleOwnerState", "")
+                .replace("&collection=blue.catbird.partridge.circleOwnerState", "")
         val missingAuthorRedaction =
             MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[6]
-                .replace("&collection=blue.catbird.labyrinth.authorRedaction", "")
+                .replace("&collection=blue.catbird.partridge.authorRedaction", "")
         val preWave2Scopes =
             MlsSdkManager.evaluateAccountSpacesEligibility(
                 accountDid = "did:plc:alice123",
@@ -414,8 +415,8 @@ class MlsSdkAndPushTest {
         assertFalse(
             "Create-only mailboxKeys must not satisfy full mailboxKeys repo requirement",
             MlsSdkManager.scopeGranted(
-                listOf("repo:blue.catbird.labyrinth.mailboxKeys?action=create"),
-                "repo:blue.catbird.labyrinth.mailboxKeys",
+                listOf("repo:blue.catbird.partridge.mailboxKeys?action=create"),
+                "repo:blue.catbird.partridge.mailboxKeys",
                 "did:plc:alice123",
             ),
         )
@@ -1029,7 +1030,7 @@ class MlsSdkAndPushTest {
             observedAuthByUrl["https://chat.catbird.blue/xrpc/blue.catbird.chat.acknowledgeEntries"],
         )
 
-        for (method in listOf("blue.catbird.labyrinth.getRecoveryShareCapabilities", "blue.catbird.labyrinth.deleteAccountData")) {
+        for (method in listOf("blue.catbird.partridge.getRecoveryShareCapabilities", "blue.catbird.partridge.deleteAccountData")) {
             val url = "https://chat.catbird.blue/xrpc/$method"
             transport.executeHttp(PlatformHttpRequest("POST", url, emptyList(), "{}".toByteArray()))
             assertEquals("Bearer minted-ds-jwt-xyz", observedAuthByUrl[url])
@@ -2457,7 +2458,7 @@ class MlsSdkAndPushTest {
                         .getInstance("SHA-256")
                         .digest(ciphertext),
                 )
-            val spaceUri = "at://did:plc:alice123/blue.catbird.labyrinth.conversation/convo-99"
+            val spaceUri = "at://did:plc:alice123/blue.catbird.partridge.conversation/convo-99"
             val repoDid = "did:plc:alice123"
             val cid = "bafkreimockspaceblob123"
             val locator = "$spaceUri|$repoDid|$cid"
@@ -2583,7 +2584,7 @@ class MlsSdkAndPushTest {
                 )
             val aliceDid = "did:plc:alice123"
             val bobDid = "did:plc:bob456"
-            val spaceUri = "at://did:plc:alice123/blue.catbird.labyrinth.conversation/convo-iso"
+            val spaceUri = "at://did:plc:alice123/blue.catbird.partridge.conversation/convo-iso"
             val cid = "bafkreiisolationtest123"
             val locator = "$spaceUri|$aliceDid|$cid"
 

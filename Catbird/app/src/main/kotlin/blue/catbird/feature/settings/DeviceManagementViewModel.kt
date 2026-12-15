@@ -6,6 +6,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.OwnDeviceLifecycleState
+import blue.catbird.mls.OwnDeviceSecurityAlert
 import blue.catbird.mls.PendingLabyrinthRecoveryNotice
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -28,9 +29,20 @@ data class DeviceManagementDevice(
     val status: OwnDeviceLifecycleState = OwnDeviceLifecycleState.ACTIVE,
     val lastActiveAt: String? = null,
     val dormantAt: String? = null,
+    val unrecognized: Boolean = false,
     val canRevoke: Boolean = !isCurrentDevice && status != OwnDeviceLifecycleState.REVOKED && status != OwnDeviceLifecycleState.UNKNOWN,
     val canApprove: Boolean = !isCurrentDevice && status == OwnDeviceLifecycleState.PENDING_APPROVAL,
-)
+) {
+    val requiresSecurityAttention: Boolean
+        get() =
+            !isCurrentDevice &&
+                (
+                    unrecognized ||
+                        status == OwnDeviceLifecycleState.PDS_ONLY ||
+                        status == OwnDeviceLifecycleState.WITNESS_ANOMALY ||
+                        status == OwnDeviceLifecycleState.PENDING_APPROVAL
+                )
+}
 
 data class DeviceManagementRecoveryMethod(
     val vdeviceIdHex: String,
@@ -46,6 +58,8 @@ data class DeviceManagementUiState(
     val isLoading: Boolean = false,
     val devices: List<DeviceManagementDevice> = emptyList(),
     val recoveryMethods: List<DeviceManagementRecoveryMethod> = emptyList(),
+    val securityAlerts: List<OwnDeviceSecurityAlert> = emptyList(),
+    val witnessAnomaly: String? = null,
     val removingDeviceId: String? = null,
     val removingRecoveryMethodId: String? = null,
     val approvingDeviceId: String? = null,
@@ -68,6 +82,12 @@ interface DeviceManagementGateway {
         Result.failure(UnsupportedOperationException("Recovery method removal not configured"))
 
     val recoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?>
+
+    val securityAlertsFlow: StateFlow<List<OwnDeviceSecurityAlert>>
+        get() = MutableStateFlow(emptyList())
+
+    val witnessAnomalyFlow: StateFlow<String?>
+        get() = MutableStateFlow(null)
 
     suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice>
 
@@ -99,6 +119,7 @@ class MlsDeviceManagementGateway
                             status = summary.status,
                             lastActiveAt = summary.lastActiveAt,
                             dormantAt = summary.dormantAt,
+                            unrecognized = summary.unrecognized,
                             canRevoke = summary.canRevoke,
                             canApprove = !summary.isCurrentDevice && summary.status == OwnDeviceLifecycleState.PENDING_APPROVAL,
                         )
@@ -158,6 +179,10 @@ class MlsDeviceManagementGateway
 
         override val recoveryNoticeFlow: StateFlow<PendingLabyrinthRecoveryNotice?> = sdkManager.pendingRecoveryNoticeFlow
 
+        override val securityAlertsFlow: StateFlow<List<OwnDeviceSecurityAlert>> = sdkManager.ownDeviceSecurityAlertsFlow
+
+        override val witnessAnomalyFlow: StateFlow<String?> = sdkManager.witnessAnomalyFlow
+
         override suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice> =
             withContext(ioDispatcher) {
                 runCatching {
@@ -191,7 +216,11 @@ class DeviceManagementViewModel
     ) : ViewModel() {
         private val _uiState =
             MutableStateFlow(
-                DeviceManagementUiState(pendingRecoveryNotice = gateway.recoveryNoticeFlow.value),
+                DeviceManagementUiState(
+                    pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
+                    securityAlerts = gateway.securityAlertsFlow.value,
+                    witnessAnomaly = gateway.witnessAnomalyFlow.value,
+                ),
             )
         val uiState: StateFlow<DeviceManagementUiState> = _uiState.asStateFlow()
 
@@ -199,6 +228,16 @@ class DeviceManagementViewModel
             viewModelScope.launch {
                 gateway.recoveryNoticeFlow.collect { notice ->
                     _uiState.update { it.copy(pendingRecoveryNotice = notice) }
+                }
+            }
+            viewModelScope.launch {
+                gateway.securityAlertsFlow.collect { alerts ->
+                    _uiState.update { it.copy(securityAlerts = alerts) }
+                }
+            }
+            viewModelScope.launch {
+                gateway.witnessAnomalyFlow.collect { anomaly ->
+                    _uiState.update { it.copy(witnessAnomaly = anomaly) }
                 }
             }
         }
@@ -210,11 +249,12 @@ class DeviceManagementViewModel
                 gateway
                     .listDevices()
                     .onSuccess { devices ->
-                        _uiState.update {
-                            it.copy(
+                        _uiState.update { state ->
+                            state.copy(
                                 isLoading = false,
                                 devices = devices,
                                 recoveryMethods = recoveryMethods,
+                                securityAlerts = deriveSecurityAlerts(devices, gateway.securityAlertsFlow.value),
                                 error = null,
                                 pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                             )
@@ -247,17 +287,23 @@ class DeviceManagementViewModel
                     .approveDevice(deviceId)
                     .onSuccess {
                         _uiState.update { state ->
+                            val updatedDevices =
+                                state.devices.map { dev ->
+                                    if (dev.deviceId == deviceId) {
+                                        dev.copy(
+                                            status = OwnDeviceLifecycleState.ACTIVE,
+                                            unrecognized = false,
+                                            canApprove = false,
+                                        )
+                                    } else {
+                                        dev
+                                    }
+                                }
                             state.copy(
-                                devices =
-                                    state.devices.map { dev ->
-                                        if (dev.deviceId == deviceId) {
-                                            dev.copy(
-                                                status = OwnDeviceLifecycleState.ACTIVE,
-                                                canApprove = false,
-                                            )
-                                        } else {
-                                            dev
-                                        }
+                                devices = updatedDevices,
+                                securityAlerts =
+                                    state.securityAlerts.filterNot {
+                                        it.deviceId.equals(deviceId, ignoreCase = true)
                                     },
                                 approvingDeviceId = null,
                                 error = null,
@@ -293,6 +339,10 @@ class DeviceManagementViewModel
                         _uiState.update { state ->
                             state.copy(
                                 devices = state.devices.filterNot { it.deviceId == deviceId },
+                                securityAlerts =
+                                    state.securityAlerts.filterNot {
+                                        it.deviceId.equals(deviceId, ignoreCase = true)
+                                    },
                                 removingDeviceId = null,
                                 pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                                 error = null,
@@ -403,5 +453,25 @@ class DeviceManagementViewModel
 
         fun clearError() {
             _uiState.update { it.copy(error = null) }
+        }
+
+        private fun deriveSecurityAlerts(
+            devices: List<DeviceManagementDevice>,
+            sdkAlerts: List<OwnDeviceSecurityAlert>,
+        ): List<OwnDeviceSecurityAlert> {
+            val byId = LinkedHashMap<String, OwnDeviceSecurityAlert>()
+            sdkAlerts.forEach { byId[it.deviceId] = it }
+            devices
+                .filter { it.requiresSecurityAttention }
+                .forEach { dev ->
+                    byId[dev.deviceId] =
+                        OwnDeviceSecurityAlert(
+                            deviceId = dev.deviceId,
+                            deviceName = dev.deviceName,
+                            status = dev.status,
+                            unrecognized = dev.unrecognized,
+                        )
+                }
+            return byId.values.toList()
         }
     }

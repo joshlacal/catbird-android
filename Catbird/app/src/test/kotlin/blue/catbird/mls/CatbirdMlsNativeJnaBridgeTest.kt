@@ -108,7 +108,7 @@ class CatbirdMlsNativeJnaBridgeTest {
                     pdsSupportsSpaces = true,
                     grantedOauthScopes =
                         MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.map { scope ->
-                            scope.replace("&collection=blue.catbird.labyrinth.inviteLinkSecret", "")
+                            scope.replace("&collection=blue.catbird.partridge.inviteLinkSecret", "")
                         },
                 ),
             )

@@ -5,6 +5,8 @@ import blue.catbird.mls.AccountPurgeIncompleteException
 import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.MlsSessionEvidence
+import blue.catbird.mls.PartridgeAppHandoff
+import blue.catbird.mls.RendezvousHandoffBundle
 import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.petrel.auth.gateway.GatewayScopeGrantMatching
 import blue.catbird.petrel.auth.token.TokenRefreshResult
@@ -84,6 +86,35 @@ class AuthRepository(
             "Your account was closed and you are signed out, but some encrypted chat files could not be removed from " +
                 "this device. Their keys were destroyed, so they cannot be read. Clearing the app's storage in system " +
                 "settings removes them."
+
+        /**
+         * Base ATProto scopes bundled alongside Partridge/Spaces scopes on fresh OAuth logins
+         * so new sign-ins never require a secondary scope-upgrade roundtrip.
+         */
+        val DEFAULT_BASE_OAUTH_SCOPES: List<String> =
+            listOf(
+                "atproto",
+                "transition:generic",
+                "transition:chat.bsky",
+            )
+
+        /**
+         * Partridge/Spaces scopes bundled upfront on fresh logins and requested via
+         * progressive `/auth/upgrade` on existing sessions.
+         */
+        val UPFRONT_PARTRIDGE_OAUTH_SCOPES: List<String> = MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES
+
+        /**
+         * Builds the canonical space-delimited OAuth `scope` string for fresh logins,
+         * bundling Partridge/Spaces scopes upfront.
+         */
+        fun buildUpfrontOAuthScopeString(additionalScopes: Collection<String> = emptyList()): String {
+            val ordered = LinkedHashSet<String>()
+            DEFAULT_BASE_OAUTH_SCOPES.forEach { ordered.add(it) }
+            UPFRONT_PARTRIDGE_OAUTH_SCOPES.forEach { ordered.add(it) }
+            additionalScopes.map(String::trim).filter(String::isNotEmpty).forEach { ordered.add(it) }
+            return ordered.joinToString(" ")
+        }
     }
 
     internal fun pdsEndpointFromDidDocument(
@@ -140,6 +171,16 @@ class AuthRepository(
     val lastScopeUpgradeError: StateFlow<String?> = _lastScopeUpgradeError.asStateFlow()
 
     private val circleAppViewAuthorizedDids = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    /**
+     * Deferred Partridge E2EE handoff received over hybrid-PQ QR rendezvous before
+     * standard OAuth login completes. Applied automatically as soon as MLS initializes
+     * for the same DID.
+     */
+    @Volatile
+    private var pendingQrAppHandoff: Pair<String, PartridgeAppHandoff>? = null
+
+    fun currentAuthenticatedDidOrNull(): String? = (_authState.value as? AuthState.Authenticated)?.did
 
     fun clearScopeUpgradeError() {
         _lastScopeUpgradeError.value = null
@@ -645,8 +686,26 @@ class AuthRepository(
             )
         if (accepted) {
             mlsSdkManager.enrollChatDeviceIfEligible(userDid)
+            applyPendingQrAppHandoffIfMatched(userDid)
         } else {
             logRefusedHandOff()
+        }
+    }
+
+    private suspend fun applyPendingQrAppHandoffIfMatched(userDid: String) {
+        val pending = pendingQrAppHandoff ?: return
+        if (!sameAccount(pending.first, userDid)) return
+        val certJson = pending.second.siblingLeafCertJson.trim()
+        if (certJson.isNotEmpty()) {
+            runCatching { mlsSdkManager.storeOwnAdmissionProof(certJson) }
+                .onSuccess {
+                    pendingQrAppHandoff = null
+                    Timber.i("Applied deferred QR sibling admission proof for $userDid")
+                }.onFailure { err ->
+                    Timber.w("Deferred QR sibling admission proof skipped: ${err.message}")
+                }
+        } else {
+            pendingQrAppHandoff = null
         }
     }
 
@@ -1683,6 +1742,52 @@ class AuthRepository(
         }
     }
 
+    /**
+     * Progressive `/auth/upgrade` helper specifically for missing Partridge/Spaces OAuth scopes.
+     * Avoids requiring the user to sign out and sign back in.
+     */
+    suspend fun requestPartridgeSpacesScopeUpgrade(missingScopes: List<String>? = null): Result<String> {
+        val requested = missingScopes?.takeIf { it.isNotEmpty() } ?: UPFRONT_PARTRIDGE_OAUTH_SCOPES
+        return beginGatewayScopeUpgrade(requested)
+    }
+
+    /**
+     * Records or applies a Partridge E2EE handoff received over hybrid-PQ QR rendezvous.
+     *
+     * - When already authenticated as `bundle.did`, applies `appHandoff.siblingLeafCertJson`
+     *   immediately (if present) and returns [QrPartridgeHandoffOutcome.AppliedToActiveSession].
+     * - Otherwise caches `appHandoff` in memory and returns
+     *   [QrPartridgeHandoffOutcome.RequiresStandardOAuth] so `LoginScreen` proceeds straight
+     *   into standard ATProto PAR/PKCE OAuth prefilled with `bundle.did` (with Partridge/Spaces
+     *   scopes bundled upfront).
+     */
+    suspend fun stageQrPartridgeHandoff(bundle: RendezvousHandoffBundle): Result<QrPartridgeHandoffOutcome> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val targetDid = MlsSdkManager.stripDidFragment(bundle.did)
+                require(targetDid.startsWith("did:")) { "Invalid account DID in QR handoff bundle" }
+
+                bundle.appHandoff?.let { handoff ->
+                    pendingQrAppHandoff = targetDid to handoff
+                }
+
+                val activeDid = currentAuthenticatedDidOrNull()
+                if (activeDid != null && sameAccount(activeDid, targetDid)) {
+                    applyPendingQrAppHandoffIfMatched(targetDid)
+                    val appliedHandoff = bundle.appHandoff != null && pendingQrAppHandoff == null
+                    QrPartridgeHandoffOutcome.AppliedToActiveSession(
+                        did = targetDid,
+                        appliedPartridgeHandoff = appliedHandoff,
+                    )
+                } else {
+                    QrPartridgeHandoffOutcome.RequiresStandardOAuth(
+                        did = targetDid,
+                        pendingAppHandoff = bundle.appHandoff,
+                    )
+                }
+            }
+        }
+
     fun buildCircleAppViewAuthUrl(did: String): String {
         val canonical = MlsSdkManager.stripDidFragment(did)
         val encoded = java.net.URLEncoder.encode(canonical, "UTF-8")
@@ -1782,6 +1887,21 @@ private data class MlsGatewaySessionInfo(
     @SerialName("granted_scopes")
     val grantedScopes: List<String>? = null,
 )
+
+/**
+ * Outcome of processing a hybrid-PQ QR rendezvous Partridge handoff bundle on a New Device.
+ */
+sealed interface QrPartridgeHandoffOutcome {
+    data class AppliedToActiveSession(
+        val did: String,
+        val appliedPartridgeHandoff: Boolean,
+    ) : QrPartridgeHandoffOutcome
+
+    data class RequiresStandardOAuth(
+        val did: String,
+        val pendingAppHandoff: PartridgeAppHandoff?,
+    ) : QrPartridgeHandoffOutcome
+}
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)

@@ -1,7 +1,9 @@
 package blue.catbird.feature.chat
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.UnreadCountsHolder
@@ -15,14 +17,17 @@ import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.OwnDeviceLifecycleState
+import blue.catbird.mls.OwnDeviceSecurityAlert
 import blue.catbird.mls.SpacesEligibilityStatus
 import blue.catbird.mls.SpacesUnavailableReason
 import blue.catbird.mls.guardFfi
+import blue.catbird.util.InAppBrowser
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -40,16 +45,20 @@ data class ConversationListUiState(
     val requestAvatars: List<String?> = emptyList(),
     val mlsEnabled: Boolean = false,
     val isSpacesBannerDismissed: Boolean = false,
-    val spacesStatus: SpacesEligibilityStatus = SpacesEligibilityStatus(
-        eligible = false,
-        blueskyDmsAvailable = true,
-        reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
-        userMessage = "Encrypted chat is not yet available on your account server. Standard Bluesky DMs remain active.",
-    ),
+    val ownDeviceSecurityAlerts: List<OwnDeviceSecurityAlert> = emptyList(),
+    val witnessAnomaly: String? = null,
+    val isCurrentDevicePendingApproval: Boolean = false,
+    val spacesStatus: SpacesEligibilityStatus =
+        SpacesEligibilityStatus(
+            eligible = false,
+            blueskyDmsAvailable = true,
+            reason = SpacesUnavailableReason.PdsDoesNotSupportSpaces,
+            userMessage = "Encrypted chat is not yet available on your account server. Standard Bluesky DMs remain active.",
+        ),
 )
 
 @HiltViewModel
-class ConversationListViewModel @Inject constructor(
+class ConversationListViewModel private constructor(
     private val unifiedChatRepository: UnifiedChatRepository,
     private val blueskyConversationRepository: BlueskyConversationRepository,
     private val mlsSdkManager: MlsSdkManager,
@@ -58,9 +67,65 @@ class ConversationListViewModel @Inject constructor(
     private val chatEventBus: ChatEventBus,
     private val mlsClient: MLSClient,
     private val settingsRepository: SettingsRepository,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope,
+    private val authRepository: AuthRepository?,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val applicationScope: CoroutineScope,
+    @Suppress("UNUSED_PARAMETER") marker: Unit,
 ) : ViewModel() {
+    @Inject
+    constructor(
+        unifiedChatRepository: UnifiedChatRepository,
+        blueskyConversationRepository: BlueskyConversationRepository,
+        mlsSdkManager: MlsSdkManager,
+        sessionManager: SessionManager,
+        unreadCountsHolder: UnreadCountsHolder,
+        chatEventBus: ChatEventBus,
+        mlsClient: MLSClient,
+        settingsRepository: SettingsRepository,
+        authRepository: AuthRepository,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        @ApplicationScope applicationScope: CoroutineScope,
+    ) : this(
+        unifiedChatRepository = unifiedChatRepository,
+        blueskyConversationRepository = blueskyConversationRepository,
+        mlsSdkManager = mlsSdkManager,
+        sessionManager = sessionManager,
+        unreadCountsHolder = unreadCountsHolder,
+        chatEventBus = chatEventBus,
+        mlsClient = mlsClient,
+        settingsRepository = settingsRepository,
+        authRepository = authRepository,
+        ioDispatcher = ioDispatcher,
+        applicationScope = applicationScope,
+        marker = Unit,
+    )
+
+    internal constructor(
+        unifiedChatRepository: UnifiedChatRepository,
+        blueskyConversationRepository: BlueskyConversationRepository,
+        mlsSdkManager: MlsSdkManager,
+        sessionManager: SessionManager,
+        unreadCountsHolder: UnreadCountsHolder,
+        chatEventBus: ChatEventBus,
+        mlsClient: MLSClient,
+        settingsRepository: SettingsRepository,
+        ioDispatcher: CoroutineDispatcher,
+        applicationScope: CoroutineScope,
+        authRepository: AuthRepository? = null,
+    ) : this(
+        unifiedChatRepository = unifiedChatRepository,
+        blueskyConversationRepository = blueskyConversationRepository,
+        mlsSdkManager = mlsSdkManager,
+        sessionManager = sessionManager,
+        unreadCountsHolder = unreadCountsHolder,
+        chatEventBus = chatEventBus,
+        mlsClient = mlsClient,
+        settingsRepository = settingsRepository,
+        authRepository = authRepository,
+        ioDispatcher = ioDispatcher,
+        applicationScope = applicationScope,
+        marker = Unit,
+    )
 
     private val _uiState = MutableStateFlow(ConversationListUiState())
     val uiState: StateFlow<ConversationListUiState> = _uiState
@@ -69,15 +134,65 @@ class ConversationListViewModel @Inject constructor(
     private var conversationJob: Job? = null
     private var observerError: String? = null
     private var refreshError: String? = null
+
     companion object {
         const val GENERIC_CHAT_LOAD_ERROR = "Unable to load conversations. Tap to retry."
     }
 
     init {
         observeSpacesState()
+        observeOwnDeviceSecurity()
         observeConversations()
         observeRequests()
         refresh()
+    }
+
+    private fun observeOwnDeviceSecurity() {
+        viewModelScope.launch {
+            mlsSdkManager.observeOwnDeviceSecurityAlerts().collect { alerts ->
+                _uiState.update { it.copy(ownDeviceSecurityAlerts = alerts) }
+            }
+        }
+        viewModelScope.launch {
+            mlsSdkManager.observeWitnessAnomaly().collect { anomaly ->
+                _uiState.update { it.copy(witnessAnomaly = anomaly) }
+            }
+        }
+        viewModelScope.launch {
+            mlsSdkManager.observeOwnDeviceInventory().collect { devices ->
+                val pendingSelf =
+                    devices.any {
+                        it.isCurrentDevice && it.status == OwnDeviceLifecycleState.PENDING_APPROVAL
+                    }
+                _uiState.update { it.copy(isCurrentDevicePendingApproval = pendingSelf) }
+            }
+        }
+    }
+
+    fun requestSpacesScopeUpgrade(activityContext: Context) {
+        val repo = authRepository ?: return
+        val missing =
+            (_uiState.value.spacesStatus.reason as? SpacesUnavailableReason.MissingOAuthScopes)?.missingScopes
+                ?: MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES
+        viewModelScope.launch {
+            repo
+                .requestPartridgeSpacesScopeUpgrade(missing)
+                .onSuccess { authUrl ->
+                    InAppBrowser.openUrl(activityContext, authUrl, useInApp = true)
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    _uiState.update {
+                        it.copy(error = err.message ?: "Could not start permission upgrade.")
+                    }
+                }
+        }
+    }
+
+    private fun refreshOwnDeviceInventoryIfEligible() {
+        if (!_uiState.value.mlsEnabled || !_uiState.value.spacesStatus.eligible) return
+        viewModelScope.launch(ioDispatcher) {
+            runCatching { mlsSdkManager.fetchOwnDeviceInventory() }
+        }
     }
 
     private fun observeSpacesState() {
@@ -118,6 +233,7 @@ class ConversationListViewModel @Inject constructor(
     fun onResume() {
         pollHandle?.close()
         pollHandle = chatEventBus.requestPollInterval(ChatEventBus.LIST_SCREEN_POLL_MS)
+        refreshOwnDeviceInventoryIfEligible()
     }
 
     fun onPause() {
@@ -132,32 +248,34 @@ class ConversationListViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = false) }
             return
         }
-        conversationJob = viewModelScope.launch {
-            try {
-                unifiedChatRepository.conversations(userDid)
-                    .collect { unifiedList ->
-                        observerError = null
-                        _uiState.update {
-                            it.copy(
-                                conversations = unifiedList,
-                                isLoading = false,
-                                error = refreshError,
-                            )
+        conversationJob =
+            viewModelScope.launch {
+                try {
+                    unifiedChatRepository
+                        .conversations(userDid)
+                        .collect { unifiedList ->
+                            observerError = null
+                            _uiState.update {
+                                it.copy(
+                                    conversations = unifiedList,
+                                    isLoading = false,
+                                    error = refreshError,
+                                )
+                            }
                         }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to observe conversations")
+                    observerError = GENERIC_CHAT_LOAD_ERROR
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = GENERIC_CHAT_LOAD_ERROR,
+                        )
                     }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.e(e, "Failed to observe conversations")
-                observerError = GENERIC_CHAT_LOAD_ERROR
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = GENERIC_CHAT_LOAD_ERROR,
-                    )
                 }
             }
-        }
     }
 
     private fun observeRequests() {
@@ -191,8 +309,9 @@ class ConversationListViewModel @Inject constructor(
                 val blueskyResult = unifiedChatRepository.refreshBluesky(fullPagination = true)
                 unreadCountsHolder.refresh()
                 if (blueskyResult.isFailure) {
-                    val msg = blueskyResult.exceptionOrNull()?.message
-                        ?: "Failed to refresh Bluesky DMs"
+                    val msg =
+                        blueskyResult.exceptionOrNull()?.message
+                            ?: "Failed to refresh Bluesky DMs"
                     refreshError = msg
                     _uiState.update {
                         it.copy(error = observerError ?: msg)
@@ -217,6 +336,7 @@ class ConversationListViewModel @Inject constructor(
             }
         }
         triggerMlsSync()
+        refreshOwnDeviceInventoryIfEligible()
     }
 
     private fun triggerMlsSync() {
@@ -240,25 +360,31 @@ class ConversationListViewModel @Inject constructor(
                     mlsClient.leaveConversation(conversationId)
                 }
             } catch (e: MlsFfiPanicException) {
-                _uiState.value = _uiState.value.copy(
-                    error = "Secure messaging engine error",
-                )
+                _uiState.value =
+                    _uiState.value.copy(
+                        error = "Secure messaging engine error",
+                    )
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to leave conversation",
-                )
+                _uiState.value =
+                    _uiState.value.copy(
+                        error = e.message ?: "Failed to leave conversation",
+                    )
             }
         }
     }
 
-    fun setMuted(conversationId: String, mutedUntil: Long?) {
+    fun setMuted(
+        conversationId: String,
+        mutedUntil: Long?,
+    ) {
         applicationScope.launch(ioDispatcher) {
             try {
                 mlsSdkManager.updateMutedUntil(conversationId, mutedUntil)
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to update mute state",
-                )
+                _uiState.value =
+                    _uiState.value.copy(
+                        error = e.message ?: "Failed to update mute state",
+                    )
             }
         }
     }
@@ -268,9 +394,10 @@ class ConversationListViewModel @Inject constructor(
             try {
                 mlsSdkManager.markConversationRead(conversationId)
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    error = e.message ?: "Failed to mark as read",
-                )
+                _uiState.value =
+                    _uiState.value.copy(
+                        error = e.message ?: "Failed to mark as read",
+                    )
             }
         }
     }
@@ -282,7 +409,10 @@ class ConversationListViewModel @Inject constructor(
         }
     }
 
-    fun setBlueskyMuted(convoId: String, muted: Boolean) {
+    fun setBlueskyMuted(
+        convoId: String,
+        muted: Boolean,
+    ) {
         viewModelScope.launch {
             unifiedChatRepository.setBlueskyMuted(convoId, muted)
         }

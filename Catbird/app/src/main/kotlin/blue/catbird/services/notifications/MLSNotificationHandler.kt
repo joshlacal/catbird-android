@@ -89,10 +89,11 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
         wake: PushWakePayload,
         context: Context,
     ) {
-        if (!settingsRepository.notifyDirectMessages || !sdkManager.isMlsChatEnabled()) {
+        val isDeviceAddedSecurityWake = isDeviceAddedWakeKind(wake.kind)
+        if (!sdkManager.isMlsChatEnabled() || (!isDeviceAddedSecurityWake && !settingsRepository.notifyDirectMessages)) {
             Timber.i(
                 "Suppressing MLS message push (notifyDMs=${settingsRepository.notifyDirectMessages}, " +
-                    "mlsEnabled=${sdkManager.isMlsChatEnabled()})",
+                    "mlsEnabled=${sdkManager.isMlsChatEnabled()}, deviceAdded=$isDeviceAddedSecurityWake)",
             )
             return
         }
@@ -104,7 +105,9 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
                 transport = sdkManager.pushFetchTransportOrNull(),
                 wake = wake,
             )
-        if (preview.receiptVerified && !preview.fallbackGeneric) {
+        if (isDeviceAddedSecurityWake) {
+            sdkManager.recordDeviceAddedPushAlert(wake.conversationId)
+        } else if (preview.receiptVerified && !preview.fallbackGeneric) {
             sdkManager.onVerifiedPushCommitted(wake.recipientAccountHash)
         }
     }
