@@ -88,12 +88,15 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
         private const val DEFAULT_DARWIN_NAME = "blue.catbird.mls.message-decrypted"
         private val DEVICE_ADDED_WAKE_KINDS =
             setOf("deviceadded", "device_added", "device-added", "mls_device_added")
+        private val FLAT_MESSAGE_WAKE_KINDS =
+            setOf("chat.entry", "mls_message", "application")
         private val ACCOUNT_HASH_HEX_REGEX = Regex("^[0-9a-f]{64}$")
 
         fun isDeviceAddedWakeKind(kind: String?): Boolean {
             val normalized = kind?.trim()?.lowercase(Locale.ROOT) ?: return false
             return normalized in DEVICE_ADDED_WAKE_KINDS
         }
+
         private val wakeJson = Json { ignoreUnknownKeys = true }
         private val pushExecutor =
             Executors.newCachedThreadPool { runnable ->
@@ -148,11 +151,12 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
 
             val kind = data["wakeKind"] ?: data["wake_kind"] ?: data["kind"] ?: data["type"] ?: return null
             val isDeviceAdded = isDeviceAddedWakeKind(kind)
+            val isKnownWakeKind = kind in FLAT_MESSAGE_WAKE_KINDS || isDeviceAdded
             val hasHash =
                 data.containsKey("recipientAccountHash") ||
                     data.containsKey("recipient_account_hash") ||
                     data.containsKey("account_did_hash")
-            if (kind != "chat.entry" && kind != "mls_message" && kind != "application" && !isDeviceAdded && !hasHash) {
+            if (!isKnownWakeKind && !hasHash) {
                 return null
             }
             val conversationId: String =
@@ -171,6 +175,15 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 Timber.w("Dropping unsealed v1 flat FCM wake for account with registered sealed pushKey")
                 return null
             }
+            return buildFlatWakePayload(data, kind, conversationId, recipientHash)
+        }
+
+        private fun buildFlatWakePayload(
+            data: Map<String, String>,
+            kind: String,
+            conversationId: String,
+            recipientHash: String,
+        ): PushWakePayload {
             val entrySeq =
                 data["entrySeq"]?.toLongOrNull()
                     ?: data["entry_seq"]?.toLongOrNull()
@@ -410,27 +423,37 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                     receiptVerifiedOverride = receiptVerifiedOverride,
                 )
             val preview = decision.effectivePreview
-            if (decision is PushNotificationDecision.SuppressOwnSibling) {
-                Timber.d(
-                    "Suppressed FCM alert/sound for verified own-sibling message %s in %s",
-                    preview.messageId,
-                    preview.conversationId,
-                )
-                return preview
+            when (decision) {
+                is PushNotificationDecision.SuppressOwnSibling -> {
+                    Timber.d(
+                        "Suppressed FCM alert/sound for verified own-sibling message %s in %s",
+                        preview.messageId,
+                        preview.conversationId,
+                    )
+                }
+                is PushNotificationDecision.ShowDeviceAddedAlert -> {
+                    val alertTitle = preview.groupTitle?.takeIf { it.isNotBlank() } ?: DEVICE_ADDED_NOTIFICATION_TITLE
+                    val alertBody = preview.body.takeIf { it.isNotBlank() } ?: DEVICE_ADDED_NOTIFICATION_BODY
+                    val notificationId = (("device-added:${preview.conversationId}").hashCode() and 0x7fffffff)
+                    NotificationHelper.showDeviceSecurityNotification(
+                        context = context,
+                        notificationId = notificationId,
+                        title = alertTitle,
+                        body = alertBody,
+                        recipientAccountDid = recipientAccountDid,
+                    )
+                }
+                is PushNotificationDecision.ShowRich,
+                is PushNotificationDecision.ShowGenericFallback,
+                -> showMessagePreviewNotification(context, preview)
             }
-            if (decision is PushNotificationDecision.ShowDeviceAddedAlert) {
-                val alertTitle = preview.groupTitle?.takeIf { it.isNotBlank() } ?: DEVICE_ADDED_NOTIFICATION_TITLE
-                val alertBody = preview.body.takeIf { it.isNotBlank() } ?: DEVICE_ADDED_NOTIFICATION_BODY
-                val notificationId = (("device-added:${preview.conversationId}").hashCode() and 0x7fffffff)
-                NotificationHelper.showDeviceSecurityNotification(
-                    context = context,
-                    notificationId = notificationId,
-                    title = alertTitle,
-                    body = alertBody,
-                    recipientAccountDid = recipientAccountDid,
-                )
-                return preview
-            }
+            return preview
+        }
+
+        private fun showMessagePreviewNotification(
+            context: Context,
+            preview: NotificationPreview,
+        ) {
             val title =
                 if (preview.fallbackGeneric) {
                     "Catbird"
@@ -450,7 +473,6 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 isBsky = false,
                 messageId = preview.messageId,
             )
-            return preview
         }
 
         /**

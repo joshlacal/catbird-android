@@ -516,7 +516,9 @@ private fun CurrentDevicePendingApprovalGateBanner(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "This device is waiting for approval from a trusted device, passkey, or recovery code before it can read encrypted chats.",
+                text =
+                    "This device is waiting for approval from a trusted device, passkey, or recovery code " +
+                        "before it can read encrypted chats.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Button(

@@ -63,6 +63,12 @@ object NotificationHelper {
             )
         manager.createNotificationChannelGroup(bskyGroup)
 
+        manager.createNotificationChannels(
+            buildBlueskyNotificationChannels() + buildCoreNotificationChannels(),
+        )
+    }
+
+    private fun buildBlueskyNotificationChannels(): List<NotificationChannel> {
         val passiveReactionChannels =
             listOf(
                 CHANNEL_ID_LIKE to "Likes",
@@ -91,7 +97,11 @@ object NotificationHelper {
                 }
             }
 
-        val messagesChannel =
+        return passiveReactionChannels + activeSocialChannels
+    }
+
+    private fun buildCoreNotificationChannels(): List<NotificationChannel> =
+        listOf(
             NotificationChannel(
                 CHANNEL_ID_MESSAGES,
                 CHANNEL_NAME_MESSAGES,
@@ -99,9 +109,7 @@ object NotificationHelper {
             ).apply {
                 description = "New message notifications"
                 enableVibration(true)
-            }
-
-        val securityChannel =
+            },
             NotificationChannel(
                 CHANNEL_ID_SECURITY,
                 CHANNEL_NAME_SECURITY,
@@ -109,21 +117,15 @@ object NotificationHelper {
             ).apply {
                 description = "High-priority alerts when a new or unrecognized device accesses your encrypted chats"
                 enableVibration(true)
-            }
-
-        val systemChannel =
+            },
             NotificationChannel(
                 CHANNEL_ID_SYSTEM,
                 CHANNEL_NAME_SYSTEM,
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = "System notifications (key package refresh, etc.)"
-            }
-
-        manager.createNotificationChannels(
-            passiveReactionChannels + activeSocialChannels + listOf(messagesChannel, securityChannel, systemChannel),
+            },
         )
-    }
 
     fun showMessageNotification(
         context: Context,

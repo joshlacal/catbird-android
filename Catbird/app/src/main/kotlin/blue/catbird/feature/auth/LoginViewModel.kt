@@ -45,7 +45,6 @@ class LoginViewModel private constructor(
     private val isAddingAccountMode: Boolean,
     @Suppress("UNUSED_PARAMETER") marker: Unit,
 ) : ViewModel() {
-
     @Inject
     constructor(
         authRepository: AuthRepository,
@@ -73,13 +72,14 @@ class LoginViewModel private constructor(
     private var awaitingAddAccountCallback: Boolean = false
     private var sawCallbackLoading: Boolean = false
 
-    private val _uiState = MutableStateFlow(
-        LoginUiState(
-            localWipeIncomplete = authRepository.incompleteWipeNotice.value != null,
-            pendingStarterPack = settingsRepository?.pendingStarterPack,
-            isAddingAccount = isAddingAccountMode,
-        ),
-    )
+    private val _uiState =
+        MutableStateFlow(
+            LoginUiState(
+                localWipeIncomplete = authRepository.incompleteWipeNotice.value != null,
+                pendingStarterPack = settingsRepository?.pendingStarterPack,
+                isAddingAccount = isAddingAccountMode,
+            ),
+        )
     val uiState: StateFlow<LoginUiState> = _uiState
 
     init {
@@ -88,8 +88,9 @@ class LoginViewModel private constructor(
                 when (authState) {
                     is AuthState.Authenticated -> {
                         if (isAddingAccountMode) {
-                            val completedNewAuth = awaitingAddAccountCallback &&
-                                (sawCallbackLoading || authState.did != initialActiveDid)
+                            val completedNewAuth =
+                                awaitingAddAccountCallback &&
+                                    (sawCallbackLoading || authState.did != initialActiveDid)
                             if (completedNewAuth) {
                                 awaitingAddAccountCallback = false
                                 sawCallbackLoading = false
@@ -164,11 +165,12 @@ class LoginViewModel private constructor(
             it.copy(
                 selectedProvider = provider,
                 error = null,
-                customPdsError = if (provider == AccountProvider.Custom && it.customPdsUrl.isNotBlank()) {
-                    validateCustomPdsError(it.customPdsUrl)
-                } else {
-                    null
-                },
+                customPdsError =
+                    if (provider == AccountProvider.Custom && it.customPdsUrl.isNotBlank()) {
+                        validateCustomPdsError(it.customPdsUrl)
+                    } else {
+                        null
+                    },
             )
         }
     }
@@ -299,19 +301,20 @@ class LoginViewModel private constructor(
 
     fun signUp() {
         val snapshot = _uiState.value
-        val resolvedPdsUrl = when (snapshot.selectedProvider) {
-            AccountProvider.Custom -> {
-                val validated = AccountProvider.validateCustomPdsUrl(snapshot.customPdsUrl)
-                if (validated == null) {
-                    _uiState.update {
-                        it.copy(customPdsError = "Enter a valid HTTPS server address.")
+        val resolvedPdsUrl =
+            when (snapshot.selectedProvider) {
+                AccountProvider.Custom -> {
+                    val validated = AccountProvider.validateCustomPdsUrl(snapshot.customPdsUrl)
+                    if (validated == null) {
+                        _uiState.update {
+                            it.copy(customPdsError = "Enter a valid HTTPS server address.")
+                        }
+                        return
                     }
-                    return
+                    validated
                 }
-                validated
+                else -> snapshot.selectedProvider.pdsUrl
             }
-            else -> snapshot.selectedProvider.pdsUrl
-        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null, customPdsError = null) }
@@ -320,10 +323,11 @@ class LoginViewModel private constructor(
                     awaitingAddAccountCallback = true
                     sawCallbackLoading = false
                 }
-                val url = authRepository.beginGatewaySignUp(
-                    pdsUrl = resolvedPdsUrl,
-                    preserveActiveSession = isAddingAccountMode,
-                )
+                val url =
+                    authRepository.beginGatewaySignUp(
+                        pdsUrl = resolvedPdsUrl,
+                        preserveActiveSession = isAddingAccountMode,
+                    )
                 if (isAddingAccountMode) {
                     _uiState.update { it.copy(isLoading = false, authUrl = url) }
                 }

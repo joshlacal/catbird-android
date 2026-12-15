@@ -100,7 +100,6 @@ import blue.catbird.mls.PairingPayloadCodec
 import blue.catbird.mls.PasskeyBundleView
 import blue.catbird.mls.PendingLabyrinthRecoveryNotice
 import blue.catbird.mls.PendingOtcSessionInfo
-import blue.catbird.mls.PendingQrApprovalSession
 import blue.catbird.mls.QrRendezvousCoordinator
 import blue.catbird.mls.SpacesEligibilityStatus
 import blue.catbird.security.BiometricPromptHelper
@@ -512,7 +511,8 @@ fun EncryptedDevicesAndBackupHub(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Enter the 2-digit check code displayed on ${pendingSession.deviceLabel}, then confirm with biometrics or your device screen lock.",
+                        "Enter the 2-digit check code displayed on ${pendingSession.deviceLabel}, " +
+                            "then confirm with biometrics or your device screen lock.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     OutlinedTextField(
@@ -1653,7 +1653,9 @@ private fun RecoveryAndBackupTabContent(
                 }
                 if (compatiblePasskeyBundles != null && compatiblePasskeyBundles.isEmpty() && backupStatus.hasPasskeyPrf) {
                     Text(
-                        text = "Your saved passkey backup belongs to another app domain. Use QR pairing or your recovery code to restore on Catbird.",
+                        text =
+                            "Your saved passkey backup belongs to another app domain. " +
+                                "Use QR pairing or your recovery code to restore on Catbird.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("passkey_rpid_mismatch_notice"),

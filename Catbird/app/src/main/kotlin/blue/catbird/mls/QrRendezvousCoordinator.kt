@@ -152,31 +152,37 @@ class QrRendezvousCoordinator internal constructor(
      */
     fun parseScannedQr(raw: String?): ScannedQrPayload? {
         val trimmed = raw?.trim().orEmpty()
-        if (trimmed.isEmpty()) return null
-
-        if (trimmed.startsWith("catbird-pair://", ignoreCase = true)) {
-            val parsed = PairingPayloadCodec.decode(trimmed) ?: return null
-            return ScannedQrPayload.BaselineOtcPairing(parsed)
+        return when {
+            trimmed.isEmpty() -> null
+            trimmed.startsWith("catbird-pair://", ignoreCase = true) ->
+                PairingPayloadCodec.decode(trimmed)?.let(ScannedQrPayload::BaselineOtcPairing)
+            else ->
+                parseJsonRendezvousOrNull(trimmed)
+                    ?: PairingPayloadCodec.decode(trimmed)?.let(ScannedQrPayload::BaselineOtcPairing)
         }
-
-        if (trimmed.startsWith("{")) {
-            val parsed = runCatching { sdkManager.parseQrRendezvous(trimmed) }.getOrNull()
-            if (parsed != null) {
-                return ScannedQrPayload.P2Rendezvous(rawJson = trimmed, payload = parsed)
-            }
-        }
-
-        val fallback = PairingPayloadCodec.decode(trimmed)
-        if (fallback != null) {
-            return ScannedQrPayload.BaselineOtcPairing(fallback)
-        }
-        return null
     }
+
+    private fun parseJsonRendezvousOrNull(trimmed: String): ScannedQrPayload.P2Rendezvous? =
+        if (trimmed.startsWith("{")) {
+            runCatching { sdkManager.parseQrRendezvous(trimmed) }
+                .getOrNull()
+                ?.let { ScannedQrPayload.P2Rendezvous(rawJson = trimmed, payload = it) }
+        } else {
+            null
+        }
 
     /**
      * Runs the New Device hybrid-PQ QR rendezvous session until the Partridge handoff is
      * applied (post-OAuth) or staged for standard PAR/PKCE OAuth, or the channel expires / is cancelled.
      */
+    private data class InitiatorSessionConfig(
+        val relayBaseUrl: String,
+        val deviceLabel: String,
+        val clientId: String,
+        val pollIntervalMs: Long,
+        val maxPollDurationMs: Long,
+    )
+
     suspend fun runInitiatorSession(
         relayBaseUrl: String = BuildConfig.CATBIRD_HOME_DS_URL,
         deviceLabel: String = defaultAndroidDeviceLabel(),
@@ -185,101 +191,104 @@ class QrRendezvousCoordinator internal constructor(
         maxPollDurationMs: Long = MAX_POLL_DURATION_MS,
         onState: (InitiatorQrState) -> Unit,
     ) {
+        val config =
+            InitiatorSessionConfig(
+                relayBaseUrl = relayBaseUrl,
+                deviceLabel = deviceLabel,
+                clientId = clientId,
+                pollIntervalMs = pollIntervalMs,
+                maxPollDurationMs = maxPollDurationMs,
+            )
         var channelUrl: String? = null
         try {
-            onState(InitiatorQrState.CreatingChannel)
-            val bindingNonce = generateBindingNonceBase64Url()
-            val initiator =
-                sdkManager.startQrRendezvousInitiator(
-                    jktNew = bindingNonce,
-                    clientId = clientId,
-                    deviceLabel = deviceLabel,
+            runCatching {
+                executeInitiatorSession(
+                    config = config,
+                    onChannelChanged = { channelUrl = it },
+                    onState = onState,
                 )
-            val offerBytes = initiator.offerBytes()
-            val created = relayClient.createChannel(relayBaseUrl, offerBytes)
-            channelUrl = created.channelUrl
-            val qrJson = initiator.qrPayloadJson(created.channelUrl)
-            onState(
-                InitiatorQrState.ShowingQr(
-                    qrJson = qrJson,
-                    channelUrl = created.channelUrl,
-                    expiresInSeconds = created.expiresInSeconds,
-                ),
-            )
-
-            val deadlineMs = System.currentTimeMillis() + maxPollDurationMs
-            // Stage 2: wait for Existing Device's `kem_accept` (ETag advances from "1" -> "2")
-            val stage2Payload =
-                pollUntilPayload(
-                    channelUrl = created.channelUrl,
-                    lastEtag = created.etag,
-                    pollIntervalMs = pollIntervalMs,
-                    deadlineMs = deadlineMs,
-                ) ?: run {
-                    onState(InitiatorQrState.Failed("QR sign-in expired or was cancelled on the other device."))
-                    return
-                }
-
-            val checkCode = initiator.acceptKemReply(stage2Payload.bytes)
-            onState(
-                InitiatorQrState.ShowingCheckCode(
-                    checkCode = checkCode,
-                    channelUrl = created.channelUrl,
-                ),
-            )
-
-            // Stage 3: wait for Existing Device's encrypted `handoff_bundle` (ETag advances from "2" -> "3")
-            val stage3Payload =
-                pollUntilPayload(
-                    channelUrl = created.channelUrl,
-                    lastEtag = stage2Payload.etag,
-                    pollIntervalMs = pollIntervalMs,
-                    deadlineMs = deadlineMs,
-                ) ?: run {
-                    onState(InitiatorQrState.Failed("Sign-in approval was cancelled or timed out."))
-                    return
-                }
-
-            onState(InitiatorQrState.CompletingHandoff)
-            val bundle = initiator.finishHandoff(stage3Payload.bytes)
-            // Destroy channel immediately after reading the single-use handoff frame
-            relayClient.deleteChannel(created.channelUrl)
-            channelUrl = null
-
-            val outcome =
-                authRepository
-                    .stageQrPartridgeHandoff(bundle = bundle)
-                    .getOrThrow()
-
-            when (outcome) {
-                is QrPartridgeHandoffOutcome.AppliedToActiveSession ->
-                    onState(
-                        InitiatorQrState.HandoffComplete(
-                            did = outcome.did,
-                            appliedPartridgeHandoff = outcome.appliedPartridgeHandoff,
-                        ),
-                    )
-                is QrPartridgeHandoffOutcome.RequiresStandardOAuth ->
-                    onState(
-                        InitiatorQrState.ContinueWithStandardOAuth(
-                            did = outcome.did,
-                        ),
-                    )
+            }.onFailure { e ->
+                if (e is CancellationException || e is Error) throw e
+                Timber.w("QR rendezvous initiator failed: %s", e.javaClass.simpleName)
+                onState(
+                    InitiatorQrState.Failed(
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not complete QR sign-in. Try again or sign in with your handle.",
+                    ),
+                )
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Timber.w("QR rendezvous initiator failed: %s", e.javaClass.simpleName)
-            onState(
-                InitiatorQrState.Failed(
-                    e.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not complete QR sign-in. Try again or sign in with your handle.",
-                ),
-            )
         } finally {
             channelUrl?.let { url ->
                 runCatching { relayClient.deleteChannel(url) }
             }
+        }
+    }
+
+    private suspend fun executeInitiatorSession(
+        config: InitiatorSessionConfig,
+        onChannelChanged: (String?) -> Unit,
+        onState: (InitiatorQrState) -> Unit,
+    ) {
+        onState(InitiatorQrState.CreatingChannel)
+        val initiator =
+            sdkManager.startQrRendezvousInitiator(
+                jktNew = generateBindingNonceBase64Url(),
+                clientId = config.clientId,
+                deviceLabel = config.deviceLabel,
+            )
+        val created = relayClient.createChannel(config.relayBaseUrl, initiator.offerBytes())
+        onChannelChanged(created.channelUrl)
+        onState(
+            InitiatorQrState.ShowingQr(
+                qrJson = initiator.qrPayloadJson(created.channelUrl),
+                channelUrl = created.channelUrl,
+                expiresInSeconds = created.expiresInSeconds,
+            ),
+        )
+
+        val deadlineMs = System.currentTimeMillis() + config.maxPollDurationMs
+        // Stage 2: wait for Existing Device's `kem_accept` (ETag advances from "1" -> "2")
+        val stage2Payload =
+            pollUntilPayload(created.channelUrl, created.etag, config.pollIntervalMs, deadlineMs)
+        if (stage2Payload == null) {
+            onState(InitiatorQrState.Failed("QR sign-in expired or was cancelled on the other device."))
+            return
+        }
+
+        val checkCode = initiator.acceptKemReply(stage2Payload.bytes)
+        onState(InitiatorQrState.ShowingCheckCode(checkCode = checkCode, channelUrl = created.channelUrl))
+
+        // Stage 3: wait for Existing Device's encrypted `handoff_bundle` (ETag advances from "2" -> "3")
+        val stage3Payload =
+            pollUntilPayload(created.channelUrl, stage2Payload.etag, config.pollIntervalMs, deadlineMs)
+        if (stage3Payload == null) {
+            onState(InitiatorQrState.Failed("Sign-in approval was cancelled or timed out."))
+            return
+        }
+
+        onState(InitiatorQrState.CompletingHandoff)
+        val bundle = initiator.finishHandoff(stage3Payload.bytes)
+        // Destroy channel immediately after reading the single-use handoff frame
+        relayClient.deleteChannel(created.channelUrl)
+        onChannelChanged(null)
+        stageAndEmitHandoffOutcome(bundle, onState)
+    }
+
+    private suspend fun stageAndEmitHandoffOutcome(
+        bundle: RendezvousHandoffBundle,
+        onState: (InitiatorQrState) -> Unit,
+    ) {
+        val outcome = authRepository.stageQrPartridgeHandoff(bundle = bundle).getOrThrow()
+        when (outcome) {
+            is QrPartridgeHandoffOutcome.AppliedToActiveSession ->
+                onState(
+                    InitiatorQrState.HandoffComplete(
+                        did = outcome.did,
+                        appliedPartridgeHandoff = outcome.appliedPartridgeHandoff,
+                    ),
+                )
+            is QrPartridgeHandoffOutcome.RequiresStandardOAuth ->
+                onState(InitiatorQrState.ContinueWithStandardOAuth(did = outcome.did))
         }
     }
 
@@ -398,20 +407,27 @@ class QrRendezvousCoordinator internal constructor(
         pollIntervalMs: Long,
         deadlineMs: Long,
     ): RendezvousPollResult.Payload? {
-        while (System.currentTimeMillis() < deadlineMs) {
+        var found: RendezvousPollResult.Payload? = null
+        var continuePolling = true
+        while (continuePolling && System.currentTimeMillis() < deadlineMs) {
             when (val result = relayClient.getChannel(channelUrl, ifNoneMatch = lastEtag)) {
-                is RendezvousPollResult.Payload -> {
+                is RendezvousPollResult.Payload ->
                     if (result.etag != lastEtag) {
-                        return result
+                        found = result
+                        continuePolling = false
                     }
-                }
-                RendezvousPollResult.NotFound -> return null
+                RendezvousPollResult.NotFound -> continuePolling = false
                 RendezvousPollResult.NotModified -> Unit
             }
-            val remaining = deadlineMs - System.currentTimeMillis()
-            if (remaining <= 0L) return null
-            delay(minOf(pollIntervalMs, remaining))
+            if (continuePolling) {
+                val remaining = deadlineMs - System.currentTimeMillis()
+                if (remaining <= 0L) {
+                    continuePolling = false
+                } else {
+                    delay(minOf(pollIntervalMs, remaining))
+                }
+            }
         }
-        return null
+        return found
     }
 }

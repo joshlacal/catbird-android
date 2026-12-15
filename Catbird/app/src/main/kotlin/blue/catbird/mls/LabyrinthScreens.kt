@@ -224,37 +224,50 @@ class LabyrinthViewModel private constructor(
         }
     }
 
-    fun startQrOtcPairing(onPaired: (() -> Unit)? = null) {
-        qrOtcPollJob?.cancel()
-        viewModelScope.launch(ioDispatcher) {
-            _feedback.update { it.copy(isStartingLiveSession = true, errorMessage = null) }
+    private fun launchFeedbackAction(
+        dispatcher: CoroutineDispatcher = ioDispatcher,
+        setBusy: (LabyrinthUiFeedback, Boolean) -> LabyrinthUiFeedback,
+        fallbackError: String,
+        onError: ((LabyrinthUiFeedback) -> LabyrinthUiFeedback)? = null,
+        block: suspend () -> Unit,
+    ) {
+        viewModelScope.launch(dispatcher) {
+            _feedback.update { setBusy(it, true).copy(errorMessage = null) }
             try {
-                val pairing = sdkManager.startOtcPairingWithGeneratedCode()
-                val uri = PairingPayloadCodec.encode(pairing.sessionIdHex, pairing.sixDigitCode)
-                _feedback.update {
-                    it.copy(
-                        isStartingLiveSession = false,
-                        liveOtcSessionId = pairing.sessionIdHex,
-                        generatedQrPairingUri = uri,
-                        generatedQrFormattedCode = pairing.formattedCode,
-                        isPollingQrOtc = true,
-                        statusBanner = "Scan this QR code from a trusted device, or enter the 6-digit code.",
-                        errorMessage = null,
-                    )
-                }
-                startQrOtcAutoPoll(pairing.sixDigitCode, onPaired)
+                block()
             } catch (e: CancellationException) {
-                _feedback.update { it.copy(isStartingLiveSession = false) }
+                _feedback.update { setBusy(it, false) }
                 throw e
             } catch (err: Throwable) {
-                _feedback.update {
-                    it.copy(
-                        isStartingLiveSession = false,
-                        isPollingQrOtc = false,
-                        errorMessage = err.message ?: "Could not start QR pairing session",
-                    )
+                _feedback.update { current ->
+                    val base = setBusy(current, false).copy(errorMessage = err.message ?: fallbackError)
+                    onError?.invoke(base) ?: base
                 }
             }
+        }
+    }
+
+    fun startQrOtcPairing(onPaired: (() -> Unit)? = null) {
+        qrOtcPollJob?.cancel()
+        launchFeedbackAction(
+            setBusy = { state, busy -> state.copy(isStartingLiveSession = busy) },
+            fallbackError = "Could not start QR pairing session",
+            onError = { it.copy(isPollingQrOtc = false) },
+        ) {
+            val pairing = sdkManager.startOtcPairingWithGeneratedCode()
+            val uri = PairingPayloadCodec.encode(pairing.sessionIdHex, pairing.sixDigitCode)
+            _feedback.update {
+                it.copy(
+                    isStartingLiveSession = false,
+                    liveOtcSessionId = pairing.sessionIdHex,
+                    generatedQrPairingUri = uri,
+                    generatedQrFormattedCode = pairing.formattedCode,
+                    isPollingQrOtc = true,
+                    statusBanner = "Scan this QR code from a trusted device, or enter the 6-digit code.",
+                    errorMessage = null,
+                )
+            }
+            startQrOtcAutoPoll(pairing.sixDigitCode, onPaired)
         }
     }
 
@@ -266,7 +279,8 @@ class LabyrinthViewModel private constructor(
         qrOtcPollJob =
             viewModelScope.launch(ioDispatcher) {
                 try {
-                    while (isActive) {
+                    var keepPolling = true
+                    while (isActive && keepPolling) {
                         delay(2_500L)
                         when (sdkManager.pollOtcPairing(sixDigitCode)) {
                             is OtcPairingPollOutcome.Completed -> {
@@ -281,7 +295,7 @@ class LabyrinthViewModel private constructor(
                                 }
                                 refreshDevices()
                                 onPaired?.invoke()
-                                break
+                                keepPolling = false
                             }
                             OtcPairingPollOutcome.Expired -> {
                                 _feedback.update {
@@ -292,7 +306,7 @@ class LabyrinthViewModel private constructor(
                                         errorMessage = "Pairing QR code expired. Generate a new one to continue.",
                                     )
                                 }
-                                break
+                                keepPolling = false
                             }
                             OtcPairingPollOutcome.WaitingForApproval -> Unit
                         }
@@ -447,444 +461,319 @@ class LabyrinthViewModel private constructor(
     }
 
     override fun onCleared() {
-        super.onCleared()
         qrOtcPollJob?.cancel()
     }
 
-        fun setMlsOptIn(enabled: Boolean) {
-            sdkManager.setMlsChatEnabled(enabled)
-            if (enabled) {
-                refreshEligibility()
-            } else {
-                _feedback.update {
-                    it.copy(statusBanner = "Encrypted chat turned off.", errorMessage = null)
-                }
-                _ownDevices.value = emptyList()
+    fun setMlsOptIn(enabled: Boolean) {
+        sdkManager.setMlsChatEnabled(enabled)
+        if (enabled) {
+            refreshEligibility()
+        } else {
+            _feedback.update {
+                it.copy(statusBanner = "Encrypted chat turned off.", errorMessage = null)
             }
+            _ownDevices.value = emptyList()
         }
+    }
 
-        fun requestPermissionsUpgrade(activityContext: Context) {
-            val missing =
-                (sdkManager.spacesStatusFlow.value.reason as? SpacesUnavailableReason.MissingOAuthScopes)?.missingScopes
-                    ?: MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES
-            viewModelScope.launch {
-                val result = authRepository.beginGatewayScopeUpgrade(missing)
-                result
-                    .onSuccess { authUrl ->
-                        InAppBrowser.openUrl(activityContext, authUrl, useInApp = true)
-                    }.onFailure { err ->
-                        _feedback.update {
-                            it.copy(errorMessage = err.message ?: "Could not start permission request.")
-                        }
-                    }
-            }
-        }
-
-        fun refreshEligibility() {
-            val did = sdkManager.currentDidOrNull()
-            if (did == null) {
-                _feedback.update { it.copy(errorMessage = "Sign in before checking encrypted chat support.") }
-                return
-            }
-            _feedback.update { it.copy(statusBanner = "Checking server support…", errorMessage = null) }
-            viewModelScope.launch(ioDispatcher) {
-                runCatching { authRepository.refreshMLSEligibility(did) }
-                    .onSuccess {
-                        val eligible = sdkManager.spacesStatusFlow.value.eligible
-                        _feedback.update {
-                            it.copy(
-                                statusBanner =
-                                    if (eligible) {
-                                        "Encrypted chat enabled."
-                                    } else {
-                                        "Server check complete. See details below."
-                                    },
-                                errorMessage = null,
-                            )
-                        }
-                        if (eligible) refreshDevices()
-                    }.onFailure { err ->
-                        if (err is CancellationException) throw err
-                        _feedback.update {
-                            it.copy(
-                                statusBanner = null,
-                                errorMessage = err.message ?: "Could not check server support. Retry when connected.",
-                            )
-                        }
-                    }
-            }
-        }
-
-        fun enableBackup() {
-            viewModelScope.launch(ioDispatcher) {
-                _feedback.update { it.copy(isEnablingBackup = true, errorMessage = null) }
-                try {
-                    sdkManager.enableLabyrinthBackup()
+    fun requestPermissionsUpgrade(activityContext: Context) {
+        val missing =
+            (sdkManager.spacesStatusFlow.value.reason as? SpacesUnavailableReason.MissingOAuthScopes)?.missingScopes
+                ?: MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES
+        viewModelScope.launch {
+            val result = authRepository.beginGatewayScopeUpgrade(missing)
+            result
+                .onSuccess { authUrl ->
+                    InAppBrowser.openUrl(activityContext, authUrl, useInApp = true)
+                }.onFailure { err ->
                     _feedback.update {
-                        it.copy(
-                            isEnablingBackup = false,
-                            statusBanner = "Encrypted message backup enabled.",
-                            errorMessage = null,
-                        )
-                    }
-                    refreshDevices()
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isEnablingBackup = false) }
-                    throw e
-                } catch (err: Throwable) {
-                    _feedback.update {
-                        it.copy(
-                            isEnablingBackup = false,
-                            errorMessage = err.message ?: "Could not enable message backup",
-                        )
+                        it.copy(errorMessage = err.message ?: "Could not start permission request.")
                     }
                 }
-            }
         }
+    }
 
-        fun enrollPasskeyPrf(activityContext: Context) {
-            viewModelScope.launch {
-                _feedback.update { it.copy(isPasskeyBusy = true, errorMessage = null) }
-                try {
-                    val accountDid =
-                        sdkManager.currentDidOrNull()
-                            ?: throw IllegalStateException("Sign in to an account before setting up passkey backup.")
-                    val material =
-                        passkeyBridge.registerPasskeyWithPrf(
-                            activityContext = activityContext,
-                            accountDid = accountDid,
-                            displayName = accountDid,
-                        )
-                    withContext(ioDispatcher) { sdkManager.registerPasskeyPrf(material.credentialId, material.prfOutput32, accountDid) }
-                    _feedback.update {
-                        it.copy(
-                            isPasskeyBusy = false,
-                            statusBanner = "Automatic passkey backup is ready.",
-                            errorMessage = null,
-                        )
-                    }
-                    refreshDevices()
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isPasskeyBusy = false) }
-                    throw e
-                } catch (err: Throwable) {
-                    _feedback.update {
-                        it.copy(
-                            isPasskeyBusy = false,
-                            errorMessage = err.message ?: "Passkey backup setup failed",
-                        )
-                    }
-                }
-            }
+    fun refreshEligibility() {
+        val did = sdkManager.currentDidOrNull()
+        if (did == null) {
+            _feedback.update { it.copy(errorMessage = "Sign in before checking encrypted chat support.") }
+            return
         }
-
-        fun restoreFromPasskeyPrf(activityContext: Context) {
-            viewModelScope.launch {
-                _feedback.update { it.copy(isPasskeyBusy = true, errorMessage = null) }
-                try {
-                    val accountDid =
-                        sdkManager.currentDidOrNull()
-                            ?: throw IllegalStateException("Sign in to an account before restoring with a passkey.")
-                    val material =
-                        passkeyBridge.authenticatePasskeyWithPrf(
-                            activityContext = activityContext,
-                            accountDid = accountDid,
-                        )
-                    withContext(ioDispatcher) { sdkManager.restoreWithPasskeyPrf(material.credentialId, material.prfOutput32, accountDid) }
+        _feedback.update { it.copy(statusBanner = "Checking server support…", errorMessage = null) }
+        viewModelScope.launch(ioDispatcher) {
+            runCatching { authRepository.refreshMLSEligibility(did) }
+                .onSuccess {
+                    val eligible = sdkManager.spacesStatusFlow.value.eligible
                     _feedback.update {
                         it.copy(
-                            isPasskeyBusy = false,
-                            statusBanner = "Restored encrypted message history with your passkey.",
-                            errorMessage = null,
-                        )
-                    }
-                    refreshDevices()
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isPasskeyBusy = false) }
-                    throw e
-                } catch (err: Throwable) {
-                    _feedback.update {
-                        it.copy(
-                            isPasskeyBusy = false,
-                            errorMessage = err.message ?: "Passkey restore failed",
-                        )
-                    }
-                }
-            }
-        }
-
-        fun generateRecoveryCode() {
-            viewModelScope.launch(ioDispatcher) {
-                _feedback.update { it.copy(isGeneratingRecoveryCode = true, errorMessage = null) }
-                try {
-                    val code = sdkManager.setupRecoveryCode()
-                    _feedback.update {
-                        it.copy(
-                            isGeneratingRecoveryCode = false,
                             statusBanner =
-                                if (code !=
-                                    null
-                                ) {
-                                    "Recovery code generated. Save it somewhere safe."
+                                if (eligible) {
+                                    "Encrypted chat enabled."
                                 } else {
-                                    "Encrypted chat is not active."
+                                    "Server check complete. See details below."
                                 },
                             errorMessage = null,
                         )
                     }
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isGeneratingRecoveryCode = false) }
-                    throw e
-                } catch (err: Throwable) {
+                    if (eligible) refreshDevices()
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
                     _feedback.update {
                         it.copy(
-                            isGeneratingRecoveryCode = false,
-                            errorMessage = err.message ?: "Could not generate recovery code",
+                            statusBanner = null,
+                            errorMessage = err.message ?: "Could not check server support. Retry when connected.",
                         )
                     }
                 }
-            }
         }
+    }
 
-        fun acknowledgeRecoveryNotice(notice: PendingLabyrinthRecoveryNotice) {
-            viewModelScope.launch(ioDispatcher) {
-                runCatching { sdkManager.acknowledgeRecoveryAttention(notice) }
-                    .onSuccess {
-                        _feedback.update {
-                            it.copy(
-                                statusBanner = "Recovery code confirmed.",
-                                errorMessage = null,
-                            )
-                        }
-                    }.onFailure { err ->
-                        _feedback.update {
-                            it.copy(
-                                errorMessage =
-                                    err.message
-                                        ?: "Could not confirm recovery code. The replacement remains available.",
-                            )
-                        }
-                    }
-            }
-        }
-
-        fun restoreFromRecoveryCode(code: String) {
-            val accountDid = sdkManager.currentDidOrNull() ?: return
-            viewModelScope.launch(ioDispatcher) {
-                _feedback.update { it.copy(isRestoringRecoveryCode = true, errorMessage = null) }
-                try {
-                    sdkManager.restoreWithRecoveryCode(code.trim(), accountDid)
-                    _feedback.update {
-                        it.copy(
-                            isRestoringRecoveryCode = false,
-                            statusBanner = "Restored encrypted message history.",
-                            errorMessage = null,
-                        )
-                    }
-                    refreshDevices()
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isRestoringRecoveryCode = false) }
-                    throw e
-                } catch (err: Throwable) {
-                    _feedback.update {
-                        it.copy(
-                            isRestoringRecoveryCode = false,
-                            errorMessage = err.message ?: "Could not restore from recovery code",
-                        )
-                    }
-                }
-            }
-        }
-
-        fun startOtcOffer() {
-            viewModelScope.launch(ioDispatcher) {
-                _feedback.update { it.copy(isStartingOffer = true, errorMessage = null) }
-                try {
-                    val offer = sdkManager.initiateOtcPairing()
-                    _feedback.update {
-                        it.copy(
-                            isStartingOffer = false,
-                            otcFormattedOffer = offer.formattedCode,
-                            statusBanner = "Share this 6-digit pairing code with your new device.",
-                            errorMessage = null,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isStartingOffer = false) }
-                    throw e
-                } catch (err: Throwable) {
-                    _feedback.update {
-                        it.copy(
-                            isStartingOffer = false,
-                            errorMessage = err.message ?: "Could not create pairing code",
-                        )
-                    }
-                }
-            }
-        }
-
-        fun completeOtcPairing(
-            code: String,
-            onPaired: (() -> Unit)? = null,
+    fun enableBackup() {
+        launchFeedbackAction(
+            setBusy = { state, busy -> state.copy(isEnablingBackup = busy) },
+            fallbackError = "Could not enable message backup",
         ) {
-            viewModelScope.launch(ioDispatcher) {
-                _feedback.update { it.copy(isCompletingOtc = true, errorMessage = null) }
-                try {
-                    sdkManager.completeOtcPairing(code.trim())
-                    _feedback.update {
-                        it.copy(
-                            isCompletingOtc = false,
-                            statusBanner = "Device linked successfully.",
-                            errorMessage = null,
-                        )
-                    }
-                    refreshDevices()
-                    onPaired?.invoke()
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isCompletingOtc = false) }
-                    throw e
-                } catch (err: Throwable) {
-                    _feedback.update {
-                        it.copy(
-                            isCompletingOtc = false,
-                            errorMessage = err.message ?: "Could not finish linking device",
-                        )
-                    }
-                }
+            sdkManager.enableLabyrinthBackup()
+            _feedback.update {
+                it.copy(isEnablingBackup = false, statusBanner = "Encrypted message backup enabled.", errorMessage = null)
             }
+            refreshDevices()
         }
+    }
 
-        fun startLiveOtcSession(code: String) {
-            viewModelScope.launch(ioDispatcher) {
-                _feedback.update { it.copy(isStartingLiveSession = true, errorMessage = null) }
-                try {
-                    val session = sdkManager.startOtcPairing(code.trim())
-                    _feedback.update {
-                        it.copy(
-                            isStartingLiveSession = false,
-                            liveOtcSessionId = session.sessionIdHex,
-                            statusBanner = "Pairing request started. Share it with your trusted device to approve.",
-                            errorMessage = null,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isStartingLiveSession = false) }
-                    throw e
-                } catch (err: Throwable) {
-                    _feedback.update {
-                        it.copy(
-                            isStartingLiveSession = false,
-                            errorMessage = err.message ?: "Could not start pairing session",
-                        )
-                    }
-                }
-            }
-        }
-
-        fun respondLiveOtcSession(
-            sessionIdHex: String,
-            code: String?,
-            onApproved: (() -> Unit)? = null,
+    fun enrollPasskeyPrf(activityContext: Context) {
+        launchFeedbackAction(
+            dispatcher = Dispatchers.Main.immediate,
+            setBusy = { state, busy -> state.copy(isPasskeyBusy = busy) },
+            fallbackError = "Passkey backup setup failed",
         ) {
-            viewModelScope.launch(ioDispatcher) {
-                _feedback.update { it.copy(isRespondingOtc = true, errorMessage = null) }
-                try {
-                    sdkManager.respondOtcPairing(sessionIdHex.trim(), code?.trim())
+            val accountDid =
+                sdkManager.currentDidOrNull()
+                    ?: throw IllegalStateException("Sign in to an account before setting up passkey backup.")
+            val material =
+                passkeyBridge.registerPasskeyWithPrf(
+                    activityContext = activityContext,
+                    accountDid = accountDid,
+                    displayName = accountDid,
+                )
+            withContext(ioDispatcher) {
+                sdkManager.registerPasskeyPrf(material.credentialId, material.prfOutput32, accountDid)
+            }
+            _feedback.update {
+                it.copy(isPasskeyBusy = false, statusBanner = "Automatic passkey backup is ready.", errorMessage = null)
+            }
+            refreshDevices()
+        }
+    }
+
+    fun restoreFromPasskeyPrf(activityContext: Context) {
+        launchFeedbackAction(
+            dispatcher = Dispatchers.Main.immediate,
+            setBusy = { state, busy -> state.copy(isPasskeyBusy = busy) },
+            fallbackError = "Passkey restore failed",
+        ) {
+            val accountDid =
+                sdkManager.currentDidOrNull()
+                    ?: throw IllegalStateException("Sign in to an account before restoring with a passkey.")
+            val material =
+                passkeyBridge.authenticatePasskeyWithPrf(
+                    activityContext = activityContext,
+                    accountDid = accountDid,
+                )
+            withContext(ioDispatcher) {
+                sdkManager.restoreWithPasskeyPrf(material.credentialId, material.prfOutput32, accountDid)
+            }
+            _feedback.update {
+                it.copy(
+                    isPasskeyBusy = false,
+                    statusBanner = "Restored encrypted message history with your passkey.",
+                    errorMessage = null,
+                )
+            }
+            refreshDevices()
+        }
+    }
+
+    fun generateRecoveryCode() {
+        launchFeedbackAction(
+            setBusy = { state, busy -> state.copy(isGeneratingRecoveryCode = busy) },
+            fallbackError = "Could not generate recovery code",
+        ) {
+            val code = sdkManager.setupRecoveryCode()
+            val banner =
+                if (code != null) {
+                    "Recovery code generated. Save it somewhere safe."
+                } else {
+                    "Encrypted chat is not active."
+                }
+            _feedback.update { it.copy(isGeneratingRecoveryCode = false, statusBanner = banner, errorMessage = null) }
+        }
+    }
+
+    fun acknowledgeRecoveryNotice(notice: PendingLabyrinthRecoveryNotice) {
+        viewModelScope.launch(ioDispatcher) {
+            runCatching { sdkManager.acknowledgeRecoveryAttention(notice) }
+                .onSuccess {
+                    _feedback.update { it.copy(statusBanner = "Recovery code confirmed.", errorMessage = null) }
+                }.onFailure { err ->
                     _feedback.update {
                         it.copy(
-                            isRespondingOtc = false,
-                            statusBanner = "Pairing request approved. Finish linking on your new device.",
-                            errorMessage = null,
-                        )
-                    }
-                    refreshDevices()
-                    onApproved?.invoke()
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isRespondingOtc = false) }
-                    throw e
-                } catch (err: Throwable) {
-                    _feedback.update {
-                        it.copy(
-                            isRespondingOtc = false,
-                            errorMessage = err.message ?: "Could not approve pairing session",
+                            errorMessage =
+                                err.message ?: "Could not confirm recovery code. The replacement remains available.",
                         )
                     }
                 }
-            }
         }
+    }
 
-        fun approveDevice(deviceId: String) {
-            viewModelScope.launch(ioDispatcher) {
-                runCatching { sdkManager.approveDevice(deviceId) }
-                    .onSuccess {
-                        _feedback.update {
-                            it.copy(
-                                statusBanner = "Device approved.",
-                                errorMessage = null,
-                            )
-                        }
-                        refreshDevices()
-                    }.onFailure { err ->
-                        _feedback.update { it.copy(errorMessage = err.message ?: "Could not approve device") }
-                    }
+    fun restoreFromRecoveryCode(code: String) {
+        val accountDid = sdkManager.currentDidOrNull() ?: return
+        launchFeedbackAction(
+            setBusy = { state, busy -> state.copy(isRestoringRecoveryCode = busy) },
+            fallbackError = "Could not restore from recovery code",
+        ) {
+            sdkManager.restoreWithRecoveryCode(code.trim(), accountDid)
+            _feedback.update {
+                it.copy(
+                    isRestoringRecoveryCode = false,
+                    statusBanner = "Restored encrypted message history.",
+                    errorMessage = null,
+                )
             }
+            refreshDevices()
         }
+    }
 
-        fun verifyAndReindexConversation(conversationId: String) {
-            viewModelScope.launch(ioDispatcher) {
-                _feedback.update { it.copy(isVerifyingHistory = true, errorMessage = null) }
-                try {
-                    val reindexed = sdkManager.verifyAndReindexHistory(conversationId.trim())
-                    _feedback.update {
-                        it.copy(
-                            isVerifyingHistory = false,
-                            statusBanner = "Verified and reindexed $reindexed message(s).",
-                            errorMessage = null,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    _feedback.update { it.copy(isVerifyingHistory = false) }
-                    throw e
-                } catch (err: Throwable) {
-                    _feedback.update {
-                        it.copy(
-                            isVerifyingHistory = false,
-                            errorMessage = err.message ?: "History verification failed",
-                        )
-                    }
-                }
-            }
-        }
-
-        fun revokeDevice(deviceId: String) {
-            val selfDeviceId = sdkManager.peekCurrentDeviceId()
-            val isSelf =
-                _ownDevices.value.firstOrNull { it.deviceId == deviceId }?.isCurrentDevice == true ||
-                    (!selfDeviceId.isNullOrBlank() && selfDeviceId.equals(deviceId.trim(), ignoreCase = true))
-            if (isSelf) {
-                _feedback.update {
-                    it.copy(
-                        errorMessage = "Cannot remove this device here. Sign out from Account Settings to retire this device.",
-                    )
-                }
-                return
-            }
-            viewModelScope.launch(ioDispatcher) {
-                runCatching { sdkManager.revokeDeviceUnified(deviceId) }
-                    .onSuccess {
-                        _feedback.update {
-                            it.copy(
-                                statusBanner = "Device removed.",
-                                errorMessage = null,
-                            )
-                        }
-                        refreshDevices()
-                    }.onFailure { err ->
-                        _feedback.update { it.copy(errorMessage = err.message ?: "Could not remove device") }
-                    }
+    fun startOtcOffer() {
+        launchFeedbackAction(
+            setBusy = { state, busy -> state.copy(isStartingOffer = busy) },
+            fallbackError = "Could not create pairing code",
+        ) {
+            val offer = sdkManager.initiateOtcPairing()
+            _feedback.update {
+                it.copy(
+                    isStartingOffer = false,
+                    otcFormattedOffer = offer.formattedCode,
+                    statusBanner = "Share this 6-digit pairing code with your new device.",
+                    errorMessage = null,
+                )
             }
         }
     }
+
+    fun completeOtcPairing(
+        code: String,
+        onPaired: (() -> Unit)? = null,
+    ) {
+        launchFeedbackAction(
+            setBusy = { state, busy -> state.copy(isCompletingOtc = busy) },
+            fallbackError = "Could not finish linking device",
+        ) {
+            sdkManager.completeOtcPairing(code.trim())
+            _feedback.update {
+                it.copy(isCompletingOtc = false, statusBanner = "Device linked successfully.", errorMessage = null)
+            }
+            refreshDevices()
+            onPaired?.invoke()
+        }
+    }
+
+    fun startLiveOtcSession(code: String) {
+        launchFeedbackAction(
+            setBusy = { state, busy -> state.copy(isStartingLiveSession = busy) },
+            fallbackError = "Could not start pairing session",
+        ) {
+            val session = sdkManager.startOtcPairing(code.trim())
+            _feedback.update {
+                it.copy(
+                    isStartingLiveSession = false,
+                    liveOtcSessionId = session.sessionIdHex,
+                    statusBanner = "Pairing request started. Share it with your trusted device to approve.",
+                    errorMessage = null,
+                )
+            }
+        }
+    }
+
+    fun respondLiveOtcSession(
+        sessionIdHex: String,
+        code: String?,
+        onApproved: (() -> Unit)? = null,
+    ) {
+        launchFeedbackAction(
+            setBusy = { state, busy -> state.copy(isRespondingOtc = busy) },
+            fallbackError = "Could not approve pairing session",
+        ) {
+            sdkManager.respondOtcPairing(sessionIdHex.trim(), code?.trim())
+            _feedback.update {
+                it.copy(
+                    isRespondingOtc = false,
+                    statusBanner = "Pairing request approved. Finish linking on your new device.",
+                    errorMessage = null,
+                )
+            }
+            refreshDevices()
+            onApproved?.invoke()
+        }
+    }
+
+    fun approveDevice(deviceId: String) {
+        viewModelScope.launch(ioDispatcher) {
+            runCatching { sdkManager.approveDevice(deviceId) }
+                .onSuccess {
+                    _feedback.update { it.copy(statusBanner = "Device approved.", errorMessage = null) }
+                    refreshDevices()
+                }.onFailure { err ->
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not approve device") }
+                }
+        }
+    }
+
+    fun verifyAndReindexConversation(conversationId: String) {
+        launchFeedbackAction(
+            setBusy = { state, busy -> state.copy(isVerifyingHistory = busy) },
+            fallbackError = "History verification failed",
+        ) {
+            val reindexed = sdkManager.verifyAndReindexHistory(conversationId.trim())
+            _feedback.update {
+                it.copy(
+                    isVerifyingHistory = false,
+                    statusBanner = "Verified and reindexed $reindexed message(s).",
+                    errorMessage = null,
+                )
+            }
+        }
+    }
+
+    fun revokeDevice(deviceId: String) {
+        val selfDeviceId = sdkManager.peekCurrentDeviceId()
+        val isSelf =
+            _ownDevices.value.firstOrNull { it.deviceId == deviceId }?.isCurrentDevice == true ||
+                (!selfDeviceId.isNullOrBlank() && selfDeviceId.equals(deviceId.trim(), ignoreCase = true))
+        if (isSelf) {
+            _feedback.update {
+                it.copy(
+                    errorMessage = "Cannot remove this device here. Sign out from Account Settings to retire this device.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch(ioDispatcher) {
+            runCatching { sdkManager.revokeDeviceUnified(deviceId) }
+                .onSuccess {
+                    _feedback.update {
+                        it.copy(
+                            statusBanner = "Device removed.",
+                            errorMessage = null,
+                        )
+                    }
+                    refreshDevices()
+                }.onFailure { err ->
+                    _feedback.update { it.copy(errorMessage = err.message ?: "Could not remove device") }
+                }
+        }
+    }
+}
 
 /**
  * `I15`: Non-blocking, dismissible capability gate banner shown ONLY when the user
@@ -978,6 +867,49 @@ fun SpacesRequiredBanner(
  * Uses plain-English copy (no internal crypto jargon) and a one-tap `"Review & Revoke"`
  * action into the Devices Hub.
  */
+private data class OwnDeviceSecurityBannerCopy(
+    val headline: String,
+    val body: String,
+    val isErrorSeverity: Boolean,
+)
+
+private fun OwnDeviceSecurityAlert.isUnrecognizedOrPdsOnly(): Boolean = unrecognized || status == OwnDeviceLifecycleState.PDS_ONLY
+
+private fun OwnDeviceSecurityAlert.isUnrecognizedOrAnomaly(): Boolean =
+    isUnrecognizedOrPdsOnly() || status == OwnDeviceLifecycleState.WITNESS_ANOMALY
+
+private fun resolveOwnDeviceSecurityBannerCopy(
+    alerts: List<OwnDeviceSecurityAlert>,
+    witnessAnomaly: String?,
+): OwnDeviceSecurityBannerCopy {
+    val hasWitnessAnomaly = !witnessAnomaly.isNullOrBlank()
+    val hasUnrecognized = alerts.any { it.isUnrecognizedOrPdsOnly() }
+    val isErrorSeverity = hasWitnessAnomaly || alerts.any { it.isUnrecognizedOrAnomaly() }
+    val headline =
+        when {
+            hasWitnessAnomaly -> "Security Check: Account Device Mismatch"
+            hasUnrecognized -> "Unrecognized Device on Your Account"
+            else -> "New Device Waiting for Approval"
+        }
+    val body =
+        when {
+            hasWitnessAnomaly ->
+                "A device was observed on your account that does not match your verified device list. " +
+                    "Review and remove any device you don't recognize."
+            isErrorSeverity ->
+                "A device you haven't verified is listed on your account (${alerts.size}). " +
+                    "Review your devices and revoke access immediately if you don't recognize it."
+            else ->
+                "A new device is waiting for your approval to join encrypted chats. " +
+                    "Review it now or remove it if it wasn't you."
+        }
+    return OwnDeviceSecurityBannerCopy(
+        headline = headline,
+        body = body,
+        isErrorSeverity = isErrorSeverity,
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnDeviceSecurityBanner(
@@ -988,28 +920,18 @@ fun OwnDeviceSecurityBanner(
 ) {
     if (alerts.isEmpty() && witnessAnomaly.isNullOrBlank()) return
 
-    val hasUnrecognizedOrMismatch =
-        !witnessAnomaly.isNullOrBlank() ||
-            alerts.any {
-                it.unrecognized ||
-                    it.status == OwnDeviceLifecycleState.PDS_ONLY ||
-                    it.status == OwnDeviceLifecycleState.WITNESS_ANOMALY
-            }
-    val headline =
-        when {
-            !witnessAnomaly.isNullOrBlank() -> "Security Check: Account Device Mismatch"
-            alerts.any { it.unrecognized || it.status == OwnDeviceLifecycleState.PDS_ONLY } ->
-                "Unrecognized Device on Your Account"
-            else -> "New Device Waiting for Approval"
+    val copy = resolveOwnDeviceSecurityBannerCopy(alerts, witnessAnomaly)
+    val containerColor =
+        if (copy.isErrorSeverity) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.tertiaryContainer
         }
-    val body =
-        when {
-            !witnessAnomaly.isNullOrBlank() ->
-                "A device was observed on your account that does not match your verified device list. Review and remove any device you don't recognize."
-            hasUnrecognizedOrMismatch ->
-                "A device you haven't verified is listed on your account (${alerts.size}). Review your devices and revoke access immediately if you don't recognize it."
-            else ->
-                "A new device is waiting for your approval to join encrypted chats. Review it now or remove it if it wasn't you."
+    val contentColor =
+        if (copy.isErrorSeverity) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onTertiaryContainer
         }
 
     Card(
@@ -1018,22 +940,8 @@ fun OwnDeviceSecurityBanner(
                 .fillMaxWidth()
                 .testTag("own_device_security_banner"),
         shape = RoundedCornerShape(24.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    if (hasUnrecognizedOrMismatch) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    },
-            ),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
-        val contentColor =
-            if (hasUnrecognizedOrMismatch) {
-                MaterialTheme.colorScheme.onErrorContainer
-            } else {
-                MaterialTheme.colorScheme.onTertiaryContainer
-            }
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1049,14 +957,14 @@ fun OwnDeviceSecurityBanner(
                     modifier = Modifier.size(22.dp),
                 )
                 Text(
-                    text = headline,
+                    text = copy.headline,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = contentColor,
                 )
             }
             Text(
-                text = body,
+                text = copy.body,
                 style = MaterialTheme.typography.bodySmall,
                 color = contentColor,
             )
@@ -1068,7 +976,7 @@ fun OwnDeviceSecurityBanner(
                     onClick = onReviewAndRevoke,
                     shape = CircleShape,
                     colors =
-                        if (hasUnrecognizedOrMismatch) {
+                        if (copy.isErrorSeverity) {
                             ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.error,
                                 contentColor = MaterialTheme.colorScheme.onError,

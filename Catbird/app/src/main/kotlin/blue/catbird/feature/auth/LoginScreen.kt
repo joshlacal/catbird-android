@@ -496,7 +496,9 @@ private fun QrLoginDialog(
                             }
                         }
                         Text(
-                            text = "On a device already signed into Catbird, open Encrypted Devices & Backup → Pair Device and scan this QR code.",
+                            text =
+                                "On a device already signed into Catbird, open Encrypted Devices & Backup " +
+                                    "→ Pair Device and scan this QR code.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,

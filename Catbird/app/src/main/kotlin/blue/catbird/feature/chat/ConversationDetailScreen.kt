@@ -1331,7 +1331,9 @@ internal fun WitnessAnomalyThreadBanner() {
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
                 Text(
-                    text = "A mismatch was detected between the account directory and observed device records. Verify participant devices before sharing sensitive info.",
+                    text =
+                        "A mismatch was detected between the account directory and observed device records. " +
+                            "Verify participant devices before sharing sensitive info.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
                 )
