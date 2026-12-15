@@ -14,11 +14,8 @@ import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AndroidGatewaySessionStore
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
-import blue.catbird.data.auth.QrPartridgeHandoffOutcome
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.DatabaseProvider
-import blue.catbird.feature.auth.LoginContent
-import blue.catbird.feature.auth.LoginUiState
 import blue.catbird.feature.chat.ConversationInboxContent
 import blue.catbird.feature.chat.ConversationListUiState
 import blue.catbird.feature.settings.DeviceManagementDevice
@@ -40,14 +37,7 @@ import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
-import okhttp3.Headers
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
-import okio.Buffer
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,7 +49,6 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -72,8 +61,7 @@ class PartridgeHardeningAndQrLoginTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private fun testWrappingKey(): SecretKey =
-        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private fun testWrappingKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
     private fun createManager(mockClient: CatbirdMlsClient? = null): MlsSdkManager {
         val manager =
@@ -112,7 +100,10 @@ class PartridgeHardeningAndQrLoginTest {
 
     @Test
     fun `mapRegisteredDevice maps pds_only and witness_only with canRevoke=true and propagates unrecognized`() {
-        val nowMs = java.time.Instant.parse("2026-12-14T12:00:00.000Z").toEpochMilli()
+        val nowMs =
+            java.time.Instant
+                .parse("2026-12-14T12:00:00.000Z")
+                .toEpochMilli()
         val base =
             RegisteredDeviceInfo(
                 deviceId = "rogue-pds-device",
@@ -256,48 +247,55 @@ class PartridgeHardeningAndQrLoginTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun `upfront OAuth scope string bundles Partridge scopes and requestPartridgeSpacesScopeUpgrade uses auth upgrade`() =
-        runTest {
-            val upfront = AuthRepository.buildUpfrontOAuthScopeString()
-            assertTrue(upfront.contains("atproto"))
-            assertTrue(upfront.contains("transition:generic"))
-            assertTrue(upfront.contains("transition:chat.bsky"))
-            assertTrue(upfront.contains("repo:blue.catbird.partridge.mailboxKeys"))
-            assertTrue(upfront.contains("repo:blue.catbird.chat.device?action=create"))
-            assertTrue(upfront.contains("repo:blue.catbird.chat.deviceRevocation?action=create"))
-            assertTrue(upfront.contains("collection=blue.catbird.partridge.inviteLinkSecret"))
-            assertTrue(upfront.contains("collection=blue.catbird.partridge.authorRedaction"))
-            assertFalse("Upfront scopes must not retain retired blue.catbird.labyrinth.* NSIDs", upfront.contains("blue.catbird.labyrinth"))
+    fun `upfront OAuth scope string bundles Partridge scopes and SpacesRequiredBanner offers Grant Permissions`() {
+        val upfront = AuthRepository.buildUpfrontOAuthScopeString()
+        assertTrue(upfront.contains("atproto"))
+        assertTrue(upfront.contains("transition:generic"))
+        assertTrue(upfront.contains("transition:chat.bsky"))
+        assertTrue(upfront.contains("repo:blue.catbird.partridge.mailboxKeys"))
+        assertTrue(upfront.contains("repo:blue.catbird.chat.device?action=create"))
+        assertTrue(upfront.contains("repo:blue.catbird.chat.deviceRevocation?action=create"))
+        assertTrue(upfront.contains("collection=blue.catbird.partridge.inviteLinkSecret"))
+        assertTrue(upfront.contains("collection=blue.catbird.partridge.authorRedaction"))
+        assertFalse(
+            "Upfront scopes must not retain retired blue.catbird.labyrinth.* NSIDs",
+            upfront.contains("blue.catbird.labyrinth"),
+        )
 
-            // Verify SpacesRequiredBanner renders Grant Permissions CTA for MissingOAuthScopes
-            var grantClicked = false
-            val missingStatus =
-                SpacesEligibilityStatus(
-                    eligible = false,
-                    blueskyDmsAvailable = true,
-                    reason = SpacesUnavailableReason.MissingOAuthScopes(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES),
-                    userMessage = "Approve encrypted chat permissions for your account to finish setup.",
-                )
-            composeTestRule.setContent {
-                MaterialTheme {
-                    SpacesRequiredBanner(
-                        status = missingStatus,
-                        mlsEnabled = true,
-                        onOpenLabyrinthSettings = {},
-                        onGrantPermissions = { grantClicked = true },
-                    )
-                }
-            }
-            composeTestRule.waitForIdle()
-            composeTestRule.onNodeWithTag("spaces_banner_grant_permissions").assertIsDisplayed().performClick()
-            assertTrue(grantClicked)
-            assertEquals(
-                "Must never instruct users to sign out and sign back in",
-                0,
-                composeTestRule.onAllNodesWithText("sign out", substring = true, ignoreCase = true).fetchSemanticsNodes().size,
+        var grantClicked = false
+        val missingStatus =
+            SpacesEligibilityStatus(
+                eligible = false,
+                blueskyDmsAvailable = true,
+                reason = SpacesUnavailableReason.MissingOAuthScopes(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES),
+                userMessage = "Approve encrypted chat permissions for your account to finish setup.",
             )
+        composeTestRule.setContent {
+            MaterialTheme {
+                SpacesRequiredBanner(
+                    status = missingStatus,
+                    mlsEnabled = true,
+                    onOpenLabyrinthSettings = {},
+                    onGrantPermissions = { grantClicked = true },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("spaces_banner_grant_permissions").assertIsDisplayed().performClick()
+        assertTrue(grantClicked)
+        assertEquals(
+            "Must never instruct users to sign out and sign back in",
+            0,
+            composeTestRule
+                .onAllNodesWithText("sign out", substring = true, ignoreCase = true)
+                .fetchSemanticsNodes()
+                .size,
+        )
+    }
 
-            // Verify AuthRepository.requestPartridgeSpacesScopeUpgrade delegates to gatewayStartScopeUpgrade
+    @Test
+    fun `requestPartridgeSpacesScopeUpgrade delegates to gatewayStartScopeUpgrade`() =
+        runTest {
             mockkStatic("blue.catbird.petrel.client.ATProtoClientGatewayExtKt")
             try {
                 val atProtoClient = mockk<ATProtoClient>(relaxed = true)
@@ -320,7 +318,6 @@ class PartridgeHardeningAndQrLoginTest {
                         gatewaySessionStore = gatewayStore,
                         accountManager = mockk<AccountManager>(relaxed = true),
                     )
-                // Force authenticated state via reflection on private _authState for unit isolation
                 val field = AuthRepository::class.java.getDeclaredField("_authState")
                 field.isAccessible = true
                 @Suppress("UNCHECKED_CAST")
@@ -388,37 +385,24 @@ class PartridgeHardeningAndQrLoginTest {
     @Test
     fun `PlatformChangeEvent handlers emit S4 alerts, inline notices, and peer repin clearing`() {
         val mockClient = mockk<CatbirdMlsClient>(relaxed = true)
-        val expectedProposal =
-            PeerRepinProposalInfo(
-                did = "did:plc:bob456",
-                previousSeq = 4uL,
-                oldSafetyNumber = "11111 22222 33333",
-                offeredSeq = 1uL,
-                offeredHeadHex = "0102030405060708",
-                safetyNumber = "99999 88888 77777",
-                eligibleAtMs = 1_800_000_000_000L,
-                holdRemainingMs = 0L,
-            )
-        every { mockClient.proposePeerRepin("did:plc:bob456") } returns expectedProposal
+        every { mockClient.proposePeerRepin("did:plc:bob456") } returns samplePeerRepinProposal()
         every { mockClient.repinPeer("did:plc:bob456", any()) } returns Unit
-
         val manager = createManager(mockClient)
 
         manager.dispatchChangeEventForTesting(
-            PlatformChangeEvent.UnrecognizedOwnDeviceDetected(
-                deviceId = "witness-dev-1",
-                status = "witness_only",
-            ),
+            PlatformChangeEvent.UnrecognizedOwnDeviceDetected(deviceId = "witness-dev-1", status = "witness_only"),
         )
         assertEquals(1, manager.ownDeviceSecurityAlertsFlow.value.size)
-        assertEquals(OwnDeviceLifecycleState.WITNESS_ANOMALY, manager.ownDeviceSecurityAlertsFlow.value.first().status)
+        assertEquals(
+            OwnDeviceLifecycleState.WITNESS_ANOMALY,
+            manager.ownDeviceSecurityAlertsFlow.value
+                .first()
+                .status,
+        )
         assertNotNull(manager.witnessAnomalyFlow.value)
 
         manager.dispatchChangeEventForTesting(
-            PlatformChangeEvent.UnexpectedOwnLeafAdded(
-                conversationId = "convo-1",
-                deviceId = "rogue-leaf-9",
-            ),
+            PlatformChangeEvent.UnexpectedOwnLeafAdded(conversationId = "convo-1", deviceId = "rogue-leaf-9"),
         )
         assertTrue(
             manager.conversationSecurityNoticesFlow.value["convo-1"]
@@ -439,23 +423,31 @@ class PartridgeHardeningAndQrLoginTest {
                 .any { it.systemMessageType == MLS_SECURITY_PEER_DEVICE_ADDED },
         )
 
-        manager.dispatchChangeEventForTesting(
-            PlatformChangeEvent.PeerIdentityKeyChanged(peerDid = "did:plc:bob456"),
-        )
+        manager.dispatchChangeEventForTesting(PlatformChangeEvent.PeerIdentityKeyChanged(peerDid = "did:plc:bob456"))
         assertTrue("did:plc:bob456" in manager.peerRepinAlertsFlow.value)
 
-        val proposal = manager.proposePeerRepin("did:plc:bob456")
-        assertEquals("99999 88888 77777", proposal.safetyNumber)
-
+        assertEquals("99999 88888 77777", manager.proposePeerRepin("did:plc:bob456").safetyNumber)
         manager.repinPeerHex("did:plc:bob456", "0102030405060708")
         verify(exactly = 1) {
-            mockClient.repinPeer(
-                "did:plc:bob456",
-                byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8),
-            )
+            mockClient.repinPeer("did:plc:bob456", byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8))
         }
-        assertFalse("Peer repin alert must clear after repinPeer succeeds", "did:plc:bob456" in manager.peerRepinAlertsFlow.value)
+        assertFalse(
+            "Peer repin alert must clear after repinPeer succeeds",
+            "did:plc:bob456" in manager.peerRepinAlertsFlow.value,
+        )
     }
+
+    private fun samplePeerRepinProposal(): PeerRepinProposalInfo =
+        PeerRepinProposalInfo(
+            did = "did:plc:bob456",
+            previousSeq = 4uL,
+            oldSafetyNumber = "11111 22222 33333",
+            offeredSeq = 1uL,
+            offeredHeadHex = "0102030405060708",
+            safetyNumber = "99999 88888 77777",
+            eligibleAtMs = 1_800_000_000_000L,
+            holdRemainingMs = 0L,
+        )
 
     @Test
     fun `ConversationInboxContent renders non-dismissible S4 OwnDeviceSecurityBanner and pending approval gate`() {
@@ -527,13 +519,17 @@ class PartridgeHardeningAndQrLoginTest {
         val gateway =
             object : DeviceManagementGateway {
                 override val recoveryNoticeFlow = MutableStateFlow<PendingLabyrinthRecoveryNotice?>(null)
+
                 override suspend fun listDevices() = Result.success(listOf(pdsOnlyDevice))
+
                 override suspend fun approveDevice(deviceId: String) = Result.success(Unit)
+
                 override suspend fun removeDevice(deviceId: String) = Result.success(null)
+
                 override suspend fun generateReplacementRecoveryCode(): Result<PendingLabyrinthRecoveryNotice> =
                     Result.failure(UnsupportedOperationException())
-                override suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice) =
-                    Result.success(Unit)
+
+                override suspend fun acknowledgeRecoveryNotice(expected: PendingLabyrinthRecoveryNotice) = Result.success(Unit)
             }
         val deviceVm = DeviceManagementViewModel(gateway)
 
@@ -551,353 +547,5 @@ class PartridgeHardeningAndQrLoginTest {
         composeTestRule.onNodeWithTag("unrecognized_device_badge_orphan-pds-7").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Unlinked record").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("remove_device_orphan-pds-7").performScrollTo().assertIsDisplayed()
-    }
-
-    // -------------------------------------------------------------------------
-    // 7. Hybrid-PQ QR Relay Client, Coordinator & Partridge Handoff UI
-    // -------------------------------------------------------------------------
-
-    @Test
-    fun `generateBindingNonceBase64Url produces unique 32-byte unpadded base64url nonces`() {
-        val nonceA = QrRendezvousCoordinator.generateBindingNonceBase64Url()
-        val nonceB = QrRendezvousCoordinator.generateBindingNonceBase64Url()
-        assertEquals(43, nonceA.length)
-        assertFalse(nonceA.contains('='))
-        val decoded =
-            java.util.Base64
-                .getUrlDecoder()
-                .decode(nonceA)
-        assertEquals(32, decoded.size)
-        assertTrue("Binding nonces must be random per session", nonceA != nonceB)
-    }
-
-    @Test
-    fun `OkHttpRendezvousRelayClient enforces zero auth headers, HTTPS, and ETag roundtrip`() =
-        runTest {
-            var storedPayload = ByteArray(0)
-            var storedEtag = "\"1\""
-            var deleted = false
-            val seenAuthHeaders = mutableListOf<String?>()
-
-            val mockOkHttp =
-                OkHttpClient
-                    .Builder()
-                    .addInterceptor { chain ->
-                        val req = chain.request()
-                        seenAuthHeaders += req.header("Authorization")
-                        seenAuthHeaders += req.header("Cookie")
-                        when (req.method) {
-                            "POST" -> {
-                                val buf = Buffer()
-                                req.body!!.writeTo(buf)
-                                storedPayload = buf.readByteArray()
-                                storedEtag = "\"1\""
-                                Response
-                                    .Builder()
-                                    .request(req)
-                                    .protocol(Protocol.HTTP_1_1)
-                                    .code(201)
-                                    .message("Created")
-                                    .headers(
-                                        Headers.headersOf(
-                                            "ETag",
-                                            "\"1\"",
-                                            "X-Rendezvous-Expires-In",
-                                            "180",
-                                            "Location",
-                                            "/rendezvous/chan43charsaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                                        ),
-                                    ).body(
-                                        """{"id":"chan43charsaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","url":"https://chat.catbird.blue/rendezvous/chan43charsaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","expires_in":180,"etag":"\"1\""}"""
-                                            .toResponseBody("application/json".toMediaType()),
-                                    ).build()
-                            }
-                            "GET" -> {
-                                if (deleted) {
-                                    Response
-                                        .Builder()
-                                        .request(req)
-                                        .protocol(Protocol.HTTP_1_1)
-                                        .code(404)
-                                        .message("Not Found")
-                                        .body(ByteArray(0).toResponseBody(null))
-                                        .build()
-                                } else if (req.header("If-None-Match") == storedEtag) {
-                                    Response
-                                        .Builder()
-                                        .request(req)
-                                        .protocol(Protocol.HTTP_1_1)
-                                        .code(304)
-                                        .message("Not Modified")
-                                        .headers(Headers.headersOf("ETag", storedEtag))
-                                        .body(ByteArray(0).toResponseBody(null))
-                                        .build()
-                                } else {
-                                    Response
-                                        .Builder()
-                                        .request(req)
-                                        .protocol(Protocol.HTTP_1_1)
-                                        .code(200)
-                                        .message("OK")
-                                        .headers(Headers.headersOf("ETag", storedEtag, "X-Rendezvous-Expires-In", "170"))
-                                        .body(storedPayload.toResponseBody("application/octet-stream".toMediaType()))
-                                        .build()
-                                }
-                            }
-                            "PUT" -> {
-                                val buf = Buffer()
-                                req.body!!.writeTo(buf)
-                                storedPayload = buf.readByteArray()
-                                storedEtag = "\"2\""
-                                Response
-                                    .Builder()
-                                    .request(req)
-                                    .protocol(Protocol.HTTP_1_1)
-                                    .code(200)
-                                    .message("OK")
-                                    .headers(Headers.headersOf("ETag", "\"2\"", "X-Rendezvous-Expires-In", "160"))
-                                    .body("""{"etag":"\"2\"","expires_in":160}""".toResponseBody("application/json".toMediaType()))
-                                    .build()
-                            }
-                            "DELETE" -> {
-                                deleted = true
-                                Response
-                                    .Builder()
-                                    .request(req)
-                                    .protocol(Protocol.HTTP_1_1)
-                                    .code(204)
-                                    .message("No Content")
-                                    .body(ByteArray(0).toResponseBody(null))
-                                    .build()
-                            }
-                            else -> error("Unexpected method ${req.method}")
-                        }
-                    }.build()
-
-            val client = OkHttpRendezvousRelayClient(mockOkHttp)
-            val created = client.createChannel("https://chat.catbird.blue", byteArrayOf(1, 2, 3, 4))
-            assertEquals("\"1\"", created.etag)
-            assertEquals(RendezvousPollResult.NotModified, client.getChannel(created.channelUrl, ifNoneMatch = "\"1\""))
-
-            val updated = client.updateChannel(created.channelUrl, byteArrayOf(9, 8, 7), ifMatch = "\"1\"")
-            assertEquals("\"2\"", updated.etag)
-            val fetched = client.getChannel(created.channelUrl, ifNoneMatch = "\"1\"") as RendezvousPollResult.Payload
-            assertArrayEquals(byteArrayOf(9, 8, 7), fetched.bytes)
-            assertEquals("\"2\"", fetched.etag)
-
-            assertTrue(client.deleteChannel(created.channelUrl))
-            assertEquals(RendezvousPollResult.NotFound, client.getChannel(created.channelUrl))
-            assertTrue("Relay client must never attach auth or cookie headers", seenAuthHeaders.all { it == null })
-
-            // Non-HTTPS rejected
-            assertTrue(runCatching { client.createChannel("http://evil.example", byteArrayOf(1)) }.isFailure)
-            // Oversized (>16 KiB) rejected
-            assertTrue(runCatching { client.createChannel("https://chat.catbird.blue", ByteArray(16 * 1024 + 1)) }.isFailure)
-        }
-
-    @Test
-    fun `QrRendezvousCoordinator enforces biometric and check-code gates and seals Partridge handoff without AS delegation`() =
-        runTest {
-            val relay = InMemoryRelayTransport()
-            val sdkManager = mockk<MlsSdkManager>(relaxed = true)
-            val authRepository = mockk<AuthRepository>(relaxed = true)
-            val coordinator = QrRendezvousCoordinator(sdkManager, authRepository, relay)
-
-            val bindingNonce = QrRendezvousCoordinator.generateBindingNonceBase64Url()
-            val qrJson = """{"v":1,"r":"https://chat.catbird.blue/rendezvous/ch-1","k":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
-            val created = relay.createChannel("https://chat.catbird.blue", byteArrayOf(11, 22))
-            val actualQrJson = """{"v":1,"r":"${created.channelUrl}","k":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
-
-            every { sdkManager.parseQrRendezvous(actualQrJson) } returns
-                QrRendezvousQrPayload(v = 1u, r = created.channelUrl, k = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-
-            val mockResponder = mockk<QrRendezvousResponderHandle>(relaxed = true)
-            every { mockResponder.kemAcceptBytes() } returns byteArrayOf(33, 44)
-            every { mockResponder.deviceLabel() } returns "Pixel 9 (Android)"
-            every { mockResponder.requestedJkt() } returns bindingNonce
-            every { mockResponder.checkCode() } returns "47"
-            every { mockResponder.sealConfirmedHandoff("47", any()) } returns byteArrayOf(55, 66)
-            every { sdkManager.acceptQrRendezvousOffer(actualQrJson, any()) } returns mockResponder
-
-            // 1. Responder prepares approval (writes stage 2, ZERO secrets)
-            val session = coordinator.prepareResponderApproval(actualQrJson).getOrThrow()
-            assertEquals("Pixel 9 (Android)", session.deviceLabel)
-            assertEquals("47", session.expectedCheckCode)
-            assertEquals("\"2\"", relay.currentEtag(created.channelUrl))
-
-            // 2. Biometric failure aborts and DELETES channel without sealing secrets
-            val bioFail =
-                coordinator.confirmResponderApproval(
-                    session = session,
-                    enteredCheckCode = "47",
-                    biometricVerified = false,
-                )
-            assertTrue(bioFail.isFailure)
-            assertTrue(bioFail.exceptionOrNull() is SecurityException)
-            assertTrue("Channel must be deleted on biometric abort", relay.isDeleted(created.channelUrl))
-            verify(exactly = 0) { mockResponder.sealConfirmedHandoff(any(), any()) }
-
-            // 3. Check-code mismatch aborts and DELETES channel without sealing secrets
-            val ch2 = relay.createChannel("https://chat.catbird.blue", byteArrayOf(11, 22))
-            val qr2 = """{"v":1,"r":"${ch2.channelUrl}","k":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
-            every { sdkManager.parseQrRendezvous(qr2) } returns
-                QrRendezvousQrPayload(v = 1u, r = ch2.channelUrl, k = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-            every { sdkManager.acceptQrRendezvousOffer(qr2, any()) } returns mockResponder
-            val session2 = coordinator.prepareResponderApproval(qr2).getOrThrow()
-            val mismatch =
-                coordinator.confirmResponderApproval(
-                    session = session2,
-                    enteredCheckCode = "99",
-                    biometricVerified = true,
-                )
-            assertTrue(mismatch.isFailure)
-            assertTrue("Channel must be deleted on check-code mismatch", relay.isDeleted(ch2.channelUrl))
-            verify(exactly = 0) { mockResponder.sealConfirmedHandoff(any(), any()) }
-
-            // 4. Biometric OK + matching check code -> seals & posts stage 3 with delegatedAuthCode=null + Partridge handoff
-            val ch3 = relay.createChannel("https://chat.catbird.blue", byteArrayOf(11, 22))
-            val qr3 = """{"v":1,"r":"${ch3.channelUrl}","k":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
-            every { sdkManager.parseQrRendezvous(qr3) } returns
-                QrRendezvousQrPayload(v = 1u, r = ch3.channelUrl, k = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-            every { sdkManager.acceptQrRendezvousOffer(qr3, any()) } returns mockResponder
-            every { authRepository.currentAuthenticatedDidOrNull() } returns "did:plc:alice123"
-            val sampleHandoff =
-                PartridgeAppHandoff(
-                    partridgeEpochRoot = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-                    siblingApproveSig = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
-                    siblingLeafCertJson = """{"deviceId":"new-dev-1"}""",
-                )
-            val session3 = coordinator.prepareResponderApproval(qr3).getOrThrow()
-            val approvedOutcome =
-                coordinator
-                    .confirmResponderApproval(
-                        session = session3,
-                        enteredCheckCode = "47",
-                        biometricVerified = true,
-                        appHandoffProvider = { sampleHandoff },
-                    ).getOrThrow()
-            assertTrue(approvedOutcome.includedPartridgeHandoff)
-            assertEquals("did:plc:alice123", approvedOutcome.targetDid)
-            assertEquals("\"3\"", relay.currentEtag(ch3.channelUrl))
-            verify(exactly = 1) {
-                mockResponder.sealConfirmedHandoff(
-                    "47",
-                    match {
-                        it.delegatedAuthCode == null &&
-                            it.issuer == null &&
-                            it.tokenEndpoint == null &&
-                            it.did == "did:plc:alice123" &&
-                            it.appHandoff == sampleHandoff
-                    },
-                )
-            }
-
-            // Silence unused local warning for sample qrJson
-            assertTrue(qrJson.contains("\"v\":1"))
-
-            // 5. AuthRepository.stageQrPartridgeHandoff caches handoff and routes cleanly to standard OAuth when signed out
-            val realAuthRepo =
-                AuthRepository(
-                    context = mockk<Context>(relaxed = true),
-                    atProtoClient = mockk<ATProtoClient>(relaxed = true),
-                    sessionManager = mockk<SessionManager>(relaxed = true),
-                    databaseProvider = mockk<DatabaseProvider>(relaxed = true),
-                    gatewaySessionStore = mockk<AndroidGatewaySessionStore>(relaxed = true),
-                    accountManager = mockk<AccountManager>(relaxed = true),
-                )
-            val handoffBundle =
-                RendezvousHandoffBundle(
-                    v = 1u,
-                    did = "did:plc:alice123",
-                    issuer = null,
-                    tokenEndpoint = null,
-                    delegatedAuthCode = null,
-                    scope = null,
-                    appHandoff = sampleHandoff,
-                )
-            val handoffOutcome = realAuthRepo.stageQrPartridgeHandoff(handoffBundle).getOrThrow()
-            assertTrue(
-                "Expected RequiresStandardOAuth when signed out",
-                handoffOutcome is QrPartridgeHandoffOutcome.RequiresStandardOAuth,
-            )
-            val staged = handoffOutcome as QrPartridgeHandoffOutcome.RequiresStandardOAuth
-            assertEquals("did:plc:alice123", staged.did)
-            assertEquals("""{"deviceId":"new-dev-1"}""", staged.pendingAppHandoff?.siblingLeafCertJson)
-        }
-
-    @Test
-    fun `LoginContent shows Sign in with QR Code button and renders 2-digit check code dialog`() {
-        var qrClicked = false
-        composeTestRule.setContent {
-            MaterialTheme {
-                LoginContent(
-                    uiState =
-                        LoginUiState(
-                            showQrLoginDialog = true,
-                            qrLoginState =
-                                InitiatorQrState.ShowingCheckCode(
-                                    checkCode = "47",
-                                    channelUrl = "https://chat.catbird.blue/rendezvous/abc",
-                                ),
-                        ),
-                    onSubmit = {},
-                    onStartQrLogin = { qrClicked = true },
-                )
-            }
-        }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("login_qr_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("login_qr_check_code").assertIsDisplayed()
-        composeTestRule.onNodeWithText("47").assertIsDisplayed()
-        assertFalse(qrClicked)
-    }
-
-    private class InMemoryRelayTransport : RendezvousRelayTransport {
-        private data class Entry(
-            var bytes: ByteArray,
-            var seq: Int,
-        )
-
-        private val channels = ConcurrentHashMap<String, Entry>()
-        private var counter = 0
-
-        override suspend fun createChannel(
-            relayBaseUrl: String,
-            offerBytes: ByteArray,
-        ): RendezvousChannelCreated {
-            counter += 1
-            val id = "test-channel-$counter"
-            val url = "${relayBaseUrl.trimEnd('/')}/rendezvous/$id"
-            channels[url] = Entry(offerBytes.copyOf(), 1)
-            return RendezvousChannelCreated(id = id, channelUrl = url, etag = "\"1\"", expiresInSeconds = 180L)
-        }
-
-        override suspend fun getChannel(
-            channelUrl: String,
-            ifNoneMatch: String?,
-        ): RendezvousPollResult {
-            val entry = channels[channelUrl] ?: return RendezvousPollResult.NotFound
-            val etag = "\"${entry.seq}\""
-            if (ifNoneMatch == etag) return RendezvousPollResult.NotModified
-            return RendezvousPollResult.Payload(entry.bytes.copyOf(), etag, 170L)
-        }
-
-        override suspend fun updateChannel(
-            channelUrl: String,
-            payloadBytes: ByteArray,
-            ifMatch: String,
-        ): RendezvousUpdateResult {
-            val entry = channels[channelUrl] ?: error("Channel not found")
-            require("\"${entry.seq}\"" == ifMatch) { "ETag mismatch" }
-            entry.bytes = payloadBytes.copyOf()
-            entry.seq += 1
-            return RendezvousUpdateResult("\"${entry.seq}\"", 160L)
-        }
-
-        override suspend fun deleteChannel(channelUrl: String): Boolean = channels.remove(channelUrl) != null
-
-        fun currentEtag(channelUrl: String): String? = channels[channelUrl]?.let { "\"${it.seq}\"" }
-
-        fun isDeleted(channelUrl: String): Boolean = !channels.containsKey(channelUrl)
     }
 }

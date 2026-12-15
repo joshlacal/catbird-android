@@ -14,18 +14,36 @@ internal const val MLS_SECURITY_PEER_DEVICE_ADDED = "security.peer_device_added"
 internal const val MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED = "security.peer_identity_key_changed"
 internal const val MLS_SECURITY_WITNESS_ANOMALY = "security.witness_anomaly"
 
-private val systemMessageKeys = setOf(
-    MLS_HISTORY_BOUNDARY_NEW_MEMBER,
-    MLS_HISTORY_BOUNDARY_DEVICE_REJOINED,
-    MLS_MESSAGE_UNDECRYPTABLE,
-    MLS_SECURITY_UNEXPECTED_OWN_LEAF,
-    MLS_SECURITY_PEER_DEVICE_ADDED,
-    MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED,
-    MLS_SECURITY_WITNESS_ANOMALY,
-)
+private val systemMessageKeys =
+    setOf(
+        MLS_HISTORY_BOUNDARY_NEW_MEMBER,
+        MLS_HISTORY_BOUNDARY_DEVICE_REJOINED,
+        MLS_MESSAGE_UNDECRYPTABLE,
+        MLS_SECURITY_UNEXPECTED_OWN_LEAF,
+        MLS_SECURITY_PEER_DEVICE_ADDED,
+        MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED,
+        MLS_SECURITY_WITNESS_ANOMALY,
+    )
 
-internal fun mlsSystemMessageKeyFromText(text: String?): String? =
-    text?.takeIf { it in systemMessageKeys }
+private val fixedSystemMessageCopy =
+    mapOf(
+        MLS_HISTORY_BOUNDARY_NEW_MEMBER to "You joined this conversation",
+        MLS_HISTORY_BOUNDARY_DEVICE_REJOINED to
+            "Messages before this point aren't available on this device",
+        MLS_MESSAGE_UNDECRYPTABLE to "This message couldn't be decrypted on this device",
+    )
+
+private val securitySystemMessageDefaults =
+    mapOf(
+        MLS_SECURITY_UNEXPECTED_OWN_LEAF to
+            "An unrecognized device on your account joined this conversation",
+        MLS_SECURITY_PEER_DEVICE_ADDED to "A member added a new device",
+        MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED to "A member's safety key changed",
+        MLS_SECURITY_WITNESS_ANOMALY to
+            "Transparency witness detected a device directory mismatch",
+    )
+
+internal fun mlsSystemMessageKeyFromText(text: String?): String? = text?.takeIf { it in systemMessageKeys }
 
 internal fun mlsSystemMessageKeyFromPayloadJson(payloadJson: String?): String? {
     if (payloadJson.isNullOrBlank()) return null
@@ -43,33 +61,32 @@ internal fun mlsSystemMessageKeyFromPayloadJson(payloadJson: String?): String? {
     }
 }
 
-internal fun mlsSystemMessageDisplayText(systemMessageType: String?, fallbackText: String): String =
-    when (systemMessageType ?: mlsSystemMessageKeyFromText(fallbackText)) {
-        MLS_HISTORY_BOUNDARY_NEW_MEMBER -> "You joined this conversation"
-        MLS_HISTORY_BOUNDARY_DEVICE_REJOINED ->
-            "Messages before this point aren't available on this device"
-        MLS_MESSAGE_UNDECRYPTABLE -> "This message couldn't be decrypted on this device"
-        MLS_SECURITY_UNEXPECTED_OWN_LEAF ->
-            fallbackText.takeIf { it.isNotBlank() && it != MLS_SECURITY_UNEXPECTED_OWN_LEAF }
-                ?: "An unrecognized device on your account joined this conversation"
-        MLS_SECURITY_PEER_DEVICE_ADDED ->
-            fallbackText.takeIf { it.isNotBlank() && it != MLS_SECURITY_PEER_DEVICE_ADDED }
-                ?: "A member added a new device"
-        MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED ->
-            fallbackText.takeIf { it.isNotBlank() && it != MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED }
-                ?: "A member's safety key changed"
-        MLS_SECURITY_WITNESS_ANOMALY ->
-            fallbackText.takeIf { it.isNotBlank() && it != MLS_SECURITY_WITNESS_ANOMALY }
-                ?: "Transparency witness detected a device directory mismatch"
+internal fun mlsSystemMessageDisplayText(
+    systemMessageType: String?,
+    fallbackText: String,
+): String {
+    val resolvedKey = systemMessageType ?: mlsSystemMessageKeyFromText(fallbackText)
+    val fixedCopy = resolvedKey?.let(fixedSystemMessageCopy::get)
+    val securityDefault = resolvedKey?.let(securitySystemMessageDefaults::get)
+    return when {
+        fixedCopy != null -> fixedCopy
+        securityDefault != null ->
+            fallbackText.takeIf { it.isNotBlank() && it != resolvedKey } ?: securityDefault
         else -> fallbackText
     }
+}
 
 internal fun formatPeerDeviceAddedNotice(
     actorLabel: String,
     deviceId: String? = null,
 ): String {
     val label = actorLabel.trim().ifEmpty { "A member" }
-    val suffix = deviceId?.trim()?.takeIf { it.isNotEmpty() }?.let { " (${it.takeLast(6)})" }.orEmpty()
+    val suffix =
+        deviceId
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { " (${it.takeLast(6)})" }
+            .orEmpty()
     return "$label added a new device$suffix"
 }
 
@@ -79,6 +96,11 @@ internal fun formatPeerIdentityKeyChangedNotice(actorLabel: String): String {
 }
 
 internal fun formatUnexpectedOwnLeafNotice(deviceId: String? = null): String {
-    val suffix = deviceId?.trim()?.takeIf { it.isNotEmpty() }?.let { " (${it.takeLast(6)})" }.orEmpty()
+    val suffix =
+        deviceId
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { " (${it.takeLast(6)})" }
+            .orEmpty()
     return "An unrecognized device on your account$suffix joined this conversation. Review your devices."
 }

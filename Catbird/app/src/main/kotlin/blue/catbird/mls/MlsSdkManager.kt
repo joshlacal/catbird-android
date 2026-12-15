@@ -336,103 +336,33 @@ class MlsSdkManager private constructor(
                         refreshGroupMetadata(event.conversationId)
                     }
 
-                    is PlatformChangeEvent.InviteLinksUpdated -> {
-                        _inviteLinkChangesFlow.update { it + 1 }
-                        refreshConversations()
-                        getMembersSnapshot(event.conversationId)
-                    }
-
-                    is PlatformChangeEvent.JoinRequestsUpdated -> {
-                        _inviteLinkChangesFlow.update { it + 1 }
-                        refreshConversations()
-                        getMembersSnapshot(event.conversationId)
-                    }
-
-                    is PlatformChangeEvent.LabyrinthStatusChanged ->
-                        refreshLabyrinthStatus()
-
-                    is PlatformChangeEvent.UnrecognizedOwnDeviceDetected -> {
-                        val parsedStatus = parseLifecycleStatus(event.status)
-                        val isWitness =
-                            parsedStatus == OwnDeviceLifecycleState.WITNESS_ANOMALY ||
-                                event.status.contains("witness", ignoreCase = true)
-                        recordOwnDeviceSecurityAlert(
-                            OwnDeviceSecurityAlert(
-                                deviceId = event.deviceId,
-                                status = if (isWitness) OwnDeviceLifecycleState.WITNESS_ANOMALY else parsedStatus,
-                                unrecognized = true,
-                                isWitnessAnomaly = isWitness,
-                            ),
-                        )
-                        if (isWitness) {
-                            _witnessAnomalyFlow.value =
-                                "Transparency witness detected a device directory discrepancy (${event.deviceId.takeLast(6)}). Review your devices."
-                        }
-                    }
-
-                    is PlatformChangeEvent.UnexpectedOwnLeafAdded -> {
-                        recordOwnDeviceSecurityAlert(
-                            OwnDeviceSecurityAlert(
-                                deviceId = event.deviceId,
-                                status = OwnDeviceLifecycleState.PDS_ONLY,
-                                unrecognized = true,
-                            ),
-                        )
-                        appendConversationSecurityNotice(
-                            ConversationSecurityNotice(
-                                id = "sec-own-leaf-${event.conversationId}-${event.deviceId}",
-                                conversationId = event.conversationId,
-                                systemMessageType = MLS_SECURITY_UNEXPECTED_OWN_LEAF,
-                                text = formatUnexpectedOwnLeafNotice(event.deviceId),
-                                deviceId = event.deviceId,
-                            ),
-                        )
-                    }
-
-                    is PlatformChangeEvent.PeerDeviceAdded -> {
-                        val canonicalPeer = stripDidFragment(event.peerDid)
-                        val memberName =
-                            getMemberSnapshot(event.conversationId, canonicalPeer)?.let {
-                                it.displayName ?: it.handle
-                            } ?: canonicalPeer.takeLast(12)
-                        appendConversationSecurityNotice(
-                            ConversationSecurityNotice(
-                                id = "sec-peer-dev-${event.conversationId}-$canonicalPeer-${event.deviceId}",
-                                conversationId = event.conversationId,
-                                systemMessageType = MLS_SECURITY_PEER_DEVICE_ADDED,
-                                text = formatPeerDeviceAddedNotice(memberName, event.deviceId),
-                                peerDid = canonicalPeer,
-                                deviceId = event.deviceId,
-                            ),
-                        )
-                    }
-
-                    is PlatformChangeEvent.PeerIdentityKeyChanged -> {
-                        val canonicalPeer = stripDidFragment(event.peerDid)
-                        if (canonicalPeer.isNotEmpty()) {
-                            _peerRepinAlertsFlow.update { it + canonicalPeer.lowercase() }
-                            val matchingConvos =
-                                _membersByConvoFlow.value
-                                    .filterValues { members ->
-                                        members.any { canonicalDidEquals(it.did, canonicalPeer) }
-                                    }.keys
-                            for (convoId in matchingConvos) {
-                                val memberName =
-                                    getMemberSnapshot(convoId, canonicalPeer)?.let {
-                                        it.displayName ?: it.handle
-                                    } ?: canonicalPeer.takeLast(12)
-                                appendConversationSecurityNotice(
-                                    ConversationSecurityNotice(
-                                        id = "sec-peer-key-$convoId-$canonicalPeer",
-                                        conversationId = convoId,
-                                        systemMessageType = MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED,
-                                        text = formatPeerIdentityKeyChangedNotice(memberName),
-                                        peerDid = canonicalPeer,
-                                    ),
-                                )
+                    is PlatformChangeEvent.InviteLinksUpdated,
+                    is PlatformChangeEvent.JoinRequestsUpdated,
+                    -> {
+                        val convoId =
+                            when (event) {
+                                is PlatformChangeEvent.InviteLinksUpdated -> event.conversationId
+                                is PlatformChangeEvent.JoinRequestsUpdated -> event.conversationId
+                                else -> ""
                             }
-                        }
+                        _inviteLinkChangesFlow.update { it + 1 }
+                        refreshConversations()
+                        getMembersSnapshot(convoId)
                     }
+
+                    is PlatformChangeEvent.LabyrinthStatusChanged -> refreshLabyrinthStatus()
+
+                    is PlatformChangeEvent.UnrecognizedOwnDeviceDetected ->
+                        handleUnrecognizedOwnDeviceDetected(event)
+
+                    is PlatformChangeEvent.UnexpectedOwnLeafAdded ->
+                        handleUnexpectedOwnLeafAdded(event)
+
+                    is PlatformChangeEvent.PeerDeviceAdded ->
+                        handlePeerDeviceAdded(event)
+
+                    is PlatformChangeEvent.PeerIdentityKeyChanged ->
+                        handlePeerIdentityKeyChanged(event)
 
                     is PlatformChangeEvent.SpacesEligibilityChanged,
                     is PlatformChangeEvent.Backgrounded,
@@ -440,6 +370,89 @@ class MlsSdkManager private constructor(
                 }
             }
         }
+
+    private fun handleUnrecognizedOwnDeviceDetected(event: PlatformChangeEvent.UnrecognizedOwnDeviceDetected) {
+        val parsedStatus = parseLifecycleStatus(event.status)
+        val isWitness =
+            parsedStatus == OwnDeviceLifecycleState.WITNESS_ANOMALY ||
+                event.status.contains("witness", ignoreCase = true)
+        recordOwnDeviceSecurityAlert(
+            OwnDeviceSecurityAlert(
+                deviceId = event.deviceId,
+                status = if (isWitness) OwnDeviceLifecycleState.WITNESS_ANOMALY else parsedStatus,
+                unrecognized = true,
+                isWitnessAnomaly = isWitness,
+            ),
+        )
+        if (isWitness) {
+            _witnessAnomalyFlow.value =
+                "Transparency witness detected a device directory discrepancy " +
+                "(${event.deviceId.takeLast(6)}). Review your devices."
+        }
+    }
+
+    private fun handleUnexpectedOwnLeafAdded(event: PlatformChangeEvent.UnexpectedOwnLeafAdded) {
+        recordOwnDeviceSecurityAlert(
+            OwnDeviceSecurityAlert(
+                deviceId = event.deviceId,
+                status = OwnDeviceLifecycleState.PDS_ONLY,
+                unrecognized = true,
+            ),
+        )
+        appendConversationSecurityNotice(
+            ConversationSecurityNotice(
+                id = "sec-own-leaf-${event.conversationId}-${event.deviceId}",
+                conversationId = event.conversationId,
+                systemMessageType = MLS_SECURITY_UNEXPECTED_OWN_LEAF,
+                text = formatUnexpectedOwnLeafNotice(event.deviceId),
+                deviceId = event.deviceId,
+            ),
+        )
+    }
+
+    private fun handlePeerDeviceAdded(event: PlatformChangeEvent.PeerDeviceAdded) {
+        val canonicalPeer = stripDidFragment(event.peerDid)
+        val memberName =
+            getMemberSnapshot(event.conversationId, canonicalPeer)?.let {
+                it.displayName ?: it.handle
+            } ?: canonicalPeer.takeLast(12)
+        appendConversationSecurityNotice(
+            ConversationSecurityNotice(
+                id = "sec-peer-dev-${event.conversationId}-$canonicalPeer-${event.deviceId}",
+                conversationId = event.conversationId,
+                systemMessageType = MLS_SECURITY_PEER_DEVICE_ADDED,
+                text = formatPeerDeviceAddedNotice(memberName, event.deviceId),
+                peerDid = canonicalPeer,
+                deviceId = event.deviceId,
+            ),
+        )
+    }
+
+    private fun handlePeerIdentityKeyChanged(event: PlatformChangeEvent.PeerIdentityKeyChanged) {
+        val canonicalPeer = stripDidFragment(event.peerDid)
+        if (canonicalPeer.isEmpty()) return
+        _peerRepinAlertsFlow.update { it + canonicalPeer.lowercase() }
+        val matchingConvos =
+            _membersByConvoFlow.value
+                .filterValues { members ->
+                    members.any { canonicalDidEquals(it.did, canonicalPeer) }
+                }.keys
+        for (convoId in matchingConvos) {
+            val memberName =
+                getMemberSnapshot(convoId, canonicalPeer)?.let {
+                    it.displayName ?: it.handle
+                } ?: canonicalPeer.takeLast(12)
+            appendConversationSecurityNotice(
+                ConversationSecurityNotice(
+                    id = "sec-peer-key-$convoId-$canonicalPeer",
+                    conversationId = convoId,
+                    systemMessageType = MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED,
+                    text = formatPeerIdentityKeyChangedNotice(memberName),
+                    peerDid = canonicalPeer,
+                ),
+            )
+        }
+    }
 
     internal fun dispatchChangeEventForTesting(event: PlatformChangeEvent) {
         changeObserver.onChange(event)
@@ -2948,8 +2961,24 @@ class MlsSdkManager private constructor(
                 "repo:blue.catbird.partridge.mailboxKeys",
                 "repo:blue.catbird.chat.device?action=create",
                 "repo:blue.catbird.chat.deviceRevocation?action=create",
-                "space:blue.catbird.partridge.mailbox?action=create&action=delete&action=read&action=update&collection=blue.catbird.partridge.attachmentManifest&collection=blue.catbird.partridge.circleOwnerState&collection=blue.catbird.partridge.device&collection=blue.catbird.partridge.epoch&collection=blue.catbird.partridge.epochMember&collection=blue.catbird.partridge.inviteLinkSecret&collection=blue.catbird.partridge.otcSession&collection=blue.catbird.partridge.ownerBatch&collection=blue.catbird.partridge.readState&collection=blue.catbird.partridge.virtualDevice&manage=create&manage=delete",
-                "space:blue.catbird.partridge.conversation?action=create&action=delete&action=read&action=update&authority=*&collection=blue.catbird.partridge.attachmentManifest&collection=blue.catbird.partridge.authorRedaction&collection=blue.catbird.partridge.batch&collection=blue.catbird.partridge.mek",
+                "space:blue.catbird.partridge.mailbox?action=create&action=delete&action=read&action=update" +
+                    "&collection=blue.catbird.partridge.attachmentManifest" +
+                    "&collection=blue.catbird.partridge.circleOwnerState" +
+                    "&collection=blue.catbird.partridge.device" +
+                    "&collection=blue.catbird.partridge.epoch" +
+                    "&collection=blue.catbird.partridge.epochMember" +
+                    "&collection=blue.catbird.partridge.inviteLinkSecret" +
+                    "&collection=blue.catbird.partridge.otcSession" +
+                    "&collection=blue.catbird.partridge.ownerBatch" +
+                    "&collection=blue.catbird.partridge.readState" +
+                    "&collection=blue.catbird.partridge.virtualDevice" +
+                    "&manage=create&manage=delete",
+                "space:blue.catbird.partridge.conversation?action=create&action=delete&action=read&action=update" +
+                    "&authority=*" +
+                    "&collection=blue.catbird.partridge.attachmentManifest" +
+                    "&collection=blue.catbird.partridge.authorRedaction" +
+                    "&collection=blue.catbird.partridge.batch" +
+                    "&collection=blue.catbird.partridge.mek",
             )
 
         fun filterPasskeyBundlesForRpId(
@@ -3383,26 +3412,34 @@ class MlsSdkManager private constructor(
 
         private fun decodeScopeQueryValue(raw: String): String? {
             val out = java.io.ByteArrayOutputStream(raw.length)
+            var valid = true
             var i = 0
-            while (i < raw.length) {
+            while (i < raw.length && valid) {
                 when (val ch = raw[i]) {
                     '+' -> out.write(' '.code)
                     '%' -> {
-                        if (i + 2 >= raw.length) return null
-                        val hi = Character.digit(raw[i + 1], 16)
-                        val lo = Character.digit(raw[i + 2], 16)
-                        if (hi < 0 || lo < 0) return null
-                        out.write((hi shl 4) or lo)
-                        i += 2
+                        val decodedByte = decodePercentEncodedByte(raw, i)
+                        if (decodedByte == null) {
+                            valid = false
+                        } else {
+                            out.write(decodedByte)
+                            i += 2
+                        }
                     }
-                    else -> {
-                        val bytes = ch.toString().toByteArray(Charsets.UTF_8)
-                        out.write(bytes)
-                    }
+                    else -> out.write(ch.toString().toByteArray(Charsets.UTF_8))
                 }
                 i += 1
             }
-            return runCatching { out.toString(Charsets.UTF_8.name()) }.getOrNull()
+            return if (valid) runCatching { out.toString(Charsets.UTF_8.name()) }.getOrNull() else null
+        }
+
+        private fun decodePercentEncodedByte(
+            raw: String,
+            percentIndex: Int,
+        ): Int? {
+            val hi = raw.getOrNull(percentIndex + 1)?.let { Character.digit(it, 16) } ?: -1
+            val lo = raw.getOrNull(percentIndex + 2)?.let { Character.digit(it, 16) } ?: -1
+            return if (hi >= 0 && lo >= 0) (hi shl 4) or lo else null
         }
 
         fun buildPushGatewaySigningPayload(

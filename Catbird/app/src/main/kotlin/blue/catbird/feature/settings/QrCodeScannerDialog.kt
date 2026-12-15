@@ -334,7 +334,7 @@ private fun CameraQrPreviewBox(
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                 cameraProviderFuture.addListener(
                     {
-                        try {
+                        runCatching {
                             val cameraProvider = cameraProviderFuture.get()
                             val preview =
                                 Preview.Builder().build().also {
@@ -380,7 +380,8 @@ private fun CameraQrPreviewBox(
                                 preview,
                                 analysis,
                             )
-                        } catch (e: Exception) {
+                        }.onFailure { e ->
+                            if (e is Error) throw e
                             Timber.w("CameraX QR scanner unavailable: %s", e.javaClass.simpleName)
                             onCameraFailure("Camera unavailable on this device. Scan from a photo or paste the link below.")
                         }
@@ -403,7 +404,11 @@ internal fun decodeQrFromBitmap(bitmap: Bitmap): String? {
             DecodeHintType.TRY_HARDER to true,
         )
     return try {
-        MultiFormatReader().decode(image, hints).text?.trim()?.takeIf { it.isNotEmpty() }
+        MultiFormatReader()
+            .decode(image, hints)
+            .text
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
     } catch (_: ReaderException) {
         null
     }

@@ -72,23 +72,25 @@ fun ConversationAdaptiveScaffold(
     modifier: Modifier = Modifier,
     initialConversation: SelectedConversation? = null,
 ) {
-    val initialHistory = remember(initialConversation) {
-        if (initialConversation != null) {
-            listOf(
-                ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List),
-                ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.Detail, initialConversation),
-            )
-        } else {
-            listOf(ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List))
+    val initialHistory =
+        remember(initialConversation) {
+            if (initialConversation != null) {
+                listOf(
+                    ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List),
+                    ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.Detail, initialConversation),
+                )
+            } else {
+                listOf(ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List))
+            }
         }
-    }
 
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
-    val navigator = rememberListDetailPaneScaffoldNavigator<SelectedConversation>(
-        scaffoldDirective = directive,
-        initialDestinationHistory = initialHistory,
-    )
+    val navigator =
+        rememberListDetailPaneScaffoldNavigator<SelectedConversation>(
+            scaffoldDirective = directive,
+            initialDestinationHistory = initialHistory,
+        )
     val coroutineScope = rememberCoroutineScope()
     val isSinglePane = navigator.scaffoldDirective.maxHorizontalPartitions == 1
     val showDetailBackButton = isSinglePane || navigator.canNavigateBack(BackNavigationBehavior.PopUntilContentChange)
@@ -165,9 +167,10 @@ fun ConversationAdaptiveScaffold(
                     }
                     null -> {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {

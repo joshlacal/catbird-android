@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -19,11 +21,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
@@ -43,20 +45,21 @@ fun DeleteAccountDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 "Delete Account",
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontWeight = FontWeight.Bold,
             )
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .imePadding(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (uiState.error != null) {
@@ -70,7 +73,9 @@ fun DeleteAccountDialog(
                 when (uiState.deleteStep) {
                     DeleteStep.SEND_CODE -> {
                         Text(
-                            "Deleting your account will permanently erase your encrypted MLS chat history, device keys, and Partridge encrypted backups first, then delete your AT Protocol profile, posts, and repository data. This action cannot be undone."
+                            "Deleting your account will permanently erase your encrypted MLS chat history, " +
+                                "device keys, and Partridge encrypted backups first, then delete your AT Protocol " +
+                                "profile, posts, and repository data. This action cannot be undone.",
                         )
                         Text(
                             "We will email a verification code to ${uiState.email ?: "your account email"} to confirm.",
@@ -86,7 +91,7 @@ fun DeleteAccountDialog(
                             label = { Text("Confirmation Code") },
                             singleLine = true,
                             enabled = !uiState.deletePending,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -96,7 +101,7 @@ fun DeleteAccountDialog(
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             enabled = !uiState.deletePending,
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -106,7 +111,10 @@ fun DeleteAccountDialog(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
-                        Text("All encrypted MLS chat data, device keys, Partridge encrypted backups, and AT Protocol account data will be permanently wiped.")
+                        Text(
+                            "All encrypted MLS chat data, device keys, Partridge encrypted backups, " +
+                                "and AT Protocol account data will be permanently wiped.",
+                        )
                     }
                 }
 
@@ -127,7 +135,7 @@ fun DeleteAccountDialog(
                     Button(
                         onClick = onSendCode,
                         enabled = !uiState.deletePending,
-                        shape = androidx.compose.foundation.shape.CircleShape,
+                        shape = CircleShape,
                     ) {
                         Text("Send Code")
                     }
@@ -136,11 +144,12 @@ fun DeleteAccountDialog(
                     Button(
                         onClick = { onAdvanceToConfirm(code, password) },
                         enabled = !uiState.deletePending && code.isNotBlank() && password.length >= 8,
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
+                        shape = CircleShape,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
                     ) {
                         Text("Continue")
                     }
@@ -149,11 +158,12 @@ fun DeleteAccountDialog(
                     Button(
                         onClick = { onConfirmDelete(code, password) },
                         enabled = !uiState.deletePending,
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
+                        shape = CircleShape,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
                     ) {
                         Text("Permanently Delete")
                     }
@@ -166,13 +176,13 @@ fun DeleteAccountDialog(
                     Row {
                         TextButton(
                             onClick = onSwitchToDeactivate,
-                            shape = androidx.compose.foundation.shape.CircleShape,
+                            shape = CircleShape,
                         ) {
                             Text("Deactivate instead")
                         }
                         TextButton(
                             onClick = onDismiss,
-                            shape = androidx.compose.foundation.shape.CircleShape,
+                            shape = CircleShape,
                         ) {
                             Text("Cancel")
                         }
@@ -182,7 +192,7 @@ fun DeleteAccountDialog(
                     TextButton(
                         onClick = onDismiss,
                         enabled = !uiState.deletePending,
-                        shape = androidx.compose.foundation.shape.CircleShape,
+                        shape = CircleShape,
                     ) {
                         Text("Cancel")
                     }

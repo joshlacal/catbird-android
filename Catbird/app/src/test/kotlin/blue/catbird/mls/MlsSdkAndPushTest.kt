@@ -293,7 +293,8 @@ class MlsSdkAndPushTest {
         assertTrue("Full Spaces PDS + scopes must be eligible", fullEligible.eligible)
         assertEquals(SpacesUnavailableReason.Available, fullEligible.reason)
 
-        // Verify Wave-2 + invite-link (`3a`) Partridge scope entries (`circleOwnerState`, `inviteLinkSecret`, `readState`, `authorRedaction`, create-only `chat.device` + `chat.deviceRevocation`)
+        // Verify Wave-2 + invite-link (`3a`) Partridge scope entries (`circleOwnerState`, `inviteLinkSecret`,
+        // `readState`, `authorRedaction`, create-only `chat.device` + `chat.deviceRevocation`)
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.contains("repo:blue.catbird.chat.device?action=create"))
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.contains("repo:blue.catbird.chat.deviceRevocation?action=create"))
         assertTrue(MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES[5].contains("collection=blue.catbird.partridge.circleOwnerState"))

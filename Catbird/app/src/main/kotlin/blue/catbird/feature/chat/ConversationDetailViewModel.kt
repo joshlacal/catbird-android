@@ -9,6 +9,8 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.MessageDraftStore
 import blue.catbird.data.chat.TypingIndicatorManager
 import blue.catbird.data.chat.TypingIndicatorState
+import blue.catbird.data.local.db.entity.ConversationEntity
+import blue.catbird.data.local.db.entity.MemberEntity
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.data.repository.ModerationRepository
@@ -16,6 +18,7 @@ import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.mls.ConversationSecurityNotice
 import blue.catbird.mls.MLSBlobCrypto
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.mls.MLSClient
@@ -150,31 +153,9 @@ class ConversationDetailViewModel
             const val INITIAL_MESSAGE_LIMIT = 50
             const val MESSAGE_PAGE_SIZE = 50
 
-            fun cleanErrorMessage(e: Throwable): String {
-                val raw =
-                    when (e) {
-                        is MlsFfiPanicException -> "Secure messaging engine error"
-                        is MlsException -> e.message.orEmpty()
-                        else -> e.message.orEmpty()
-                    }
-                if (MlsSdkManager.isPendingDeviceAccessMessage(raw)) {
-                    return "This device is waiting for approval. Pair it from an existing device " +
-                        "in Encrypted Devices & Backup settings."
-                }
-                if (raw.contains("ConversationQuarantined", ignoreCase = true)) {
-                    return "Conversation paused. Reset to continue."
-                }
-                return cleanErrorMessage(raw)
-            }
+            fun cleanErrorMessage(e: Throwable): String = cleanErrorMessageImpl(e)
 
-            fun cleanErrorMessage(message: String?): String {
-                if (message.isNullOrBlank()) return "An error occurred"
-                var cleaned = message.trim()
-                while (cleaned.startsWith("message=", ignoreCase = true)) {
-                    cleaned = cleaned.substring("message=".length).trim()
-                }
-                return cleaned.ifBlank { "An error occurred" }
-            }
+            fun cleanErrorMessage(message: String?): String = cleanErrorMessageString(message)
         }
 
         private val conversationId: String = savedStateHandle["conversationId"] ?: ""
@@ -228,25 +209,7 @@ class ConversationDetailViewModel
                         bounded
                             .map { it.toChatItem(userDid, senderNames) }
                             .filterNot { it.id in retried && it.deliveryStatus.isFailed }
-                    if (securityNotices.isEmpty()) {
-                        baseItems
-                    } else {
-                        val noticeItems =
-                            securityNotices.map { notice ->
-                                ChatMessageItem(
-                                    id = notice.id,
-                                    senderDid = "",
-                                    senderName = null,
-                                    text = notice.text,
-                                    timestamp = notice.timestampMs,
-                                    isOwn = false,
-                                    isDelivered = true,
-                                    isSystem = true,
-                                    parsedMessage = ParsedMlsMessage.PlainText(notice.text),
-                                )
-                            }
-                        (baseItems + noticeItems).sortedBy { it.timestamp }
-                    }
+                    mergeMessagesWithSecurityNotices(baseItems, securityNotices)
                 }.flowOn(ioDispatcher)
                     .collect { items ->
                         _uiState.update { it.copy(messages = items, isLoading = false) }
@@ -336,24 +299,10 @@ class ConversationDetailViewModel
             viewModelScope.launch {
                 mlsSdkManager.observeConversation(conversationId).collect { entity ->
                     if (entity != null) {
-                        val quarantine =
-                            if (entity.isQuarantined) {
-                                QuarantineState(
-                                    reasonTag = entity.quarantineReasonTag ?: "unknown",
-                                    sinceMs = entity.quarantineSinceMs,
-                                    suspectedDids =
-                                        entity.quarantineSuspectedDids
-                                            ?.split(',')
-                                            ?.filter { it.isNotBlank() }
-                                            ?: emptyList(),
-                                )
-                            } else {
-                                null
-                            }
                         _uiState.value =
                             _uiState.value.copy(
                                 mutedUntil = entity.mutedUntil,
-                                quarantine = quarantine,
+                                quarantine = entity.toQuarantineState(),
                             )
                     }
                 }
@@ -364,40 +313,16 @@ class ConversationDetailViewModel
             viewModelScope.launch {
                 mlsSdkManager.getConversationSnapshot(conversationId)?.let { convo ->
                     val activeMembers = mlsSdkManager.getActiveMembersSnapshot(conversationId)
-                    val memberCount = activeMembers.size
-                    val isGroup = memberCount > 2
-                    val userDid = sessionManager.getSession()?.did
-                    val peerDid =
-                        if (!isGroup) {
-                            activeMembers
-                                .firstOrNull { !MlsSdkManager.canonicalDidEquals(it.did, userDid) }
-                                ?.did
-                                ?.let { MlsSdkManager.stripDidFragment(it) }
-                        } else {
-                            null
-                        }
-
-                    memberDids.value =
-                        activeMembers
-                            .filter { !MlsSdkManager.canonicalDidEquals(it.did, userDid) }
-                            .map { MlsSdkManager.stripDidFragment(it.did).lowercase() }
-                            .toSet()
-
-                    if (isGroup) {
-                        activeMembers.forEach { member ->
-                            val canonicalDid = MlsSdkManager.stripDidFragment(member.did)
-                            val name = member.displayName ?: member.handle ?: canonicalDid
-                            senderNames[canonicalDid] = name
-                        }
-                    }
-
+                    val header = resolveConversationHeaderInfo(convo, activeMembers, sessionManager.getSession()?.did)
+                    memberDids.value = header.otherMemberDids
+                    senderNames.putAll(header.groupSenderNames)
                     _uiState.value =
                         _uiState.value.copy(
-                            conversationName = convo.title ?: "Conversation",
-                            isGroup = isGroup,
-                            memberCount = memberCount,
-                            mutedUntil = convo.mutedUntil,
-                            peerDid = peerDid,
+                            conversationName = header.title,
+                            isGroup = header.isGroup,
+                            memberCount = header.memberCount,
+                            mutedUntil = header.mutedUntil,
+                            peerDid = header.peerDid,
                         )
                 }
                 launch(ioDispatcher) {
@@ -451,12 +376,21 @@ class ConversationDetailViewModel
             }
         }
 
+        private fun persistDraft(text: String) {
+            savedStateHandle["draft_$conversationId"] = text
+            savedStateHandle[KEY_DRAFT_TEXT] = text
+            draftStore?.set(conversationId, text)
+        }
+
+        private fun clearPersistedDraft() {
+            savedStateHandle.remove<String>("draft_$conversationId")
+            savedStateHandle.remove<String>(KEY_DRAFT_TEXT)
+            savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
+            draftStore?.clear(conversationId)
+        }
+
         fun background(currentText: String? = null) {
-            currentText?.let {
-                savedStateHandle["draft_$conversationId"] = it
-                savedStateHandle[KEY_DRAFT_TEXT] = it
-                draftStore?.set(conversationId, it)
-            }
+            currentText?.let(::persistDraft)
             markAsRead()
             typingIndicatorManager?.onLocalMessageSent { }
         }
@@ -467,9 +401,7 @@ class ConversationDetailViewModel
                 ?: draftStore?.get(conversationId).orEmpty()
 
         fun onComposerTextChanged(text: String) {
-            savedStateHandle["draft_$conversationId"] = text
-            savedStateHandle[KEY_DRAFT_TEXT] = text
-            draftStore?.set(conversationId, text)
+            persistDraft(text)
             typingIndicatorManager?.onLocalUserTyping(conversationId, text) { }
         }
 
@@ -555,14 +487,9 @@ class ConversationDetailViewModel
 
             // If an invitation is pending, block sending and preserve draft
             if (_uiState.value.isPendingInvitation) {
-                savedStateHandle["draft_$conversationId"] = text
-                savedStateHandle[KEY_DRAFT_TEXT] = text
-                draftStore?.set(conversationId, text)
+                persistDraft(text)
                 _uiState.update {
-                    it.copy(
-                        error = "Accept this invitation before sending messages.",
-                        draftRestored = text,
-                    )
+                    it.copy(error = "Accept this invitation before sending messages.", draftRestored = text)
                 }
                 return
             }
@@ -571,14 +498,9 @@ class ConversationDetailViewModel
             // user could still hit Send via voice command / accessibility before
             // recomposition. Surface the same UX as the orchestrator's preflight.
             if (_uiState.value.quarantine != null) {
-                savedStateHandle["draft_$conversationId"] = text
-                savedStateHandle[KEY_DRAFT_TEXT] = text
-                draftStore?.set(conversationId, text)
+                persistDraft(text)
                 _uiState.update {
-                    it.copy(
-                        error = "Conversation paused. Reset to continue.",
-                        draftRestored = text,
-                    )
+                    it.copy(error = "Conversation paused. Reset to continue.", draftRestored = text)
                 }
                 return
             }
@@ -592,10 +514,7 @@ class ConversationDetailViewModel
             // Clear saved draft and reply target up-front so that in-flight messages
             // immediately clear the composer draft state. If send fails in the coroutine
             // below, the draft and reply target are restored in the catch block.
-            savedStateHandle.remove<String>("draft_$conversationId")
-            savedStateHandle.remove<String>(KEY_DRAFT_TEXT)
-            savedStateHandle.remove<ReplyTarget>(KEY_REPLY_TARGET)
-            draftStore?.clear(conversationId)
+            clearPersistedDraft()
 
             _uiState.update { it.copy(isSending = true, error = null, replyTarget = null, draftRestored = null) }
             viewModelScope.launch {
@@ -613,9 +532,7 @@ class ConversationDetailViewModel
                 } catch (e: Exception) {
                     val nextDraft = getDraft()
                     val restored = if (nextDraft.isEmpty()) text else "$text\n$nextDraft"
-                    savedStateHandle["draft_$conversationId"] = restored
-                    savedStateHandle[KEY_DRAFT_TEXT] = restored
-                    draftStore?.set(conversationId, restored)
+                    persistDraft(restored)
                     val restoredTarget = _uiState.value.replyTarget ?: replyTarget
                     savedStateHandle[KEY_REPLY_TARGET] = restoredTarget
 
@@ -645,22 +562,7 @@ class ConversationDetailViewModel
          * render without re-querying.
          */
         fun setReplyTarget(messageId: String) {
-            val target = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
-            val senderName =
-                target.senderName
-                    ?: if (target.isOwn) "You" else target.senderDid.takeLast(12)
-            val preview =
-                when (val parsed = target.parsedMessage) {
-                    is ParsedMlsMessage.ImageMessage ->
-                        parsed.caption.ifBlank { "Photo" }
-                    is ParsedMlsMessage.PlainText -> parsed.text
-                }
-            val targetObj =
-                ReplyTarget(
-                    messageId = messageId,
-                    senderName = senderName,
-                    textPreview = preview,
-                )
+            val targetObj = buildReplyTarget(messageId, _uiState.value.messages) ?: return
             savedStateHandle[KEY_REPLY_TARGET] = targetObj
             _uiState.value = _uiState.value.copy(replyTarget = targetObj)
         }
@@ -683,13 +585,7 @@ class ConversationDetailViewModel
         ) {
             val state = _uiState.value
             val uri = state.photoForReview?.takeUnless { state.isSending } ?: return
-            val unavailable =
-                when {
-                    state.isPendingInvitation -> "Accept this invitation before sending messages."
-                    state.quarantine != null -> "Conversation paused. Reset to continue."
-                    state.isPendingDeviceAccess -> "Approve this device before sending messages."
-                    else -> null
-                }
+            val unavailable = unavailablePhotoSendReason(state)
             if (unavailable != null) {
                 _uiState.update { it.copy(photoSendError = unavailable) }
                 return
@@ -883,6 +779,147 @@ class ConversationDetailViewModel
                 }
             }
         }
+    }
+
+private data class ConversationHeaderInfo(
+    val title: String,
+    val isGroup: Boolean,
+    val memberCount: Int,
+    val mutedUntil: Long?,
+    val peerDid: String?,
+    val otherMemberDids: Set<String>,
+    val groupSenderNames: Map<String, String>,
+)
+
+private fun cleanErrorMessageImpl(e: Throwable): String {
+    val raw =
+        when (e) {
+            is MlsFfiPanicException -> "Secure messaging engine error"
+            is MlsException -> e.message.orEmpty()
+            else -> e.message.orEmpty()
+        }
+    return when {
+        MlsSdkManager.isPendingDeviceAccessMessage(raw) ->
+            "This device is waiting for approval. Pair it from an existing device " +
+                "in Encrypted Devices & Backup settings."
+        raw.contains("ConversationQuarantined", ignoreCase = true) ->
+            "Conversation paused. Reset to continue."
+        else -> cleanErrorMessageString(raw)
+    }
+}
+
+private fun cleanErrorMessageString(message: String?): String {
+    var cleaned = message?.trim().orEmpty()
+    while (cleaned.startsWith("message=", ignoreCase = true)) {
+        cleaned = cleaned.substring("message=".length).trim()
+    }
+    return cleaned.ifBlank { "An error occurred" }
+}
+
+private fun mergeMessagesWithSecurityNotices(
+    baseItems: List<ChatMessageItem>,
+    securityNotices: List<ConversationSecurityNotice>,
+): List<ChatMessageItem> {
+    if (securityNotices.isEmpty()) return baseItems
+    val noticeItems =
+        securityNotices.map { notice ->
+            ChatMessageItem(
+                id = notice.id,
+                senderDid = "",
+                senderName = null,
+                text = notice.text,
+                timestamp = notice.timestampMs,
+                isOwn = false,
+                isDelivered = true,
+                isSystem = true,
+                parsedMessage = ParsedMlsMessage.PlainText(notice.text),
+            )
+        }
+    return (baseItems + noticeItems).sortedBy { it.timestamp }
+}
+
+private fun ConversationEntity.toQuarantineState(): QuarantineState? =
+    if (isQuarantined) {
+        QuarantineState(
+            reasonTag = quarantineReasonTag ?: "unknown",
+            sinceMs = quarantineSinceMs,
+            suspectedDids =
+                quarantineSuspectedDids
+                    ?.split(',')
+                    ?.filter { it.isNotBlank() }
+                    ?: emptyList(),
+        )
+    } else {
+        null
+    }
+
+private fun resolveConversationHeaderInfo(
+    convo: ConversationEntity,
+    activeMembers: List<MemberEntity>,
+    userDid: String?,
+): ConversationHeaderInfo {
+    val memberCount = activeMembers.size
+    val isGroup = memberCount > 2
+    val peerDid =
+        if (!isGroup) {
+            activeMembers
+                .firstOrNull { !MlsSdkManager.canonicalDidEquals(it.did, userDid) }
+                ?.did
+                ?.let { MlsSdkManager.stripDidFragment(it) }
+        } else {
+            null
+        }
+    val otherMemberDids =
+        activeMembers
+            .filter { !MlsSdkManager.canonicalDidEquals(it.did, userDid) }
+            .map { MlsSdkManager.stripDidFragment(it.did).lowercase() }
+            .toSet()
+    val groupSenderNames =
+        if (isGroup) {
+            activeMembers.associate { member ->
+                val canonicalDid = MlsSdkManager.stripDidFragment(member.did)
+                canonicalDid to (member.displayName ?: member.handle ?: canonicalDid)
+            }
+        } else {
+            emptyMap()
+        }
+    return ConversationHeaderInfo(
+        title = convo.title ?: "Conversation",
+        isGroup = isGroup,
+        memberCount = memberCount,
+        mutedUntil = convo.mutedUntil,
+        peerDid = peerDid,
+        otherMemberDids = otherMemberDids,
+        groupSenderNames = groupSenderNames,
+    )
+}
+
+private fun buildReplyTarget(
+    messageId: String,
+    messages: List<ChatMessageItem>,
+): ReplyTarget? {
+    val target = messages.firstOrNull { it.id == messageId } ?: return null
+    val senderName =
+        target.senderName
+            ?: if (target.isOwn) "You" else target.senderDid.takeLast(12)
+    val preview =
+        when (val parsed = target.parsedMessage) {
+            is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
+            is ParsedMlsMessage.PlainText -> parsed.text
+        }
+    return ReplyTarget(
+        messageId = messageId,
+        senderName = senderName,
+        textPreview = preview,
+    )
+}
+
+private fun unavailablePhotoSendReason(state: ConversationDetailUiState): String? =
+    when {
+        state.isPendingInvitation -> "Accept this invitation before sending messages."
+        state.quarantine != null -> "Conversation paused. Reset to continue."
+        state.isPendingDeviceAccess -> "Approve this device before sending messages."
+        else -> null
     }
 
 data class EmojiReactionGroup(
