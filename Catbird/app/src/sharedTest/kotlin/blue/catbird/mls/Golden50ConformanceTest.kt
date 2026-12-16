@@ -163,10 +163,14 @@ class Golden50ConformanceTest {
             }
             return fixtures
         }
-        val candidates = buildList {
-            System.getenv("CATBIRD_GOLDEN_50_DIR")?.takeIf { it.isNotBlank() }?.let {
-                add(File(it))
+        System.getenv("CATBIRD_GOLDEN_50_DIR")?.takeIf { it.isNotBlank() }?.let { path ->
+            val fixtures = File(path)
+            require(File(fixtures, "MANIFEST.sha256").isFile) {
+                "Missing manifest in CATBIRD_GOLDEN_50_DIR: $path"
             }
+            return fixtures
+        }
+        val candidates = buildList {
             var cursor: File? = File(System.getProperty("user.dir")).absoluteFile
             while (cursor != null) {
                 add(File(cursor, "catbird-sim/fixtures/golden_50"))
@@ -205,11 +209,31 @@ class Golden50ConformanceTest {
         "com.atproto.server.getServiceAuth",
     )
 
+    // The archived producer used the old namespace. Only the exact frozen
+    // manifest and its hash-checked files qualify for this historical check.
+    private fun clientPrefixes(manifestSha256: String): List<String> =
+        if (manifestSha256 == PRE_PARTRIDGE_MANIFEST_SHA256) {
+            allowedClientNsidPrefixes + "blue.catbird.labyrinth."
+        } else {
+            allowedClientNsidPrefixes
+        }
+
+    @Test
+    fun legacyNamespaceRequiresTheFrozenManifest() {
+        val legacy = "blue.catbird.labyrinth.getEpochHead"
+        assertTrue(clientPrefixes(PRE_PARTRIDGE_MANIFEST_SHA256).any { legacy.startsWith(it) })
+        val current = clientPrefixes("0".repeat(64))
+        assertFalse(current.any { legacy.startsWith(it) })
+        assertTrue(current.any { "blue.catbird.partridge.getEpochHead".startsWith(it) })
+    }
+
     @Test
     fun golden50ManifestAndProtocolCategoriesConformAcrossKotlinAndNative() {
         val goldenDir = resolveGolden50Dir()
         val manifestFile = File(goldenDir, "MANIFEST.sha256")
-        val manifestLines = manifestFile.readLines()
+        val manifestBytes = manifestFile.readBytes()
+        val clientPrefixes = clientPrefixes(sha256Hex(manifestBytes))
+        val manifestLines = manifestBytes.toString(Charsets.UTF_8).lines()
             .map(String::trim)
             .filter(String::isNotEmpty)
 
@@ -349,7 +373,7 @@ class Golden50ConformanceTest {
                 val nsid = path.removePrefix("/xrpc/")
                 if (nsid.startsWith("blue.catbird.mlsDS.")) continue
 
-                val allowed = allowedClientNsidPrefixes.any { nsid.startsWith(it) } ||
+                val allowed = clientPrefixes.any { nsid.startsWith(it) } ||
                     nsid in allowedExactRepoIdentityNsids
                 assertTrue(
                     "Disallowed client XRPC NSID '$nsid' (${frame.method}) in $filename",
@@ -501,6 +525,7 @@ class Golden50ConformanceTest {
     }
 
     private companion object {
+        const val PRE_PARTRIDGE_MANIFEST_SHA256 = "097f8c160a9061b936a8d4a2273235ead57360174f8dd1778a41d45e1cba7d72"
         const val EXPECTED_TRANSCRIPT_COUNT = 50
         const val EXPECTED_SCHEMA_VERSION = "catbird.golden-transcript.v1"
     }

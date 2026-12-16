@@ -20,7 +20,19 @@ cd ../../build/mls-protocol-fixture/host
   --out-dir ../../../app/src/sharedTest/kotlin
 ```
 
-Set `CATBIRD_GOLDEN_50_DIR` to the producer’s `catbird-sim/fixtures/golden_50` directory when running the complete JVM suite outside the usual sibling checkout.
+## Golden-50 transcript checks
+
+From `Catbird/`, with the packaged libraries installed and the pinned SDK siblings available, run the native test task against the simulator’s 50 transcripts.
+
+```bash
+./gradlew -PcatbirdEnableNativeTests=true \
+  -PcatbirdGolden50Dir="$(cd ../../catbird-sim/fixtures/golden_50 && pwd)" \
+  :app:testDebugNativeUnitTest --rerun --tests blue.catbird.mls.Golden50ConformanceTest
+```
+
+The native test task also accepts `CATBIRD_GOLDEN_50_DIR`. The ordinary JVM task excludes this test by default. The standalone CI checkout lacks the simulator corpus, so the workspace audit runs the check after the simulator verifies its transcripts. Kotlin checks file hashes and protocol invariants and exercises native identifiers and encrypted storage. The simulator owns the full protocol replay.
+
+Only the archived manifest with SHA-256 `097f8c160a9061b936a8d4a2273235ead57360174f8dd1778a41d45e1cba7d72` can contain the former Labyrinth client methods. Its content hashes must also match. Other corpora use the current Partridge namespace.
 
 ## Foreground conversation
 
