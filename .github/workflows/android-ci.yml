@@ -416,6 +416,8 @@ jobs:
           extra_args=()
           if [[ -f "${{ github.workspace }}/catbird-sim/fixtures/golden_50/MANIFEST.sha256" ]]; then
             extra_args+=("-PcatbirdGolden50Dir=${{ github.workspace }}/catbird-sim/fixtures/golden_50")
+          else
+            echo "::notice::Golden-50 requires the simulator corpus. This job checks the native bridge and artifact coherence only."
           fi
           ./gradlew --no-daemon \
             -PcatbirdStrictSiblingPins=true \
