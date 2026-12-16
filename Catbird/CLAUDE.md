@@ -1,10 +1,10 @@
 # CLAUDE.md — Android (Catbird)
 
-Guidance for Claude Code when working in the Android client. This is the Kotlin + Jetpack Compose Bluesky/MLS app with a Rust/UniFFI JNI bridge to `catbird-mls`.
+Guidance for Claude Code and coding agents when working in the Android client. This is the Kotlin + Jetpack Compose + Material 3 Expressive Bluesky/AT Protocol app with a Rust/UniFFI JNI bridge to `catbird-mls`.
 
 ## Build Root (READ FIRST)
 
-**The Gradle project lives at `android/Catbird/`, NOT `android/`.** The wrapper (`gradlew`), `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, and `gradle/libs.versions.toml` are all under `android/Catbird/`. Always `cd android/Catbird` before any Gradle command.
+**The Gradle project lives at `android/Catbird/`, NOT `android/`.** The wrapper (`gradlew`), `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `sibling-repos.lock.json`, and `gradle/libs.versions.toml` are all under `android/Catbird/`. Always `cd android/Catbird` before running any Gradle command.
 
 ```bash
 cd android/Catbird && ./gradlew :app:assembleDebug
@@ -16,18 +16,21 @@ cd android/Catbird && ./gradlew :app:assembleDebug
 
 - Package / applicationId: `blue.catbird` (debug build appends `.debug` → `blue.catbird.debug`).
 - Launcher activity: `blue.catbird/.MainActivity`.
-- Modules: `:app` (Compose app), `:baselineprofile` (device benchmarks), `:mlsffi` (Rust/UniFFI MLS bridge), `:petrel-kotlin` (ATProto SDK, sourced cross-repo from `../../Petrel/kotlin`), `:petrel-catbird-kotlin` (Catbird lexicon overlay, from `../../PetrelCatbird/kotlin`).
-- Run Gradle with Java 21. The app targets Java 17 bytecode. The [version catalog](gradle/libs.versions.toml) pins the Android Gradle Plugin, Kotlin, KSP and Compose BOM.
-- Compile against SDK 37.2. The app supports devices from API 26 and targets API 35.
-- DI: Hilt. DB: Room for app data and caches; MLS state is not in Room (the Rust core owns its SQLCipher database, see below). Background: WorkManager. HTTP: Ktor (used by petrel-kotlin). Logging: Timber. Push: Firebase Cloud Messaging (configured manually, no Google Services plugin). UI: Material 3 incl. `material3-adaptive*` (adaptive/navigation-suite) and Lucide icons.
+- Modules: `:app` (Compose app), `:baselineprofile` (device benchmarks), `:mlsffi` (Rust/UniFFI MLS bridge), `:petrel-kotlin` (ATProto SDK, sourced cross-repo from `../../Petrel/kotlin`), `:petrel-ozone-kotlin` (Ozone moderation lexicons, from `../../Petrel/kotlin/ozone`), `:petrel-catbird-kotlin` (Catbird lexicon overlay, from `../../PetrelCatbird/kotlin`). `:app` supplies `secp256k1-kmp-jni-android` so source-included Petrel Kotlin has native Android K-256 signing/keygen.
+- Run Gradle with Java 21. The app targets Java 17 bytecode. The [version catalog](gradle/libs.versions.toml) pins the Android Gradle Plugin, Kotlin, KSP, and Compose BOM (resolving Maven Central via GCS mirror first for CI resilience).
+- Compile against SDK 37.2 (`ndkVersion` `30.0.16248370`). The app supports devices from API 26 and targets API 35.
+- DI: Hilt. DB: Room for app data and caches; MLS state is not in Room (the Rust core owns its per-account SQLCipher database, see below). Background: WorkManager. HTTP: Ktor (used by `petrel-kotlin`). Logging: Timber (`android.util.Log` is forbidden in production files by Detekt). Push: Firebase Cloud Messaging (configured manually via Nest push gateway, no Google Services plugin). UI: Material 3 Expressive (`MaterialExpressiveTheme`, `MaterialTheme.motionScheme`, `material3-adaptive*` foldable/tablet navigation-suite, `>=48dp` layout hit targets per [DESIGN.md](DESIGN.md)) and Lucide icons.
 
 ## Build, Test & Deploy
 
 All commands run from `android/Catbird/`:
 
 ```bash
-# Build a debuggable APK
-./gradlew :app:assembleDebug
+# Fetch prebuilt SHA-256-verified MLS JNI libraries for the committed receipt
+python3 mlsffi/mls_jni_bundle.py fetch
+
+# Verify packaged JNI digests + build a debuggable APK
+./gradlew :mlsffi:verifyMlsJniBundle :app:assembleDebug
 
 # Build + install on the connected device/emulator
 ./gradlew :app:installDebug
@@ -45,14 +48,14 @@ All commands run from `android/Catbird/`:
 # Pure-JVM unit tests (skips cargo/pkl; runs all pure-JVM test classes)
 ./gradlew :app:testDebugUnitTest
 
-# Host-JVM native JNA + MLS artifact coherence tests (builds/uses host libcatbird_mls)
+# Host-JVM native JNA + MLS artifact coherence tests (builds/uses host libcatbird_android_fixture)
 ./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true
 
 # Instrumentation tests
 ./gradlew :app:connectedAndroidTest
 
 # Verify pinned sibling repositories against Catbird/sibling-repos.lock.json
-./gradlew :verifySiblingPins
+./gradlew :verifySiblingPins -PcatbirdStrictSiblingPins=true -PcatbirdSiblingOnly=Petrel,PetrelCatbird
 
 # Kotlin formatting, Detekt static analysis, and strict Android Lint
 ./gradlew :app:ktlintFormat :baselineprofile:ktlintFormat
@@ -98,66 +101,69 @@ Ensure `pkl`, `pkl-codegen-kotlin`, and `python3` are on PATH (the build also pr
 
 | Module | Path | Role |
 |--------|------|------|
-| `:app` | `app/` | Compose UI, ViewModels, Hilt DI, MLS platform layer, Room/SQLCipher, services |
-| `:baselineprofile` | `baselineprofile/` | Device benchmarks and baseline profile generation |
-| `:mlsffi` | `mlsffi/` | Android library wrapping the Rust `catbird-mls` crate: UniFFI Kotlin bindings + `libcatbird_mls.so` JNI libs |
-| `:petrel-kotlin` | `../../Petrel/kotlin` | ATProto SDK (cross-repo include, `settings.gradle.kts`) — edit in the Petrel repo, not here |
-| `:petrel-catbird-kotlin` | `../../PetrelCatbird/kotlin` | Catbird lexicon overlay incl. `blue.catbird.chat.*` (cross-repo include, `settings.gradle.kts`) — edit in the PetrelCatbird repo, not here |
+| `:app` | `app/` | Material 3 Expressive Compose UI, ViewModels, Hilt DI, MLS/Partridge platform layer, encrypted Circles UI, Room/SQLCipher, services |
+| `:baselineprofile` | `baselineprofile/` | Device benchmarks and ART baseline profile generation |
+| `:mlsffi` | `mlsffi/` | Android library wrapping the Rust `catbird-mls` crate: UniFFI Kotlin bindings + SHA-256-verified `libcatbird_mls.so` JNI libs |
+| `:petrel-kotlin` | `../../Petrel/kotlin` | ATProto SDK (cross-repo include, `settings.gradle.kts`) — edit in the `Petrel` repo, not here |
+| `:petrel-ozone-kotlin` | `../../Petrel/kotlin/ozone` | Ozone moderation lexicons (cross-repo include, `settings.gradle.kts`) — edit in the `Petrel` repo, not here |
+| `:petrel-catbird-kotlin` | `../../PetrelCatbird/kotlin` | Catbird lexicon overlay incl. `blue.catbird.chat.*`, `blue.catbird.partridge.*`, and `blue.catbird.circle.*` (cross-repo include, `settings.gradle.kts`) — edit in the `PetrelCatbird` repo, not here |
 
-`:app` source is under `app/src/main/kotlin/blue/catbird/`, organized by feature (`feature/{auth,home,chat,composer,search,profile,thread,notifications}`) plus `data`, `domain`, `mls`, `services`, `network`, `navigation`, `theme`, `di`, `util`. The debug app packages `arm64-v8a`. Release builds package all four ABIs supplied by `:mlsffi` (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`).
+`:app` source is under `app/src/main/kotlin/blue/catbird/`, organized by feature (`feature/{auth,home,chat,circles,composer,search,profile,thread,notifications,settings}`) plus `data`, `domain`, `mls`, `services`, `network`, `navigation`, `theme`, `di`, `util`. The debug app packages `arm64-v8a`. Release builds package all four ABIs supplied by `:mlsffi` (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`).
 
 ## Rust JNI Bridge (`:mlsffi`)
 
-`mlsffi/` is **generated** — the Rust/UniFFI source of truth is the workspace crate `catbird-mls/`. Do **not** hand-edit `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`, the `.so` files, or `mlsffi/src/generated/kotlin/blue/catbird/mls/CatbirdMlsContractVersion.kt`. The public repository tracks the generated Kotlin, contract version and receipts. For a fresh checkout, fetch the verified native libraries with `python3 mlsffi/mls_jni_bundle.py fetch` from the Gradle root.
+`mlsffi/` is **generated** — the Rust/UniFFI source of truth is the workspace crate `catbird-mls/` (OpenMLS `0.10.0-rc.1` hybrid post-quantum ciphersuite `0x0010` `MLKEM768X25519`). Do **not** hand-edit `mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt`, the `.so` files, or `mlsffi/src/generated/kotlin/blue/catbird/mls/CatbirdMlsContractVersion.kt`. The public repository tracks the generated Kotlin, contract version, and both JSON receipts. For a fresh checkout, fetch the verified native libraries with `python3 mlsffi/mls_jni_bundle.py fetch` from the Gradle root.
 
 ```
-catbird-mls/ (Rust, OpenMLS)
-  → build-android.sh  (all four ABIs via NDK, features `labyrinth`, UniFFI, native-build-manifest.json)
+catbird-mls/ (Rust, OpenMLS 0.10.0-rc.1 suite 0x0010 MLKEM768X25519)
+  → build-android.sh  (all four ABIs via NDK, Cargo feature `labyrinth`, UniFFI, native-build-manifest.json)
   → mlsffi/src/main/jniLibs/<abi>/libcatbird_mls.so   (debug-stripped native libs)
   → mlsffi/src/main/kotlin/blue/catbird/mls/catbird_mls.kt  (UniFFI Kotlin, pkg blue.catbird.mls, patched)
-  → native-packaged-manifest.json + CatbirdMlsContractVersion.kt (source revision, bindings SHA-256, per-ABI hashes)
+  → native-packaged-manifest.json + CatbirdMlsContractVersion.kt (source revision, bindings SHA-256, per-ABI sizes & hashes)
+  → :mlsffi:verifyMlsJniBundle (Gradle SHA-256 gate wired before all merge*JniLibFolders tasks)
 ```
 
-Regenerate after any Rust FFI change, from a checked-in (committed or checkpointed) `catbird-mls`:
+Regenerate after any Rust FFI change, from a committed/checkpointed `catbird-mls` and `android` state (and aligned `sibling-repos.lock.json`):
 
 ```bash
 cd android/Catbird
 (cd mlsffi && CMAKE_POLICY_VERSION_MINIMUM=3.5 ./regenerate.sh)
 
-# Verify the generated bundle from the Gradle project
+# Verify receipt portability and source/output hashes
 (cd mlsffi && CMAKE_POLICY_VERSION_MINIMUM=3.5 python3 manifest_paths.py check --verify)
 
-# Validate
-./gradlew :mlsffi:assembleDebug
+# Validate Gradle SHA-256 verification and module compilation
+./gradlew :mlsffi:verifyMlsJniBundle :mlsffi:assembleDebug
+
+# Pack and publish the prebuilt JNI release bundle required by CI (.github/actions/provision-mls-jnilibs)
+(cd mlsffi && python3 mls_jni_bundle.py pack --out /tmp/mls-jni-pack)
 ```
 
-`regenerate.sh` runs `catbird-mls/build-android.sh` for all four ABIs, verifies the build receipt, strips debug info, applies the Kotlin exception-field patch (`patch_clean_chat_bindings.py`), records the packaged receipt, and emits the contract-version constant. Packaging requires all four ABIs. Details: [mlsffi/README.md](mlsffi/README.md). UniFFI runtime uses JNA (`net.java.dev.jna:jna`). If `catbird-mls` (or its `audiopus_sys` transitive dep) fails under CMake 4.x, export `CMAKE_POLICY_VERSION_MINIMUM=3.5` before building (see workspace CLAUDE.md, backlog N2).
+`regenerate.sh` runs `catbird-mls/build-android.sh` for all four ABIs, verifies the build receipt, strips debug info, applies the Kotlin exception-field patch (`patch_clean_chat_bindings.py`), records `native-packaged-manifest.json`, and emits `CatbirdMlsContractVersion.kt`. Every regeneration creates a new `build_id`; publish the `mls-jni-<build_id>` GitHub Release asset printed by `mls_jni_bundle.py pack` before pushing, or CI will fail when `.github/actions/provision-mls-jnilibs` runs `mls_jni_bundle.py fetch`. Details: [mlsffi/README.md](mlsffi/README.md). If `catbird-mls` (or its `audiopus_sys` transitive dependency) fails under CMake 4.x, export `CMAKE_POLICY_VERSION_MINIMUM=3.5`.
 
-Use the [native bundle build inputs](mlsffi/README.md#reproduce-the-petrel-backed-bundle) and the packaged receipt to verify source and artifact identity.
+## Architecture (Compose + MLS + Partridge + Circles)
 
-## Architecture (Compose + MLS wiring)
+- **UI & Design System ([DESIGN.md](DESIGN.md))**: Jetpack Compose + Material 3 Expressive (`MaterialExpressiveTheme`, `MaterialTheme.motionScheme`, adaptive layout/navigation-suite for foldable/tablet); `>=48 × 48 dp` layout touch targets with `>=8 dp` gutters across Light, Dim, and True Black appearances; ViewModels (Hilt-injected) feed state to mostly-stateless composables; Navigation Compose for routing.
+- **MLS platform layer (`app/.../mls/`)**: `MlsSdkManager` owns the single UniFFI `CatbirdMlsClient` per account: Spaces gate (`I15`), default-off opt-in (zero MLS/Spaces network calls or SQLite files until the user explicitly opts in), Nest push-gateway registration, group invite links, and Partridge history backup/restore. `MLSInitializer` drives `I9` (`prepareForBackground()` / `resumeFromBackground()`); `MLSMessageProcessor` delegates sends and reactions to `MlsSdkManager`. Platform callbacks: `AndroidPlatformTransport` (`PlatformTransport` + `PushFetchTransport`) and `AndroidKeyStoreBridge` (`PlatformKeyStore` + `PushKeystore`).
+- **MLS storage, non-destructive sign-out & DM isolation**: The Rust core owns one SQLCipher database per account at `filesDir/catbird-mls/<accountDidHash>.db`, shared with the FCM wake path (`CatbirdFirebaseMessagingService`, running Rust `processPushNotification` under a 2 s timeout). Signing out retains the per-account encrypted SQLCipher chat database on device rather than wiping local encrypted history, and Catbird never silently falls back or routes messages between encrypted MLS conversations and standard Bluesky DMs.
+- **Partridge cutover & OAuth scopes (`blue.catbird.partridge.*`)**: `MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES` requires the explicit Partridge (Catbird's encrypted message-history archive protocol, formerly Labyrinth) Space scopes (`space:blue.catbird.partridge.mailbox?...` and `space:blue.catbird.partridge.conversation?...&collection=blue.catbird.partridge.mek`), plus create-only `blue.catbird.chat.device` and `blue.catbird.chat.deviceRevocation` grants. Sessions holding only retired `labyrinth` scope strings or missing device grants receive `SpacesUnavailableReason.MissingOAuthScopes` and upgrade incrementally via Nest `/auth/upgrade`; the app never widens grants silently, and Bluesky DMs remain available independently. Multi-device enrollment uses the post-OAuth hybrid post-quantum QR Partridge handoff (`A1` QR URI / `P2` QR login, replacing legacy authorization-server device-delegation) and surfaces `S4` security alerts. Note: while wire lexicons and OAuth scopes use `blue.catbird.partridge.*`, the sibling Rust crate repository in `sibling-repos.lock.json` is still checked out from `joshlacal/labyrinth`.
+- **Opt-in Encrypted Circles (`CirclesScreen`)**: Audience-restricted encrypted social feeds (`blue.catbird.circle`) are gated per account on Spaces-capable PDSes via `/auth/upgrade` scope consent and read-only capability probing (ongoing cross-device UI parity and live qualification tracked under `#220`).
+- **Recovery attention**: Recovery-code setup and revocation retain replacement recovery material per account in `AndroidKeyStoreBridge` before returning it to UI. Native `recoveryNeedsAttention` is authoritative: both recovery surfaces require generating a fresh code, durably storing it, and explicit user confirmation before native acknowledgement.
+- **Push, Anti-Spam & Thread Guards**: `MlsSdkManager` registers the FCM token with Nest's push gateway (`blue.catbird.push.registerKey`, `appId` `blue.catbird.android`, `platform` `fcm`) and registers the returned `pushKey` with the home delivery service (`blue.catbird.chat.registerPushGateway`). Social and chat notifications route through Nest push with split passive v2 reaction channels, collapsed likes, `MessagingStyle` speech rendering, and a immediate notification cloak and spam-label shield. Timelines, profiles, and threads enforce Catbird's automated-funnel anti-spam label policy (reply sinking and profile bio callouts) as well as thread self-URI cycle guards and parent-chain collapse.
+- **Auth (`data/auth/`)**: Login routes through the **Nest gateway OAuth flow** (`beginGatewayLogin` via Chrome Custom Tabs → `gatewayHandleCallback` / `handleOAuthCallback`, plus `/auth/upgrade` for incremental Spaces/Circles permissions). Sessions persist via `AndroidGatewaySessionStore` + `SessionManager` keyed by DID.
 
-- UI: Jetpack Compose + Material 3 (adaptive layout/navigation-suite for foldable/tablet); ViewModels (Hilt-injected) feed state to mostly-stateless composables; Navigation Compose for routing.
-- MLS platform layer (`app/.../mls/`): `MlsSdkManager` owns the single UniFFI `CatbirdMlsClient` per account: Spaces gate (`I15`), `ctl #2` default-off (no network calls or SQLite files until the user opts in), push-gateway registration, and Labyrinth backup/restore. `MLSInitializer` drives `I9` (`prepareForBackground()` / `resumeFromBackground()`); `MLSMessageProcessor` delegates sends and reactions to `MlsSdkManager`. Platform callbacks: `AndroidPlatformTransport` (`PlatformTransport` + `PushFetchTransport`) and `AndroidKeyStoreBridge` (`PlatformKeyStore` + `PushKeystore`).
-- MLS storage: the Rust core owns one SQLCipher database per account, `filesDir/catbird-mls/<accountDidHash>.db`. The app and the FCM wake path (`CatbirdFirebaseMessagingService`, which runs Rust `processPushNotification` under a 2 s timeout) share that file. `MlsSdkManager.wipePreCutoverAndroidArtifacts` deletes pre-cutover Room MLS databases and `filesDir/mls-state`.
-- Spaces scopes: `MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES` holds the explicit Labyrinth Space scopes (`space:blue.catbird.labyrinth.mailbox?action=create&…&manage=delete` and `space:blue.catbird.labyrinth.conversation?action=create&…&collection=blue.catbird.labyrinth.mek`; exact strings in that list), plus create-only `blue.catbird.chat.device` and `blue.catbird.chat.deviceRevocation` grants. A session granted only the retired Space forms, or missing either create-only device grant, gets `SpacesUnavailableReason.MissingOAuthScopes` and must re-authorize; the app never widens those grants. Bluesky DMs stay available. The same strings are pinned in `catbird_mls::REQUIRED_LABYRINTH_OAUTH_SCOPES`, nest, CatbirdMLSCore and catmos.
-- Recovery attention: recovery-code setup and either revocation API retain replacement recovery material per account in `AndroidKeyStoreBridge` before returning it to UI. Native `recoveryNeedsAttention` is authoritative even when the one-shot replacement receipt was lost: both recovery surfaces require generating a fresh code, durably storing it, and explicit user confirmation before native acknowledgement. Crashes before persistence leave attention set so generation can be retried; acknowledgement clears native state first and removes the wrapped receipt only after native success.
-- Push: `MlsSdkManager` registers the FCM token with Nest's D2 gateway (`blue.catbird.push.registerKey`, `appId` `blue.catbird.android`, `platform` `fcm`) through the Nest session, or after a direct-PDS login with a PDS `getServiceAuth` token (`lxm=blue.catbird.push.registerKey`). It then registers the returned `pushKey` with the home DS (`blue.catbird.chat.registerPushGateway`). Wakes arrive as data-only FCM messages whose `data.catbird` JSON carries `wakeKind` (`applicationMessage`, `controlTransition`, `directRequest` or `welcome`) and the entry coordinates; Nest supplies no display text.
-- Auth (`data/auth/`): login routes through the **nest gateway OAuth flow** — `AuthRepository.login(identifier, password)` calls `beginGatewayLogin(identifier)` to produce an OAuth URL (handled via Chrome Custom Tabs), then completes through `gatewayHandleCallback` / `handleOAuthCallback`. `identifier` accepts handle, email, or DID. Sessions are persisted via `AndroidGatewaySessionStore` + `SessionManager` keyed by DID. The cross-client protocol is specified in the Catbird+Petrel workspace at `docs/MLS_CLIENT_PROTOCOL.md`.
+## Known Operational Notes
 
-## Known Issues / Current State
-
-- A fresh source checkout needs the JNI libraries before packaging: `mlsffi/regenerate.sh`, or `cd mlsffi && python3 mls_jni_bundle.py fetch` for the published prebuilt bundle of the committed receipt (CI uses the latter). Gradle verifies each ABI against the packaged receipt either way.
-- **Resolved 2026-08-14: the `blue.catbird.chat.*` Kotlin codegen outage.** For part of that day `:app` did not build at all, because the Kotlin generator emitted no declaration for `union`, `bytes`, or plain-`string` defs. Fixed in the Petrel generator; verified green (`:app:assembleDebug`, 540 unit tests). Kept as a pointer because the controls and measurement traps generalize to any future generated corpus: `docs/chat-v2/kotlin-codegen-compile-gate.md`.
-- **MLS init IS wired into auth:** `AuthRepository.initializeMLSCore()` resolves the authenticated session's authoritative `granted_scopes`, DID-document PDS endpoint, and a read-only `com.atproto.space.listSpaces` capability probe before passing `MlsSessionEvidence` to `MlsSdkManager`. Missing or unreachable evidence fails closed and the Labyrinth screen offers a retry; no endpoint, capability, or scope is inferred. Under `ctl #2`, the resolver performs no MLS network calls and creates no SQLite files until the user opts in.
-- Release signing fails closed by default: configure all four fields (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) in gitignored `Catbird/keystore.properties` or via `CATBIRD_RELEASE_STORE_FILE`, `CATBIRD_RELEASE_STORE_PASSWORD`, `CATBIRD_RELEASE_KEY_ALIAS`, and `CATBIRD_RELEASE_KEY_PASSWORD` environment variables. For local-only testing, pass `-PcatbirdAllowDebugReleaseSigning=true` (uses `~/.android/debug.keystore`; never ship). CI can pass `-PcatbirdRequireReleaseSigning=true` (or `CATBIRD_REQUIRE_RELEASE_SIGNING=true`) to fail at configuration time if production credentials are missing.
-- Firebase/FCM is optional and injected via `~/.gradle/gradle.properties` or env (`CATBIRD_FIREBASE_*` BuildConfig fields); absent config is tolerated.
-- `:petrel-kotlin` is a cross-repo include — regenerate it in the Petrel repo using its generator manifest and repository instructions; never hand-edit generated ATProto types.
+- **Prebuilt JNI bundle requirement**: Fresh checkouts and CI require JNI libraries matching `mlsffi/native-packaged-manifest.json` (`python3 mlsffi/mls_jni_bundle.py fetch` or `mlsffi/regenerate.sh`). Whenever `regenerate.sh` updates `native-packaged-manifest.json`, publish the `mls-jni-<build_id>` GitHub Release asset before opening or merging a PR.
+- **MLS initialization boundary**: `AuthRepository.initializeMLSCore()` resolves the authenticated session's authoritative `granted_scopes`, DID-document PDS endpoint, and read-only `com.atproto.space.listSpaces` capability probe before passing `MlsSessionEvidence` to `MlsSdkManager`. Missing or unreachable evidence fails closed with an explicit retry action; no endpoint, capability, or scope is inferred.
+- **Fail-closed release signing**: Configure all four fields (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) in gitignored `Catbird/keystore.properties` or `CATBIRD_RELEASE_*` environment variables (`-PcatbirdRequireReleaseSigning=true` in CI; `-PcatbirdAllowDebugReleaseSigning=true` for local-only debug-keystore testing).
+- **Optional Firebase/FCM config**: Injected via `~/.gradle/gradle.properties` or environment (`CATBIRD_FIREBASE_*` BuildConfig fields); absent config is tolerated cleanly.
+- **Cross-repo Kotlin SDKs**: `:petrel-kotlin`, `:petrel-ozone-kotlin`, and `:petrel-catbird-kotlin` are cross-repo source includes — regenerate them in `Petrel` / `PetrelCatbird` and bump `sibling-repos.lock.json`; never hand-edit generated ATProto types.
 
 ## Coding Style
 
-- Kotlin 2.x, **4-space indent**, `kotlin.code.style=official` (`ktlint_code_style = ktlint_official` in `.editorconfig`). Prefer `val` and immutable data classes; explicit return types on public APIs. Enforced via `ktlintCheck` / `ktlintFormat`, `detekt` (`config/detekt/detekt.yml`, forbidding `android.util.Log`), strict Android Lint (`lint.xml` + `lint-baseline.xml`), and `.githooks/pre-commit`.
-- Organize UI by feature; keep entry composables stateless, drive state through Hilt-injected ViewModels.
+- Kotlin 2.x, **4-space indent**, `kotlin.code.style=official` (`ktlint_code_style = ktlint_official` in `.editorconfig`). Prefer `val` and immutable data classes; explicit return types on public APIs. Enforced via `ktlintCheck` / `ktlintFormat`, `detekt` (`config/detekt/detekt.yml`), strict Android Lint (`lint.xml` + `lint-baseline.xml`), and `.githooks/pre-commit`.
+- Organize UI by feature; keep entry composables stateless, drive state through Hilt-injected ViewModels, and enforce `>=48dp` interactive touch targets (`DESIGN.md`).
 - Resource names lowercase-with-underscores (`ic_`, `img_`, `bg_`); layout IDs camelCase. Dependency versions live in `gradle/libs.versions.toml`.
-- Use Timber for logging; reserve `android.util.Log` for early bring-up only.
+- Use Timber for logging; do not add `android.util.Log` calls in production code.
 - Commits: Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`), imperative present tense.
