@@ -82,6 +82,9 @@ class AuthRepository(
         private const val BSKY_CHAT_DID = "did:web:api.bsky.chat#bsky_chat"
         private const val MLS_CHAT_DID = "did:web:chat.catbird.blue#atproto_mls"
 
+        /** How long a Circle AppView authorization started by this app may take to call back. */
+        internal const val CIRCLE_APPVIEW_AUTH_WINDOW_MILLIS = 10 * 60 * 1000L
+
         const val LOCAL_WIPE_INCOMPLETE_MESSAGE =
             "Your account was closed and you are signed out, but some encrypted chat files could not be removed from " +
                 "this device. Their keys were destroyed, so they cannot be read. Clearing the app's storage in system " +
@@ -171,6 +174,18 @@ class AuthRepository(
     val lastScopeUpgradeError: StateFlow<String?> = _lastScopeUpgradeError.asStateFlow()
 
     private val circleAppViewAuthorizedDids = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    /** The Circle AppView authorization this app opened and has not yet heard back from. */
+    private data class PendingCircleAppViewAuth(
+        val did: String,
+        val startedAtMillis: Long,
+    )
+
+    private val circleAppViewAuthLock = Any()
+    private var pendingCircleAppViewAuth: PendingCircleAppViewAuth? = null
+
+    /** Wall clock for the Circle AppView callback window; replaced in tests. */
+    internal var circleAppViewAuthClock: () -> Long = System::currentTimeMillis
 
     /**
      * Deferred Partridge E2EE handoff received over hybrid-PQ QR rendezvous before
@@ -1805,20 +1820,50 @@ class AuthRepository(
 
     fun invalidateCircleAppViewAuth(did: String) {
         circleAppViewAuthorizedDids -= MlsSdkManager.stripDidFragment(did)
+        synchronized(circleAppViewAuthLock) {
+            if (sameAccount(pendingCircleAppViewAuth?.did, did)) pendingCircleAppViewAuth = null
+        }
     }
 
+    /**
+     * Records that this app is opening the Circle AppView authorization page for [did] and
+     * returns its URL. Only a callback that arrives while this request is in flight, for the
+     * same signed-in account, is accepted by [completeCircleAppViewCallback].
+     */
+    fun beginCircleAppViewAuthorization(did: String): String {
+        val canonical = MlsSdkManager.stripDidFragment(did)
+        synchronized(circleAppViewAuthLock) {
+            pendingCircleAppViewAuth = PendingCircleAppViewAuth(canonical, circleAppViewAuthClock())
+        }
+        return buildCircleAppViewAuthUrl(canonical)
+    }
+
+    /**
+     * Applies the Circle AppView's `blue.catbird://oauth/circle-appview` callback.
+     *
+     * Any app can send that intent, so a callback changes nothing unless the signed-in account
+     * has an authorization request in flight from [beginCircleAppViewAuthorization] that started
+     * less than [CIRCLE_APPVIEW_AUTH_WINDOW_MILLIS] ago. The request is used up by the first
+     * callback that matches it. An unsolicited callback must not grant or revoke Circles access,
+     * and must not bump [scopeUpgradeVersion], which reloads Circles and cancels their writes.
+     * The AppView's callback carries no client state to compare, so the in-flight request is the
+     * binding, as on iOS (`CircleAppViewAuthCoordinator.complete`).
+     *
+     * @return whether the callback was accepted.
+     */
     fun completeCircleAppViewCallback(uri: android.net.Uri): Boolean {
-        val isMatch =
+        val isCallback =
             uri.scheme.equals("blue.catbird", ignoreCase = true) &&
                 uri.host.equals("oauth", ignoreCase = true) &&
                 uri.path == "/circle-appview"
         val activeDid = (_authState.value as? AuthState.Authenticated)?.did
         val callbackDid = uri.getQueryParameter("did")
-        val validTarget =
-            isMatch &&
+        val accepted =
+            isCallback &&
                 activeDid != null &&
-                (callbackDid.isNullOrBlank() || sameAccount(callbackDid, activeDid))
-        if (validTarget && activeDid != null) {
+                (callbackDid.isNullOrBlank() || sameAccount(callbackDid, activeDid)) &&
+                consumePendingCircleAppViewAuth(activeDid)
+        if (accepted && activeDid != null) {
             val failure = uri.getQueryParameter("error")
             if (!failure.isNullOrBlank()) {
                 invalidateCircleAppViewAuth(activeDid)
@@ -1828,9 +1873,23 @@ class AuthRepository(
                 _lastScopeUpgradeError.value = null
             }
             _scopeUpgradeVersion.update { it + 1 }
+        } else if (isCallback) {
+            Timber.tag(TAG).w("Ignored a Circle AppView callback with no matching authorization in flight")
         }
-        return validTarget
+        return accepted
     }
+
+    /** Uses up the in-flight Circle AppView request if it belongs to [did] and is still open. */
+    private fun consumePendingCircleAppViewAuth(did: String): Boolean =
+        synchronized(circleAppViewAuthLock) {
+            val pending = pendingCircleAppViewAuth
+            val open =
+                pending != null &&
+                    circleAppViewAuthClock() - pending.startedAtMillis in 0..CIRCLE_APPVIEW_AUTH_WINDOW_MILLIS
+            val matches = open && sameAccount(pending?.did, did)
+            if (matches || (pending != null && !open)) pendingCircleAppViewAuth = null
+            matches
+        }
 
     /**
      * Log out the current user (non-destructive to local MLS SQLCipher storage & device leaf).
