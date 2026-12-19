@@ -384,7 +384,7 @@ private object CircleViewModelOps {
                     }
                 }
         } else {
-            vm.mutableState.update { it.copy(busyAction = false, pendingAuthUrl = vm.auth.buildCircleAppViewAuthUrl(did)) }
+            vm.mutableState.update { it.copy(busyAction = false, pendingAuthUrl = vm.auth.beginCircleAppViewAuthorization(did)) }
         }
     }
 

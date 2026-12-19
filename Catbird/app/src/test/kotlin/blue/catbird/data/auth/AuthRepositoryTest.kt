@@ -2189,6 +2189,98 @@ class AuthRepositoryTest {
             assertEquals("Session record must not keep naming Bob", "did:plc:alice", record?.did)
             assertEquals("alice-session-2", record?.gatewaySessionId)
         }
+
+    // ── Circle AppView callback (blue.catbird://oauth/circle-appview) ─────
+
+    private fun circleCallbackUri(
+        error: String? = null,
+        did: String? = null,
+    ): android.net.Uri {
+        val uri = mockk<android.net.Uri>()
+        every { uri.scheme } returns "blue.catbird"
+        every { uri.host } returns "oauth"
+        every { uri.path } returns "/circle-appview"
+        every { uri.getQueryParameter("error") } returns error
+        every { uri.getQueryParameter("did") } returns did
+        return uri
+    }
+
+    private suspend fun signedInAsAlice(): AuthRepository {
+        val (repo, client) = createRepository()
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        coEvery { client.gatewayCheckSession() } throws GatewayException.NetworkError(java.io.IOException("offline"))
+        repo.restoreSession()
+        assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        return repo
+    }
+
+    @Test
+    fun `unsolicited Circle AppView callback intent is ignored`() =
+        runTest {
+            val repo = signedInAsAlice()
+            val version = repo.scopeUpgradeVersion.value
+
+            assertFalse(repo.completeCircleAppViewCallback(circleCallbackUri()))
+            assertFalse(repo.isCircleAppViewAuthorized("did:plc:alice"))
+            assertEquals("An unsolicited callback must not reload Circles", version, repo.scopeUpgradeVersion.value)
+            assertNull(repo.lastScopeUpgradeError.value)
+
+            // Nor can an unsolicited error callback revoke a grant the user already completed.
+            repo.markCircleAppViewAuthorized("did:plc:alice")
+            assertFalse(repo.completeCircleAppViewCallback(circleCallbackUri(error = "access_denied")))
+            assertTrue(repo.isCircleAppViewAuthorized("did:plc:alice"))
+            assertEquals(version, repo.scopeUpgradeVersion.value)
+            assertNull(repo.lastScopeUpgradeError.value)
+        }
+
+    @Test
+    fun `Circle AppView callback is accepted once for the authorization this app started`() =
+        runTest {
+            val repo = signedInAsAlice()
+            val version = repo.scopeUpgradeVersion.value
+
+            val url = repo.beginCircleAppViewAuthorization("did:plc:alice")
+            assertEquals("https://circles.catbird.blue/oauth/start?did=did%3Aplc%3Aalice", url)
+
+            assertTrue(repo.completeCircleAppViewCallback(circleCallbackUri(did = "did:plc:alice")))
+            assertTrue(repo.isCircleAppViewAuthorized("did:plc:alice"))
+            assertEquals(version + 1, repo.scopeUpgradeVersion.value)
+
+            // A replayed callback finds no request in flight.
+            repo.invalidateCircleAppViewAuth("did:plc:alice")
+            assertFalse(repo.completeCircleAppViewCallback(circleCallbackUri()))
+            assertFalse(repo.isCircleAppViewAuthorized("did:plc:alice"))
+            assertEquals(version + 1, repo.scopeUpgradeVersion.value)
+        }
+
+    @Test
+    fun `Circle AppView callback is ignored after the window, for another account, or after sign out`() =
+        runTest {
+            val repo = signedInAsAlice()
+            var now = 1_000_000L
+            repo.circleAppViewAuthClock = { now }
+            val version = repo.scopeUpgradeVersion.value
+
+            repo.beginCircleAppViewAuthorization("did:plc:alice")
+            now += AuthRepository.CIRCLE_APPVIEW_AUTH_WINDOW_MILLIS + 1
+            assertFalse(repo.completeCircleAppViewCallback(circleCallbackUri()))
+
+            repo.beginCircleAppViewAuthorization("did:plc:bob")
+            assertFalse(repo.completeCircleAppViewCallback(circleCallbackUri()))
+
+            repo.beginCircleAppViewAuthorization("did:plc:alice")
+            assertFalse(
+                "A callback naming another account is not ours",
+                repo.completeCircleAppViewCallback(circleCallbackUri(did = "did:plc:mallory")),
+            )
+            repo.invalidateCircleAppViewAuth("did:plc:alice")
+            assertFalse(repo.completeCircleAppViewCallback(circleCallbackUri()))
+
+            assertFalse(repo.isCircleAppViewAuthorized("did:plc:alice"))
+            assertEquals(version, repo.scopeUpgradeVersion.value)
+        }
 }
 
 /**
