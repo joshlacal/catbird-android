@@ -358,6 +358,9 @@ class MlsSdkManager private constructor(
                     is PlatformChangeEvent.UnexpectedOwnLeafAdded ->
                         handleUnexpectedOwnLeafAdded(event)
 
+                    is PlatformChangeEvent.OwnDeviceAddedWithRecoveryCode ->
+                        handleOwnDeviceAddedWithRecoveryCode(event)
+
                     is PlatformChangeEvent.PeerDeviceAdded ->
                         handlePeerDeviceAdded(event)
 
@@ -389,6 +392,21 @@ class MlsSdkManager private constructor(
                 "Transparency witness detected a device directory discrepancy " +
                 "(${event.deviceId.takeLast(6)}). Review your devices."
         }
+    }
+
+    /**
+     * This device added a new device to the account's encrypted chats because it held the
+     * recovery code. The core reports each device once; it is listed for review, not as an
+     * unrecognized device, since the recovery proof checked out.
+     */
+    private fun handleOwnDeviceAddedWithRecoveryCode(event: PlatformChangeEvent.OwnDeviceAddedWithRecoveryCode) {
+        recordOwnDeviceSecurityAlert(
+            OwnDeviceSecurityAlert(
+                deviceId = event.deviceId,
+                status = OwnDeviceLifecycleState.ACTIVE,
+                unrecognized = false,
+            ),
+        )
     }
 
     private fun handleUnexpectedOwnLeafAdded(event: PlatformChangeEvent.UnexpectedOwnLeafAdded) {
