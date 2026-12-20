@@ -19,3 +19,7 @@ local.properties
 # Python bytecode caches
 __pycache__/
 *.pyc
+
+# Local tool settings
+/.claude/settings.local.json
+/.stitch.json
