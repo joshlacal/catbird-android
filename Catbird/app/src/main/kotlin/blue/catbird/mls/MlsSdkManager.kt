@@ -263,6 +263,9 @@ class MlsSdkManager private constructor(
     // collectors reload their own room when native announces a change to conversations.
     private val conversationChanges = MutableStateFlow(0L)
     private val messageReads = mutableMapOf<String, Any>()
+
+    // Control rows are hidden from the message list but still count towards the read cursor.
+    private val latestControlSeqByConvo = mutableMapOf<String, Long>()
     private val _membersByConvoFlow = MutableStateFlow<Map<String, List<MemberEntity>>>(emptyMap())
     private val _reactionsByConvoFlow = MutableStateFlow<Map<String, List<ReactionEntity>>>(emptyMap())
     private val _membershipEventsByConvoFlow =
@@ -911,6 +914,7 @@ class MlsSdkManager private constructor(
         _conversationsFlow.value = emptyList()
         _requestsFlow.value = emptyList()
         messageReads.clear()
+        latestControlSeqByConvo.clear()
         _messagesByConvoFlow.value = emptyMap()
         _reactionsByConvoFlow.value = emptyMap()
         conversationChanges.update { it + 1 }
@@ -1244,9 +1248,14 @@ class MlsSdkManager private constructor(
             }.getOrNull()
         val reactionRows = mutableListOf<MessageRow>()
         val displayEntities = mutableListOf<MessageEntity>()
+        var latestControlSeq: Long? = null
         rows?.forEach { row ->
             val entity = MessageEntity.fromSdkRow(row, did)
-            if (entity.contentType == "reaction") reactionRows += row else displayEntities += entity
+            when (entity.contentType) {
+                "reaction" -> reactionRows += row
+                in CONTROL_PAYLOAD_TYPES -> latestControlSeq = maxOf(latestControlSeq ?: row.seq, row.seq)
+                else -> displayEntities += entity
+            }
         }
         return synchronized(clientLock) {
             if (activeClient !== client || !canonicalDidEquals(activeDid, did)) {
@@ -1256,6 +1265,7 @@ class MlsSdkManager private constructor(
                 messageReads.remove(conversationId)
                 if (rows != null) {
                     if (reactionRows.isNotEmpty()) hydrateReactionsFromRows(conversationId, reactionRows)
+                    latestControlSeq?.let { latestControlSeqByConvo[conversationId] = it }
                     _messagesByConvoFlow.update { it + (conversationId to displayEntities) }
                 }
             }
@@ -1799,8 +1809,9 @@ class MlsSdkManager private constructor(
 
     fun markConversationRead(conversationId: String) {
         val msgs = _messagesByConvoFlow.value[conversationId].orEmpty()
+        val controlSeq = synchronized(clientLock) { latestControlSeqByConvo[conversationId] }
         val maxSeq =
-            msgs.maxOfOrNull { it.sequenceNumber }
+            listOfNotNull(msgs.maxOfOrNull { it.sequenceNumber }, controlSeq).maxOrNull()
                 ?: getConversationSnapshot(conversationId)?.lastSyncedSeq
                 ?: return
         runCatching { clientOrNull()?.acknowledgeEntriesUpTo(conversationId, maxSeq) }
@@ -2960,6 +2971,10 @@ class MlsSdkManager private constructor(
         const val DEFAULT_RETIRE_DEVICE_TIMEOUT_MS = 3_000L
         private val ACCOUNT_DATABASE_SUFFIXES = listOf(".db", ".db-wal", ".db-shm")
         const val DEVICE_DORMANCY_THRESHOLD_MS = 48L * 60L * 60L * 1_000L
+
+        /** Payload types that drive protocol state and are never shown as messages. */
+        private val CONTROL_PAYLOAD_TYPES =
+            setOf("readReceipt", "typing", "adminRoster", "adminAction", "deliveryAck", "recoveryRequest", "edit")
 
         private val payloadJsonSerializer =
             Json {
