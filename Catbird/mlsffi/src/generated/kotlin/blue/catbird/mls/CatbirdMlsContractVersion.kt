@@ -2,8 +2,8 @@
 // Emitted by mlsffi/emit-contract-version.sh from catbird-mls
 // src/bridge_mappers.rs (SECURITY_STORAGE_CAPABILITIES_VERSION).
 //
-// Source: catbird-mls @ 5818029b9b5620ff3b82c16460df7cc51efeb697
-// Source inputs SHA-256: 8fd4f3153fb65ba44e644b275e18a66a0c3b6669d3207dd120fee312df0fc541
+// Source: catbird-mls @ c1ad4fdecb96a7b7cc807538eb76a5f0504c6b24
+// Source inputs SHA-256: a2c8b87d6a20acb83008455dfcdecdd16b061e0352858da8856cb2f8cd7614c5
 //
 // Exists so :app unit tests can pin MLSClient's hand-declared capabilities
 // version against the library this module actually ships, without loading the
@@ -15,15 +15,15 @@ package blue.catbird.mls
 const val CATBIRD_MLS_SECURITY_STORAGE_CAPABILITIES_VERSION: Int = 2
 
 /** The catbird-mls revision the artifacts in this module were built from. */
-const val CATBIRD_MLS_SOURCE_REVISION: String = "5818029b9b5620ff3b82c16460df7cc51efeb697"
+const val CATBIRD_MLS_SOURCE_REVISION: String = "c1ad4fdecb96a7b7cc807538eb76a5f0504c6b24"
 
 /** SHA-256 of the catbird_mls.kt this invocation generated. */
-const val CATBIRD_MLS_BINDINGS_SHA256: String = "6409db85fabd7f9b8702111a5966d2acd5e171b313b9c1e5402ec581701eef8f"
+const val CATBIRD_MLS_BINDINGS_SHA256: String = "0c0b02ef6cdba3230ac2b02f5a2c7cb64c90ae4afbb9500682787fb80ca5c4be"
 
 /** One "<abi> <size> <sha256>" line per packaged native library. */
 const val CATBIRD_MLS_JNILIBS_MANIFEST: String = """
-arm64-v8a 49644248 5d1ec1688f30a556a25ab18d304b711bfa918bb9838f7ff2cc8bbc0491580e29
-armeabi-v7a 34564948 10cfaa2cb07e009a9a0e81211056c4888f0ea16d1c7e1e1f46e6ea94caa64e3a
-x86 57234304 732574c1ee789438890679a6aefff7f64bbe27403b288ca89c724d077ceac6c0
-x86_64 52465880 7d1a2e9fa41e7836e2ec9d3c9443c0063539a275d3b68302a735f081fbb59b48
+arm64-v8a 50080376 d2f02112bc0cbf9eaa90cd9fd42a5a8d1fe91f0de0f209d0b66c1e6650842edb
+armeabi-v7a 34762348 819b942902f3bfe18c9a15fb9a9041f3e01ffb90b0536cc8483499ff9a17ee87
+x86 57432604 f374c989c30b4963277dc34a4a22d4fa0ac7facdffdccdfe118e9cbe2969446d
+x86_64 52934952 491bbe37389d28b29bf894a646646a15d1bf193328ae360dacbc12eae8bfa438
 """
