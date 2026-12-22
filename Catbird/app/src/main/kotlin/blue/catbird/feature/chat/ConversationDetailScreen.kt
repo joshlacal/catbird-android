@@ -126,6 +126,7 @@ import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.PeerRepinProposalInfo
+import blue.catbird.mls.unsupportedAttachmentLabel
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.LocalCatbirdSemanticColors
@@ -613,6 +614,10 @@ fun ConversationDetailScreen(
                                     when (val parsed = it.parsedMessage) {
                                         is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
                                         is ParsedMlsMessage.PlainText -> parsed.text
+                                        is ParsedMlsMessage.UnsupportedAttachment ->
+                                            parsed.caption.ifBlank {
+                                                unsupportedAttachmentLabel(parsed.embedType).substringBefore('\n')
+                                            }
                                     }
                                 }
                             MessageBubble(
@@ -932,6 +937,18 @@ private fun MessageBubble(
                 // MLS payloads carry no facets (wire format unchanged): detect locally at render.
                 ChatBubbleText(text = parsed.text, ink = bubbleTextColor, isSentBubble = isOwn)
             }
+            is ParsedMlsMessage.UnsupportedAttachment -> {
+                Column {
+                    if (parsed.caption.isNotBlank()) {
+                        ChatBubbleText(text = parsed.caption, ink = bubbleTextColor, isSentBubble = isOwn)
+                    }
+                    Text(
+                        text = unsupportedAttachmentLabel(parsed.embedType),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = bubbleTextColor,
+                    )
+                }
+            }
         }
     }
 }
@@ -981,6 +998,7 @@ internal fun mlsCopyableText(parsed: ParsedMlsMessage): String? =
     when (parsed) {
         is ParsedMlsMessage.PlainText -> parsed.text
         is ParsedMlsMessage.ImageMessage -> parsed.caption
+        is ParsedMlsMessage.UnsupportedAttachment -> parsed.caption
     }.takeIf { it.isNotBlank() }
 
 /**
