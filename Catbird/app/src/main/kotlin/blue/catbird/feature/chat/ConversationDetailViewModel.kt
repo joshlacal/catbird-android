@@ -36,6 +36,7 @@ import blue.catbird.mls.PeerRepinProposalInfo
 import blue.catbird.mls.mlsSystemMessageDisplayText
 import blue.catbird.mls.mlsSystemMessageKeyFromText
 import blue.catbird.mls.parseMlsPayload
+import blue.catbird.mls.unsupportedAttachmentLabel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -424,7 +425,9 @@ class ConversationDetailViewModel
                         when (val parsed = targetMessage.parsedMessage) {
                             is ParsedMlsMessage.PlainText ->
                                 messageProcessor.sendMessage(conversationId, parsed.text, targetMessage.replyTo)
-                            is ParsedMlsMessage.ImageMessage ->
+                            is ParsedMlsMessage.ImageMessage,
+                            is ParsedMlsMessage.UnsupportedAttachment,
+                            ->
                                 mlsClient.sendPayloadJson(conversationId, targetMessage.text)
                         }
                     }
@@ -906,6 +909,8 @@ private fun buildReplyTarget(
         when (val parsed = target.parsedMessage) {
             is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
             is ParsedMlsMessage.PlainText -> parsed.text
+            is ParsedMlsMessage.UnsupportedAttachment ->
+                parsed.caption.ifBlank { unsupportedAttachmentLabel(parsed.embedType).substringBefore('\n') }
         }
     return ReplyTarget(
         messageId = messageId,

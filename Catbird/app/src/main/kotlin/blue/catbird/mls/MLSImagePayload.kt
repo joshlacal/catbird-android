@@ -3,6 +3,9 @@ package blue.catbird.mls
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -22,7 +25,7 @@ data class MLSMessagePayload(
      * Cross-platform wire schema: see `docs/MLS_CHAT_REPLY_SCHEMA.md`.
      * Tolerant decode: absent / unknown → plain message (never throws).
      */
-    val replyTo: MLSReplyRef? = null
+    val replyTo: MLSReplyRef? = null,
 )
 
 /**
@@ -34,13 +37,13 @@ data class MLSMessagePayload(
  */
 @Serializable
 data class MLSReplyRef(
-    val messageId: String
+    val messageId: String,
 )
 
 @Serializable
 data class MLSImageEmbedWrapper(
     val type: String = "image",
-    val data: MLSImageEmbedData
+    val data: MLSImageEmbedData,
 )
 
 @Serializable
@@ -54,12 +57,24 @@ data class MLSImageEmbedData(
     val width: Int,
     val height: Int,
     @SerialName("alt_text") val altText: String? = null,
-    val blurhash: String? = null
+    val blurhash: String? = null,
 )
 
 sealed class ParsedMlsMessage {
-    data class PlainText(val text: String) : ParsedMlsMessage()
-    data class ImageMessage(val embed: MLSImageEmbedData, val caption: String) : ParsedMlsMessage()
+    data class PlainText(
+        val text: String,
+    ) : ParsedMlsMessage()
+
+    data class ImageMessage(
+        val embed: MLSImageEmbedData,
+        val caption: String,
+    ) : ParsedMlsMessage()
+
+    /** An attachment or payload this app cannot display; [caption] is the text sent with it, if any. */
+    data class UnsupportedAttachment(
+        val embedType: String,
+        val caption: String,
+    ) : ParsedMlsMessage()
 }
 
 /**
@@ -70,7 +85,7 @@ sealed class ParsedMlsMessage {
  */
 data class ParsedMlsPayload(
     val message: ParsedMlsMessage,
-    val replyTo: MLSReplyRef? = null
+    val replyTo: MLSReplyRef? = null,
 )
 
 object MLSBlobCrypto {
@@ -97,7 +112,7 @@ object MLSBlobCrypto {
         ciphertext: ByteArray,
         key: ByteArray,
         iv: ByteArray,
-        expectedSha256Hex: String
+        expectedSha256Hex: String,
     ): ByteArray {
         val digest = MessageDigest.getInstance("SHA-256")
         val actualSha256 = digest.digest(ciphertext)
@@ -149,32 +164,77 @@ object MLSBlobCrypto {
     }
 }
 
-private val jsonParser = Json {
-    ignoreUnknownKeys = true
-}
+private val jsonParser =
+    Json {
+        ignoreUnknownKeys = true
+    }
 
 /**
  * Parse an inbound MLS message payload into display content plus an optional
- * reply target. Tolerant: non-JSON, malformed JSON, or an absent/unknown
- * `replyTo` all degrade to a plain message with `replyTo == null` and never
- * throw (forward/backward compatible with clients that don't emit `replyTo`).
+ * reply target. Tolerant: non-JSON and malformed JSON come back as typed, and
+ * an absent or invalid `replyTo` gives `replyTo == null`. Never throws.
+ *
+ * The payload is read field by field because other clients send embed types
+ * and control messages that [MLSMessagePayload] cannot decode; those must not
+ * show up as raw JSON.
  */
 fun parseMlsPayload(text: String): ParsedMlsPayload {
-    if (!text.trimStart().startsWith("{")) {
-        return ParsedMlsPayload(ParsedMlsMessage.PlainText(text))
+    val payload = parseJsonObject(text)
+    val message = payload?.let(::displayMessage) ?: return ParsedMlsPayload(ParsedMlsMessage.PlainText(text))
+    val replyTo = (payload["replyTo"] as? JsonObject)?.stringOrNull("messageId")?.let(::MLSReplyRef)
+    return ParsedMlsPayload(message, replyTo)
+}
+
+/** Null when [text] is not a JSON object. */
+private fun parseJsonObject(text: String): JsonObject? =
+    text
+        .takeIf { it.trimStart().startsWith("{") }
+        ?.let { runCatching { jsonParser.parseToJsonElement(it) }.getOrNull() } as? JsonObject
+
+/** Null when [payload] has none of the payload fields: most likely JSON the sender typed. */
+private fun displayMessage(payload: JsonObject): ParsedMlsMessage? {
+    val body = payload.stringOrNull("text")
+    val embed = payload["embed"] as? JsonObject
+    return when {
+        embed != null -> parseEmbed(embed, body.orEmpty())
+        body != null -> ParsedMlsMessage.PlainText(body)
+        "messageType" in payload -> ParsedMlsMessage.UnsupportedAttachment("unknown", "")
+        else -> null
     }
-    return try {
-        val payload = jsonParser.decodeFromString<MLSMessagePayload>(text)
-        val embed = payload.embed
-        val message = if (embed != null && embed.type == "image") {
-            ParsedMlsMessage.ImageMessage(embed.data, payload.text)
-        } else {
-            ParsedMlsMessage.PlainText(payload.text)
+}
+
+private fun parseEmbed(
+    embed: JsonObject,
+    caption: String,
+): ParsedMlsMessage {
+    val type = embed.stringOrNull("type")
+    // A missing type has always meant an image (the MLSImageEmbedWrapper default).
+    val image =
+        embed["data"]
+            ?.takeIf { type == null || type == "image" }
+            ?.let { runCatching { jsonParser.decodeFromJsonElement<MLSImageEmbedData>(it) }.getOrNull() }
+    return if (image != null) {
+        ParsedMlsMessage.ImageMessage(image, caption)
+    } else {
+        ParsedMlsMessage.UnsupportedAttachment(type ?: "unknown", caption)
+    }
+}
+
+private fun JsonObject.stringOrNull(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+/** What a bubble shows for an attachment this app cannot display: what it is, then what to do. */
+fun unsupportedAttachmentLabel(embedType: String): String {
+    val name =
+        when (embedType) {
+            "post" -> "Shared a post"
+            "link" -> "Shared a link"
+            "gif" -> "Sent a GIF"
+            "audio" -> "Voice message"
+            "groupInvitation" -> "Group invitation"
+            "image" -> "Photo unavailable"
+            else -> "Unsupported message"
         }
-        ParsedMlsPayload(message, payload.replyTo)
-    } catch (e: Exception) {
-        ParsedMlsPayload(ParsedMlsMessage.PlainText(text))
-    }
+    return "$name\nOpen Catbird on another device to view it"
 }
 
 fun parseImageEmbed(text: String): ParsedMlsMessage = parseMlsPayload(text).message
