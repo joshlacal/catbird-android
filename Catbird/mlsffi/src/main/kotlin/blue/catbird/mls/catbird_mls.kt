@@ -11979,7 +11979,17 @@ data class RegisteredDeviceInfo (
     /**
      * An active PDS/DS device not explicitly recognized on this client, or a directory mismatch.
      */
-    var `unrecognized`: kotlin.Boolean
+    var `unrecognized`: kotlin.Boolean, 
+    /**
+     * An active sibling whose DS and PDS keys agree and which was already in the account's
+     * proved PDS device directory when this device enrolled. A UI hint: never recognition.
+     */
+    var `predatesThisDevice`: kotlin.Boolean = false, 
+    /**
+     * An active sibling whose DS and PDS keys agree and whose verified leaf-recovery
+     * fulfillment admitted this device to a conversation. A UI hint: never recognition.
+     */
+    var `admittedThisDevice`: kotlin.Boolean = false
 ) {
     
     companion object
@@ -12003,6 +12013,8 @@ public object FfiConverterTypeRegisteredDeviceInfo: FfiConverterRustBuffer<Regis
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -12018,7 +12030,9 @@ public object FfiConverterTypeRegisteredDeviceInfo: FfiConverterRustBuffer<Regis
             FfiConverterOptionalString.allocationSize(value.`dormantAt`) +
             FfiConverterOptionalString.allocationSize(value.`labyrinthDeviceKeyHex`) +
             FfiConverterBoolean.allocationSize(value.`isCurrentDevice`) +
-            FfiConverterBoolean.allocationSize(value.`unrecognized`)
+            FfiConverterBoolean.allocationSize(value.`unrecognized`) +
+            FfiConverterBoolean.allocationSize(value.`predatesThisDevice`) +
+            FfiConverterBoolean.allocationSize(value.`admittedThisDevice`)
     )
 
     override fun write(value: RegisteredDeviceInfo, buf: ByteBuffer) {
@@ -12034,6 +12048,8 @@ public object FfiConverterTypeRegisteredDeviceInfo: FfiConverterRustBuffer<Regis
             FfiConverterOptionalString.write(value.`labyrinthDeviceKeyHex`, buf)
             FfiConverterBoolean.write(value.`isCurrentDevice`, buf)
             FfiConverterBoolean.write(value.`unrecognized`, buf)
+            FfiConverterBoolean.write(value.`predatesThisDevice`, buf)
+            FfiConverterBoolean.write(value.`admittedThisDevice`, buf)
     }
 }
 
@@ -14856,6 +14872,16 @@ sealed class PlatformChangeEvent {
     object Resumed : PlatformChangeEvent()
     
     
+    /**
+     * This device admitted a new device of this account whose only credential was a verified
+     * recovery-code proof (`recoveryChainProof`). Raised once per new device, not per
+     * conversation, and not again after a restart.
+     */
+    data class OwnDeviceAddedWithRecoveryCode(
+        val `deviceId`: kotlin.String) : PlatformChangeEvent() {
+        companion object
+    }
+    
 
     
     companion object
@@ -14907,6 +14933,9 @@ public object FfiConverterTypePlatformChangeEvent : FfiConverterRustBuffer<Platf
                 )
             13 -> PlatformChangeEvent.Backgrounded
             14 -> PlatformChangeEvent.Resumed
+            15 -> PlatformChangeEvent.OwnDeviceAddedWithRecoveryCode(
+                FfiConverterString.read(buf),
+                )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -15012,6 +15041,13 @@ public object FfiConverterTypePlatformChangeEvent : FfiConverterRustBuffer<Platf
                 4UL
             )
         }
+        is PlatformChangeEvent.OwnDeviceAddedWithRecoveryCode -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`deviceId`)
+            )
+        }
     }
 
     override fun write(value: PlatformChangeEvent, buf: ByteBuffer) {
@@ -15086,6 +15122,11 @@ public object FfiConverterTypePlatformChangeEvent : FfiConverterRustBuffer<Platf
             }
             is PlatformChangeEvent.Resumed -> {
                 buf.putInt(14)
+                Unit
+            }
+            is PlatformChangeEvent.OwnDeviceAddedWithRecoveryCode -> {
+                buf.putInt(15)
+                FfiConverterString.write(value.`deviceId`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
