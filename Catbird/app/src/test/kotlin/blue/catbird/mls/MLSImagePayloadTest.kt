@@ -157,4 +157,111 @@ class MLSImagePayloadTest {
         assertTrue(result4 is ParsedMlsMessage.PlainText)
         assertEquals("{\"version\":1, text:", (result4 as ParsedMlsMessage.PlainText).text)
     }
+
+    @Test
+    fun testPostAttachmentKeepsCaptionAndReplyToWithoutShowingJson() {
+        val parsed =
+            parseMlsPayload(
+                """{"version":1,"messageType":"text","text":"look at this",""" +
+                    """"embed":{"type":"post","data":{"uri":"at://did:plc:a/app.bsky.feed.post/3k",""" +
+                    """"author_did":"did:plc:a"}},"replyTo":{"messageId":"m1"}}""",
+            )
+
+        assertEquals("m1", parsed.replyTo?.messageId)
+        assertTrue(!parsed.message.toString().contains("\"embed\""))
+    }
+
+    @Test
+    fun testPostAttachmentIsUnsupported() {
+        assertUnsupportedAttachment(
+            "post",
+            """{"uri":"at://did:plc:a/app.bsky.feed.post/3k","cid":"bafy","author_did":"did:plc:a","author_handle":"a.test"}""",
+        )
+    }
+
+    @Test
+    fun testLinkAttachmentIsUnsupported() {
+        assertUnsupportedAttachment(
+            "link",
+            """{"url":"https://example.com","title":"Example","thumbnail_url":"https://example.com/t.jpg","domain":"example.com"}""",
+        )
+    }
+
+    @Test
+    fun testGifAttachmentIsUnsupported() {
+        assertUnsupportedAttachment(
+            "gif",
+            """{"tenor_url":"https://tenor.example/g","mp4_url":"https://tenor.example/g.mp4","width":200,"height":100}""",
+        )
+    }
+
+    @Test
+    fun testAudioAttachmentIsUnsupported() {
+        assertUnsupportedAttachment(
+            "audio",
+            """{"blob_id":"b","key":"aw==","iv":"aXY=","sha256":"h","content_type":"audio/mp4",""" +
+                """"size":10,"duration_ms":1000,"waveform":[0.1,0.5]}""",
+        )
+    }
+
+    @Test
+    fun testGroupInvitationAttachmentIsUnsupported() {
+        assertUnsupportedAttachment(
+            "groupInvitation",
+            """{"authorityDid":"did:web:chat.catbird.blue","conversationId":"c","invitationTransitionId":"t",""" +
+                """"invitedByDid":"did:plc:a","invitedByDeviceId":"d","recipientDid":"did:plc:b"}""",
+        )
+    }
+
+    @Test
+    fun testImageWithMissingFieldsIsUnsupported() {
+        assertUnsupportedAttachment("image", """{"blob_id":"b"}""")
+    }
+
+    @Test
+    fun testControlPayloadWithoutTextNeverShowsJson() {
+        val parsed = parseMlsPayload("""{"version":1,"messageType":"deliveryAck","deliveryAck":{"messageId":"m1"}}""")
+
+        assertEquals(ParsedMlsMessage.UnsupportedAttachment("unknown", ""), parsed.message)
+    }
+
+    @Test
+    fun testTypedJsonIsLeftAsTyped() {
+        val parsed = parseMlsPayload("""{"a":1}""")
+
+        assertEquals(ParsedMlsMessage.PlainText("""{"a":1}"""), parsed.message)
+    }
+
+    @Test
+    fun testUnsupportedAttachmentLabels() {
+        val names =
+            mapOf(
+                "post" to "Shared a post",
+                "link" to "Shared a link",
+                "gif" to "Sent a GIF",
+                "audio" to "Voice message",
+                "groupInvitation" to "Group invitation",
+                "image" to "Photo unavailable",
+                "somethingNew" to "Unsupported message",
+            )
+
+        names.forEach { (type, name) ->
+            assertEquals("$name\nOpen Catbird on another device to view it", unsupportedAttachmentLabel(type))
+        }
+    }
+
+    private fun assertUnsupportedAttachment(
+        type: String,
+        data: String,
+    ) {
+        val parsed =
+            parseMlsPayload(
+                """{"version":1,"messageType":"text","text":"look at this",""" +
+                    """"embed":{"type":"$type","data":$data},"replyTo":{"messageId":"m1"}}""",
+            )
+
+        assertEquals(ParsedMlsMessage.UnsupportedAttachment(type, "look at this"), parsed.message)
+        assertEquals("m1", parsed.replyTo?.messageId)
+        assertTrue(!parsed.message.toString().contains("\"embed\""))
+    }
 }

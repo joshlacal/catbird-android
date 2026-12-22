@@ -79,6 +79,27 @@ class MlsSdkAndPushTest {
     }
 
     @Test
+    fun `message snapshot leaves out control payloads`() {
+        val manager = messageTestManager()
+        val client = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
+        manager.setActiveClientForTesting(client, "did:plc:alice")
+        every { client.listMessages("active", null, 100u) } returns
+            listOf(
+                messageTestRow("text"),
+                messageTestRow("ack").copy(
+                    seq = 3,
+                    plaintextJson = """{"version":1,"messageType":"deliveryAck","deliveryAck":{"messageId":"text"}}""",
+                ),
+            )
+
+        assertEquals(listOf("text"), manager.getMessagesSnapshot("active").map { it.messageID })
+
+        // The hidden row is still read, so the cursor must pass it.
+        manager.markConversationRead("active")
+        io.mockk.verify { client.acknowledgeEntriesUpTo("active", 3) }
+    }
+
+    @Test
     fun `late snapshot from prior account cannot replace current room messages`() {
         val manager = messageTestManager()
         val alice = io.mockk.mockk<CatbirdMlsClient>(relaxed = true)
