@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -926,7 +927,7 @@ class MlsSdkAndPushTest {
                         if (req.url.encodedPath.endsWith("getServiceAuth")) {
                             val exp = System.currentTimeMillis() / 1000 + 60
                             val claims =
-                                """{"iss":"$issuer","aud":"did:web:ds.test","lxm":"blue.catbird.chat.getEntries",""" +
+                                """{"iss":"$issuer","aud":"did:web:ds.test#atproto_mls","lxm":"blue.catbird.chat.getEntries",""" +
                                     """"exp":$exp,"jti":${minted.size}}"""
                             val encoded =
                                 java.util.Base64
@@ -1028,7 +1029,7 @@ class MlsSdkAndPushTest {
             observedAuthByUrl["https://api.catbird.blue/xrpc/com.atproto.space.getRecord"],
         )
 
-        // 2. Home DS blue.catbird.chat.* call mints getServiceAuth against bare aud=did:web:chat.catbird.blue and sends minted JWT!
+        // 2. Home DS blue.catbird.chat.* call mints getServiceAuth against aud=did:web:chat.catbird.blue#atproto_mls and sends minted JWT!
         transport.executeHttp(
             PlatformHttpRequest(
                 method = "POST",
@@ -1042,9 +1043,11 @@ class MlsSdkAndPushTest {
                 it.startsWith("https://api.catbird.blue/xrpc/com.atproto.server.getServiceAuth?")
             }
         assertNotNull("Home DS call must mint getServiceAuth on pdsEndpoint", serviceAuthCall)
-        assertTrue(
-            "getServiceAuth aud must be bare service DID without fragment",
-            serviceAuthCall!!.contains("aud=did%3Aweb%3Achat.catbird.blue") && !serviceAuthCall.contains("atproto_mls"),
+        // The narrow sign-in permission names `#atproto_mls`, and account servers compare the whole string.
+        assertEquals(
+            "getServiceAuth aud must name the delivery service entry",
+            "did:web:chat.catbird.blue#atproto_mls",
+            serviceAuthCall!!.toHttpUrl().queryParameter("aud"),
         )
         assertEquals(
             "Bearer minted-ds-jwt-xyz",

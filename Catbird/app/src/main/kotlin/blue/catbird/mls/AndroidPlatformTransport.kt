@@ -309,11 +309,10 @@ class AndroidPlatformTransport(
         if (sameOrigin(targetUrl, defaultHomeDsEndpoint) && pdsEndpoint != null) {
             val nsid = extractXrpcNsid(targetUrl)
             if (nsid != null && (nsid.startsWith("blue.catbird.chat.") || nsid.startsWith("blue.catbird.partridge."))) {
-                val bareHomeDsDid = stripDidFragment(homeDsDidProvider?.invoke() ?: DEFAULT_HOME_DS_DID)
                 return mintChatServiceAuthHeader(
                     pdsEndpoint = pdsEndpoint,
                     sessionAuthHeader = sessionAuth,
-                    aud = bareHomeDsDid,
+                    aud = chatServiceAuthAudience(),
                     lxm = nsid,
                 )
             }
@@ -327,7 +326,7 @@ class AndroidPlatformTransport(
         val pds = pdsEndpointProvider?.invoke()?.takeIf { it.isNotBlank() }
         val auth = authHeaderProvider()?.takeIf { it.isNotBlank() }
         if (cache != null && pds != null && auth != null) {
-            val aud = stripDidFragment(homeDsDidProvider?.invoke() ?: DEFAULT_HOME_DS_DID)
+            val aud = chatServiceAuthAudience()
             val lxm = "blue.catbird.chat.getEntries"
             // A service token can be spent once. Reserve a separate issuance for the push process.
             val token = mintChatServiceAuthHeader(pds, auth, aud, lxm)?.removePrefix("Bearer ")
@@ -336,6 +335,13 @@ class AndroidPlatformTransport(
             }
         }
     }
+
+    /**
+     * The `getServiceAuth` audience for chat calls. An OAuth `rpc` permission can only name a service
+     * as `did#service`, and the PDS compares the two as whole strings, so a plain DID is refused for
+     * anyone who signed in with the narrow chat permission. The delivery service accepts both forms.
+     */
+    private fun chatServiceAuthAudience(): String = "${stripDidFragment(homeDsDidProvider?.invoke() ?: DEFAULT_HOME_DS_DID)}#atproto_mls"
 
     private fun mintChatServiceAuthHeader(
         pdsEndpoint: String,
