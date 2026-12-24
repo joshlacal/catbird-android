@@ -1,80 +1,59 @@
 package blue.catbird.mls
 
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 
-internal const val MLS_HISTORY_BOUNDARY_NEW_MEMBER = "history_boundary.new_member"
-internal const val MLS_HISTORY_BOUNDARY_DEVICE_REJOINED = "history_boundary.device_rejoined"
-internal const val MLS_MESSAGE_UNDECRYPTABLE = "message.undecryptable"
+/** Kinds of [ConversationSecurityNotice], which this app builds itself from engine events. */
 internal const val MLS_SECURITY_UNEXPECTED_OWN_LEAF = "security.unexpected_own_leaf"
 internal const val MLS_SECURITY_PEER_DEVICE_ADDED = "security.peer_device_added"
 internal const val MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED = "security.peer_identity_key_changed"
-internal const val MLS_SECURITY_WITNESS_ANOMALY = "security.witness_anomaly"
 
-private val systemMessageKeys =
-    setOf(
-        MLS_HISTORY_BOUNDARY_NEW_MEMBER,
-        MLS_HISTORY_BOUNDARY_DEVICE_REJOINED,
-        MLS_MESSAGE_UNDECRYPTABLE,
-        MLS_SECURITY_UNEXPECTED_OWN_LEAF,
-        MLS_SECURITY_PEER_DEVICE_ADDED,
-        MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED,
-        MLS_SECURITY_WITNESS_ANOMALY,
-    )
-
-private val fixedSystemMessageCopy =
+/** Stand-in rows the engine writes at the place of a message this device cannot show. */
+private val gapStatusLines =
     mapOf(
-        MLS_HISTORY_BOUNDARY_NEW_MEMBER to "You joined this conversation",
-        MLS_HISTORY_BOUNDARY_DEVICE_REJOINED to
-            "Messages before this point aren't available on this device",
-        MLS_MESSAGE_UNDECRYPTABLE to "This message couldn't be decrypted on this device",
+        "message.undecryptable" to "This message couldn't be decrypted on this device",
+        "message.unavailable" to "This message is no longer available",
     )
 
-private val securitySystemMessageDefaults =
-    mapOf(
-        MLS_SECURITY_UNEXPECTED_OWN_LEAF to
-            "An unrecognized device on your account joined this conversation",
-        MLS_SECURITY_PEER_DEVICE_ADDED to "A member added a new device",
-        MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED to "A member's safety key changed",
-        MLS_SECURITY_WITNESS_ANOMALY to
-            "Transparency witness detected a device directory mismatch",
-    )
-
-internal fun mlsSystemMessageKeyFromText(text: String?): String? = text?.takeIf { it in systemMessageKeys }
-
-internal fun mlsSystemMessageKeyFromPayloadJson(payloadJson: String?): String? {
-    if (payloadJson.isNullOrBlank()) return null
-
-    return try {
-        val payload = Json.parseToJsonElement(payloadJson).jsonObject
-        val messageType = payload["messageType"]?.jsonPrimitive?.contentOrNull
-        val text = payload["text"]?.jsonPrimitive?.contentOrNull
-
-        if (messageType == "system") mlsSystemMessageKeyFromText(text) else null
-    } catch (_: IllegalArgumentException) {
-        null
-    } catch (_: SerializationException) {
-        null
-    }
-}
-
-internal fun mlsSystemMessageDisplayText(
-    systemMessageType: String?,
-    fallbackText: String,
-): String {
-    val resolvedKey = systemMessageType ?: mlsSystemMessageKeyFromText(fallbackText)
-    val fixedCopy = resolvedKey?.let(fixedSystemMessageCopy::get)
-    val securityDefault = resolvedKey?.let(securitySystemMessageDefaults::get)
+/**
+ * Fixed wording for the few stored system rows that are a status rather than something a person
+ * wrote: a history backup change and the engine's stand-ins for a missing message. The conditions
+ * match the ones the engine applies before it acts on a backup change. Null for every other row,
+ * whatever its type: that is its sender's own message.
+ */
+internal fun mlsStatusLineFromPayloadJson(payloadJson: String?): String? {
+    val payload =
+        payloadJson
+            ?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
+    if (payload?.primitive("messageType")?.stringOrNull() != "system") return null
+    val backupChange = payload.primitive("historyBackupChange")?.jsonBooleanOrNull()
+    val isBackupChange =
+        backupChange != null &&
+            payload.primitive("backupPolicy")?.takeIf { !it.isString }?.intOrNull == 1 &&
+            payload.primitive("noBackup")?.jsonBooleanOrNull() == true
     return when {
-        fixedCopy != null -> fixedCopy
-        securityDefault != null ->
-            fallbackText.takeIf { it.isNotBlank() && it != resolvedKey } ?: securityDefault
-        else -> fallbackText
+        !isBackupChange -> gapStatusLines[payload.primitive("text")?.stringOrNull()]
+        backupChange == true -> "History backup turned on"
+        else -> "History backup turned off"
     }
 }
+
+private fun JsonObject.primitive(key: String): JsonPrimitive? = get(key) as? JsonPrimitive
+
+private fun JsonPrimitive.stringOrNull(): String? = takeIf { it.isString }?.content
+
+private fun JsonPrimitive.jsonBooleanOrNull(): Boolean? = takeIf { !it.isString }?.booleanOrNull
+
+/** Only notices this app builds itself appear without a sender; a stored row always names one. */
+internal fun attributedStatusLine(
+    line: String,
+    isOwn: Boolean,
+    senderName: String?,
+    senderDid: String,
+): String = "${if (isOwn) "You" else senderName ?: senderDid.takeLast(12)}: $line"
 
 internal fun formatPeerDeviceAddedNotice(
     actorLabel: String,

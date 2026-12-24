@@ -35,8 +35,7 @@ import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.OwnDeviceLifecycleState
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.PeerRepinProposalInfo
-import blue.catbird.mls.mlsSystemMessageDisplayText
-import blue.catbird.mls.mlsSystemMessageKeyFromText
+import blue.catbird.mls.attributedStatusLine
 import blue.catbird.mls.parseMlsPayload
 import blue.catbird.mls.unsupportedAttachmentLabel
 import blue.catbird.ui.components.LocalMentionController
@@ -1024,21 +1023,17 @@ private fun userFriendlySendError(e: Throwable): String {
     }
 }
 
-private fun MessageEntity.toChatItem(
+internal fun MessageEntity.toChatItem(
     userDid: String,
     senderNames: Map<String, String>,
 ): ChatMessageItem {
     val rawText = displayText
-    val resolvedSystemType = systemMessageType ?: mlsSystemMessageKeyFromText(rawText)
-    val finalText = mlsSystemMessageDisplayText(resolvedSystemType, rawText)
-    val parsedPayload =
-        if (resolvedSystemType == null) {
-            parseMlsPayload(rawText)
-        } else {
-            null
-        }
     val bareSender = MlsSdkManager.stripDidFragment(senderDID)
     val isOwnMessage = MlsSdkManager.canonicalDidEquals(senderDID, userDid) || isSent
+    val knownSenderName = senderNames[bareSender] ?: senderNames[senderDID]
+    val attributedStatus = statusLine?.let { attributedStatusLine(it, isOwnMessage, knownSenderName, bareSender) }
+    val parsedPayload = if (attributedStatus == null) parseMlsPayload(rawText) else null
+    val finalText = attributedStatus ?: rawText
     val isRetryableFailure =
         processingState == "failed" ||
             processingState == "failed_retryable" ||
@@ -1053,14 +1048,14 @@ private fun MessageEntity.toChatItem(
     return ChatMessageItem(
         id = messageID,
         senderDid = bareSender,
-        senderName = senderNames[bareSender] ?: senderNames[senderDID],
+        senderName = knownSenderName,
         text = finalText,
         timestamp = sentAt.time,
         isOwn = isOwnMessage,
         isDelivered = isDelivered,
         deliveryStatus = status,
         errorMessage = error,
-        isSystem = resolvedSystemType != null,
+        isSystem = attributedStatus != null,
         parsedMessage = parsedPayload?.message ?: ParsedMlsMessage.PlainText(finalText),
         replyTo = parsedPayload?.replyTo,
     )
