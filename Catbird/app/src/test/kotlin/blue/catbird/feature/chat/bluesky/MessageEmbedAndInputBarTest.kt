@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.input.TextFieldValue
 import blue.catbird.domain.model.BlueskyEmbedMediaThumbnail
 import blue.catbird.domain.model.BlueskyMessageEmbed
 import org.junit.Assert.assertEquals
@@ -37,9 +38,9 @@ class MessageEmbedAndInputBarTest {
         composeTestRule.setContent {
             MaterialTheme {
                 MessageInputBar(
-                    text = "",
+                    value = TextFieldValue(""),
                     hasStagedEmbed = true,
-                    onTextChange = {},
+                    onValueChange = {},
                     onSend = { sentCount++ },
                 )
             }
@@ -57,9 +58,9 @@ class MessageEmbedAndInputBarTest {
         composeTestRule.setContent {
             MaterialTheme {
                 MessageInputBar(
-                    text = "   ",
+                    value = TextFieldValue("   "),
                     hasStagedEmbed = false,
-                    onTextChange = {},
+                    onValueChange = {},
                     onSend = {},
                 )
             }

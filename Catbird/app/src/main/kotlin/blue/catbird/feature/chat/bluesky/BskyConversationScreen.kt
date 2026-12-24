@@ -64,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,10 +72,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,8 +104,15 @@ import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.MentionSuggestion
+import blue.catbird.ui.components.MentionSuggestionsState
+import blue.catbird.ui.components.MentionSuggestionsStrip
+import blue.catbird.ui.components.applyMentionReplacement
+import blue.catbird.ui.components.handleMentionKeyEvent
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -378,7 +391,10 @@ fun BskyConversationScreen(
                         convoId = convoId,
                         initialDraft = viewModel::getDraft,
                         hasStagedEmbed = uiState.stagedEmbed != null,
-                        onTextChange = viewModel::onComposerTextChanged,
+                        mentionStateFlow = viewModel.mentionState,
+                        onValueChange = viewModel::onComposerValueChanged,
+                        onMentionSelected = viewModel::onMentionSelected,
+                        onDismissMentions = viewModel::dismissMentions,
                         onSend = { text ->
                             if (text.isNotBlank() || uiState.stagedEmbed != null) {
                                 feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
@@ -896,42 +912,85 @@ private fun resolveBskyBubbleTextColor(
     }
 
 /**
- * Owns the draft text so a keystroke recomposes only the composer, never the screen root or
- * the message list. The grapheme count is derived here instead of round-tripping through
- * the screen UI state.
+ * Owns the draft text and mention popup state so a keystroke or typeahead update recomposes
+ * only the composer, never the screen root or the message list. The grapheme count is derived
+ * here instead of round-tripping through the screen UI state.
  */
 @Composable
 internal fun BskyComposerSection(
     convoId: String,
     initialDraft: () -> String,
     hasStagedEmbed: Boolean,
-    onTextChange: (String) -> Unit,
+    mentionStateFlow: StateFlow<MentionSuggestionsState> = remember { MutableStateFlow(MentionSuggestionsState()) },
+    onValueChange: (TextFieldValue) -> Unit,
+    onMentionSelected: (MentionSuggestion, TextFieldValue) -> Unit = { _, _ -> },
+    onDismissMentions: () -> Unit = {},
     onSend: (String) -> Unit,
 ) {
-    var inputText by rememberSaveable(convoId) { mutableStateOf(initialDraft()) }
-    MessageInputBar(
-        text = inputText,
-        hasStagedEmbed = hasStagedEmbed,
-        onTextChange = {
-            inputText = it
-            onTextChange(it)
-        },
-        onSend = {
-            onSend(inputText)
-            inputText = ""
-        },
-    )
+    val mentionState by mentionStateFlow.collectAsStateWithLifecycle()
+    var inputValue by rememberSaveable(convoId, stateSaver = TextFieldValue.Saver) {
+        val draft = initialDraft()
+        mutableStateOf(TextFieldValue(text = draft, selection = TextRange(draft.length)))
+    }
+    var selectedSuggestionIndex by remember(mentionState.suggestions) { mutableIntStateOf(0) }
+
+    fun acceptSuggestion(suggestion: MentionSuggestion) {
+        val token = mentionState.token ?: return
+        val updated = applyMentionReplacement(inputValue, token, suggestion.handle)
+        inputValue = updated
+        onMentionSelected(suggestion, updated)
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (mentionState.isVisible) {
+            MentionSuggestionsStrip(
+                suggestions = mentionState.suggestions,
+                isLoading = mentionState.isLoading,
+                selectedIndex = selectedSuggestionIndex,
+                showLocalBadge = true,
+                onSelectMention = ::acceptSuggestion,
+                testTagPrefix = "bsky_mention_suggestions_strip",
+            )
+        }
+
+        MessageInputBar(
+            value = inputValue,
+            hasStagedEmbed = hasStagedEmbed,
+            onValueChange = { next ->
+                inputValue = next
+                onValueChange(next)
+            },
+            onPreviewKeyEvent = { event ->
+                handleMentionKeyEvent(
+                    keyEvent = event,
+                    mentionState = mentionState,
+                    selectedIndex = selectedSuggestionIndex,
+                    onSelectedIndexChange = { selectedSuggestionIndex = it },
+                    onAccept = ::acceptSuggestion,
+                    onDismiss = onDismissMentions,
+                )
+            },
+            onBlur = onDismissMentions,
+            onSend = {
+                onSend(inputValue.text)
+                inputValue = TextFieldValue("")
+            },
+        )
+    }
 }
 
 @Composable
 internal fun MessageInputBar(
-    text: String,
+    value: TextFieldValue,
     hasStagedEmbed: Boolean = false,
-    onTextChange: (String) -> Unit,
+    onValueChange: (TextFieldValue) -> Unit,
+    onPreviewKeyEvent: (KeyEvent) -> Boolean = { false },
+    onBlur: () -> Unit = {},
     onSend: () -> Unit,
 ) {
-    val message = remember(text) { BlueskyMessageText(text) }
+    val message = remember(value.text) { BlueskyMessageText(value.text) }
     val showCounter = message.graphemes > BlueskyMessageText.MAX_GRAPHEMES - 100 || message.exceedsByteLimit
+    var hadFocus by remember { mutableStateOf(false) }
 
     Row(
         modifier =
@@ -946,15 +1005,24 @@ internal fun MessageInputBar(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             OutlinedTextField(
-                value = text,
-                onValueChange = onTextChange,
+                value = value,
+                onValueChange = onValueChange,
                 placeholder = {
                     Text(
                         text = "Message…",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .onPreviewKeyEvent(onPreviewKeyEvent)
+                        .onFocusChanged { focusState ->
+                            if (hadFocus && !focusState.isFocused) {
+                                onBlur()
+                            }
+                            hadFocus = focusState.isFocused
+                        },
                 shape = RoundedCornerShape(24.dp),
                 colors =
                     OutlinedTextFieldDefaults.colors(

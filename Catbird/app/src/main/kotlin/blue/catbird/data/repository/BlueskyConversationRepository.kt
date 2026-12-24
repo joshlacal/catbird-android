@@ -86,6 +86,20 @@ interface BlueskyConversationRepository {
         embed: BlueskyEmbedInput? = null,
     ): Result<BlueskyMessage>
 
+    suspend fun sendMessage(
+        convoId: String,
+        text: String,
+        replyToMessageId: String? = null,
+        embed: BlueskyEmbedInput? = null,
+        knownMentionDids: Map<String, String>,
+    ): Result<BlueskyMessage> =
+        sendMessage(
+            convoId = convoId,
+            text = text,
+            replyToMessageId = replyToMessageId,
+            embed = embed,
+        )
+
     suspend fun deleteMessage(
         convoId: String,
         messageId: String,
@@ -532,21 +546,17 @@ class BlueskyConversationRepositoryImpl
             text: String,
             replyToMessageId: String?,
             embed: BlueskyEmbedInput?,
+        ): Result<BlueskyMessage> = sendMessage(convoId, text, replyToMessageId, embed, emptyMap())
+
+        override suspend fun sendMessage(
+            convoId: String,
+            text: String,
+            replyToMessageId: String?,
+            embed: BlueskyEmbedInput?,
+            knownMentionDids: Map<String, String>,
         ): Result<BlueskyMessage> =
             runCatching {
                 withContext(ioDispatcher) {
-                    val embedInput =
-                        embed?.let {
-                            ChatBskyConvoDefsMessageInputEmbedUnion.Record(
-                                AppBskyEmbedRecord(
-                                    record =
-                                        ComAtprotoRepoStrongRef(
-                                            uri = ATProtocolURI(it.postUri),
-                                            cid = CID(it.postCid),
-                                        ),
-                                ),
-                            )
-                        }
                     val response =
                         atProtoClient.chat.bsky.convo.sendMessage(
                             ChatBskyConvoSendMessageInput(
@@ -554,18 +564,13 @@ class BlueskyConversationRepositoryImpl
                                 message =
                                     ChatBskyConvoDefsMessageInput(
                                         text = text,
-                                        facets = outgoingFacets(text),
-                                        embed = embedInput,
-                                        replyTo =
-                                            replyToMessageId?.let {
-                                                ChatBskyConvoDefsReplyRef(messageId = it)
-                                            },
+                                        facets = outgoingFacets(text, knownMentionDids),
+                                        embed = embed?.toDmEmbedInput(),
+                                        replyTo = replyToMessageId?.let { ChatBskyConvoDefsReplyRef(messageId = it) },
                                     ),
                             ),
                         )
-                    val msg =
-                        response.data
-                            ?: throw IllegalStateException("Empty response (HTTP ${response.responseCode})")
+                    val msg = response.data ?: throw IllegalStateException("Empty response (HTTP ${response.responseCode})")
                     mapMessageView(msg, currentUserDid, isFromMe = true)
                 }
             }.onFailure { Timber.e(it, "$TAG: sendMessage($convoId) failed") }
@@ -758,8 +763,12 @@ class BlueskyConversationRepositoryImpl
             )
 
         /** Facets for an outgoing DM; null (plain text) when none are found or detection fails. */
-        private suspend fun outgoingFacets(text: String) =
-            facetDetector?.let { detectOutgoingDmFacets(text, it::detectFacets, it::detectFacetsLocal) }
+        private suspend fun outgoingFacets(
+            text: String,
+            knownMentionDids: Map<String, String> = emptyMap(),
+        ) = facetDetector?.let { d ->
+            detectOutgoingDmFacets(text, { d.detectFacets(it, knownMentionDids) }, { d.detectFacetsLocal(it, knownMentionDids) })
+        }
 
         private fun mapDeletedMessageView(
             msg: blue.catbird.petrel.generated.ChatBskyConvoDefsDeletedMessageView,
@@ -781,6 +790,13 @@ class BlueskyConversationRepositoryImpl
         @Suppress("TooGenericExceptionCaught")
         private fun String.parseIsoDate(): Date = parseDmIsoDate(this)
     }
+
+private fun BlueskyEmbedInput.toDmEmbedInput(): ChatBskyConvoDefsMessageInputEmbedUnion =
+    ChatBskyConvoDefsMessageInputEmbedUnion.Record(
+        AppBskyEmbedRecord(
+            record = ComAtprotoRepoStrongRef(uri = ATProtocolURI(postUri), cid = CID(postCid)),
+        ),
+    )
 
 @Suppress("TooGenericExceptionCaught")
 internal fun parseDmIsoDate(value: String): Date =

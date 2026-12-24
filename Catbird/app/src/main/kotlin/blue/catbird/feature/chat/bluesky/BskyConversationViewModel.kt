@@ -1,5 +1,7 @@
 package blue.catbird.feature.chat.bluesky
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,11 +15,19 @@ import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.BlueskyEmbedInput
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.ui.components.MentionSuggestion
+import blue.catbird.ui.components.MentionSuggestionsState
+import blue.catbird.ui.components.MentionToken
+import blue.catbird.ui.components.detectMentionToken
+import blue.catbird.ui.components.filterAndRankLocalMentions
+import blue.catbird.ui.components.mergeMentionSuggestions
+import blue.catbird.ui.components.normalizeMentionHandle
 import blue.catbird.util.Graphemes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -72,11 +82,14 @@ class BskyConversationViewModel
         private val atProtoClient: ATProtoClient,
         private val savedStateHandle: SavedStateHandle,
         private val typingIndicatorManager: TypingIndicatorManager? = null,
+        private val searchRepository: SearchRepository? = null,
     ) : ViewModel() {
         companion object {
             private const val KEY_DRAFT_TEXT = "draft_text"
             private const val KEY_REPLY_TARGET_ID = "reply_target_id"
             private const val KEY_STAGED_EMBED_URI = "staged_embed_uri"
+            internal const val MENTION_SEARCH_DEBOUNCE_MS = 200L
+            internal const val MENTION_REMOTE_LIMIT = 8
         }
 
         val convoId: String = savedStateHandle.get<String>("convoId") ?: ""
@@ -97,8 +110,20 @@ class BskyConversationViewModel
         private val _uiState = MutableStateFlow(BskyConversationUiState(conversationId = convoId))
         val uiState: StateFlow<BskyConversationUiState> = _uiState.asStateFlow()
 
+        /**
+         * Kept separate from [uiState] so typing `@` or updating mention suggestions recomposes
+         * only the composer section, never the screen root or message list.
+         */
+        private val _mentionState = MutableStateFlow(MentionSuggestionsState())
+        val mentionState: StateFlow<MentionSuggestionsState> = _mentionState.asStateFlow()
+
         private var embedResolutionJob: Job? = null
         private var dismissedEmbedUri: String? = null
+        private var mentionSearchJob: Job? = null
+        private var activeMentionToken: MentionToken? = null
+        private var dismissedMentionToken: MentionToken? = null
+        private var lastComposerText: String = ""
+        private val selectedMentionDids = mutableMapOf<String, String>()
 
         init {
             session.init()
@@ -164,6 +189,9 @@ class BskyConversationViewModel
                         )
                     }
 
+                    // Refresh active local mention suggestions if conversation members loaded/changed.
+                    refreshLocalMentionSuggestionsIfActive()
+
                     // Check profile viewer blocking state for direct conversation
                     if (otherMember != null && !_uiState.value.isGroup) {
                         loadViewerRelationship(otherMember.did)
@@ -197,12 +225,47 @@ class BskyConversationViewModel
             savedStateHandle[KEY_DRAFT_TEXT] = currentText
             draftStore.set(convoId, currentText)
             typingIndicatorManager?.onLocalMessageSent { }
+            clearMentionSuggestions()
             session.background()
         }
 
         fun getDraft(): String = savedStateHandle["draft_$convoId"] ?: savedStateHandle[KEY_DRAFT_TEXT] ?: draftStore.get(convoId)
 
         fun onComposerTextChanged(text: String) {
+            onComposerValueChanged(TextFieldValue(text = text, selection = TextRange(text.length)))
+        }
+
+        fun onComposerValueChanged(value: TextFieldValue) {
+            val text = value.text
+            if (text != lastComposerText) {
+                lastComposerText = text
+                persistComposerText(text)
+            }
+            updateMentionSuggestions(detectMentionToken(value))
+        }
+
+        fun onMentionSelected(
+            suggestion: MentionSuggestion,
+            updatedValue: TextFieldValue,
+        ) {
+            val normalizedHandle = normalizeMentionHandle(suggestion.handle)?.lowercase()
+            if (normalizedHandle != null && suggestion.did.isNotBlank()) {
+                selectedMentionDids[normalizedHandle] = suggestion.did
+            }
+            dismissedMentionToken = null
+            clearMentionSuggestions()
+            if (updatedValue.text != lastComposerText) {
+                lastComposerText = updatedValue.text
+                persistComposerText(updatedValue.text)
+            }
+        }
+
+        fun dismissMentions() {
+            dismissedMentionToken = activeMentionToken ?: _mentionState.value.token
+            clearMentionSuggestions()
+        }
+
+        private fun persistComposerText(text: String) {
             savedStateHandle["draft_$convoId"] = text
             savedStateHandle[KEY_DRAFT_TEXT] = text
             draftStore.set(convoId, text)
@@ -213,6 +276,113 @@ class BskyConversationViewModel
             val detectedUri = MessageEmbedDetector.detectPostUri(text)
             if (detectedUri != null && detectedUri != dismissedEmbedUri) {
                 resolveEmbedUri(detectedUri)
+            }
+        }
+
+        private fun localMentionCandidates(): List<MentionSuggestion> =
+            _uiState.value.members.mapNotNull { profile ->
+                val handle = normalizeMentionHandle(profile.handle) ?: return@mapNotNull null
+                MentionSuggestion(
+                    did = profile.did,
+                    handle = handle,
+                    displayName = profile.displayName?.takeIf { it.isNotBlank() },
+                    avatarUrl = profile.avatarUrl?.takeIf { it.isNotBlank() },
+                    isLocalMember = true,
+                )
+            }
+
+        private fun refreshLocalMentionSuggestionsIfActive() {
+            val token = activeMentionToken ?: return
+            if (token == dismissedMentionToken) return
+            val localMatches = filterAndRankLocalMentions(localMentionCandidates(), token.query, myDid)
+            _mentionState.update { current ->
+                if (current.token != token) {
+                    current
+                } else {
+                    val existingRemote = current.suggestions.filter { !it.isLocalMember }
+                    current.copy(suggestions = mergeMentionSuggestions(localMatches, existingRemote))
+                }
+            }
+        }
+
+        private fun updateMentionSuggestions(token: MentionToken?) {
+            when {
+                token == null -> {
+                    dismissedMentionToken = null
+                    clearMentionSuggestions()
+                }
+                token == dismissedMentionToken -> clearMentionSuggestions()
+                token == activeMentionToken && _mentionState.value.token == token -> Unit
+                else -> activateMentionToken(token)
+            }
+        }
+
+        private fun activateMentionToken(token: MentionToken) {
+            dismissedMentionToken = null
+            activeMentionToken = token
+            mentionSearchJob?.cancel()
+
+            val localMatches = filterAndRankLocalMentions(localMentionCandidates(), token.query, myDid)
+            val repo = searchRepository
+            if (token.query.isEmpty() || repo == null) {
+                _mentionState.value = MentionSuggestionsState(token = token, suggestions = localMatches, isLoading = false)
+            } else {
+                _mentionState.value = MentionSuggestionsState(token = token, suggestions = localMatches, isLoading = true)
+                launchRemoteMentionSearch(token, repo)
+            }
+        }
+
+        private fun launchRemoteMentionSearch(
+            token: MentionToken,
+            repo: SearchRepository,
+        ) {
+            mentionSearchJob =
+                viewModelScope.launch {
+                    delay(MENTION_SEARCH_DEBOUNCE_MS)
+                    if (activeMentionToken != token) return@launch
+                    repo.searchActorsTypeahead(query = token.query, limit = MENTION_REMOTE_LIMIT).fold(
+                        onSuccess = { remoteProfiles ->
+                            if (activeMentionToken != token) return@fold
+                            val latestLocal = filterAndRankLocalMentions(localMentionCandidates(), token.query, myDid)
+                            val remoteSuggestions =
+                                remoteProfiles.mapNotNull { profile ->
+                                    val handle = normalizeMentionHandle(profile.handle) ?: return@mapNotNull null
+                                    MentionSuggestion(
+                                        did = profile.did,
+                                        handle = handle,
+                                        displayName = profile.displayName?.takeIf { it.isNotBlank() },
+                                        avatarUrl = profile.avatarUrl?.takeIf { it.isNotBlank() },
+                                        isLocalMember = false,
+                                    )
+                                }
+                            _mentionState.value =
+                                MentionSuggestionsState(
+                                    token = token,
+                                    suggestions = mergeMentionSuggestions(latestLocal, remoteSuggestions),
+                                    isLoading = false,
+                                )
+                        },
+                        onFailure = { err ->
+                            Timber.w(err, "Mention typeahead search failed for query=%s", token.query)
+                            if (activeMentionToken != token) return@fold
+                            val latestLocal = filterAndRankLocalMentions(localMentionCandidates(), token.query, myDid)
+                            _mentionState.value =
+                                MentionSuggestionsState(
+                                    token = token,
+                                    suggestions = latestLocal,
+                                    isLoading = false,
+                                )
+                        },
+                    )
+                }
+        }
+
+        private fun clearMentionSuggestions() {
+            mentionSearchJob?.cancel()
+            mentionSearchJob = null
+            activeMentionToken = null
+            if (_mentionState.value != MentionSuggestionsState()) {
+                _mentionState.value = MentionSuggestionsState()
             }
         }
 
@@ -255,7 +425,15 @@ class BskyConversationViewModel
             if (!message.canSend(embed != null)) return
 
             val replyToId = _uiState.value.replyTarget?.id
-            session.send(message.value, replyToId, embed)
+            val knownMentionDids =
+                buildMap {
+                    for (member in _uiState.value.members) {
+                        val handle = normalizeMentionHandle(member.handle)?.lowercase() ?: continue
+                        if (member.did.isNotBlank()) put(handle, member.did)
+                    }
+                    putAll(selectedMentionDids)
+                }
+            session.send(message.value, replyToId, embed, knownMentionDids)
             typingIndicatorManager?.onLocalMessageSent { }
 
             savedStateHandle.remove<String>("draft_$convoId")
@@ -264,6 +442,10 @@ class BskyConversationViewModel
             savedStateHandle.remove<String>(KEY_STAGED_EMBED_URI)
             draftStore.clear(convoId)
             dismissedEmbedUri = null
+            selectedMentionDids.clear()
+            lastComposerText = ""
+            dismissedMentionToken = null
+            clearMentionSuggestions()
             _uiState.update {
                 it.copy(
                     replyTarget = null,
@@ -492,6 +674,7 @@ class BskyConversationViewModel
 
         override fun onCleared() {
             super.onCleared()
+            clearMentionSuggestions()
             typingIndicatorManager?.clearConversation(convoId)
             session.dispose()
         }
