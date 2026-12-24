@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -1240,126 +1239,32 @@ internal fun MentionSuggestionsStrip(
     onSelectMention: (TypeaheadProfile) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp,
-        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .testTag("mention_suggestions_strip"),
-    ) {
-        when {
-            isLoading && suggestions.isEmpty() -> {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Text(
-                        text = "Searching handles...",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            isLandscape -> {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(suggestions.take(6), key = { it.did }) { profile ->
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier =
-                                Modifier
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button) { onSelectMention(profile) },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                AvatarImage(
-                                    avatarUrl = profile.avatarUrl,
-                                    displayName = profile.displayName ?: profile.handle,
-                                    size = 24.dp,
-                                )
-                                Text(
-                                    text = "@${profile.handle}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            else -> {
-                LazyColumn(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 168.dp),
-                ) {
-                    items(suggestions.take(6), key = { it.did }) { profile ->
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .clickable(role = Role.Button) { onSelectMention(profile) }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            AvatarImage(
-                                avatarUrl = profile.avatarUrl,
-                                displayName = profile.displayName ?: profile.handle,
-                                size = 34.dp,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                if (!profile.displayName.isNullOrBlank()) {
-                                    Text(
-                                        text = profile.displayName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(
-                                    text = "@${profile.handle}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
+    val profilesByDid = remember(suggestions) { suggestions.associateBy { it.did } }
+    val mentionSuggestions =
+        remember(suggestions) {
+            suggestions.map {
+                blue.catbird.ui.components.MentionSuggestion(
+                    did = it.did,
+                    handle = it.handle,
+                    displayName = it.displayName,
+                    avatarUrl = it.avatarUrl,
+                    isLocalMember = false,
+                )
             }
         }
-    }
+    blue.catbird.ui.components.MentionSuggestionsStrip(
+        suggestions = mentionSuggestions,
+        isLoading = isLoading,
+        onSelectMention = { selected ->
+            profilesByDid[selected.did]?.let(onSelectMention)
+        },
+        modifier = modifier,
+        showLocalBadge = false,
+        isLandscape = isLandscape,
+        maxHeight = 168.dp,
+        maxItems = 6,
+        testTagPrefix = "mention_suggestions_strip",
+    )
 }
 
 @Composable

@@ -88,26 +88,14 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
-data class MentionToken(
-    val query: String,
-    val startIndex: Int,
-    val endIndex: Int,
-)
+typealias MentionToken = blue.catbird.ui.components.MentionToken
 
 internal fun detectMentionToken(
     text: String,
     cursor: Int,
-): MentionToken? {
-    if (cursor <= 0 || cursor > text.length) return null
-    val lastAt = text.lastIndexOf('@', cursor - 1)
-    if (lastAt == -1) return null
-    if (lastAt > 0 && !text[lastAt - 1].isWhitespace()) return null
-
-    val sub = text.substring(lastAt + 1, cursor)
-    if (sub.contains(' ') || sub.contains('\n')) return null
-
-    return MentionToken(query = sub, startIndex = lastAt, endIndex = cursor)
-}
+): MentionToken? =
+    blue.catbird.ui.components
+        .detectMentionToken(text, cursor)
 
 sealed interface DraftSaveStatus {
     data object Idle : DraftSaveStatus

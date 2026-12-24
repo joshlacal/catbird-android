@@ -2,6 +2,8 @@ package blue.catbird.feature.chat
 
 import android.net.Uri
 import android.os.Parcelable
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -37,6 +39,8 @@ import blue.catbird.mls.mlsSystemMessageDisplayText
 import blue.catbird.mls.mlsSystemMessageKeyFromText
 import blue.catbird.mls.parseMlsPayload
 import blue.catbird.mls.unsupportedAttachmentLabel
+import blue.catbird.ui.components.LocalMentionController
+import blue.catbird.ui.components.MentionSuggestionsState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -175,10 +179,13 @@ class ConversationDetailViewModel
         val uiState: StateFlow<ConversationDetailUiState> = _uiState
 
         val currentUserDid: String get() = sessionManager.getSession()?.did.orEmpty()
+        private val mentionController = LocalMentionController(selfDidProvider = ::currentUserDid)
+        val mentionState: StateFlow<MentionSuggestionsState> = mentionController.state
 
         private val senderNames = mutableMapOf<String, String>()
         private val memberDids = MutableStateFlow<Set<String>>(emptySet())
         private val messageLimit = MutableStateFlow(INITIAL_MESSAGE_LIMIT)
+        private var lastComposerText: String = ""
 
         @Volatile
         private var lastLoadedCount = 0
@@ -308,12 +315,22 @@ class ConversationDetailViewModel
                     }
                 }
             }
+            viewModelScope.launch {
+                var observed = false
+                mlsSdkManager.observeMembers(conversationId).collect { members ->
+                    if (members.isNotEmpty() || observed) {
+                        observed = true
+                        mentionController.updateMlsMembers(members)
+                    }
+                }
+            }
         }
 
         private fun loadConversationInfo() {
             viewModelScope.launch {
+                val activeMembers = mlsSdkManager.getActiveMembersSnapshot(conversationId)
+                if (activeMembers.isNotEmpty()) mentionController.updateMlsMembers(activeMembers)
                 mlsSdkManager.getConversationSnapshot(conversationId)?.let { convo ->
-                    val activeMembers = mlsSdkManager.getActiveMembersSnapshot(conversationId)
                     val header = resolveConversationHeaderInfo(convo, activeMembers, sessionManager.getSession()?.did)
                     memberDids.value = header.otherMemberDids
                     senderNames.putAll(header.groupSenderNames)
@@ -394,6 +411,7 @@ class ConversationDetailViewModel
             currentText?.let(::persistDraft)
             markAsRead()
             typingIndicatorManager?.onLocalMessageSent { }
+            mentionController.clear()
         }
 
         fun getDraft(): String =
@@ -401,9 +419,27 @@ class ConversationDetailViewModel
                 ?: savedStateHandle[KEY_DRAFT_TEXT]
                 ?: draftStore?.get(conversationId).orEmpty()
 
-        fun onComposerTextChanged(text: String) {
-            persistDraft(text)
-            typingIndicatorManager?.onLocalUserTyping(conversationId, text) { }
+        fun onComposerTextChanged(text: String) = onComposerValueChanged(TextFieldValue(text = text, selection = TextRange(text.length)))
+
+        /** Updates draft persistence and strictly-local MLS mention suggestions (zero network calls). */
+        fun onComposerValueChanged(value: TextFieldValue) {
+            recordComposerText(value.text)
+            mentionController.onValueChanged(value)
+        }
+
+        fun onMentionSelected(updatedValue: TextFieldValue) {
+            mentionController.reset()
+            recordComposerText(updatedValue.text)
+        }
+
+        fun dismissMentions() = mentionController.dismiss()
+
+        private fun recordComposerText(text: String) {
+            if (text != lastComposerText) {
+                lastComposerText = text
+                persistDraft(text)
+                typingIndicatorManager?.onLocalUserTyping(conversationId, text) { }
+            }
         }
 
         /**
@@ -518,6 +554,8 @@ class ConversationDetailViewModel
             // immediately clear the composer draft state. If send fails in the coroutine
             // below, the draft and reply target are restored in the catch block.
             clearPersistedDraft()
+            lastComposerText = ""
+            mentionController.reset()
 
             _uiState.update { it.copy(isSending = true, error = null, replyTarget = null, draftRestored = null) }
             viewModelScope.launch {

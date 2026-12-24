@@ -67,7 +67,10 @@ internal suspend fun detectOutgoingDmFacets(
     val facets =
         try {
             withTimeoutOrNull(timeoutMs) { detect(text) }
-                ?: detectLocal(text).filter { it.feature !is FacetFeature.Mention }
+                ?: detectLocal(text).filter {
+                    val feature = it.feature
+                    feature !is FacetFeature.Mention || feature.did.isNotBlank()
+                }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
