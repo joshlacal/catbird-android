@@ -63,6 +63,8 @@ class ChatMentionAutocompleteTest {
                 MentionSuggestion(did = "did:plc:me#device1", handle = "me.bsky.social", displayName = "Me"),
                 MentionSuggestion(did = "did:plc:me#device2", handle = "me.bsky.social", displayName = "Me"),
                 MentionSuggestion(did = "did:plc:blank", handle = "   ", displayName = "Blank Handle"),
+                MentionSuggestion(did = "did:plc:invalid", handle = "handle.invalid", displayName = "Invalid Handle"),
+                MentionSuggestion(did = "did:plc:invalid2", handle = "@HANDLE.INVALID", displayName = "Invalid Upper"),
                 MentionSuggestion(did = "did:plc:raw", handle = "did:plc:raw", displayName = "Raw DID"),
                 MentionSuggestion(did = "did:plc:sub", handle = "real-alice.bsky.social", displayName = "Bob"),
                 MentionSuggestion(did = "did:plc:dsub", handle = "zoe.bsky.social", displayName = "Malice"),
@@ -108,8 +110,12 @@ class ChatMentionAutocompleteTest {
             listOf(
                 MentionSuggestion(did = "did:plc:ALICE", handle = "alice.bsky.social", displayName = "Alice Remote", isLocalMember = false),
                 MentionSuggestion(did = "did:plc:alex", handle = "alex.uno", displayName = "Alex", isLocalMember = false),
+                MentionSuggestion(did = "did:plc:inv", handle = "handle.invalid", displayName = "Invalid", isLocalMember = false),
                 MentionSuggestion(did = "did:plc:empty", handle = "", displayName = "Empty", isLocalMember = false),
             )
+
+        assertNull(normalizeMentionHandle("handle.invalid"))
+        assertNull(normalizeMentionHandle("@Handle.Invalid"))
 
         val merged = mergeMentionSuggestions(local, remote)
         assertEquals(listOf("did:plc:alice", "did:plc:alex"), merged.map { it.did })

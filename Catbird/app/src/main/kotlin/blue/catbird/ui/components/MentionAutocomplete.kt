@@ -98,7 +98,7 @@ fun applyMentionReplacement(
 
 /**
  * Normalize a handle for mention display/insertion, returning null when blank, whitespace-bearing,
- * or an unresolved raw DID.
+ * ATProto's invalid-handle sentinel (`handle.invalid`), or an unresolved raw DID.
  */
 fun normalizeMentionHandle(handle: String?): String? =
     handle
@@ -107,6 +107,7 @@ fun normalizeMentionHandle(handle: String?): String? =
         ?.trim()
         ?.takeIf { cleaned ->
             cleaned.isNotEmpty() &&
+                !cleaned.equals("handle.invalid", ignoreCase = true) &&
                 !cleaned.startsWith("did:", ignoreCase = true) &&
                 cleaned.none { it.isWhitespace() }
         }
