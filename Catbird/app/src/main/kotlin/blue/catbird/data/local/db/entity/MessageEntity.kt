@@ -2,7 +2,7 @@ package blue.catbird.data.local.db.entity
 
 import blue.catbird.mls.MessageRow
 import blue.catbird.mls.MlsSdkManager
-import blue.catbird.mls.mlsSystemMessageKeyFromPayloadJson
+import blue.catbird.mls.mlsStatusLineFromPayloadJson
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -36,7 +36,7 @@ data class MessageEntity(
     val processingState: String = "delivered",
     val gapBefore: Boolean = false,
     val plaintextExpired: Boolean = false,
-    val systemMessageType: String? = null,
+    val statusLine: String? = null,
     val actorDid: String? = null,
     val targetDid: String? = null,
     val readByCount: Int = 0,
@@ -95,7 +95,7 @@ data class MessageEntity(
                 sequenceNumber = row.seq,
                 isDelivered = true,
                 isSent = row.isOwn || MlsSdkManager.canonicalDidEquals(row.senderDid, currentUserDid),
-                systemMessageType = mlsSystemMessageKeyFromPayloadJson(row.plaintextJson),
+                statusLine = mlsStatusLineFromPayloadJson(row.plaintextJson),
             )
         }
     }
