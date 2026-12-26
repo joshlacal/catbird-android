@@ -99,14 +99,18 @@ internal data class InlineBluemoji(
     val claim: BluemojiClaim,
 )
 
+private fun ModerationUi?.concealsInlineMedia(): Boolean {
+    val restricted = this?.run { blur || alert || noOverride } == true
+    return restricted || this?.filter == true
+}
+
 /** Trust neither offsets nor display strings. Keep tappable spans intact even for overlapping facets. */
 internal fun inlineBluemoji(
     text: String,
     facets: List<RichTextFacet>,
     mediaUi: ModerationUi? = null,
 ): List<InlineBluemoji> {
-    val covered = mediaUi?.run { blur || alert || noOverride } == true
-    if (covered || mediaUi?.filter == true || facets.none { it.feature is FacetFeature.Bluemoji }) return emptyList()
+    if (mediaUi.concealsInlineMedia() || facets.none { it.feature is FacetFeature.Bluemoji }) return emptyList()
     val links = RichTextSpans.build(text, facets)
     val matches = mutableListOf<InlineBluemoji>()
 
