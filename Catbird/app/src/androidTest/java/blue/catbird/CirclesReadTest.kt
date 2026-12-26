@@ -1,6 +1,8 @@
 package blue.catbird
 
 import android.graphics.Bitmap
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,6 +34,14 @@ class CirclesReadTest {
             CatbirdTheme {
                 CirclesContent(
                     CirclesState(loading = false, availability = CircleAvailability.AccessRequired),
+                    snackbarHostState = remember { SnackbarHostState() },
+                    onOpenEncryptedSetup = null,
+                    onEnableCircles = {},
+                    onSearchCandidates = { _, _ -> },
+                    onCreateCircle = { _, _, _ -> },
+                    onManageMembers = { _, _ -> },
+                    onPublishPost = { _, _, _ -> },
+                    onModerate = { _, _, _ -> },
                     onBack = {},
                     onOpenCircle = {},
                     onOpenThread = null,
@@ -98,6 +108,14 @@ class CirclesReadTest {
             CatbirdTheme {
                 CirclesContent(
                     state,
+                    snackbarHostState = remember { SnackbarHostState() },
+                    onOpenEncryptedSetup = null,
+                    onEnableCircles = {},
+                    onSearchCandidates = { _, _ -> },
+                    onCreateCircle = { _, _, _ -> },
+                    onManageMembers = { _, _ -> },
+                    onPublishPost = { _, _, _ -> },
+                    onModerate = { _, _, _ -> },
                     onBack = {},
                     onOpenCircle = null,
                     onOpenThread = null,
@@ -126,6 +144,14 @@ class CirclesReadTest {
                         loading = false,
                         nextCursor = "next",
                     ),
+                    snackbarHostState = remember { SnackbarHostState() },
+                    onOpenEncryptedSetup = null,
+                    onEnableCircles = {},
+                    onSearchCandidates = { _, _ -> },
+                    onCreateCircle = { _, _, _ -> },
+                    onManageMembers = { _, _ -> },
+                    onPublishPost = { _, _, _ -> },
+                    onModerate = { _, _, _ -> },
                     onBack = {},
                     onOpenCircle = { opened = it },
                     onOpenThread = null,
@@ -154,6 +180,14 @@ class CirclesReadTest {
                         availability = CircleAvailability.Available,
                         loading = false,
                     ),
+                    snackbarHostState = remember { SnackbarHostState() },
+                    onOpenEncryptedSetup = null,
+                    onEnableCircles = {},
+                    onSearchCandidates = { _, _ -> },
+                    onCreateCircle = { _, _, _ -> },
+                    onManageMembers = { _, _ -> },
+                    onPublishPost = { _, _, _ -> },
+                    onModerate = { _, _, _ -> },
                     onBack = {},
                     onOpenCircle = null,
                     onOpenThread = {},
