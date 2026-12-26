@@ -83,18 +83,8 @@ class ExpressiveFeedTest {
 
     @Test
     fun populatedFeedExposesPostComposeDrawerAndAccountActions() {
-        val posts =
-            listOf(
-                post("lena", "Lena Park", "Sketching the seed heads that stayed standing through the first frost."),
-                post("river", "River Journal", "A kingfisher spent the morning fishing from the same low branch."),
-                post("mika", "Mika Silva", "The tiny bookshop on the corner has a whole shelf for local field guides."),
-                post("jo", "Jo Blake", "Back from the marsh trail just before the rain arrived."),
-            )
-        val rows =
-            posts.map { post ->
-                val slice = FeedSlice(post.uri, listOf(post), post.uri, isIncompleteThread = false)
-                FeedRow.Slice(slice, 0, showReplyTo = false, key = post.uri)
-            }
+        val posts = populatedPosts()
+        val rows = feedRows(posts)
         val feeds = sources("Following", "Discover", "Field notes")
         val actions = mutableListOf<String>()
         lateinit var inputMode: InputModeManager
@@ -191,6 +181,20 @@ class ExpressiveFeedTest {
         ui.setContent { CatbirdTheme(dynamicColor = false) { FeedCardSkeleton(count = 3) } }
         captureExpressiveScreen("feed-skeleton", ui.onRoot())
     }
+
+    private fun populatedPosts() =
+        listOf(
+            post("lena", "Lena Park", "Sketching the seed heads that stayed standing through the first frost."),
+            post("river", "River Journal", "A kingfisher spent the morning fishing from the same low branch."),
+            post("mika", "Mika Silva", "The tiny bookshop on the corner has a whole shelf for local field guides."),
+            post("jo", "Jo Blake", "Back from the marsh trail just before the rain arrived."),
+        )
+
+    private fun feedRows(posts: List<FeedPost>) =
+        posts.map { post ->
+            val slice = FeedSlice(post.uri, listOf(post), post.uri, isIncompleteThread = false)
+            FeedRow.Slice(slice, 0, showReplyTo = false, key = post.uri)
+        }
 
     private fun verifyFeedLayout(
         lastIndex: Int,
