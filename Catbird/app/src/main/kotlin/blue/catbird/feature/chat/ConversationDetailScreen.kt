@@ -536,7 +536,7 @@ fun ConversationDetailScreen(
                                     ChatBluemojiSheet(
                                         ownerDid = owner,
                                         search = catalog::search,
-                                        imageData = { catalog.imageData(it) },
+                                        imageData = catalog::imageData,
                                         onReview = viewModel::reviewPhoto,
                                         onDismiss = dismiss,
                                     )

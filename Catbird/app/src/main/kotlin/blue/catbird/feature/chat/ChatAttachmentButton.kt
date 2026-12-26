@@ -88,7 +88,7 @@ internal fun ChatAttachmentButton(
 internal fun ChatBluemojiSheet(
     ownerDid: String,
     search: suspend (String, String?, String?) -> BluemojiPage,
-    imageData: suspend (BluemojiItem) -> ByteArray,
+    imageData: suspend (BluemojiItem, Boolean) -> ByteArray,
     onReview: (ChatPhotoSelection.Bluemoji) -> Unit,
     onDismiss: () -> Unit,
     imageModel: (BluemojiItem) -> Any = { it.imageUrl },
@@ -99,7 +99,10 @@ internal fun ChatBluemojiSheet(
         val selected = item ?: return@LaunchedEffect
         val prepared =
             try {
-                withContext(Dispatchers.IO) { prepareChatBluemoji(ownerDid, selected, imageData(selected)) }
+                withContext(Dispatchers.IO) {
+                    val bytes = imageData(selected, selected.stickerUrl != null)
+                    prepareChatBluemoji(ownerDid, selected, bytes)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

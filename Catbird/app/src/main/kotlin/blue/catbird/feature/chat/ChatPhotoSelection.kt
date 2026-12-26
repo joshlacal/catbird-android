@@ -31,10 +31,11 @@ internal fun prepareChatBluemoji(
     item: BluemojiItem,
     bytes: ByteArray,
 ): ChatPhotoSelection.Bluemoji {
-    require(ownerDid.isNotBlank() && bytes.size in 1..262_144)
+    val limit = if (item.stickerUrl != null) 512_000 else 262_144
+    require(ownerDid.isNotBlank() && bytes.size in 1..limit)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    require(bounds.outWidth in 1..512 && bounds.outHeight in 1..512)
+    require(bounds.outWidth in 1..1024 && bounds.outHeight in 1..1024)
     val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
     try {
         val output = ByteArrayOutputStream()

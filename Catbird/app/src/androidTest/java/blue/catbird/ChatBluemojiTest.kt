@@ -55,6 +55,7 @@ class ChatBluemojiTest {
             did = did,
             name = ":wave:",
             alt = "Waving hand",
+            stickerFormats = mapOf("png_512" to "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"),
             inlineFormats = mapOf("png_128" to "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"),
         )
     private val sent = mutableListOf<Pair<String, String>>()
@@ -94,7 +95,10 @@ class ChatBluemojiTest {
                                     ChatBluemojiSheet(
                                         ownerDid = did,
                                         search = { _, _, _ -> BluemojiPage(listOf(item)) },
-                                        imageData = { load() },
+                                        imageData = { _, sticker ->
+                                            assertTrue(sticker)
+                                            load()
+                                        },
                                         onReview = { selection = it },
                                         onDismiss = dismiss,
                                         imageModel = { thumbnail },
@@ -188,7 +192,11 @@ class ChatBluemojiTest {
         val decoded = android.graphics.BitmapFactory.decodeByteArray(photo.png, 0, photo.png.size)
         assertEquals(0, decoded.getPixel(0, 0))
         decoded.recycle()
-        assertTrue(runCatching { prepareChatBluemoji(did, item, image(513)) }.isFailure)
-        assertTrue(runCatching { prepareChatBluemoji(did, item, ByteArray(262_145)) }.isFailure)
+        assertEquals(1024, prepareChatBluemoji(did, item, image(1024)).width)
+        assertTrue(runCatching { prepareChatBluemoji(did, item, image(1025)) }.isFailure)
+        val inline = item.copy(stickerFormats = emptyMap())
+        val oversizedInline = image().copyOf(262_145)
+        assertTrue(runCatching { prepareChatBluemoji(did, inline, oversizedInline) }.isFailure)
+        assertTrue(runCatching { prepareChatBluemoji(did, item, image().copyOf(512_001)) }.isFailure)
     }
 }
