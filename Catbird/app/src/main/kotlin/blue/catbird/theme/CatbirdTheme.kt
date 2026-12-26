@@ -58,6 +58,8 @@ data class AccessibilityPreferences(
     val hapticsDisabled: Boolean = false,
     val reduceMotion: Boolean = false,
     val interfaceSoundsEnabled: Boolean = true,
+    val systemReduceMotion: Boolean = false,
+    val systemContrast: Float = 0f,
 )
 
 /**
@@ -493,13 +495,12 @@ fun CatbirdTheme(
             )
         }
 
-    val systemReduceMotion = rememberSystemReduceMotion(context)
     val resolvedAccessibility =
-        accessibilityPreferences ?: AccessibilityPreferences(
-            largeAltBadgeEnabled = observedUiPrefs.largeAltBadgeEnabled,
-            hapticsDisabled = observedUiPrefs.hapticsDisabled,
-            reduceMotion = systemReduceMotion,
-            interfaceSoundsEnabled = observedUiPrefs.interfaceSoundsEnabled,
+        observedUiPrefs.resolveAccessibility(
+            systemReduceMotion = rememberSystemReduceMotion(context),
+            systemContrast = if (Build.VERSION.SDK_INT >= 34) rememberSystemContrast(context) else 0f,
+            inherited = accessibilityPreferences,
+            reduceMotionOverride = LocalReduceMotionOverride.current,
         )
 
     val isTrueBlack = darkTheme && darkThemeMode == DarkThemeMode.TrueBlack
@@ -534,26 +535,26 @@ fun CatbirdTheme(
             else -> CatbirdLightScheme.withAccent(accentColor, darkTheme = false)
         }
 
-    val systemContrast = if (Build.VERSION.SDK_INT >= 34) rememberSystemContrast(context) else 0f
-    val colorScheme = remember(baseColorScheme, systemContrast) { baseColorScheme.withSystemContrast(systemContrast) }
+    val contrast = observedUiPrefs.effectiveContrast(resolvedAccessibility.systemContrast)
+    val colorScheme = remember(baseColorScheme, contrast) { baseColorScheme.withSystemContrast(contrast) }
 
     val effectiveEditorial = useEditorialTypography || (uiPreferences?.fontFamily == AppFontFamily.THEME)
     val typography = if (effectiveEditorial) CatbirdEditorialTypography else SystemTypography
 
     val linkColor =
-        remember(colorScheme, accentColor, dynamicColor, darkTheme, systemContrast) {
+        remember(colorScheme, accentColor, dynamicColor, darkTheme, contrast) {
             val accent =
                 when {
                     dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> colorScheme.primary
                     darkTheme -> accentColor.textDark
                     else -> accentColor.text
                 }
-            readableAccent(accent, colorScheme.surface, colorScheme.onSurface, 4.5 + 2.5 * systemContrast.coerceAtLeast(0f))
+            readableAccent(accent, colorScheme.surface, colorScheme.onSurface, 4.5 + 2.5 * contrast.coerceAtLeast(0f))
         }
 
     val borders =
-        remember(darkTheme, darkThemeMode, colorScheme, systemContrast) {
-            if (systemContrast > 0f) {
+        remember(darkTheme, darkThemeMode, colorScheme, contrast) {
+            if (contrast > 0f) {
                 CatbirdBorders(colorScheme.outlineVariant, colorScheme.outline)
             } else {
                 catbirdBordersFor(darkTheme = darkTheme, darkThemeMode = darkThemeMode)
@@ -582,7 +583,6 @@ fun CatbirdTheme(
     val inheritedBirdSprites = LocalBirdSpriteDrawables.current
     val effectiveBirdSprites =
         if (inheritedBirdSprites.hasAnySprite()) inheritedBirdSprites else bundledBirdSprites
-    val effectiveReduceMotion = LocalReduceMotionOverride.current ?: resolvedAccessibility.reduceMotion
     val catbirdFeedback = rememberCatbirdFeedback()
 
     CompositionLocalProvider(
@@ -593,10 +593,10 @@ fun CatbirdTheme(
         LocalCatbirdMaterials provides materials,
         LocalCatbirdSemanticColors provides semanticColors,
         LocalUiPreferences provides observedUiPrefs,
-        LocalAccessibilityPreferences provides resolvedAccessibility.copy(reduceMotion = effectiveReduceMotion),
+        LocalAccessibilityPreferences provides resolvedAccessibility,
         LocalHapticFeedback provides effectiveHaptic,
         LocalBirdSpriteDrawables provides effectiveBirdSprites,
-        LocalReduceMotionOverride provides effectiveReduceMotion,
+        LocalReduceMotionOverride provides resolvedAccessibility.reduceMotion,
         LocalCatbirdFeedback provides catbirdFeedback,
     ) {
         MaterialExpressiveTheme(
