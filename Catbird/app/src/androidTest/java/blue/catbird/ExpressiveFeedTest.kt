@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.data.feed.FeedPageState
 import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.domain.feed.FeedDescriptor
@@ -245,7 +246,8 @@ class ExpressiveFeedTest {
         val compose = action.boundsInRoot
         val spokenText = action.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
         val descriptions = action.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-        assertEquals(listOf("New post"), spokenText + descriptions)
+        val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.home_new_post)
+        assertEquals(listOf(label), spokenText + descriptions)
         val account = ui.onNodeWithContentDescription("Open account menu").fetchSemanticsNode().boundsInRoot
         val menu = ui.onNodeWithContentDescription("Open feeds").fetchSemanticsNode().boundsInRoot
         val title = ui.onNodeWithTag("feed_title").fetchSemanticsNode().boundsInRoot
