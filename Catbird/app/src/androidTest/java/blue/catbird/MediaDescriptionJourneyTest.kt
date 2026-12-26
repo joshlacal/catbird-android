@@ -50,7 +50,10 @@ class MediaDescriptionJourneyTest {
             entry = clipEntry
         }
 
-        fun text(): String? = entry?.clipData?.getItemAt(0)?.text?.toString()
+        fun text(): String? {
+            val data = entry?.clipData ?: return null
+            return data.getItemAt(0).text?.toString()
+        }
     }
 
     @Test
@@ -126,7 +129,8 @@ class MediaDescriptionJourneyTest {
     private fun closeReader(copied: Boolean = false) {
         val copy = compose.onNodeWithText(if (copied) "Copied" else "Copy")
         copy.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-        compose.onNodeWithText("Close").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
+        val close = compose.onNodeWithText("Close")
+        close.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
     }
 }
