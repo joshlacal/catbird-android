@@ -159,7 +159,7 @@ class DraftRepository
         ): Result<String> =
             withContext(Dispatchers.IO) {
                 runCatching {
-                    if (state.posts.any { it.text.length > 1000 }) {
+                    if (state.posts.any { DraftMapper.serverText(it).length > 1000 }) {
                         throw DraftTextTooLongException()
                     }
 

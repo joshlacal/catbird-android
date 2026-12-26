@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +28,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
 import blue.catbird.feature.composer.BluemojiDraftSticker
+import blue.catbird.feature.composer.BluemojiDraftWarning
 import blue.catbird.feature.composer.BluemojiPickerContent
 import blue.catbird.feature.composer.BluemojiUploadForm
 import blue.catbird.feature.composer.ComposerFooter
@@ -231,6 +233,27 @@ class BluemojiPickerTest {
             add.assertIsNotEnabled()
         }
         ui.runOnIdle { assertEquals(2, opens) }
+    }
+
+    @Test
+    fun keepEditingCancelsLossOfBluemojiSelections() {
+        val showing = mutableStateOf(true)
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                if (showing.value) {
+                    BluemojiDraftWarning(
+                        "Close draft",
+                        onConfirm = { error("Unexpected close") },
+                        onDismiss = { showing.value = false },
+                    )
+                }
+            }
+        }
+        ui.onNodeWithText("Bluemoji names as plain text", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Close draft").assertIsDisplayed()
+        captureExpressiveScreen("bluemoji-draft-warning", ui.onNode(isDialog()))
+        ui.onNodeWithText("Keep editing").performClick()
+        ui.onNodeWithText("Close draft").assertDoesNotExist()
     }
 
     @Test

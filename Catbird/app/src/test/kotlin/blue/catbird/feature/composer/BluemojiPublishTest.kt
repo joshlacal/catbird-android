@@ -29,6 +29,17 @@ class BluemojiPublishTest {
     private val postingService = mockk<PostingService>()
     private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
 
+    private val did = "did:plc:w5pfavrjij2ax3ur34tvbkg2"
+    private val item =
+        BluemojiItem(
+            uri = "at://$did/blue.moji.collection.item/wave",
+            cid = "bafyreigcbejsa3332dexqnqg5t5nx5d46g57u2nndfotuiwjsq3hvsmkfa",
+            did = did,
+            name = ":wave:",
+            alt = "Waving hand",
+            inlineFormats = mapOf("png_128" to "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"),
+        )
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -65,16 +76,6 @@ class BluemojiPublishTest {
     @Test
     fun `Bluemoji is staged at selection and forwarded only on publish`() =
         runTest {
-            val did = "did:plc:w5pfavrjij2ax3ur34tvbkg2"
-            val item =
-                BluemojiItem(
-                    uri = "at://$did/blue.moji.collection.item/wave",
-                    cid = "bafyreigcbejsa3332dexqnqg5t5nx5d46g57u2nndfotuiwjsq3hvsmkfa",
-                    did = did,
-                    name = ":wave:",
-                    alt = "Waving hand",
-                    inlineFormats = mapOf("png_128" to "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"),
-                )
             val request = slot<ThreadPublishRequest>()
             coEvery { postingService.publishThread(capture(request)) } returns
                 Result.success(listOf("at://did:plc:me/app.bsky.feed.post/new1"))
@@ -100,6 +101,28 @@ class BluemojiPublishTest {
             assertEquals(item, placement.item)
             assertEquals("🦢 ".length, placement.start)
             assertEquals("🦢 :wave:".length, placement.end)
+        }
+
+    @Test
+    fun recreatedComposerRetainsCaptionPlacementsAndSticker() =
+        runTest {
+            val saved = SavedStateHandle()
+            val original = createViewModel(saved)
+            advanceUntilIdle()
+            val caption = "Hi 🦢"
+            original.onTextChanged(original.uiState.value.activePost.id, caption, caption.length)
+            original.selectBluemoji(item, sticker = false)
+            val sticker = item.copy(stickerFormats = mapOf("png_512" to item.inlineFormats.getValue("png_128")))
+            original.selectBluemoji(sticker, sticker = true)
+            val encoded = checkNotNull(saved.get<String>("composerState"))
+            val restored = createViewModel(SavedStateHandle(mapOf("composerState" to encoded)))
+            advanceUntilIdle()
+            val post = restored.uiState.value.activePost
+            assertEquals("Hi 🦢 :wave:", post.text.trim())
+            assertEquals(sticker, post.bluemojiSticker)
+            val placement = post.bluemojiPlacements.single()
+            assertEquals(item, placement.item)
+            assertEquals(item.name, post.text.substring(placement.start, placement.end))
         }
 
     @Test

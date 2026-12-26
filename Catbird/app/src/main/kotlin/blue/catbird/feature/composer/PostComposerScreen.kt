@@ -255,18 +255,29 @@ fun PostComposerScreen(
         }
     }
 
+    val hasContent = uiState.threadState.posts.any { !it.isEmpty }
+    val hasBluemoji = uiState.threadState.posts.any { it.hasBluemoji }
+    val requiresConfirmation = hasContent && (uiState.threadState.isDirty || hasBluemoji)
+    var pendingDraftAction by remember { mutableStateOf<BluemojiDraftAction?>(null) }
+
+    fun confirmDraftAction(
+        label: String,
+        action: () -> Unit,
+    ) {
+        if (hasBluemoji) {
+            pendingDraftAction = BluemojiDraftAction(label, action)
+        } else {
+            action()
+        }
+    }
+
     fun handleBackPress() {
-        val hasContent = uiState.threadState.posts.any { !it.isEmpty }
-        if (hasContent && uiState.threadState.isDirty) {
+        if (requiresConfirmation) {
             showCancelPrompt = true
         } else {
             onClose()
         }
     }
-
-    val hasContent = uiState.threadState.posts.any { !it.isEmpty }
-    val isDirty = uiState.threadState.isDirty
-    val requiresConfirmation = hasContent && isDirty
 
     val predictiveProgress = remember { Animatable(0f) }
 
@@ -329,7 +340,7 @@ fun PostComposerScreen(
                 canPost = uiState.canPost,
                 isPosting = uiState.isPosting,
                 draftSaveStatus = uiState.draftSaveStatus,
-                onRetrySaveDraft = viewModel::retrySaveDraft,
+                onRetrySaveDraft = { confirmDraftAction("Retry save", viewModel::retrySaveDraft) },
                 onClose = ::handleBackPress,
                 onDrafts = if (uiState.isReplying) null else viewModel::openDrafts,
                 onPost = viewModel::publish,
@@ -398,7 +409,7 @@ fun PostComposerScreen(
                             }
                             if (!uiState.isReplying && uiState.threadState.posts.any { !it.isEmpty }) {
                                 OutlinedButton(
-                                    onClick = viewModel::saveDraftFromError,
+                                    onClick = { confirmDraftAction("Save draft", viewModel::saveDraftFromError) },
                                     enabled = !uiState.isSavingDraft && !uiState.isPosting,
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -710,12 +721,37 @@ fun PostComposerScreen(
         )
     }
 
-    // Cancel prompt
-    if (showCancelPrompt) {
+    pendingDraftAction?.let { action ->
+        BluemojiDraftWarning(
+            label = action.label,
+            onConfirm = {
+                pendingDraftAction = null
+                action.proceed()
+            },
+            onDismiss = { pendingDraftAction = null },
+        )
+    }
+
+    // Autosave can mark a draft clean while its Bluemoji selections still exist only here.
+    if (showCancelPrompt && hasBluemoji && !uiState.threadState.isDirty) {
+        BluemojiDraftWarning(
+            label = "Close draft",
+            onConfirm = onClose,
+            onDismiss = { showCancelPrompt = false },
+        )
+    } else if (showCancelPrompt) {
         AlertDialog(
             onDismissRequest = { if (!uiState.isSavingDraft) showCancelPrompt = false },
             title = { Text(if (uiState.threadState.draftId != null) "Save changes?" else "Save draft?") },
-            text = { Text("You can save this post as a draft to continue later, or discard your changes.") },
+            text = {
+                Text(
+                    if (hasBluemoji) {
+                        BLUEMOJI_DRAFT_NOTICE
+                    } else {
+                        "You can save this post as a draft to continue later, or discard your changes."
+                    },
+                )
+            },
             confirmButton = {
                 TextButton(
                     enabled = !uiState.isSavingDraft,
@@ -745,7 +781,10 @@ fun PostComposerScreen(
         DraftsSheet(
             state = uiState.draftsPanelState,
             onRetry = viewModel::loadDrafts,
-            onDraftSelected = viewModel::selectDraft,
+            onDraftSelected = { draft ->
+                viewModel.closeDrafts()
+                confirmDraftAction("Switch drafts") { viewModel.selectDraft(draft) }
+            },
             onDeleteDraft = viewModel::deleteDraft,
             onDismiss = viewModel::closeDrafts,
         )
@@ -1074,7 +1113,7 @@ private fun ComposerPostCard(
             }
         }
 
-        if (post.bluemojiPlacements.isNotEmpty() || post.bluemojiSticker != null) {
+        if (post.hasBluemoji) {
             BluemojiDraftPreview(post, onRemoveSticker)
         }
 

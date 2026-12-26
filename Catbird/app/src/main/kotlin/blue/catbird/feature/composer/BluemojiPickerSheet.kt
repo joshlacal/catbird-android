@@ -332,7 +332,7 @@ internal fun BluemojiDraftPreview(
             BluemojiDraftSticker(sticker, onRemoveSticker, viewModel.catalog::imageData)
         }
         Text(
-            "Saved drafts keep text only for Bluemoji. Reinsert them after reopening a draft.",
+            BLUEMOJI_DRAFT_NOTICE,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

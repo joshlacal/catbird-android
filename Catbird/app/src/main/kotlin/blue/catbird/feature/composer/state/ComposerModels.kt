@@ -136,6 +136,9 @@ data class ComposerPostDraft(
     val hasMedia: Boolean
         get() = images.isNotEmpty() || video != null || gif != null || bluemojiSticker != null
 
+    val hasBluemoji: Boolean
+        get() = bluemojiSticker != null || bluemojiPlacements.isNotEmpty()
+
     val canAddSticker: Boolean
         get() = !hasMediaOrLink && quoteUri == null && quotePreview == null
 

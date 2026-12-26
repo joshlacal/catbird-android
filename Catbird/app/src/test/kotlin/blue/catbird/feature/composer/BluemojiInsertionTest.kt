@@ -127,10 +127,12 @@ class BluemojiInsertionTest {
     fun serverDraftRoundTripKeepsReadableFallbacksWithoutInventingSelections() {
         val inline = ComposerPostDraft(text = "Hi").insertBluemoji(wave, 2, 2).draft
         val sticker = ComposerPostDraft(bluemojiSticker = wave)
-        val state = ComposerThreadState(posts = listOf(inline, sticker))
+        val captioned = sticker.copy(text = "Hello there")
+        val named = sticker.copy(text = "Hello :wave:")
+        val state = ComposerThreadState(posts = listOf(inline, sticker, captioned, named))
         val (draft, _) = DraftMapper.toServerDraft(state, "dev-1", "Pixel 9")
         val restored = DraftMapper.fromServerDraft(draft, emptyMap())
-        assertEquals(listOf("Hi :wave:", ":wave:"), restored.posts.map { it.text.trim() })
+        assertEquals(listOf("Hi :wave:", ":wave:", "Hello there :wave:", "Hello :wave:"), restored.posts.map { it.text.trim() })
         assertTrue(restored.posts.all { it.bluemojiPlacements.isEmpty() && it.bluemojiSticker == null })
     }
 }
