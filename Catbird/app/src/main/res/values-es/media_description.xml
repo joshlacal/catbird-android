@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_description_view">Ver la descripción de la imagen</string>
+    <string name="media_description_read">Leer descripción</string>
+    <string name="media_description_title">Texto alternativo</string>
+    <string name="media_description_close">Cerrar</string>
+    <string name="media_description_copy">Copiar</string>
+    <string name="media_description_missing">Esta imagen no tiene descripción.</string>
+    <string name="media_description_fallback">Imagen %1$d de %2$d. Sin descripción.</string>
+    <string name="media_description_copied">Copiado</string>
+</resources>

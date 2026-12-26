@@ -8,17 +8,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -58,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +68,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -80,9 +80,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
-import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
+import blue.catbird.ui.components.MediaDescriptionButton
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
@@ -120,17 +121,19 @@ fun LightboxHost(
 
     if (currentRequest != null) {
         val request = currentRequest!!
-        LightboxOverlay(
-            request = request,
-            onClose = { controller.close() },
-            onSave = { uri -> viewModel.saveImage(uri) },
-            onShare = { uri -> viewModel.shareImage(uri) },
-            onShowPermissionError = {
-                viewModel.showMessage("Images cannot be saved unless permission is granted.")
-            },
-            snackbarMessage = snackbarMessage,
-            onConsumeSnackbar = { viewModel.consumeSnackbar() },
-        )
+        key(request) {
+            LightboxOverlay(
+                request = request,
+                onClose = { controller.close() },
+                onSave = { uri -> viewModel.saveImage(uri) },
+                onShare = { uri -> viewModel.shareImage(uri) },
+                onShowPermissionError = {
+                    viewModel.showMessage("Images cannot be saved unless permission is granted.")
+                },
+                snackbarMessage = snackbarMessage,
+                onConsumeSnackbar = { viewModel.consumeSnackbar() },
+            )
+        }
     }
 }
 
@@ -148,6 +151,9 @@ fun LightboxOverlay(
     val activity = context as? Activity
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
+    val showControls = if (reduceMotion) EnterTransition.None else fadeIn()
+    val hideControls = if (reduceMotion) ExitTransition.None else fadeOut()
 
     val pagerState =
         rememberPagerState(
@@ -155,11 +161,22 @@ fun LightboxOverlay(
         ) { request.images.size }
 
     var chromeVisible by remember { mutableStateOf(true) }
-    var expandedAlt by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
 
     val offsetYAnim = remember { Animatable(0f) }
     var currentDragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    fun restoreImagePosition() {
+        isDragging = false
+        scope.launch {
+            if (!reduceMotion) {
+                offsetYAnim.snapTo(currentDragOffsetY)
+                offsetYAnim.animateTo(0f)
+            } else {
+                offsetYAnim.snapTo(0f)
+            }
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -247,7 +264,7 @@ fun LightboxOverlay(
                             ) {
                                 ZoomableAsyncImage(
                                     model = image.fullsizeUri,
-                                    contentDescription = image.alt ?: "Image viewer",
+                                    contentDescription = image.descriptionForPage(pageIndex, request.images.size),
                                     state = zoomableState,
                                     onClick = { chromeVisible = !chromeVisible },
                                     modifier = Modifier.fillMaxSize(),
@@ -257,8 +274,8 @@ fun LightboxOverlay(
 
                         AnimatedVisibility(
                             visible = chromeVisible,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
+                            enter = showControls,
+                            exit = hideControls,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -308,27 +325,26 @@ fun LightboxOverlay(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            if (!currentImage?.alt.isNullOrBlank()) {
-                                Text(
-                                    text = "ALT TEXT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(bottom = 6.dp),
-                                )
-                                SelectionContainer {
-                                    Text(
-                                        text = currentImage!!.alt!!,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .verticalScroll(rememberScrollState()),
-                                    )
+                            val description = currentImage?.alt
+                            if (!description.isNullOrBlank()) {
+                                key(pagerState.currentPage, description) {
+                                    MediaDescriptionButton(description)
+                                    Spacer(Modifier.height(8.dp))
+                                    SelectionContainer {
+                                        Text(
+                                            text = description,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .verticalScroll(rememberScrollState()),
+                                        )
+                                    }
                                 }
                             } else {
                                 Text(
-                                    text = "No description provided for this image.",
+                                    text = stringResource(R.string.media_description_missing),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -359,7 +375,7 @@ fun LightboxOverlay(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .pointerInput(zoomFraction) {
+                            .pointerInput(zoomFraction, reduceMotion) {
                                 if (zoomFraction == 0f) {
                                     detectVerticalDragGestures(
                                         onDragStart = {
@@ -367,23 +383,14 @@ fun LightboxOverlay(
                                             currentDragOffsetY = 0f
                                         },
                                         onDragEnd = {
-                                            isDragging = false
                                             if (abs(currentDragOffsetY) > dismissDistancePx) {
+                                                isDragging = false
                                                 onClose()
                                             } else {
-                                                scope.launch {
-                                                    offsetYAnim.snapTo(currentDragOffsetY)
-                                                    offsetYAnim.animateTo(0f)
-                                                }
+                                                restoreImagePosition()
                                             }
                                         },
-                                        onDragCancel = {
-                                            isDragging = false
-                                            scope.launch {
-                                                offsetYAnim.snapTo(currentDragOffsetY)
-                                                offsetYAnim.animateTo(0f)
-                                            }
-                                        },
+                                        onDragCancel = ::restoreImagePosition,
                                         onVerticalDrag = { change, dragAmount ->
                                             change.consume()
                                             currentDragOffsetY += dragAmount
@@ -395,7 +402,7 @@ fun LightboxOverlay(
                 ) {
                     ZoomableAsyncImage(
                         model = image.fullsizeUri,
-                        contentDescription = image.alt ?: "Image viewer",
+                        contentDescription = image.descriptionForPage(pageIndex, request.images.size),
                         state = zoomableState,
                         onClick = {
                             chromeVisible = !chromeVisible
@@ -408,8 +415,8 @@ fun LightboxOverlay(
             // Header Chrome
             AnimatedVisibility(
                 visible = chromeVisible && !isDragging,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = showControls,
+                exit = hideControls,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -429,89 +436,40 @@ fun LightboxOverlay(
                     },
                 )
             }
+        }
 
-            // Footer Alt text
-            val currentImage = request.images.getOrNull(pagerState.currentPage)
-            if (currentImage != null && !currentImage.alt.isNullOrBlank()) {
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .displayCutoutPadding(),
+        ) {
+            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.CenterHorizontally))
+            val description = request.images.getOrNull(pagerState.currentPage)?.alt
+            if (!posture.isTabletop && !description.isNullOrBlank()) {
                 AnimatedVisibility(
                     visible = chromeVisible && !isDragging,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .displayCutoutPadding()
-                            .padding(16.dp),
+                    enter = showControls,
+                    exit = hideControls,
+                    modifier = Modifier.padding(16.dp),
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.BottomCenter,
-                    ) {
-                        BoxWithConstraints(
-                            modifier =
-                                Modifier
-                                    .widthIn(max = AdaptiveDimensions.MaxDialogWidth)
-                                    .fillMaxWidth(),
-                        ) {
-                            val maxOverlayHeight = maxHeight / 2
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.Black.copy(alpha = 0.7f),
-                                contentColor = Color.White,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .animateContentSize()
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                        ) {
-                                            expandedAlt = !expandedAlt
-                                        },
-                            ) {
-                                Column(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(max = maxOverlayHeight)
-                                            .verticalScroll(rememberScrollState())
-                                            .padding(12.dp),
-                                ) {
-                                    Text(
-                                        text = "ALT",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.7f),
-                                        modifier = Modifier.padding(bottom = 4.dp),
-                                    )
-                                    SelectionContainer {
-                                        Text(
-                                            text = currentImage.alt,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = Color.White,
-                                            maxLines = if (expandedAlt) Int.MAX_VALUE else 3,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    // Adjacent pages may even contain the same image or description.
+                    key(pagerState.currentPage, description) {
+                        MediaDescriptionButton(description)
                     }
                 }
             }
         }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
-                    .padding(bottom = 80.dp),
-        )
     }
 }
+
+@Composable
+private fun LightboxImage.descriptionForPage(
+    index: Int,
+    count: Int,
+): String = alt?.takeIf { it.isNotBlank() } ?: stringResource(R.string.media_description_fallback, index + 1, count)
 
 @Composable
 private fun LightboxHeader(
@@ -566,13 +524,16 @@ private fun LightboxHeader(
                 onDismissRequest = { menuExpanded = false },
             ) {
                 DropdownMenuItem(
+                    modifier = Modifier.heightIn(min = 48.dp),
                     text = { Text("Share image") },
                     onClick = {
                         menuExpanded = false
                         onShare()
                     },
                 )
+                Spacer(Modifier.height(8.dp))
                 DropdownMenuItem(
+                    modifier = Modifier.heightIn(min = 48.dp),
                     text = { Text("Save image") },
                     onClick = {
                         menuExpanded = false
@@ -593,7 +554,7 @@ private fun PagerDots(
     val position = stringResource(R.string.gallery_image_position, currentPage + 1, pageCount)
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = CircleShape,
         color = scheme.inverseSurface,
         contentColor = scheme.inverseOnSurface,
