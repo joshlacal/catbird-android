@@ -68,6 +68,7 @@ import blue.catbird.domain.model.TrendingTopic
 import blue.catbird.domain.search.SavedSearch
 import blue.catbird.feature.search.FeedRowItem
 import blue.catbird.feature.search.SavedSearchesSection
+import blue.catbird.feature.video.VideoFeedUiState
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
 import blue.catbird.ui.components.AvatarImage
@@ -79,6 +80,9 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreContent(
+    videos: VideoFeedUiState,
+    onVideoClick: (String?) -> Unit,
+    onRetryVideos: () -> Unit,
     uiState: ExploreUiState,
     savedSearches: List<SavedSearch>,
     onSavedSearchClick: (SavedSearch) -> Unit,
@@ -120,6 +124,10 @@ fun ExploreContent(
                         onHideTrending = onHideTrending,
                     )
                 }
+            }
+
+            item(key = "trending-videos") {
+                TrendingVideos(videos, onVideoClick, onRetryVideos)
             }
 
             // 2. Discover Feeds Module

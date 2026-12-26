@@ -70,7 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -108,7 +108,7 @@ fun VideoFeedScreen(
     onAuthorClick: (String) -> Unit,
     onPostClick: (String) -> Unit,
     onReplyClick: (String) -> Unit = {},
-    viewModel: VideoFeedViewModel = hiltViewModel(),
+    viewModel: VideoPagerViewModel = hiltViewModel<VideoFeedViewModel>(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 

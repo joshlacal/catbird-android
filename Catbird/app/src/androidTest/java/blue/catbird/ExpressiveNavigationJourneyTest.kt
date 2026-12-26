@@ -124,6 +124,22 @@ class ExpressiveNavigationJourneyTest {
     }
 
     @Test
+    fun searchOpensVideoFeedAndReturnsToDiscovery() {
+        openTab("Search")
+        val list = awaitNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Trending on Bluesky")))
+        list.performScrollToNode(hasText("Trending videos"))
+        val videos = awaitNode(hasText("Trending videos"))
+        videos.assertIsDisplayed()
+        captureExpressiveScreen("search-discovery")
+        videos.performClick()
+        val back = awaitNode(hasContentDescription("Back"))
+        back.assertIsDisplayed()
+        captureExpressiveScreen("search-video-feed")
+        back.performClick()
+        awaitNode(hasText("Trending videos")).assertIsDisplayed()
+    }
+
+    @Test
     fun drawerOpensSettingsAndPrivacyDetail() {
         openSettings()
         val privacy = awaitNode(hasText("Privacy and security"))
