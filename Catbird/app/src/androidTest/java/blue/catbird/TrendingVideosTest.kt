@@ -1,10 +1,14 @@
 package blue.catbird
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
@@ -17,14 +21,24 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import blue.catbird.data.feed.FeedConstants
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.feature.search.explore.TrendingVideos
 import blue.catbird.feature.video.VideoFeedItem
+import blue.catbird.feature.video.VideoFeedPager
 import blue.catbird.feature.video.VideoFeedUiState
+import blue.catbird.navigation.Routes
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.theme.CatbirdTheme
 import org.junit.Assert.assertEquals
@@ -94,6 +108,66 @@ class TrendingVideosTest {
         compose.onNodeWithContentDescription("bird video").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertDoesNotExist()
         captureExpressiveScreen("search-videos-dark", compose.onRoot())
+    }
+
+    @Test
+    fun secondTileOpensSelectedPageThenSwipesAndReturnsToSearch() {
+        val videos =
+            listOf(
+                video("sky", R.drawable.bird_companion_happy),
+                video("cloud", R.drawable.bird_companion_curious),
+                video("rain", R.drawable.bird_companion_rest),
+            )
+        val state = VideoFeedUiState(items = videos, isLoading = false)
+        val seen = mutableListOf<Int>()
+        compose.setContent {
+            val nav = rememberNavController()
+            CatbirdTheme {
+                NavHost(navController = nav, startDestination = Routes.SEARCH) {
+                    composable(Routes.SEARCH) {
+                        TrendingVideos(
+                            state,
+                            onOpen = { uri ->
+                                nav.navigate(Routes.videoFeed(FeedConstants.THE_VIDS_FEED_URI, startPostUri = uri))
+                            },
+                            onRetry = {},
+                        )
+                    }
+                    composable(
+                        route = Routes.VIDEO_FEED,
+                        arguments =
+                            listOf("feedUri", "authorDid", "filter", "startPostUri").map { name ->
+                                navArgument(name) {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                }
+                            },
+                    ) { entry ->
+                        val selected = entry.arguments?.getString("startPostUri")
+                        val index = videos.indexOfFirst { it.post.uri == selected }
+                        VideoFeedPager(
+                            uiState = state.copy(currentIndex = index),
+                            onBack = { nav.popBackStack() },
+                            onPageChanged = { seen.add(it) },
+                        ) { item, _ ->
+                            // Exercise the production pager without opening any network streams.
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Surface { Text("Page ${item.post.author.handle}") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("@cloud").performScrollTo().performClick()
+        compose.onNodeWithText("Page cloud").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, seen.last()) }
+        compose.onRoot().performTouchInput { swipeUp() }
+        compose.onNodeWithText("Page rain").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(2, seen.last()) }
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Trending videos").assertIsDisplayed()
     }
 
     private fun video(
