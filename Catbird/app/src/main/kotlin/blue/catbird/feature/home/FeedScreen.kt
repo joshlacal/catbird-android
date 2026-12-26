@@ -1,5 +1,6 @@
 package blue.catbird.feature.home
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Edit
@@ -33,6 +35,7 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -59,18 +62,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.FeedPost
@@ -95,7 +104,6 @@ import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
-import blue.catbird.ui.isNarrowWindow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -119,8 +127,7 @@ fun FeedScreen(
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
     var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    var isFabExpanded by remember { mutableStateOf(true) }
+    val scrollBehavior = rememberFeedScrollBehavior()
     var localScrollToTopSignal by rememberSaveable { mutableIntStateOf(0) }
 
     val pinnedFeeds = uiState.pinnedFeeds
@@ -132,7 +139,6 @@ fun FeedScreen(
 
     LaunchedEffect(pagerState.currentPage) {
         homeViewModel.onPageSelected(pagerState.currentPage)
-        isFabExpanded = true
     }
 
     LaunchedEffect(uiState.selectedIndex) {
@@ -173,11 +179,9 @@ fun FeedScreen(
                         scope.launch { pagerState.animateScrollToPage(index) }
                     }
                 },
+                onNewPost = onNewPost,
                 scrollBehavior = scrollBehavior,
             )
-        },
-        floatingActionButton = {
-            FeedComposeAction(expanded = isFabExpanded, onClick = onNewPost)
         },
     ) { padding ->
         HorizontalPager(
@@ -200,11 +204,6 @@ fun FeedScreen(
                 followingFallbackToDiscover = isFollowing && isIndex0,
                 isFocused = isCurrentPage,
                 scrollToTopSignal = scrollToTopSignal + localScrollToTopSignal,
-                onFabExpandedChange = { expanded ->
-                    if (isCurrentPage) {
-                        isFabExpanded = expanded
-                    }
-                },
                 onPostClick = { onPostClick(it.uri) },
                 onAuthorClick = onAuthorClick,
                 onReplyClick = { onReplyToPost(it.uri) },
@@ -216,7 +215,7 @@ fun FeedScreen(
                 onViewFullThread = { onPostClick(it) },
                 onDiscoverClick = onDiscoverFeeds,
                 onNavigateToRoute = onNavigateToRoute,
-                contentPadding = PostSpacing.ComposeClearance,
+                contentPadding = PaddingValues(bottom = PostSpacing.Bottom),
             )
         }
     }
@@ -259,26 +258,45 @@ fun FeedScreen(
     }
 }
 
+// Keep every app bar action in the focus order for keyboard and touch exploration users.
+// For touch scrolling, a short drag towards earlier posts restores the entire bar.
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FeedComposeAction(
+internal fun rememberFeedScrollBehavior(): TopAppBarScrollBehavior {
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    var exploring by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { exploring = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return if (exploring || LocalInputModeManager.current.inputMode == InputMode.Keyboard) {
+        TopAppBarDefaults.pinnedScrollBehavior()
+    } else {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    }
+}
+
+@Composable
+private fun FeedComposeAction(
     expanded: Boolean,
     onClick: () -> Unit,
 ) {
+    val label = stringResource(R.string.home_new_post)
     val accent = LocalAccentColor.current
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val containerColor = CatbirdGradients.composeFabContainerColor(accentColor = accent, darkTheme = isDark)
     val contentColor = CatbirdGradients.composeFabContentColor(accentColor = accent, darkTheme = isDark)
-    val density = LocalDensity.current
-    val compact = isNarrowWindow(LocalWindowInfo.current.containerSize.width, density) || density.fontScale > 1.1f
     ExtendedFloatingActionButton(
         onClick = onClick,
-        expanded = expanded && !compact,
+        expanded = expanded,
+        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp),
         shape = CatbirdCornerShapes.pill,
         containerColor = containerColor,
         contentColor = contentColor,
         modifier =
             Modifier
-                .displayCutoutPadding()
+                .padding(end = 8.dp)
                 .border(
                     width = 1.dp,
                     brush = CatbirdGradients.brandGradient(accent),
@@ -287,12 +305,13 @@ internal fun FeedComposeAction(
         icon = {
             Icon(
                 imageVector = Icons.Default.Edit,
-                contentDescription = "New post",
+                contentDescription = label,
             )
         },
         text = {
             Text(
-                text = "New post",
+                text = label,
+                modifier = Modifier.clearAndSetSemantics {},
                 style = MaterialTheme.typography.labelLarge,
             )
         },
@@ -308,16 +327,25 @@ internal fun FeedHeader(
     onOpenFeeds: () -> Unit,
     onOpenAccount: () -> Unit,
     onSelectFeed: (Int) -> Unit,
+    onNewPost: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val widthPx = LocalWindowInfo.current.containerSize.width
+    val width = with(density) { widthPx.toDp() }
+    // The switcher stays visible while the top bar scrolls away. Only a lone feed needs its name in the title.
+    val hasSwitcher = feeds.size > 1
     Column(Modifier.fillMaxWidth().background(colors.primaryContainer).displayCutoutPadding()) {
         TopAppBar(
             modifier = Modifier.fillMaxWidth().adaptiveContainerWidth(),
             title = {
+                val titleStyle = expressiveTopAppBarTitleStyle()
                 Text(
-                    text = feeds.getOrNull(selectedIndex)?.displayName ?: "Home",
-                    style = expressiveTopAppBarTitleStyle(),
+                    text = feeds.singleOrNull()?.displayName ?: stringResource(R.string.nav_home),
+                    style = titleStyle,
+                    modifier = Modifier.padding(horizontal = 12.dp).testTag("feed_title"),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = titleStyle.fontSize),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -337,6 +365,10 @@ internal fun FeedHeader(
                 }
             },
             actions = {
+                FeedComposeAction(
+                    expanded = hasSwitcher && width >= 400.dp && density.fontScale <= 1.1f,
+                    onClick = onNewPost,
+                )
                 IconButton(
                     onClick = onOpenAccount,
                     modifier = Modifier.padding(end = 8.dp).size(48.dp),
@@ -357,7 +389,7 @@ internal fun FeedHeader(
                     actionIconContentColor = colors.onPrimaryContainer,
                 ),
         )
-        if (feeds.size > 1) {
+        if (hasSwitcher) {
             FeedSwitcher(feeds, selectedIndex, onSelectFeed)
         }
     }
@@ -445,7 +477,6 @@ private fun FeedPageContainer(
     followingFallbackToDiscover: Boolean,
     isFocused: Boolean,
     scrollToTopSignal: Int,
-    onFabExpandedChange: (Boolean) -> Unit = {},
     onPostClick: (FeedPost) -> Unit,
     onAuthorClick: (String) -> Unit,
     onReplyClick: (FeedPost) -> Unit,
@@ -462,19 +493,6 @@ private fun FeedPageContainer(
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
     val listState = rememberSaveable(feedInfo.descriptor.key, saver = LazyListState.Saver) { LazyListState() }
     val scope = rememberCoroutineScope()
-
-    val isFabExpanded by remember(listState) {
-        derivedStateOf {
-            (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 60) ||
-                listState.lastScrolledBackward
-        }
-    }
-
-    LaunchedEffect(isFabExpanded, isFocused) {
-        if (isFocused) {
-            onFabExpandedChange(isFabExpanded)
-        }
-    }
 
     LaunchedEffect(pageViewModel) {
         pageViewModel.initDescriptor(

@@ -1,6 +1,7 @@
 package blue.catbird
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -16,12 +17,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -35,9 +43,15 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.data.feed.FeedPageState
 import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.domain.feed.FeedDescriptor
@@ -47,9 +61,9 @@ import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
 import blue.catbird.domain.model.FeedReplyRef
-import blue.catbird.feature.home.FeedComposeAction
 import blue.catbird.feature.home.FeedHeader
 import blue.catbird.feature.home.NoFeedsPinnedState
+import blue.catbird.feature.home.rememberFeedScrollBehavior
 import blue.catbird.navigation.TopLevelDestination
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.theme.PostSpacing
@@ -71,21 +85,13 @@ class ExpressiveFeedTest {
 
     @Test
     fun populatedFeedExposesPostComposeDrawerAndAccountActions() {
-        val posts =
-            listOf(
-                post("lena", "Lena Park", "Sketching the seed heads that stayed standing through the first frost."),
-                post("river", "River Journal", "A kingfisher spent the morning fishing from the same low branch."),
-                post("mika", "Mika Silva", "The tiny bookshop on the corner has a whole shelf for local field guides."),
-                post("jo", "Jo Blake", "Back from the marsh trail just before the rain arrived."),
-            )
-        val rows =
-            posts.map { post ->
-                val slice = FeedSlice(post.uri, listOf(post), post.uri, isIncompleteThread = false)
-                FeedRow.Slice(slice, 0, showReplyTo = false, key = post.uri)
-            }
+        val posts = populatedPosts()
+        val rows = feedRows(posts)
         val feeds = sources("Following", "Discover", "Field notes")
         val actions = mutableListOf<String>()
+        lateinit var inputMode: InputModeManager
         ui.setContent {
+            inputMode = LocalInputModeManager.current
             var selected by remember { mutableIntStateOf(0) }
             CatbirdTheme(dynamicColor = false) {
                 CatbirdDestinationScaffold(
@@ -95,11 +101,21 @@ class ExpressiveFeedTest {
                     notificationBadgeLabel = "",
                     onSelect = {},
                 ) {
+                    val behavior = rememberFeedScrollBehavior()
                     Scaffold(
+                        modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
                         topBar = {
-                            FeedHeader(feeds, selected, null, { actions += "drawer" }, { actions += "account" }, { selected = it })
+                            FeedHeader(
+                                feeds = feeds,
+                                selectedIndex = selected,
+                                avatarUrl = null,
+                                onOpenFeeds = { actions += "drawer" },
+                                onOpenAccount = { actions += "account" },
+                                onSelectFeed = { selected = it },
+                                onNewPost = { actions += "compose" },
+                                scrollBehavior = behavior,
+                            )
                         },
-                        floatingActionButton = { FeedComposeAction(true) { actions += "compose" } },
                     ) { insets ->
                         FeedPageList(
                             state = FeedPageState(rows = rows, hasMore = false),
@@ -112,14 +128,14 @@ class ExpressiveFeedTest {
                             onAuthorClick = {},
                             onLikeClick = {},
                             onRepostClick = {},
-                            contentPadding = PostSpacing.ComposeClearance,
+                            contentPadding = PaddingValues(bottom = PostSpacing.Bottom),
                             modifier = Modifier.padding(insets).adaptiveContentWidth(),
                         )
                     }
                 }
             }
         }
-        verifyFeedLayout(rows.lastIndex)
+        verifyFeedLayout(rows.lastIndex, inputMode)
         ui.onNodeWithContentDescription("Open feeds").performClick()
         ui.onNodeWithContentDescription("Open account menu").performClick()
         ui.onNodeWithTag("fab_compose").performClick()
@@ -168,7 +184,24 @@ class ExpressiveFeedTest {
         captureExpressiveScreen("feed-skeleton", ui.onRoot())
     }
 
-    private fun verifyFeedLayout(lastIndex: Int) {
+    private fun populatedPosts() =
+        listOf(
+            post("lena", "Lena Park", "Sketching the seed heads that stayed standing through the first frost."),
+            post("river", "River Journal", "A kingfisher spent the morning fishing from the same low branch."),
+            post("mika", "Mika Silva", "The tiny bookshop on the corner has a whole shelf for local field guides."),
+            post("jo", "Jo Blake", "Back from the marsh trail just before the rain arrived."),
+        )
+
+    private fun feedRows(posts: List<FeedPost>) =
+        posts.map { post ->
+            val slice = FeedSlice(post.uri, listOf(post), post.uri, isIncompleteThread = false)
+            FeedRow.Slice(slice, 0, showReplyTo = false, key = post.uri)
+        }
+
+    private fun verifyFeedLayout(
+        lastIndex: Int,
+        inputMode: InputModeManager,
+    ) {
         for (label in listOf("Open feeds", "Open account menu")) {
             ui
                 .onNodeWithContentDescription(label)
@@ -178,19 +211,75 @@ class ExpressiveFeedTest {
         ui.onNodeWithTag("feed_list").assertIsDisplayed()
         ui.onAllNodesWithTag("post_card")[0].assertIsDisplayed()
         ui.waitForIdle()
+        assertComposeClearOfPosts()
         captureExpressiveScreen("home-populated", ui.onRoot())
         ui.onAllNodesWithTag("post_card")[0].performClick()
         ui.onNodeWithTag("feed_list").performScrollToIndex(lastIndex)
         ui.waitForIdle()
-        val lastPost =
-            ui
-                .onAllNodesWithTag("post_card")
-                .fetchSemanticsNodes()
-                .last()
-                .boundsInRoot
-        val compose = ui.onNodeWithTag("fab_compose").fetchSemanticsNode().boundsInRoot
-        assertTrue("The last post must scroll clear of compose", lastPost.bottom <= compose.top)
+        assertComposeClearOfPosts()
         captureExpressiveScreen("home-end", ui.onRoot())
+        ui.onNodeWithTag("feed_list").performTouchInput { swipeUp() }
+        ui.waitForIdle()
+        ui.onNodeWithText("Following").assertIsSelected().assertIsDisplayed()
+        captureExpressiveScreen("home-reading", ui.onRoot())
+        ui.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        ui.waitForIdle()
+        ui
+            .onNodeWithTag("fab_compose")
+            .requestFocus()
+            .assertIsFocused()
+            .assertIsDisplayed()
+        ui.onNodeWithTag("feed_list").performTouchInput { swipeUp() }
+        ui.onNodeWithTag("feed_list").performTouchInput { swipeDown(endY = centerY + 80.dp.toPx(), startY = centerY) }
+        ui.waitForIdle()
+        assertComposeClearOfPosts()
+    }
+
+    private fun assertComposeClearOfPosts() {
+        val action =
+            ui
+                .onNodeWithTag("fab_compose")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(56.dp)
+                .assertHeightIsAtLeast(56.dp)
+                .fetchSemanticsNode()
+        val compose = action.boundsInRoot
+        val spokenText = action.config.getOrNull(SemanticsProperties.Text).orEmpty()
+        val descriptions = action.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.home_new_post)
+        assertEquals(listOf(label), spokenText.map { it.text } + descriptions)
+        val account = ui.onNodeWithContentDescription("Open account menu").fetchSemanticsNode().boundsInRoot
+        val menu = ui.onNodeWithContentDescription("Open feeds").fetchSemanticsNode().boundsInRoot
+        val title = ui.onNodeWithTag("feed_title").fetchSemanticsNode().boundsInRoot
+        val gap = with(ui.density) { 8.dp.roundToPx() }
+        val titleGap = maxOf(title.left - menu.right, menu.left - title.right)
+        val actionGap = maxOf(account.left - compose.right, compose.left - account.right)
+        assertTrue("The title needs space after the feed menu", titleGap >= gap)
+        assertTrue("Compose needs space beside the account button", actionGap >= gap)
+        val posts = ui.onAllNodesWithTag("post_card").fetchSemanticsNodes()
+        assertTrue("Compose must stay clear of every visible post", posts.none { compose.overlaps(it.boundsInRoot) })
+    }
+
+    @Test
+    fun headerKeepsSingleFeedNameAndOneComposeAtLargeFontScale() {
+        val name = "Birding on the north coast"
+        ui.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(
+                LocalDensity provides Density(density, 2f),
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                CatbirdTheme(dynamicColor = false) {
+                    Box(Modifier.width(320.dp)) {
+                        FeedHeader(sources(name), 0, null, {}, {}, {}, {})
+                    }
+                }
+            }
+        }
+        ui.onNodeWithText(name).assertIsDisplayed()
+        assertComposeClearOfPosts()
+        ui.onNodeWithTag("feed_switcher").assertDoesNotExist()
+        captureExpressiveScreen("home-single-large", ui.onRoot())
     }
 
     @Test
@@ -204,10 +293,12 @@ class ExpressiveFeedTest {
                     FeedHeader(feeds, selected, null, {}, {}, { index ->
                         choices += index
                         selected = index
-                    })
+                    }, {})
                 }
             }
         }
+        ui.onNodeWithText("Home").assertIsDisplayed()
+        ui.onNodeWithText("Following").assertIsDisplayed()
         val role = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         ui.onNode(role and hasText("Following")).assertIsSelected()
         ui
