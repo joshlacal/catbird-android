@@ -1,11 +1,13 @@
 package blue.catbird
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.domain.model.FeedEmbed
@@ -42,6 +44,7 @@ class PostModerationInteractionTest {
 
         ui.onNodeWithText(title, useUnmergedTree = true).assertDoesNotExist()
         ui.onNodeWithContentDescription(title, substring = true).assertDoesNotExist()
+        ui.onNodeWithText(reveal).assertHeightIsAtLeast(48.dp)
         captureExpressiveScreen("post-media-warning", ui.onRoot())
         ui.onNodeWithText(reveal).performClick()
         ui.onNodeWithText(title, useUnmergedTree = true).assertExists()

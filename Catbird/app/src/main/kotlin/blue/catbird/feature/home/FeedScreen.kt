@@ -327,7 +327,7 @@ internal fun FeedHeader(
             navigationIcon = {
                 FilledTonalIconButton(
                     onClick = onOpenFeeds,
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(start = 8.dp).size(48.dp),
                     shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 6.dp, bottomEnd = 16.dp),
                     colors =
                         IconButtonDefaults.filledTonalIconButtonColors(
@@ -341,7 +341,7 @@ internal fun FeedHeader(
             actions = {
                 IconButton(
                     onClick = onOpenAccount,
-                    modifier = Modifier.padding(end = 8.dp),
+                    modifier = Modifier.padding(end = 8.dp).size(48.dp),
                 ) {
                     if (avatarUrl.isNullOrBlank()) {
                         Icon(Icons.Outlined.AccountCircle, contentDescription = "Open account menu")

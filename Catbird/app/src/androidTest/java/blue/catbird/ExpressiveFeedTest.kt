@@ -20,8 +20,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -121,6 +123,12 @@ class ExpressiveFeedTest {
     }
 
     private fun verifyFeedLayout(lastIndex: Int) {
+        for (label in listOf("Open feeds", "Open account menu")) {
+            ui
+                .onNodeWithContentDescription(label)
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
         ui.onNodeWithTag("feed_list").assertIsDisplayed()
         ui.onAllNodesWithTag("post_card")[0].assertIsDisplayed()
         ui.waitForIdle()
