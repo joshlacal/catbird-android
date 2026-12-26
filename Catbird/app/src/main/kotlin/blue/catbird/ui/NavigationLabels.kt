@@ -3,6 +3,7 @@ package blue.catbird.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -87,18 +88,23 @@ internal fun NavigationLabel(
 internal fun NavigationIconLabel(
     destination: TopLevelDestination,
     labels: NavigationLabels,
-    icon: @Composable (String?) -> Unit,
+    icon: @Composable () -> Unit,
 ) {
     if (labels == NavigationLabels.Icons) {
         val full = stringResource(destination.labelRes)
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-            tooltip = { PlainTooltip { Text(full) } },
-            state = rememberTooltipState(),
-        ) {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { icon(full) }
+        // Size the indicator for a standard icon. The tooltip still has a 48dp anchor.
+        // The enclosing tab owns the name and badge so TalkBack encounters one target.
+        Box(Modifier.size(24.dp).clearAndSetSemantics {}) {
+            TooltipBox(
+                modifier = Modifier.requiredSize(48.dp),
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                tooltip = { PlainTooltip { Text(full) } },
+                state = rememberTooltipState(),
+            ) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { icon() }
+            }
         }
     } else {
-        icon(null)
+        icon()
     }
 }

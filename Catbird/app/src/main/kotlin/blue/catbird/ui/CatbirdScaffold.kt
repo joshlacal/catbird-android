@@ -37,6 +37,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -506,6 +510,7 @@ internal fun CatbirdDestinationScaffold(
                 ),
         )
     val labels = navigationLabels(layoutType)
+    val names = TopLevelDestination.entries.map { stringResource(it.labelRes) }
     NavigationSuiteScaffold(
         layoutType = layoutType,
         navigationSuiteColors =
@@ -532,14 +537,23 @@ internal fun CatbirdDestinationScaffold(
                     selected = selected,
                     onClick = { onSelect(destination) },
                     colors = items,
+                    modifier =
+                        if (labels == NavigationLabels.Icons) {
+                            Modifier.semantics {
+                                contentDescription = names[destination.ordinal]
+                                if (count.isNotEmpty()) stateDescription = count
+                            }
+                        } else {
+                            Modifier
+                        },
                     icon = {
-                        NavigationIconLabel(destination, labels) { description ->
+                        NavigationIconLabel(destination, labels) {
                             BadgedBox(badge = {
                                 if (count.isNotBlank()) Badge { Text(count) }
                             }) {
                                 Icon(
                                     imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-                                    contentDescription = description,
+                                    contentDescription = null,
                                 )
                             }
                         }

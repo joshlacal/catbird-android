@@ -11,11 +11,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -68,9 +70,15 @@ class AdaptiveNavigationLabelsTest {
         showNavigation()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val destinations = TopLevelDestination.entries
-        ui.onNodeWithText("7", useUnmergedTree = true).assertExists()
-        ui.onNodeWithText("2", useUnmergedTree = true).assertExists()
         captureExpressiveScreen("navigation-first", ui.onRoot())
+        val iconMode = ui.onAllNodesWithText(context.getString(R.string.nav_home)).fetchSemanticsNodes().isEmpty()
+        for (count in listOf("7", "2")) {
+            if (iconMode) {
+                ui.onNode(hasClickAction() and hasStateDescription(count)).assertExists()
+            } else {
+                ui.onNodeWithText(count, useUnmergedTree = true).assertExists()
+            }
+        }
         val expectedIcons = InstrumentationRegistry.getArguments().getString("expectNavigationIcons")?.toBooleanStrict()
         for (item in destinations) {
             val name = context.getString(item.labelRes)
@@ -82,7 +90,7 @@ class AdaptiveNavigationLabelsTest {
                 } else {
                     ui.onNodeWithText(name)
                 }
-            target.assertIsDisplayed().assertWidthIsAtLeast(48.dp)
+            target.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
             target.performClick().assertIsSelected()
         }
         captureExpressiveScreen("navigation-last", ui.onRoot())
