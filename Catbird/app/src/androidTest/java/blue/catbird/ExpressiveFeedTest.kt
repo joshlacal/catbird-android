@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -234,14 +235,17 @@ class ExpressiveFeedTest {
     }
 
     private fun assertComposeClearOfPosts() {
-        val compose =
+        val action =
             ui
                 .onNodeWithTag("fab_compose")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(56.dp)
                 .assertHeightIsAtLeast(56.dp)
                 .fetchSemanticsNode()
-                .boundsInRoot
+        val compose = action.boundsInRoot
+        val spokenText = action.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        val descriptions = action.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertEquals(listOf("New post"), spokenText + descriptions)
         val account = ui.onNodeWithContentDescription("Open account menu").fetchSemanticsNode().boundsInRoot
         val menu = ui.onNodeWithContentDescription("Open feeds").fetchSemanticsNode().boundsInRoot
         val title = ui.onNodeWithTag("feed_title").fetchSemanticsNode().boundsInRoot

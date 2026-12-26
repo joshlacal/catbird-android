@@ -8,6 +8,8 @@
     <string name="nav_alerts_short">通知</string>
     <string name="nav_profile">プロフィール</string>
 
+    <string name="home_new_post">新規投稿</string>
+
     <!-- Settings home shell -->
     <string name="settings_title">設定</string>
     <string name="settings_back">戻る</string>

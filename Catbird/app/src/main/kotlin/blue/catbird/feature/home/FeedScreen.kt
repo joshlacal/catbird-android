@@ -282,6 +282,7 @@ private fun FeedComposeAction(
     expanded: Boolean,
     onClick: () -> Unit,
 ) {
+    val label = stringResource(R.string.home_new_post)
     val accent = LocalAccentColor.current
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val containerColor = CatbirdGradients.composeFabContainerColor(accentColor = accent, darkTheme = isDark)
@@ -304,12 +305,12 @@ private fun FeedComposeAction(
         icon = {
             Icon(
                 imageVector = Icons.Default.Edit,
-                contentDescription = "New post",
+                contentDescription = if (expanded) null else label,
             )
         },
         text = {
             Text(
-                text = "New post",
+                text = label,
                 style = MaterialTheme.typography.labelLarge,
             )
         },
