@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -132,7 +133,7 @@ fun VideoFeedScreen(
                 message = uiState.error,
                 onRetry = { viewModel.retry() },
                 secondaryActions = {
-                    OutlinedButton(onClick = onBack, shape = CircleShape) {
+                    OutlinedButton(onClick = onBack, shape = CircleShape, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Go back")
                     }
                 },
@@ -219,6 +220,7 @@ fun VideoFeedScreen(
                     .statusBarsPadding()
                     .displayCutoutPadding()
                     .padding(start = 16.dp, top = 8.dp)
+                    .size(48.dp)
                     .background(Color.Black, CircleShape),
         ) {
             Icon(
@@ -265,7 +267,8 @@ private fun VideoFeedDarkFallbackSurface(
                         .align(Alignment.TopStart)
                         .statusBarsPadding()
                         .displayCutoutPadding()
-                        .padding(start = 16.dp, top = 8.dp),
+                        .padding(start = 16.dp, top = 8.dp)
+                        .size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -509,6 +512,7 @@ private fun VideoFeedPageItem(
             // Like
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
+                    modifier = Modifier.size(48.dp),
                     onClick = {
                         feedback.play(
                             if (item.post.isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
@@ -534,6 +538,7 @@ private fun VideoFeedPageItem(
             // Repost
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(
+                    modifier = Modifier.size(48.dp),
                     onClick = {
                         feedback.play(
                             if (item.post.isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
@@ -558,7 +563,7 @@ private fun VideoFeedPageItem(
 
             // Reply
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onReplyClick, enabled = !item.post.viewerReplyDisabled) {
+                IconButton(onClick = onReplyClick, enabled = !item.post.viewerReplyDisabled, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Chat,
                         contentDescription = "Reply",
@@ -574,7 +579,7 @@ private fun VideoFeedPageItem(
             }
 
             // Mute / unmute (shared across pages)
-            IconButton(onClick = onToggleMute) {
+            IconButton(onClick = onToggleMute, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = if (muted) "Unmute" else "Mute",
@@ -585,7 +590,7 @@ private fun VideoFeedPageItem(
 
             // Captions (shared across pages), only when this stream has caption tracks
             if (captionsAvailable) {
-                IconButton(onClick = onToggleCaptions) {
+                IconButton(onClick = onToggleCaptions, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = if (showCaptions) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
                         contentDescription = if (showCaptions) "Turn captions off" else "Turn captions on",
