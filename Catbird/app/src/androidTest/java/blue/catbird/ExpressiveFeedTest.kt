@@ -244,10 +244,10 @@ class ExpressiveFeedTest {
                 .assertHeightIsAtLeast(56.dp)
                 .fetchSemanticsNode()
         val compose = action.boundsInRoot
-        val spokenText = action.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        val spokenText = action.config.getOrNull(SemanticsProperties.Text).orEmpty()
         val descriptions = action.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
         val label = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.home_new_post)
-        assertEquals(listOf(label), spokenText + descriptions)
+        assertEquals(listOf(label), spokenText.map { it.text } + descriptions)
         val account = ui.onNodeWithContentDescription("Open account menu").fetchSemanticsNode().boundsInRoot
         val menu = ui.onNodeWithContentDescription("Open feeds").fetchSemanticsNode().boundsInRoot
         val title = ui.onNodeWithTag("feed_title").fetchSemanticsNode().boundsInRoot
