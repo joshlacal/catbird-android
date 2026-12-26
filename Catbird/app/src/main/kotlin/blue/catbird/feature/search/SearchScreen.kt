@@ -443,19 +443,22 @@ fun SearchScreen(
                 }
             } else {
                 // Explore Page Content
-                val videos = hiltViewModel<TrendingVideosViewModel>()
-                val videoState by videos.uiState.collectAsStateWithLifecycle()
+                val videosHidden by exploreViewModel.videoVisibilityChanges.collectAsStateWithLifecycle(
+                    initialValue = exploreViewModel.videosHidden,
+                )
+                val videos = if (videosHidden) null else hiltViewModel<TrendingVideosViewModel>()
+                val videoState = videos?.uiState?.collectAsStateWithLifecycle()?.value
                 ExploreContent(
                     videos = videoState,
-                    onVideoClick = { uri -> if (videos.selectPreview(uri)) onVideoClick(uri) },
-                    onRetryVideos = videos::retry,
+                    onVideoClick = { uri -> if (videos?.selectPreview(uri) == true) onVideoClick(uri) },
+                    onRetryVideos = { videos?.retry() },
                     uiState = exploreUiState,
                     savedSearches = uiState.savedSearches,
                     onSavedSearchClick = viewModel::openSavedSearch,
                     onSavedSearchRemove = viewModel::deleteSavedSearch,
                     onRefresh = {
                         exploreViewModel.refresh()
-                        videos.retry()
+                        videos?.retry()
                     },
                     onTopicClick = { topic ->
                         val link = topic.link

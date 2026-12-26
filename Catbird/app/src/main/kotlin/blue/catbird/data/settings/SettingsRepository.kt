@@ -7,7 +7,6 @@ import androidx.core.content.edit
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -168,6 +167,8 @@ data class UiPreferences(
     val largeAltBadgeEnabled: Boolean = false,
     val hapticsDisabled: Boolean = false,
     val interfaceSoundsEnabled: Boolean = true,
+    val reduceMotion: Boolean = false,
+    val increaseContrast: Boolean = false,
 )
 
 @Serializable
@@ -231,6 +232,14 @@ class SettingsRepository(
 
     // -- Accessibility ---------------------------------------------------------
 
+    var reduceMotion: Boolean
+        get() = prefs.getBoolean(KEY_REDUCE_MOTION, false)
+        set(value) = prefs.edit { putBoolean(KEY_REDUCE_MOTION, value) }
+
+    var increaseContrast: Boolean
+        get() = prefs.getBoolean(KEY_INCREASE_CONTRAST, false)
+        set(value) = prefs.edit { putBoolean(KEY_INCREASE_CONTRAST, value) }
+
     var requireAltText: Boolean
         get() = prefs.getBoolean(KEY_REQUIRE_ALT_TEXT, false)
         set(value) = prefs.edit { putBoolean(KEY_REQUIRE_ALT_TEXT, value) }
@@ -260,35 +269,24 @@ class SettingsRepository(
                 largeAltBadgeEnabled = largeAltBadgeEnabled,
                 hapticsDisabled = hapticsDisabled,
                 interfaceSoundsEnabled = interfaceSoundsEnabled,
+                reduceMotion = reduceMotion,
+                increaseContrast = increaseContrast,
             )
 
+    // Use one listener and the same snapshot for startup and subsequent updates.
     fun observeUiPreferences(): Flow<UiPreferences> =
-        combine(
-            combine(
-                observeTheme(),
-                observeDarkThemeStyle(),
-                observeAccentColor(),
-                observeFontFamily(),
-                observeTextSize(),
-            ) { theme, darkStyle, accent, font, size ->
-                UiPreferences(
-                    themeMode = theme,
-                    darkThemeStyle = darkStyle,
-                    accentColor = accent,
-                    fontFamily = font,
-                    textSize = size,
-                )
-            },
-            observeLargeAltBadgeEnabled(),
-            observeHapticsDisabled(),
-            observeInterfaceSoundsEnabled(),
-        ) { base, largeAlt, hapticsOff, soundsOn ->
-            base.copy(
-                largeAltBadgeEnabled = largeAlt,
-                hapticsDisabled = hapticsOff,
-                interfaceSoundsEnabled = soundsOn,
-            )
-        }.distinctUntilChanged()
+        observeKey(
+            KEY_THEME,
+            KEY_DARK_THEME_STYLE,
+            KEY_ACCENT_COLOR,
+            KEY_FONT_FAMILY,
+            KEY_TEXT_SIZE,
+            KEY_LARGE_ALT_BADGE,
+            KEY_HAPTICS_DISABLED,
+            KEY_INTERFACE_SOUNDS_ENABLED,
+            KEY_REDUCE_MOTION,
+            KEY_INCREASE_CONTRAST,
+        ) { uiPreferences }
 
     // -- Content preferences --------------------------------------------------
 
@@ -754,16 +752,16 @@ class SettingsRepository(
     // -- Helpers --------------------------------------------------------------
 
     private fun <T> observeKey(
-        key: String,
+        vararg keys: String,
         reader: () -> T,
     ): Flow<T> =
         callbackFlow {
-            trySend(reader())
             val listener =
                 SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
-                    if (changedKey == key) trySend(reader())
+                    if (changedKey == null || changedKey in keys) trySend(reader())
                 }
             prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(reader())
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }.distinctUntilChanged()
 
@@ -815,6 +813,8 @@ class SettingsRepository(
         private const val KEY_DARK_THEME_STYLE = "dark_theme_style"
         private const val KEY_FONT_FAMILY = "font_family"
         private const val KEY_ACCENT_COLOR = "accent_color"
+        private const val KEY_REDUCE_MOTION = "reduce_motion"
+        private const val KEY_INCREASE_CONTRAST = "increase_contrast"
         private const val KEY_REQUIRE_ALT_TEXT = "require_alt_text"
         private const val KEY_HAPTICS_DISABLED = "haptics_disabled"
         private const val KEY_INTERFACE_SOUNDS_ENABLED = "interface_sounds_enabled"

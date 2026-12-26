@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_motion_contrast">動きとコントラスト</string>
+    <string name="accessibility_reduce_motion">動きを減らす</string>
+    <string name="accessibility_reduce_motion_description">Catbird のアニメーションやスライドによる画面の切り替えを減らします。</string>
+    <string name="accessibility_reduce_motion_system">Android でアニメーションが無効になっています。この設定をオフにしても、アニメーションは無効のままです。</string>
+    <string name="accessibility_increase_contrast">コントラストを上げる</string>
+    <string name="accessibility_increase_contrast_description">Catbird の文字、リンク、輪郭を見やすくします。</string>
+    <string name="accessibility_increase_contrast_system">Catbird のコントラストを最大にします。オフにすると、Android のコントラスト設定が適用されます。</string>
+</resources>

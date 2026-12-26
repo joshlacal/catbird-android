@@ -236,4 +236,8 @@ class ExploreViewModel @Inject constructor(
             }
         }
     }
+
+    // A synchronous value prevents even a first-frame request when previews are disabled.
+    val videosHidden: Boolean get() = settingsRepository.trendingVideosDisabled
+    val videoVisibilityChanges = settingsRepository.observeTrendingVideosDisabled()
 }

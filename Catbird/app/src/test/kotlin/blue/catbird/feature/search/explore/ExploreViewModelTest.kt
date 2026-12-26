@@ -122,4 +122,17 @@ class ExploreViewModelTest {
         vm.hideTrending()
         assertTrue(vm.uiState.value.trendingHidden)
     }
+
+    @Test
+    fun `video preference is available before first frame and responds to changes`() =
+        runTest {
+            val disabled = MutableStateFlow(true)
+            every { settingsRepository.trendingVideosDisabled } returns true
+            every { settingsRepository.observeTrendingVideosDisabled() } returns disabled
+            val vm = ExploreViewModel(searchRepository, preferencesRepository, settingsRepository, profileRepository)
+            assertTrue(vm.videosHidden)
+            assertTrue(vm.videoVisibilityChanges.first())
+            disabled.value = false
+            assertEquals(false, vm.videoVisibilityChanges.first())
+        }
 }
