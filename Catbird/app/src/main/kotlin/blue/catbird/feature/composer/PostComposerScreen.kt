@@ -856,8 +856,9 @@ fun PostComposerScreen(
     if (showLanguageSheet) {
         LanguageSheet(
             current = uiState.threadState.languages,
-            onSave = { langs ->
-                viewModel.dispatch(ComposerAction.SetLanguages(langs))
+            history = remember(viewModel) { viewModel.postLanguageHistory },
+            onSave = { languages, useForNewPosts ->
+                viewModel.applyLanguages(languages, useForNewPosts)
                 showLanguageSheet = false
             },
             onDismiss = { showLanguageSheet = false },

@@ -12,6 +12,18 @@ class PostLanguagePrefsTest {
     private val repo = SettingsRepository(ApplicationProvider.getApplicationContext())
 
     @Test
+    fun actualSelectionIsRememberedWithoutChangingTheDeviceDefault() {
+        repo.postLanguage = "en,ja"
+        repo.postLanguageHistory = listOf("de", "fr,es")
+        repo.savePostLanguageToHistory(listOf("fr", "es"))
+        repo.savePostLanguageToHistory(emptyList())
+
+        val reopened = SettingsRepository(ApplicationProvider.getApplicationContext())
+        assertEquals("en,ja", reopened.postLanguage)
+        assertEquals(listOf("fr,es", "de"), reopened.postLanguageHistory)
+    }
+
+    @Test
     fun savePostLanguageToHistory_dedupesAndCapsAtSix() {
         repo.postLanguageHistory = listOf("en", "ja", "pt", "de", "fr", "it")
         repo.postLanguage = "de"

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="post_language_title">Idiomas</string>
+    <string name="post_language_save">Guardar idiomas</string>
+    <string name="post_language_cancel">Cancelar</string>
+    <string name="post_language_search">Buscar idioma</string>
+    <string name="post_language_clear">Borrar búsqueda</string>
+    <string name="post_language_empty">No hay idiomas que coincidan</string>
+    <string name="post_language_status">Selección: %1$d de %2$d</string>
+    <string name="post_language_limit">Quita un idioma para seleccionar otro.</string>
+    <string name="post_language_none">Sin etiquetas de idioma</string>
+    <string name="post_language_default">Usar en nuevas publicaciones</string>
+    <string name="post_language_scope">Todas las cuentas de este dispositivo</string>
+    <string name="post_language_recent">Reutilizar una selección anterior</string>
+    <string name="post_language_all">Todos los idiomas</string>
+</resources>

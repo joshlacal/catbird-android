@@ -49,8 +49,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.MAX_GALLERY_IMAGES
@@ -85,6 +87,9 @@ fun ComposerFooter(
     val isCompact = isLandscape
     val charCount = FacetDetector.shortenedGraphemeLength(activePost.text)
     val remaining = 300 - charCount
+    val languageTitle = stringResource(R.string.post_language_title)
+    val untagged = stringResource(R.string.post_language_none)
+    val langLabel = threadState.languages.joinToString(" · ") { it.uppercase() }.ifEmpty { untagged }
     val isLimited = threadState.threadgate.any { it !is ThreadgateSetting.Everybody } || threadState.quotesDisabled
 
     if (isCompact) {
@@ -176,7 +181,7 @@ fun ComposerFooter(
                 ) {
                     Icon(
                         Icons.Default.Language,
-                        contentDescription = "Languages",
+                        contentDescription = "$languageTitle, $langLabel",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -331,7 +336,6 @@ fun ComposerFooter(
                     }
                 }
 
-                val langLabel = threadState.languages.firstOrNull()?.uppercase() ?: "EN"
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -345,7 +349,7 @@ fun ComposerFooter(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Language,
-                            contentDescription = "Languages",
+                            contentDescription = languageTitle,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(15.dp),
                         )
