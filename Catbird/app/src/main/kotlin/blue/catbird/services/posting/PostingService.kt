@@ -761,9 +761,10 @@ class PostingService
                     null
                 }
 
+            val text = draft.text.ifBlank { draft.bluemojiSticker?.name ?: draft.text }
             return AppBskyFeedPost(
-                text = draft.text,
-                facets = appendBluemojiFacets(draft.text, draft.bluemoji, atFacets).ifEmpty { null },
+                text = text,
+                facets = appendBluemojiFacets(text, draft.bluemojiPlacements, atFacets).ifEmpty { null },
                 reply = replyRef,
                 embed = embed,
                 langs =

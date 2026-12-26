@@ -2,6 +2,7 @@ package blue.catbird.domain.model
 
 import android.net.Uri
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiPlacement
 
 /**
  * Draft post being composed. Represents the full state of a post
@@ -20,6 +21,7 @@ data class DraftPost(
     val threadgate: List<String>? = null,
     val bluemoji: Map<String, BluemojiItem> = emptyMap(),
     val bluemojiSticker: BluemojiItem? = null,
+    val bluemojiPlacements: List<BluemojiPlacement> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() =

@@ -3,8 +3,9 @@ package blue.catbird.data.bluemoji
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.core.graphics.scale
-import blue.catbird.data.auth.sendAs
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.AuthMode
+import blue.catbird.petrel.client.gatewayAs
 import blue.catbird.petrel.core.types.ATIdentifier
 import blue.catbird.petrel.core.types.Blob
 import blue.catbird.petrel.core.types.NSID
@@ -24,12 +25,36 @@ import java.time.Instant
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-internal fun permitsUpload(scopes: Set<String>): Boolean {
-    if ("transition:generic" in scopes) return true
-    val canCreate = "repo:$MOJI_COLLECTION" in scopes || "repo:$MOJI_COLLECTION?action=create" in scopes
+const val BLUEMOJI_CREATE_SCOPE = "repo:$MOJI_COLLECTION?action=create"
+
+enum class BluemojiUploadAccess { GRANTED, REQUEST_CREATE, UNAVAILABLE }
+
+enum class BluemojiUploadFailure { PERMISSION, IMAGE_TOO_LARGE, INVALID_RESPONSE, CREATE_FAILED }
+
+class BluemojiUploadException(
+    val reason: BluemojiUploadFailure,
+) : IllegalStateException(reason.name)
+
+internal fun gatewayUploadAccess(scopes: Set<String>): BluemojiUploadAccess {
+    if ("transition:generic" in scopes) return BluemojiUploadAccess.GRANTED
+    val canCreate = "repo:$MOJI_COLLECTION" in scopes || BLUEMOJI_CREATE_SCOPE in scopes
     val canUpload = scopes.any { it == "blob:*/*" || it == "blob:image/*" || it == "blob:image/png" }
-    return canCreate && canUpload
+    return when {
+        !canUpload -> BluemojiUploadAccess.UNAVAILABLE
+        canCreate -> BluemojiUploadAccess.GRANTED
+        else -> BluemojiUploadAccess.REQUEST_CREATE
+    }
 }
+
+private suspend fun ATProtoClient.asAuthor(
+    did: String,
+    publish: suspend () -> BluemojiItem,
+): BluemojiItem =
+    when (getAuthMode()) {
+        AuthMode.Gateway -> gatewayAs(did, publish)
+        AuthMode.OAuth -> networkService.withDirectOAuthAccount(did, publish)
+        AuthMode.Legacy -> throw BluemojiUploadException(BluemojiUploadFailure.PERMISSION)
+    }
 
 internal fun uploadAlias(name: String): String =
     name.trim().trim(':').lowercase().also {
@@ -48,7 +73,7 @@ internal suspend fun publishBluemoji(
     require(alt.isNotBlank() && imageData.size in 1..32_000_000)
     val (small, large) = withContext(Dispatchers.Default) { renderBluemoji(imageData, sticker) }
     check(client.getDid() == did)
-    return client.sendAs(did) {
+    return client.asAuthor(did) {
         val inline = client.sendPng(small)
         val full = large?.let { client.sendPng(it) }
         val record = bluemojiRecord(alias, alt.trim(), inline, full)
@@ -62,7 +87,8 @@ internal suspend fun publishBluemoji(
                     record = record,
                 ),
             )
-        val output = checkNotNull(response.data)
+        if (response.responseCode !in 200..299) throw BluemojiUploadException(BluemojiUploadFailure.CREATE_FAILED)
+        val output = response.data ?: throw BluemojiUploadException(BluemojiUploadFailure.INVALID_RESPONSE)
         check(output.uri.toString() == "at://$did/$MOJI_COLLECTION/$alias")
         val view =
             buildJsonObject {
@@ -106,7 +132,8 @@ private suspend fun ATProtoClient.sendPng(bytes: ByteArray): Blob {
             headers = mapOf("Content-Type" to "image/png", "Accept" to "application/json"),
             body = bytes,
         )
-    val blob = checkNotNull(response.data?.blob)
+    if (response.responseCode !in 200..299) throw BluemojiUploadException(BluemojiUploadFailure.INVALID_RESPONSE)
+    val blob = response.data?.blob ?: throw BluemojiUploadException(BluemojiUploadFailure.INVALID_RESPONSE)
     check(blob.mimeType == "image/png" && blob.size == bytes.size && blob.ref != null)
     return blob
 }
@@ -139,7 +166,8 @@ private fun Bitmap.png(
     val scaled = scale((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
     return try {
         val bytes = ByteArrayOutputStream()
-        require(scaled.compress(Bitmap.CompressFormat.PNG, 100, bytes) && bytes.size() <= maxBytes)
+        require(scaled.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+        if (bytes.size() > maxBytes) throw BluemojiUploadException(BluemojiUploadFailure.IMAGE_TOO_LARGE)
         bytes.toByteArray()
     } finally {
         if (scaled !== this) scaled.recycle()

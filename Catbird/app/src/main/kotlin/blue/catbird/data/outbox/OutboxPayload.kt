@@ -2,6 +2,7 @@ package blue.catbird.data.outbox
 
 import androidx.core.net.toUri
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiPlacement
 import blue.catbird.domain.model.AspectRatio
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.domain.model.PostImage
@@ -45,6 +46,7 @@ data class PostOutboxPayload(
     val recordRkey: String? = null,
     val bluemoji: Map<String, BluemojiItem> = emptyMap(),
     val bluemojiSticker: BluemojiItem? = null,
+    val bluemojiPlacements: List<BluemojiPlacement> = emptyList(),
 ) {
     /** True when this is a reply whose root must be re-resolved before publishing. */
     val needsReplyRootHealing: Boolean
@@ -109,6 +111,7 @@ data class PostOutboxPayload(
             labels = labels,
             bluemoji = bluemoji,
             bluemojiSticker = bluemojiSticker,
+            bluemojiPlacements = bluemojiPlacements,
         )
     }
 
@@ -132,6 +135,7 @@ data class PostOutboxPayload(
                 labels = draft.labels,
                 bluemoji = draft.bluemoji,
                 bluemojiSticker = draft.bluemojiSticker,
+                bluemojiPlacements = draft.bluemojiPlacements,
                 replyRootResolved = draft.replyTo != null,
             )
         }

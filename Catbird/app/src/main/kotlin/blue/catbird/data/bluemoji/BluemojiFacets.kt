@@ -4,6 +4,7 @@ import blue.catbird.petrel.generated.AppBskyFeedPostEmbedUnion
 import blue.catbird.petrel.generated.AppBskyRichtextFacet
 import blue.catbird.petrel.generated.AppBskyRichtextFacetByteSlice
 import blue.catbird.petrel.generated.AppBskyRichtextFacetFeaturesUnion
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -73,31 +74,33 @@ internal fun BluemojiItem.stickerEmbed(): AppBskyFeedPostEmbedUnion {
     )
 }
 
-/** Recalculate UTF-8 ranges from final text. A link or mention always owns its entire range. */
+/** A deliberate insertion in the final Kotlin string, measured in UTF-16 code units, end exclusive. */
+@Serializable
+data class BluemojiPlacement(
+    val start: Int,
+    val end: Int,
+    val item: BluemojiItem,
+)
+
+/** Convert only selected, unchanged aliases. A link or mention always owns its entire range. */
 internal fun appendBluemojiFacets(
     text: String,
-    selected: Map<String, BluemojiItem>,
+    placements: List<BluemojiPlacement>,
     existing: List<AppBskyRichtextFacet>,
 ): List<AppBskyRichtextFacet> {
-    if (selected.isEmpty()) return existing
+    if (placements.isEmpty()) return existing
     val facets = existing.toMutableList()
-    selected.forEach { (alias, item) ->
-        if (!validBluemojiAlias(alias)) return@forEach
-        var from = 0
-        while (from < text.length) {
-            val position = text.indexOf(alias, from)
-            if (position < 0) break
-            from = position + alias.length
-            val prefix = text.substring(0, position)
-            val start = prefix.toByteArray().size.toLong()
-            val end = start + alias.toByteArray().size
-            if (facets.any { it.index.byteStart < end && it.index.byteEnd > start }) continue
-            facets +=
-                AppBskyRichtextFacet(
-                    index = AppBskyRichtextFacetByteSlice(byteStart = start, byteEnd = end),
-                    features = listOf(AppBskyRichtextFacetFeaturesUnion.Unexpected(item.claim(sticker = false))),
-                )
-        }
+    for ((start, end, item) in placements) {
+        if (start < 0 || end > text.length || end <= start || text.substring(start, end) != item.name) continue
+        val prefix = text.substring(0, start)
+        val byteStart = prefix.toByteArray().size.toLong()
+        val byteEnd = byteStart + item.name.toByteArray().size
+        if (facets.any { it.index.byteStart < byteEnd && it.index.byteEnd > byteStart }) continue
+        facets +=
+            AppBskyRichtextFacet(
+                index = AppBskyRichtextFacetByteSlice(byteStart = byteStart, byteEnd = byteEnd),
+                features = listOf(AppBskyRichtextFacetFeaturesUnion.Unexpected(item.claim(sticker = false))),
+            )
     }
     return facets.sortedBy { it.index.byteStart }
 }

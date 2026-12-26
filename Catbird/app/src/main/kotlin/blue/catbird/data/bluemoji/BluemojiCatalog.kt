@@ -1,7 +1,12 @@
 package blue.catbird.data.bluemoji
 
+import android.graphics.BitmapFactory
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.client.AuthMode
 import blue.catbird.petrel.client.gatewayFetchGrantedScopes
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.CID
+import blue.catbird.petrel.core.types.DID
 import io.ktor.client.HttpClient
 import io.ktor.client.request.parameter
 import io.ktor.client.request.prepareGet
@@ -66,7 +71,9 @@ class BluemojiCatalog
             uri: String? = null,
             cid: String? = null,
         ): BluemojiItem {
-            require(validBluemojiAlias(name))
+            require(DID.isValidDID(did) && validBluemojiAlias(name))
+            require(cid == null || CID.isValidSyntax(cid))
+            require(uri == null || (ATProtocolURI.isValid(uri) && uri.substringAfterLast('/').isNotEmpty()))
             require(uri == null || uri.startsWith("at://$did/$MOJI_COLLECTION/"))
             val key = uri?.substringAfterLast('/') ?: name
             val response = read("collection.getItem", "repo" to did, "name" to key)
@@ -90,17 +97,33 @@ class BluemojiCatalog
             sticker: Boolean = false,
         ): ByteArray {
             val url = if (sticker) requireNotNull(item.stickerUrl) else item.imageUrl
-            return get(url, if (sticker) 512_000L else 262_144L)
+            val data = get(url, if (sticker) 512_000L else 262_144L)
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(data, 0, data.size, options)
+            require(options.outWidth in 1..1024 && options.outHeight in 1..1024)
+            return data
         }
 
-        suspend fun canUpload(did: String): Boolean =
-            try {
-                client.getDid() == did && permitsUpload(client.gatewayFetchGrantedScopes(did))
+        suspend fun canUpload(did: String): Boolean = uploadAccess(did) == BluemojiUploadAccess.GRANTED
+
+        suspend fun uploadAccess(did: String): BluemojiUploadAccess {
+            if (!DID.isValidDID(did) || client.getDid() != did) return BluemojiUploadAccess.UNAVAILABLE
+            return try {
+                when (client.getAuthMode()) {
+                    AuthMode.Gateway -> gatewayUploadAccess(client.gatewayFetchGrantedScopes(did))
+                    AuthMode.OAuth -> {
+                        // A direct OAuth session cannot use a Nest permission upgrade.
+                        // Petrel binds the account and its PDS enforces the actual grants.
+                        client.networkService.withDirectOAuthAccount(did) { BluemojiUploadAccess.GRANTED }
+                    }
+                    AuthMode.Legacy -> BluemojiUploadAccess.UNAVAILABLE
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                false
+                BluemojiUploadAccess.UNAVAILABLE
             }
+        }
 
         suspend fun upload(
             did: String,
@@ -109,7 +132,7 @@ class BluemojiCatalog
             imageData: ByteArray,
             sticker: Boolean,
         ): BluemojiItem {
-            check(canUpload(did)) { "This account does not have permission to publish Bluemoji." }
+            if (!canUpload(did)) throw BluemojiUploadException(BluemojiUploadFailure.PERMISSION)
             return publishBluemoji(client, did, name, alt, imageData, sticker)
         }
 

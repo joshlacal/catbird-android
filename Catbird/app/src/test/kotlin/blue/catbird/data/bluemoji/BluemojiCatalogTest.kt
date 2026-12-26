@@ -80,7 +80,7 @@ class BluemojiCatalogTest {
                 val embed = Json.parseToJsonElement(wire).jsonObject
                 assertEquals(MOJI_STICKER, embed.string("\$type"))
                 assertEquals(item, catalog.sticker(embed))
-                assertEquals(3, catalog.imageData(item, sticker = true).size)
+                assertTrue(runCatching { catalog.item("not-a-did", ":wave:") }.exceptionOrNull() is IllegalArgumentException)
                 val stale = Json.parseToJsonElement(wire.replace(cid, asset)).jsonObject
                 assertTrue(runCatching { catalog.sticker(stale) }.isFailure)
             }
@@ -88,21 +88,24 @@ class BluemojiCatalogTest {
 
     @Test
     fun finalTextFacetsAreUtf8AndPreserveHistoricalRecordIdentity() {
-        val text = "😺 :wave-2: and :wave-2:"
-        val facets = appendBluemojiFacets(text, mapOf(":wave-2:" to item), emptyList())
-        assertEquals(listOf(5L, 18L), facets.map { it.index.byteStart })
-        assertEquals(listOf(13L, 26L), facets.map { it.index.byteEnd })
+        val text = "😺 :wave: :wave: :wave:"
+        val other = item.copy(uri = item.uri.replace("/legacy", "/other"))
+        val placements = listOf(BluemojiPlacement(3, 9, item), BluemojiPlacement(17, 23, other))
+        val facets = appendBluemojiFacets(text, placements, emptyList())
+        assertEquals(listOf(5L, 19L), facets.map { it.index.byteStart })
+        assertEquals(listOf(11L, 25L), facets.map { it.index.byteEnd })
+        assertEquals(other.uri, BluemojiClaim.fromFacet(facets.last().features.single())?.uri)
         val wire = Json.encodeToString(AppBskyRichtextFacet.serializer(), facets.first())
         val decoded = Json.decodeFromString(AppBskyRichtextFacet.serializer(), wire)
         assertTrue(wire.contains("blue.moji.richtext.facet#formats_v1"))
         assertEquals(BluemojiClaim(did, ":wave:", uri, cid), BluemojiClaim.fromFacet(decoded.features.single()))
-        assertEquals(facets, appendBluemojiFacets(text, mapOf(":wave-2:" to item), facets))
-        assertTrue(appendBluemojiFacets("edited", mapOf(":wave:" to item), emptyList()).isEmpty())
+        assertEquals(facets, appendBluemojiFacets(text, placements, facets))
+        assertTrue(appendBluemojiFacets("😺 :wove:", placements, emptyList()).isEmpty())
     }
 
     @Test
     fun queuedPostsKeepSelectionsAndReadLegacyPayloads() {
-        val draft = DraftPost(text = ":wave:", bluemoji = mapOf(":wave:" to item), bluemojiSticker = item)
+        val draft = DraftPost(text = ":wave:", bluemojiPlacements = listOf(BluemojiPlacement(0, 6, item)), bluemojiSticker = item)
         val queued = PostOutboxPayload.fromDraftPost(draft)
         val wire = Json.encodeToString(PostOutboxPayload.serializer(), queued)
         val restored = Json.decodeFromString(PostOutboxPayload.serializer(), wire).toDraftPost()
@@ -113,7 +116,9 @@ class BluemojiCatalogTest {
 
     @Test
     fun noUploadWithoutBlobAndRecordPermissions() {
-        assertFalse(permitsUpload(setOf("atproto", "blob:*/*")))
+        fun permitsUpload(scopes: Set<String>): Boolean = gatewayUploadAccess(scopes) == BluemojiUploadAccess.GRANTED
+        assertEquals(BluemojiUploadAccess.REQUEST_CREATE, gatewayUploadAccess(setOf("atproto", "blob:*/*")))
+        assertEquals(BluemojiUploadAccess.UNAVAILABLE, gatewayUploadAccess(setOf("atproto")))
         assertFalse(permitsUpload(setOf("repo:$MOJI_COLLECTION?action=create")))
         assertTrue(permitsUpload(setOf("transition:generic")))
         assertTrue(permitsUpload(setOf("repo:$MOJI_COLLECTION?action=create", "blob:image/png")))
