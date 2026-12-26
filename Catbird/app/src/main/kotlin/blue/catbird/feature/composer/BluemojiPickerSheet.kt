@@ -56,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import blue.catbird.data.bluemoji.BLUEMOJI_CREATE_SCOPE
-import blue.catbird.data.bluemoji.BluemojiCatalog
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
 import blue.catbird.data.bluemoji.BluemojiUploadAccess
