@@ -612,14 +612,7 @@ class ConversationDetailViewModel
         }
 
         fun reviewPhoto(selection: ChatPhotoSelection?) {
-            _uiState.update { state ->
-                val canStage = state.photoForReview == null && unavailablePhotoSendReason(state) == null
-                when {
-                    state.isSending -> state
-                    selection != null && (!canStage || !selection.belongsTo(currentUserDid)) -> state
-                    else -> state.copy(photoForReview = selection, photoSendError = null)
-                }
-            }
+            _uiState.update { it.reviewingPhoto(selection, currentUserDid) }
         }
 
         fun sendReviewedPhoto(
@@ -627,19 +620,7 @@ class ConversationDetailViewModel
             altText: String?,
             caption: String,
         ) {
-            val state = _uiState.value
-            val selection = state.photoForReview?.takeUnless { state.isSending } ?: return
-            val unavailable = unavailablePhotoSendReason(state)
-            if (unavailable != null || !selection.belongsTo(currentUserDid)) {
-                if (unavailable != null) {
-                    _uiState.update { it.copy(photoSendError = unavailable) }
-                } else {
-                    reviewPhoto(null)
-                }
-                return
-            }
-
-            _uiState.update { it.copy(isSending = true, photoSendError = null) }
+            val selection = _uiState.beginPhotoSend(currentUserDid) ?: return
             viewModelScope.launch(ioDispatcher) {
                 try {
                     check(selection.belongsTo(currentUserDid))
@@ -955,14 +936,6 @@ private fun buildReplyTarget(
         textPreview = preview,
     )
 }
-
-private fun unavailablePhotoSendReason(state: ConversationDetailUiState): String? =
-    when {
-        state.isPendingInvitation -> "Accept this invitation before sending messages."
-        state.quarantine != null -> "Conversation paused. Reset to continue."
-        state.isPendingDeviceAccess -> "Approve this device before sending messages."
-        else -> null
-    }
 
 data class EmojiReactionGroup(
     val emoji: String,

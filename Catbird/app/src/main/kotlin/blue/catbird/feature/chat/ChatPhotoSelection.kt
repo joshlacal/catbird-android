@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.mls.MLSImageSender
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.ByteArrayOutputStream
 
 /** A reviewed attachment never becomes part of the text draft or public post queue. */
@@ -51,6 +52,42 @@ internal fun prepareChatBluemoji(
 }
 
 internal fun ChatPhotoSelection.belongsTo(did: String): Boolean = this !is ChatPhotoSelection.Bluemoji || ownerDid == did
+
+private fun unavailablePhotoSendReason(state: ConversationDetailUiState): String? =
+    when {
+        state.isPendingInvitation -> "Accept this invitation before sending messages."
+        state.quarantine != null -> "Conversation paused. Reset to continue."
+        state.isPendingDeviceAccess -> "Approve this device before sending messages."
+        else -> null
+    }
+
+internal fun ConversationDetailUiState.reviewingPhoto(
+    selection: ChatPhotoSelection?,
+    did: String,
+): ConversationDetailUiState {
+    val canStage = photoForReview == null && unavailablePhotoSendReason(this) == null
+    return when {
+        isSending -> this
+        selection != null && (!canStage || !selection.belongsTo(did)) -> this
+        else -> copy(photoForReview = selection, photoSendError = null)
+    }
+}
+
+// Claim the reviewed image once, even if two confirmations race a conversation update.
+internal fun MutableStateFlow<ConversationDetailUiState>.beginPhotoSend(did: String): ChatPhotoSelection? {
+    while (true) {
+        val state = value
+        val selection = state.photoForReview?.takeUnless { state.isSending } ?: return null
+        val unavailable = unavailablePhotoSendReason(state)
+        val next =
+            when {
+                !selection.belongsTo(did) -> state.copy(photoForReview = null, photoSendError = null)
+                unavailable != null -> state.copy(photoSendError = unavailable)
+                else -> state.copy(isSending = true, photoSendError = null)
+            }
+        if (compareAndSet(state, next)) return selection.takeIf { next.isSending }
+    }
+}
 
 internal suspend fun MLSImageSender.sendReviewedAttachment(
     selection: ChatPhotoSelection,
