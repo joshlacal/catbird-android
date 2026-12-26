@@ -3,7 +3,10 @@ package blue.catbird
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
@@ -23,6 +26,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
+import blue.catbird.feature.composer.BluemojiDraftSticker
 import blue.catbird.feature.composer.BluemojiPickerContent
 import blue.catbird.feature.composer.BluemojiUploadForm
 import blue.catbird.feature.composer.ComposerFooter
@@ -227,5 +231,26 @@ class BluemojiPickerTest {
             add.assertIsNotEnabled()
         }
         ui.runOnIdle { assertEquals(2, opens) }
+    }
+
+    @Test
+    fun offlineStickerWrapsBesideTheRemoveButton() {
+        val item = items.first().copy(name = ":" + "w".repeat(128) + ":")
+        var removed = false
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                Box(Modifier.width(280.dp)) {
+                    BluemojiDraftSticker(item, onRemove = { removed = true }) { _, _ -> error("Offline") }
+                }
+            }
+        }
+        val label = ui.onNodeWithText(item.name).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val remove = ui.onNodeWithContentDescription("Remove sticker").assertIsDisplayed()
+        val bounds = remove.getUnclippedBoundsInRoot()
+        assertTrue(bounds.left - label.right >= 7.5.dp)
+        assertTrue(bounds.width >= 47.5.dp && bounds.height >= 47.5.dp)
+        captureExpressiveScreen("bluemoji-offline", ui.onRoot())
+        remove.performClick()
+        ui.runOnIdle { assertTrue(removed) }
     }
 }

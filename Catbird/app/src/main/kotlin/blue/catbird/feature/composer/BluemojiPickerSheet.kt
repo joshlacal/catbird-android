@@ -2,6 +2,7 @@ package blue.catbird.feature.composer
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -322,19 +323,14 @@ internal fun BluemojiDraftPreview(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(post.bluemojiPlacements.map { it.item }.distinctBy { it.uri }, key = { it.uri }) { emoji ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BluemojiDraftImage(viewModel.catalog, emoji, sticker = false)
+                        BluemojiDraftImage(emoji, sticker = false, viewModel.catalog::imageData)
                         Text(emoji.name, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
         }
         post.bluemojiSticker?.let { sticker ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BluemojiDraftImage(viewModel.catalog, sticker, sticker = true)
-                IconButton(onClick = onRemoveSticker, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Close, "Remove sticker")
-                }
-            }
+            BluemojiDraftSticker(sticker, onRemoveSticker, viewModel.catalog::imageData)
         }
         Text(
             "Saved drafts keep text only for Bluemoji. Reinsert them after reopening a draft.",
@@ -345,29 +341,49 @@ internal fun BluemojiDraftPreview(
 }
 
 @Composable
+internal fun BluemojiDraftSticker(
+    item: BluemojiItem,
+    onRemove: () -> Unit,
+    load: suspend (BluemojiItem, Boolean) -> ByteArray,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f, fill = false)) {
+            BluemojiDraftImage(item, sticker = true, load)
+        }
+        IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Default.Close, "Remove sticker")
+        }
+    }
+}
+
+@Composable
 private fun BluemojiDraftImage(
-    catalog: BluemojiCatalog,
     item: BluemojiItem,
     sticker: Boolean,
+    load: suspend (BluemojiItem, Boolean) -> ByteArray,
 ) {
     // Publication can precede indexing. The catalog already has the freshly uploaded bytes.
-    val bytes by produceState<ByteArray?>(null, item, sticker) {
+    val result by produceState<Result<ByteArray>?>(null, item, sticker) {
         value =
-            try {
-                catalog.imageData(item, sticker)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
+            runCatching { load(item, sticker) }
+                .onFailure { if (it is CancellationException || it !is Exception) throw it }
     }
-    if (bytes == null && sticker) {
-        Text(item.name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.size(120.dp))
-    } else {
-        AsyncImage(
-            model = bytes,
-            contentDescription = item.alt ?: item.name,
-            modifier = Modifier.size(if (sticker) 120.dp else 40.dp),
-        )
+    when {
+        sticker && result == null ->
+            Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            }
+        sticker && result?.isFailure == true ->
+            Text(
+                item.name,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            )
+        else ->
+            AsyncImage(
+                model = result?.getOrNull(),
+                contentDescription = item.alt ?: item.name,
+                modifier = Modifier.size(if (sticker) 120.dp else 40.dp),
+            )
     }
 }
