@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
@@ -252,7 +253,7 @@ class BluemojiPickerTest {
         }
         ui.onNodeWithText("Bluemoji names as plain text", substring = true).assertIsDisplayed()
         ui.onNodeWithText("Save draft").assertIsDisplayed()
-        ui.onNodeWithText("Discard").assertIsDisplayed()
+        ui.onNodeWithText("Discard").assertIsDisplayed().assertIsNotFocused()
         captureExpressiveScreen("bluemoji-draft-warning", ui.onNode(isDialog()))
         ui.onNodeWithText("Keep editing").performClick()
         ui.onNodeWithText("Save draft").assertDoesNotExist()

@@ -49,12 +49,13 @@ internal fun BluemojiDraftWarning(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // The first action can receive keyboard focus as the dialog opens.
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Keep editing") }
                 if (onDiscard != null) {
                     TextButton(onClick = onDiscard, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Discard", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Keep editing") }
                 TextButton(onClick = onConfirm, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (saving) "Saving…" else label)
                 }
