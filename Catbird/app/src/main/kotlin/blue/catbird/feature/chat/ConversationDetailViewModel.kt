@@ -1,6 +1,5 @@
 package blue.catbird.feature.chat
 
-import android.net.Uri
 import android.os.Parcelable
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -128,7 +127,7 @@ data class ConversationDetailUiState(
     val isConfirmingRepin: Boolean = false,
     val witnessAnomaly: String? = null,
     val draftRestored: String? = null,
-    val photoForReview: Uri? = null,
+    val photoForReview: ChatPhotoSelection? = null,
     val photoSendError: String? = null,
 )
 
@@ -612,9 +611,14 @@ class ConversationDetailViewModel
             _uiState.value = _uiState.value.copy(replyTarget = null)
         }
 
-        fun reviewPhoto(uri: Uri?) {
-            if (!_uiState.value.isSending) {
-                _uiState.update { it.copy(photoForReview = uri, photoSendError = null) }
+        fun reviewPhoto(selection: ChatPhotoSelection?) {
+            _uiState.update { state ->
+                val canStage = state.photoForReview == null && unavailablePhotoSendReason(state) == null
+                when {
+                    state.isSending -> state
+                    selection != null && (!canStage || !selection.belongsTo(currentUserDid)) -> state
+                    else -> state.copy(photoForReview = selection, photoSendError = null)
+                }
             }
         }
 
@@ -624,26 +628,22 @@ class ConversationDetailViewModel
             caption: String,
         ) {
             val state = _uiState.value
-            val uri = state.photoForReview?.takeUnless { state.isSending } ?: return
+            val selection = state.photoForReview?.takeUnless { state.isSending } ?: return
             val unavailable = unavailablePhotoSendReason(state)
-            if (unavailable != null) {
-                _uiState.update { it.copy(photoSendError = unavailable) }
+            if (unavailable != null || !selection.belongsTo(currentUserDid)) {
+                if (unavailable != null) {
+                    _uiState.update { it.copy(photoSendError = unavailable) }
+                } else {
+                    reviewPhoto(null)
+                }
                 return
             }
 
             _uiState.update { it.copy(isSending = true, photoSendError = null) }
             viewModelScope.launch(ioDispatcher) {
                 try {
-                    val photo = prepareChatPhoto(contentResolver, uri)
-                    mlsImageSender.sendImage(
-                        conversationId = conversationId,
-                        imageBytes = photo.jpeg,
-                        width = photo.width,
-                        height = photo.height,
-                        altText = altText,
-                        caption = caption,
-                    )
-
+                    check(selection.belongsTo(currentUserDid))
+                    mlsImageSender.sendReviewedAttachment(selection, conversationId, contentResolver, altText, caption)
                     _uiState.update { it.copy(isSending = false, photoForReview = null) }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
