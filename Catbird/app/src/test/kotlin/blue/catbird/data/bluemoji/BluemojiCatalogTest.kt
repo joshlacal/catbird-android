@@ -89,6 +89,36 @@ class BluemojiCatalogTest {
         }
 
     @Test
+    fun internationalStrongRefsUseTheAliasButStillRequireAnExactRecordMatch() =
+        runTest {
+            val name = ":café:"
+            val canonical = uri.replace("/legacy", "/xn--caf-dma")
+            val source = JsonObject(view + mapOf("uri" to JsonPrimitive(canonical), "name" to JsonPrimitive(name)))
+            val expected = requireNotNull(source.toBluemoji())
+            val engine =
+                MockEngine { request ->
+                    assertEquals(name, request.url.parameters["name"])
+                    assertEquals(did, request.url.parameters["repo"])
+                    respond("""{"uri":"$canonical","item":$source}""")
+                }
+            HttpClient(engine).use { http ->
+                val catalog = BluemojiCatalog(http, mockk())
+                val embed = Json.encodeToString(AppBskyFeedPostEmbedUnion.serializer(), expected.stickerEmbed())
+                assertEquals(expected, catalog.sticker(Json.parseToJsonElement(embed).jsonObject))
+                assertTrue(runCatching { catalog.item(did, name, "$canonical-other", cid) }.isFailure)
+                assertTrue(runCatching { catalog.item(did, name, canonical, asset) }.isFailure)
+                val text = "😸 :café:"
+                val facet = appendBluemojiFacets(text, listOf(BluemojiPlacement(3, text.length, expected)), emptyList()).single()
+                val wire = Json.encodeToString(AppBskyRichtextFacet.serializer(), facet)
+                val decoded = Json.decodeFromString(AppBskyRichtextFacet.serializer(), wire)
+                val ref = requireNotNull(BluemojiClaim.fromFacet(decoded.features.single()))
+                assertEquals(5L, decoded.index.byteStart)
+                assertEquals(12L, decoded.index.byteEnd)
+                assertEquals(expected, catalog.item(ref.did, ref.name, ref.uri, ref.cid))
+            }
+        }
+
+    @Test
     fun trendingDistinguishesThrottlingFromRemovedOrFilteredItems() =
         runTest {
             var calls = 0
