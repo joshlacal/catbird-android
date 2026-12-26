@@ -1,7 +1,9 @@
 package blue.catbird
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
@@ -12,11 +14,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.domain.model.ThreadItemV2
@@ -35,6 +43,7 @@ import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.CatbirdTheme
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -87,11 +96,38 @@ class ThreadInteractionParityTest {
         ui.onNodeWithContentDescription("Expand thread replies").assertExists()
     }
 
+    @Test
+    fun nestedRepliesUseAllFiveActionsInOneRowAt320dp() {
+        val root = post("moss", "Moss Journal", "Fresh tracks by the river.")
+        val reply = post("river", "River Journal", "I saw them too.")
+        val translation = TranslationService(InstrumentationRegistry.getInstrumentation().targetContext)
+        ui.setContent {
+            Box(Modifier.width(320.dp)) {
+                ThreadFixture(root, reply, translation, replyDepth = 6)
+            }
+        }
+        ui.onAllNodesWithContentDescription("Share").onLast().performScrollTo()
+        val actions =
+            listOf("Reply", "Repost", "Like", "Bookmark", "Share").map {
+                ui.onAllNodesWithContentDescription(it).onLast().getUnclippedBoundsInRoot()
+            }
+        for (target in actions) {
+            assertTrue("Touch area $target", target.width >= 47.5.dp && target.height >= 47.5.dp)
+            assertTrue("Same row $target", target.top == actions.first().top)
+        }
+        for ((first, second) in actions.zipWithNext()) {
+            assertTrue("Adjacent controls", second.left - first.right >= 7.5.dp)
+        }
+        ui.onNodeWithContentDescription("More").assertExists()
+        captureExpressiveScreen("thread-deep-reply", ui.onRoot())
+    }
+
     @Composable
     private fun ThreadFixture(
         root: AppBskyFeedDefsPostView,
         reply: AppBskyFeedDefsPostView,
         translation: TranslationService,
+        replyDepth: Int = 1,
     ) {
         var collapsed by remember { mutableStateOf(false) }
         CatbirdTheme(dynamicColor = false) {
@@ -99,7 +135,7 @@ class ThreadInteractionParityTest {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     for (post in listOf(root, reply)) {
                         val anchor = post === root
-                        val depth = if (anchor) 0 else 1
+                        val depth = if (anchor) 0 else replyDepth
                         ThreadPostItem(
                             item =
                                 ThreadDisplayItem.Post(
