@@ -1,9 +1,10 @@
 package blue.catbird.feature.composer
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -54,8 +54,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
-import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.bluemoji.BLUEMOJI_CREATE_SCOPE
 import blue.catbird.data.bluemoji.BluemojiCatalog
 import blue.catbird.data.bluemoji.BluemojiItem
@@ -66,19 +64,9 @@ import blue.catbird.data.bluemoji.BluemojiUploadFailure
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.util.InAppBrowser
 import coil3.compose.AsyncImage
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import javax.inject.Inject
-
-@HiltViewModel
-class BluemojiPickerViewModel
-    @Inject
-    constructor(
-        val catalog: BluemojiCatalog,
-        val auth: AuthRepository,
-    ) : ViewModel()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,7 +138,6 @@ internal fun BluemojiPickerContent(
     var mine by rememberSaveable(did) { mutableStateOf(false) }
     var stickers by rememberSaveable(allowSticker) { mutableStateOf(false) }
     val repo = did.takeIf { mine }
-    val focusManager = LocalFocusManager.current
     Column(
         Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -179,9 +166,9 @@ internal fun BluemojiPickerContent(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
         )
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (did != null) {
                 ScopeChip("My collection", mine) { mine = !mine }
@@ -191,95 +178,120 @@ internal fun BluemojiPickerContent(
             }
         }
         key(query.trim(), repo) {
-            val grid = rememberLazyGridState()
-            var entries by remember { mutableStateOf(emptyList<BluemojiItem>()) }
-            var cursor by remember { mutableStateOf<String?>(null) }
-            var request by remember { mutableIntStateOf(0) }
-            var loading by remember { mutableStateOf(true) }
-            var failed by remember { mutableStateOf(false) }
-            LaunchedEffect(request) {
-                loading = true
-                failed = false
-                if (request == 0 && query.isNotBlank()) delay(300)
-                try {
-                    val page = search(query.trim(), repo, cursor)
-                    ensureActive()
-                    entries = (entries + page.items).distinctBy { it.uri }
-                    cursor = page.cursor?.takeIf { it.isNotBlank() && it != cursor }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    failed = true
-                } finally {
-                    loading = false
-                }
-            }
-            LaunchedEffect(stickers) { grid.scrollToItem(0) }
-            val visible = if (stickers) entries.filter { it.stickerUrl != null } else entries
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(88.dp),
-                state = grid,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).weight(1f, fill = false),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            BluemojiResults(query.trim(), repo, stickers, search, onSelect, imageModel)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.BluemojiResults(
+    query: String,
+    repo: String?,
+    stickers: Boolean,
+    search: suspend (String, String?, String?) -> BluemojiPage,
+    onSelect: (BluemojiItem, Boolean) -> Unit,
+    imageModel: (BluemojiItem) -> Any,
+) {
+    val focusManager = LocalFocusManager.current
+    val grid = rememberLazyGridState()
+    var entries by remember { mutableStateOf(emptyList<BluemojiItem>()) }
+    var cursor by remember { mutableStateOf<String?>(null) }
+    var request by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(request) {
+        loading = true
+        failed = false
+        if (request == 0 && query.isNotBlank()) delay(300)
+        try {
+            val page = search(query.trim(), repo, cursor)
+            ensureActive()
+            entries = (entries + page.items).distinctBy { it.uri }
+            cursor = page.cursor?.takeIf { it.isNotBlank() && it != cursor }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+    LaunchedEffect(stickers) { grid.scrollToItem(0) }
+    val visible = if (stickers) entries.filter { it.stickerUrl != null } else entries
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(88.dp),
+        state = grid,
+        modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).weight(1f, fill = false),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(
+                when {
+                    query.isNotBlank() -> "Search results"
+                    repo != null -> "My collection"
+                    else -> "Trending"
+                },
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        items(visible, key = { it.uri }) { item ->
+            val action = if (stickers) "Attach sticker" else "Insert Bluemoji"
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.medium,
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        when {
-                            query.isNotBlank() -> "Search results"
-                            mine -> "My collection"
-                            else -> "Trending"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
+                Column(
+                    Modifier
+                        .clickable(role = Role.Button, onClickLabel = action) {
+                            focusManager.clearFocus()
+                            onSelect(item, stickers)
+                        }.padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    AsyncImage(
+                        model = imageModel(item),
+                        contentDescription = item.alt,
+                        modifier = Modifier.size(56.dp),
                     )
-                }
-                items(visible, key = { it.uri }) { item ->
-                    val action = if (stickers) "Attach sticker" else "Insert Bluemoji"
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Column(
-                            Modifier
-                                .clickable(role = Role.Button, onClickLabel = action) {
-                                    focusManager.clearFocus()
-                                    onSelect(item, stickers)
-                                }.padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            AsyncImage(
-                                model = imageModel(item),
-                                contentDescription = item.alt,
-                                modifier = Modifier.size(56.dp),
-                            )
-                            Text(item.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        when {
-                            loading -> CircularProgressIndicator()
-                            failed -> Text("Couldn’t load Bluemoji. Check your connection.")
-                            visible.isEmpty() && cursor == null ->
-                                Text(
-                                    if (stickers) "No stickers here. Try another search." else "No Bluemoji found.",
-                                )
-                        }
-                        if (!loading && (failed || cursor != null)) {
-                            TextButton(
-                                onClick = { request++ },
-                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                            ) { Text(if (failed) "Retry" else "Load more") }
-                        }
-                    }
+                    Text(item.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            BluemojiPagingFooter(loading, failed, visible.isEmpty(), cursor != null, stickers) { request++ }
+        }
+    }
+}
+
+@Composable
+private fun BluemojiPagingFooter(
+    loading: Boolean,
+    failed: Boolean,
+    empty: Boolean,
+    hasMore: Boolean,
+    stickers: Boolean,
+    onRequest: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when {
+            loading -> CircularProgressIndicator()
+            failed -> Text("Couldn’t load Bluemoji. Check your connection.")
+            empty && !hasMore ->
+                Text(
+                    if (stickers) "No stickers here. Try another search." else "No Bluemoji found.",
+                )
+        }
+        if (!loading && (failed || hasMore)) {
+            TextButton(
+                onClick = onRequest,
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            ) { Text(if (failed) "Retry" else "Load more") }
         }
     }
 }

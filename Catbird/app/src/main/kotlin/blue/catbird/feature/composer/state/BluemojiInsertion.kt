@@ -13,8 +13,7 @@ internal fun ComposerPostDraft.editText(
     value: String,
     cursor: Int?,
 ): ComposerPostDraft {
-    if (value == text) return this
-    if (bluemojiPlacements.isEmpty()) return copy(text = value)
+    if (value == text || bluemojiPlacements.isEmpty()) return copy(text = value)
     // A caret at the end of the edit disambiguates inserting or deleting a repeated alias.
     val suffix = text.commonSuffixWith(value).length
     val after = cursor?.coerceIn(0, value.length)?.let { value.length - it }

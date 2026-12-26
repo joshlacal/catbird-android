@@ -14,9 +14,9 @@ internal class BluemojiReadCache<V : Any>(
     @Synchronized
     private fun cached(key: String): V? {
         val (stored, value) = entries[key] ?: return null
-        if (System.nanoTime() - stored < ttlSeconds * 1_000_000_000L) return value
-        entries.remove(key)
-        return null
+        val expired = System.nanoTime() - stored >= ttlSeconds * 1_000_000_000L
+        if (expired) entries.remove(key)
+        return value.takeUnless { expired }
     }
 
     @Synchronized

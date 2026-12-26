@@ -27,20 +27,23 @@ data class BluemojiClaim(
         fun fromSticker(embed: JsonObject): BluemojiClaim? {
             val type = embed.string("\$type")
             if (type != MOJI_STICKER && type != "$MOJI_STICKER#view") return null
-            val claim = embed["sticker"] as? JsonObject ?: return null
-            if ("labels" in claim && claim["labels"] != JsonArray(emptyList())) return null
-            return parse(claim)
+            return (embed["sticker"] as? JsonObject)
+                ?.takeIf { "labels" !in it || it["labels"] == JsonArray(emptyList()) }
+                ?.let(::parse)
         }
 
         private fun parse(obj: JsonObject): BluemojiClaim? {
-            val name = obj.string("name")?.takeIf(::validBluemojiAlias) ?: return null
+            val name = obj.string("name")?.takeIf(::validBluemojiAlias)
             val ref = obj["record"] as? JsonObject
             val uri = ref?.string("uri")
             val cid = ref?.string("cid")
-            if ("record" in obj && (uri == null || cid == null)) return null
-            val did = obj.string("did") ?: uri?.removePrefix("at://")?.substringBefore('/') ?: return null
-            if (uri != null && !uri.startsWith("at://$did/$MOJI_COLLECTION/")) return null
-            return BluemojiClaim(did, name, uri, cid)
+            val did = obj.string("did") ?: uri?.removePrefix("at://")?.substringBefore('/')
+            return when {
+                did == null || name == null -> null
+                "record" in obj && (uri == null || cid == null) -> null
+                uri != null && !uri.startsWith("at://$did/$MOJI_COLLECTION/") -> null
+                else -> BluemojiClaim(did, name, uri, cid)
+            }
         }
     }
 }
@@ -80,7 +83,9 @@ data class BluemojiPlacement(
     val start: Int,
     val end: Int,
     val item: BluemojiItem,
-)
+) {
+    internal fun matches(text: String): Boolean = end - start == item.name.length && text.startsWith(item.name, start)
+}
 
 /** Convert only selected, unchanged aliases. A link or mention always owns its entire range. */
 internal fun appendBluemojiFacets(
@@ -90,17 +95,19 @@ internal fun appendBluemojiFacets(
 ): List<AppBskyRichtextFacet> {
     if (placements.isEmpty()) return existing
     val facets = existing.toMutableList()
-    for ((start, end, item) in placements) {
-        if (start < 0 || end > text.length || end <= start || text.substring(start, end) != item.name) continue
+    for (placement in placements) {
+        if (!placement.matches(text)) continue
+        val (start, _, item) = placement
         val prefix = text.substring(0, start)
         val byteStart = prefix.toByteArray().size.toLong()
         val byteEnd = byteStart + item.name.toByteArray().size
-        if (facets.any { it.index.byteStart < byteEnd && it.index.byteEnd > byteStart }) continue
-        facets +=
-            AppBskyRichtextFacet(
-                index = AppBskyRichtextFacetByteSlice(byteStart = byteStart, byteEnd = byteEnd),
-                features = listOf(AppBskyRichtextFacetFeaturesUnion.Unexpected(item.claim(sticker = false))),
-            )
+        if (facets.none { it.index.byteStart < byteEnd && it.index.byteEnd > byteStart }) {
+            facets +=
+                AppBskyRichtextFacet(
+                    index = AppBskyRichtextFacetByteSlice(byteStart = byteStart, byteEnd = byteEnd),
+                    features = listOf(AppBskyRichtextFacetFeaturesUnion.Unexpected(item.claim(sticker = false))),
+                )
+        }
     }
     return facets.sortedBy { it.index.byteStart }
 }

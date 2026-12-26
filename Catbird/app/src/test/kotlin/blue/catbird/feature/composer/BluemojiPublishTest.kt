@@ -101,4 +101,15 @@ class BluemojiPublishTest {
             assertEquals("🦢 ".length, placement.start)
             assertEquals("🦢 :wave:".length, placement.end)
         }
+
+    @Test
+    fun requestingPermissionNeverPublishesUntilExplicitResubmission() =
+        runTest {
+            var published = 0
+            val message = publishConfirmedBluemoji({ false }) { published++ }
+            assertEquals(0, published)
+            assertEquals("After approving access, choose Publish and insert again.", message)
+            assertEquals(null, publishConfirmedBluemoji({ true }) { published++ })
+            assertEquals(1, published)
+        }
 }

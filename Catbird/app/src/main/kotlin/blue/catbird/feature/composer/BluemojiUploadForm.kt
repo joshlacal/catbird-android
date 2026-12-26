@@ -66,10 +66,6 @@ internal fun BluemojiUploadForm(
     var error by remember { mutableStateOf<String?>(null) }
     var confirming by remember { mutableStateOf(false) }
     val alias = remember(name) { runCatching { uploadAlias(name) }.getOrNull() }
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null) image = uri
-        }
 
     Column(
         Modifier
@@ -81,14 +77,7 @@ internal fun BluemojiUploadForm(
     ) {
         Text("New Bluemoji", style = MaterialTheme.typography.titleLarge)
         Text("Publishing adds this image to your public collection immediately, even if you discard the post.")
-        image?.let {
-            AsyncImage(model = it, contentDescription = "Selected image", modifier = Modifier.size(96.dp))
-        }
-        OutlinedButton(
-            enabled = !uploading,
-            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) { Text(if (image == null) "Choose image" else "Change image") }
+        BluemojiImageChoice(image, enabled = !uploading) { image = it }
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -134,33 +123,19 @@ internal fun BluemojiUploadForm(
             alias,
             onCancel = { confirming = false },
             onConfirm = {
+                if (!confirming) return@ConfirmBluemojiPublication
                 confirming = false
                 val chosen = image ?: return@ConfirmBluemojiPublication
                 onUploading(true)
                 error = null
                 scope.launch {
                     try {
-                        if (!authorize()) {
-                            error = "After approving access, choose Publish and insert again."
-                            return@launch
-                        }
-                        val data = withContext(Dispatchers.IO) { readImage(resolver, chosen) }
-                        val asSticker = allowSticker && sticker
-                        onPublished(publish(alias, alt, data, asSticker), asSticker)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: BluemojiUploadException) {
                         error =
-                            when (failure.reason) {
-                                BluemojiUploadFailure.PERMISSION -> "This account can’t publish Bluemoji."
-                                BluemojiUploadFailure.IMAGE_TOO_LARGE -> "The image is too large. Try a simpler image."
-                                BluemojiUploadFailure.INVALID_RESPONSE -> "Check your collection to confirm publication."
-                                BluemojiUploadFailure.CREATE_FAILED -> "Couldn’t publish. Try another shortcode."
+                            publishConfirmedBluemoji(authorize) {
+                                val data = withContext(Dispatchers.IO) { readImage(resolver, chosen) }
+                                val asSticker = allowSticker && sticker
+                                onPublished(publish(alias, alt, data, asSticker), asSticker)
                             }
-                    } catch (_: IllegalArgumentException) {
-                        error = "Couldn’t read this image. Choose a supported image under 32 MB."
-                    } catch (_: Exception) {
-                        error = "Couldn’t publish Bluemoji. Try again."
                     } finally {
                         onUploading(false)
                     }
@@ -169,6 +144,54 @@ internal fun BluemojiUploadForm(
         )
     }
 }
+
+@Composable
+private fun BluemojiImageChoice(
+    image: Uri?,
+    enabled: Boolean,
+    onImage: (Uri) -> Unit,
+) {
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) onImage(uri)
+        }
+
+    image?.let {
+        AsyncImage(model = it, contentDescription = "Selected image", modifier = Modifier.size(96.dp))
+    }
+    OutlinedButton(
+        enabled = enabled,
+        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) { Text(if (image == null) "Choose image" else "Change image") }
+}
+
+/** Starting a permission request never implicitly publishes when its callback returns. */
+internal suspend fun publishConfirmedBluemoji(
+    authorize: suspend () -> Boolean,
+    publish: suspend () -> Unit,
+): String? =
+    try {
+        if (authorize()) {
+            publish()
+            null
+        } else {
+            "After approving access, choose Publish and insert again."
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: BluemojiUploadException) {
+        when (failure.reason) {
+            BluemojiUploadFailure.PERMISSION -> "This account can’t publish Bluemoji."
+            BluemojiUploadFailure.IMAGE_TOO_LARGE -> "The image is too large. Try a simpler image."
+            BluemojiUploadFailure.INVALID_RESPONSE -> "Check your collection to confirm publication."
+            BluemojiUploadFailure.CREATE_FAILED -> "Couldn’t publish. Try another shortcode."
+        }
+    } catch (_: IllegalArgumentException) {
+        "Couldn’t read this image. Choose a supported image under 32 MB."
+    } catch (_: Exception) {
+        "Couldn’t publish Bluemoji. Try again."
+    }
 
 @Composable
 internal fun ConfirmBluemojiPublication(

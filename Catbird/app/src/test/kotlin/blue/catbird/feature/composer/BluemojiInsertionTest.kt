@@ -1,6 +1,7 @@
 package blue.catbird.feature.composer
 
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.feature.composer.drafts.DraftMapper
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
@@ -120,5 +121,16 @@ class BluemojiInsertionTest {
         assertTrue(removed.activePost.isEmpty)
         val linked = composerReduce(initial, ComposerAction.AttachLink(id, "https://example.test"))
         assertNull(composerReduce(linked, ComposerAction.SetSticker(id, wave)).activePost.bluemojiSticker)
+    }
+
+    @Test
+    fun serverDraftRoundTripKeepsReadableFallbacksWithoutInventingSelections() {
+        val inline = ComposerPostDraft(text = "Hi").insertBluemoji(wave, 2, 2).draft
+        val sticker = ComposerPostDraft(bluemojiSticker = wave)
+        val state = ComposerThreadState(posts = listOf(inline, sticker))
+        val (draft, _) = DraftMapper.toServerDraft(state, "dev-1", "Pixel 9")
+        val restored = DraftMapper.fromServerDraft(draft, emptyMap())
+        assertEquals(listOf("Hi :wave:", ":wave:"), restored.posts.map { it.text.trim() })
+        assertTrue(restored.posts.all { it.bluemojiPlacements.isEmpty() && it.bluemojiSticker == null })
     }
 }

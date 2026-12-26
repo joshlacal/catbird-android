@@ -121,8 +121,6 @@ class BluemojiCatalog
             return data
         }
 
-        suspend fun canUpload(did: String): Boolean = uploadAccess(did) == BluemojiUploadAccess.GRANTED
-
         suspend fun uploadAccess(did: String): BluemojiUploadAccess {
             if (!DID.isValidDID(did) || client.getDid() != did) return BluemojiUploadAccess.UNAVAILABLE
             return try {
@@ -150,7 +148,7 @@ class BluemojiCatalog
             imageData: ByteArray,
             sticker: Boolean,
         ): BluemojiItem {
-            if (!canUpload(did)) throw BluemojiUploadException(BluemojiUploadFailure.PERMISSION)
+            if (uploadAccess(did) != BluemojiUploadAccess.GRANTED) throw BluemojiUploadException(BluemojiUploadFailure.PERMISSION)
             return publishBluemoji(client, did, name, alt, imageData, sticker, images)
         }
 
@@ -170,23 +168,6 @@ class BluemojiCatalog
                 if (found.isEmpty()) firstFailure?.let { throw it }
                 BluemojiPage(found.distinctBy { it.uri })
             }
-
-        private suspend fun trendingItem(row: JsonObject): Result<BluemojiItem?> {
-            val ref = row["emoji"] as? JsonObject ?: return Result.success(null)
-            if ("adultOnly" in ref && ref["adultOnly"] != JsonPrimitive(false)) return Result.success(null)
-            val name = ref.string("name") ?: return Result.success(null)
-            val uri = ref.string("uri") ?: return Result.success(null)
-            val did = uri.removePrefix("at://").substringBefore('/')
-            return try {
-                Result.success(item(did, name, uri))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: UnavailableItem) {
-                Result.success(null)
-            } catch (failure: Exception) {
-                Result.failure(failure)
-            }
-        }
 
         private suspend fun read(
             method: String,
@@ -213,6 +194,18 @@ class BluemojiCatalog
                 }
     }
 
+private suspend fun BluemojiCatalog.trendingItem(row: JsonObject): Result<BluemojiItem?> {
+    val ref = row["emoji"] as? JsonObject
+    val name = ref?.string("name")
+    val uri = ref?.string("uri")
+    val restricted = ref?.get("adultOnly")?.let { it != JsonPrimitive(false) } ?: false
+    if (name == null || uri == null || restricted) return Result.success(null)
+    val did = uri.removePrefix("at://").substringBefore('/')
+    return runCatching { item(did, name, uri) }
+        .recoverCatching { failure -> if (failure is UnavailableItem) null else throw failure }
+        .onFailure { if (it is CancellationException || it !is Exception) throw it }
+}
+
 private class UnavailableItem : IOException("Bluemoji unavailable")
 
 private fun JsonObject.items(): List<JsonObject> =
@@ -238,19 +231,19 @@ private fun JsonObject.formats(keys: List<String>): Map<String, String> =
             ref?.string("\$link")?.let { key to it }
         }.toMap()
 
-internal fun JsonObject.toBluemoji(): BluemojiItem? {
-    if ("adultOnly" in this && get("adultOnly") != JsonPrimitive(false)) return null
-    if ("labels" in this && get("labels") != JsonArray(emptyList())) return null
-    val formats = get("formats") as? JsonObject ?: return null
-    if (formats.string("\$type") !in setOf("$MOJI_COLLECTION#formats_v0", "$MOJI_COLLECTION#formats_v1")) return null
-    val stickers = (get("stickerFormats") as? JsonObject)?.takeIf { it.string("\$type") == "$MOJI_COLLECTION#stickerFormats_v0" }
-    val uri = string("uri") ?: return null
-    return try {
+internal fun JsonObject.toBluemoji(): BluemojiItem? =
+    try {
+        require("adultOnly" !in this || get("adultOnly") == JsonPrimitive(false))
+        require("labels" !in this || get("labels") == JsonArray(emptyList()))
+        val formats = requireNotNull(get("formats") as? JsonObject)
+        require(formats.string("\$type") in setOf("$MOJI_COLLECTION#formats_v0", "$MOJI_COLLECTION#formats_v1"))
+        val stickers = (get("stickerFormats") as? JsonObject)?.takeIf { it.string("\$type") == "$MOJI_COLLECTION#stickerFormats_v0" }
+        val uri = requireNotNull(string("uri"))
         BluemojiItem(
             uri = uri,
-            cid = string("cid") ?: return null,
+            cid = requireNotNull(string("cid")),
             did = string("did") ?: uri.removePrefix("at://").substringBefore('/'),
-            name = string("name") ?: return null,
+            name = requireNotNull(string("name")),
             alt = string("alt"),
             inlineFormats = formats.formats(BluemojiItem.inlineKeys),
             stickerFormats = stickers?.formats(BluemojiItem.stickerKeys).orEmpty(),
@@ -258,4 +251,3 @@ internal fun JsonObject.toBluemoji(): BluemojiItem? {
     } catch (_: IllegalArgumentException) {
         null
     }
-}
