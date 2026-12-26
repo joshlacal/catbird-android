@@ -52,11 +52,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.search.explore.ExploreContent
 import blue.catbird.feature.search.explore.ExploreViewModel
+import blue.catbird.feature.video.TrendingVideosViewModel
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
@@ -66,6 +67,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
+    onVideoClick: (String?) -> Unit,
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onFeedClick: (String) -> Unit = {},
@@ -441,12 +443,20 @@ fun SearchScreen(
                 }
             } else {
                 // Explore Page Content
+                val videos = hiltViewModel<TrendingVideosViewModel>()
+                val videoState by videos.uiState.collectAsStateWithLifecycle()
                 ExploreContent(
+                    videos = videoState,
+                    onVideoClick = { uri -> if (videos.selectPreview(uri)) onVideoClick(uri) },
+                    onRetryVideos = videos::retry,
                     uiState = exploreUiState,
                     savedSearches = uiState.savedSearches,
                     onSavedSearchClick = viewModel::openSavedSearch,
                     onSavedSearchRemove = viewModel::deleteSavedSearch,
-                    onRefresh = { exploreViewModel.refresh() },
+                    onRefresh = {
+                        exploreViewModel.refresh()
+                        videos.retry()
+                    },
                     onTopicClick = { topic ->
                         val link = topic.link
                         when {

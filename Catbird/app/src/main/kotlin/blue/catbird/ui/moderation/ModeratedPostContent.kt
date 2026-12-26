@@ -3,6 +3,7 @@ package blue.catbird.ui.moderation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,7 +45,9 @@ internal fun ModeratedPostContent(
                 Text(description.name, style = MaterialTheme.typography.titleSmall)
                 Text(description.description, style = MaterialTheme.typography.bodyMedium)
                 if (!decision.noOverride && !decision.filter) {
-                    OutlinedButton(onClick = { revealed = true }) { Text(stringResource(R.string.post_moderation_reveal)) }
+                    OutlinedButton(onClick = { revealed = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.post_moderation_reveal))
+                    }
                 }
             }
         }

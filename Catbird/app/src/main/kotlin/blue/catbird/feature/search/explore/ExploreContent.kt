@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -58,6 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +72,7 @@ import blue.catbird.domain.model.TrendingTopic
 import blue.catbird.domain.search.SavedSearch
 import blue.catbird.feature.search.FeedRowItem
 import blue.catbird.feature.search.SavedSearchesSection
+import blue.catbird.feature.video.VideoFeedUiState
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
 import blue.catbird.ui.components.AvatarImage
@@ -79,6 +84,9 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreContent(
+    videos: VideoFeedUiState,
+    onVideoClick: (String?) -> Unit,
+    onRetryVideos: () -> Unit,
     uiState: ExploreUiState,
     savedSearches: List<SavedSearch>,
     onSavedSearchClick: (SavedSearch) -> Unit,
@@ -120,6 +128,10 @@ fun ExploreContent(
                         onHideTrending = onHideTrending,
                     )
                 }
+            }
+
+            item(key = "trending-videos") {
+                TrendingVideos(videos, onVideoClick, onRetryVideos)
             }
 
             // 2. Discover Feeds Module
@@ -173,6 +185,7 @@ private fun TrendingTopicsModule(
             text = { Text("You can enable trending topics again anytime in Settings.") },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         showHideDialog = false
                         onHideTrending()
@@ -182,7 +195,7 @@ private fun TrendingTopicsModule(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showHideDialog = false }) {
+                TextButton(onClick = { showHideDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Cancel")
                 }
             },
@@ -199,6 +212,7 @@ private fun TrendingTopicsModule(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -218,12 +232,13 @@ private fun TrendingTopicsModule(
                 }
                 Text(
                     text = "Trending on Bluesky",
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
             }
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Trending options")
                 }
                 DropdownMenu(
@@ -490,12 +505,13 @@ private fun SuggestedFeedsModule(
         ) {
             Text(
                 text = "Discover Feeds",
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             FilledTonalIconButton(
                 onClick = onSearchFeedsClick,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     Icons.Default.Search,
@@ -560,7 +576,8 @@ private fun SuggestedFeedsModule(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .heightIn(min = 48.dp),
                     ) {
                         Text("Load more suggested feeds")
                     }
@@ -591,12 +608,13 @@ private fun SuggestedAccountsModule(
         ) {
             Text(
                 text = "Suggested Accounts",
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             FilledTonalIconButton(
                 onClick = onSearchUsersClick,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     Icons.Default.Search,
@@ -717,13 +735,18 @@ private fun InterestPill(
         shape = CircleShape,
         color = bgColor,
         contentColor = contentColor,
+        modifier = Modifier.semantics { this.selected = selected },
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        Box(
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            )
+        }
     }
 }
 
@@ -768,6 +791,7 @@ private fun ExploreUserRow(
         if (profile.isFollowing) {
             FilledTonalButton(
                 onClick = onFollowClick,
+                modifier = Modifier.heightIn(min = 48.dp),
                 shape = CircleShape,
                 colors =
                     ButtonDefaults.filledTonalButtonColors(
@@ -780,6 +804,7 @@ private fun ExploreUserRow(
         } else {
             Button(
                 onClick = onFollowClick,
+                modifier = Modifier.heightIn(min = 48.dp),
                 shape = CircleShape,
             ) {
                 Text("Follow", style = MaterialTheme.typography.labelLarge)

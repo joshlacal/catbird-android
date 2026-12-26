@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -19,8 +20,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -43,12 +46,16 @@ import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.feature.home.FeedComposeAction
 import blue.catbird.feature.home.FeedHeader
+import blue.catbird.feature.home.FeedListPadding
 import blue.catbird.feature.home.NoFeedsPinnedState
 import blue.catbird.navigation.TopLevelDestination
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.CatbirdDestinationScaffold
+import blue.catbird.ui.adaptive.adaptiveContentWidth
+import blue.catbird.ui.calculateAdaptiveNavigationSuiteType
 import blue.catbird.ui.feed.FeedPageList
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,23 +67,25 @@ class ExpressiveFeedTest {
 
     @Test
     fun populatedFeedExposesPostComposeDrawerAndAccountActions() {
-        val posts = listOf(
-            post("lena", "Lena Park", "Sketching the seed heads that stayed standing through the first frost."),
-            post("river", "River Journal", "A kingfisher spent the morning fishing from the same low branch."),
-            post("mika", "Mika Silva", "The tiny bookshop on the corner has a whole shelf for local field guides."),
-            post("jo", "Jo Blake", "Back from the marsh trail just before the rain arrived."),
-        )
-        val rows = posts.map { post ->
-            val slice = FeedSlice(post.uri, listOf(post), post.uri, isIncompleteThread = false)
-            FeedRow.Slice(slice, 0, showReplyTo = false, key = post.uri)
-        }
+        val posts =
+            listOf(
+                post("lena", "Lena Park", "Sketching the seed heads that stayed standing through the first frost."),
+                post("river", "River Journal", "A kingfisher spent the morning fishing from the same low branch."),
+                post("mika", "Mika Silva", "The tiny bookshop on the corner has a whole shelf for local field guides."),
+                post("jo", "Jo Blake", "Back from the marsh trail just before the rain arrived."),
+            )
+        val rows =
+            posts.map { post ->
+                val slice = FeedSlice(post.uri, listOf(post), post.uri, isIncompleteThread = false)
+                FeedRow.Slice(slice, 0, showReplyTo = false, key = post.uri)
+            }
         val feeds = sources("Following", "Discover", "Field notes")
         val actions = mutableListOf<String>()
         ui.setContent {
             var selected by remember { mutableIntStateOf(0) }
             CatbirdTheme(dynamicColor = false) {
                 CatbirdDestinationScaffold(
-                    layoutType = NavigationSuiteType.NavigationBar,
+                    layoutType = calculateAdaptiveNavigationSuiteType(currentWindowAdaptiveInfo()),
                     currentTab = TopLevelDestination.Home.route,
                     unreadChatCount = 0,
                     notificationBadgeLabel = "",
@@ -99,21 +108,43 @@ class ExpressiveFeedTest {
                             onAuthorClick = {},
                             onLikeClick = {},
                             onRepostClick = {},
-                            modifier = Modifier.padding(insets),
+                            contentPadding = FeedListPadding,
+                            modifier = Modifier.padding(insets).adaptiveContentWidth(),
                         )
                     }
                 }
             }
+        }
+        verifyFeedLayout(rows.lastIndex)
+        ui.onNodeWithContentDescription("Open feeds").performClick()
+        ui.onNodeWithContentDescription("Open account menu").performClick()
+        ui.onNodeWithTag("fab_compose").performClick()
+        ui.runOnIdle { assertEquals(listOf(posts.first().uri, "drawer", "account", "compose"), actions) }
+    }
+
+    private fun verifyFeedLayout(lastIndex: Int) {
+        for (label in listOf("Open feeds", "Open account menu")) {
+            ui
+                .onNodeWithContentDescription(label)
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
         }
         ui.onNodeWithTag("feed_list").assertIsDisplayed()
         ui.onAllNodesWithTag("post_card")[0].assertIsDisplayed()
         ui.waitForIdle()
         captureExpressiveScreen("home-populated", ui.onRoot())
         ui.onAllNodesWithTag("post_card")[0].performClick()
-        ui.onNodeWithContentDescription("Open feeds").performClick()
-        ui.onNodeWithContentDescription("Open account menu").performClick()
-        ui.onNodeWithTag("fab_compose").performClick()
-        ui.runOnIdle { assertEquals(listOf(posts.first().uri, "drawer", "account", "compose"), actions) }
+        ui.onNodeWithTag("feed_list").performScrollToIndex(lastIndex)
+        ui.waitForIdle()
+        val lastPost =
+            ui
+                .onAllNodesWithTag("post_card")
+                .fetchSemanticsNodes()
+                .last()
+                .boundsInRoot
+        val compose = ui.onNodeWithTag("fab_compose").fetchSemanticsNode().boundsInRoot
+        assertTrue("The last post must scroll clear of compose", lastPost.bottom <= compose.top)
+        captureExpressiveScreen("home-end", ui.onRoot())
     }
 
     @Test
@@ -133,9 +164,17 @@ class ExpressiveFeedTest {
         }
         val role = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         ui.onNode(role and hasText("Following")).assertIsSelected()
-        ui.onNode(role and hasText("Discover")).performClick().assertIsSelected().performClick()
+        ui
+            .onNode(role and hasText("Discover"))
+            .performClick()
+            .assertIsSelected()
+            .performClick()
         ui.onNodeWithTag("feed_switcher").performScrollToIndex(feeds.lastIndex)
-        ui.onNode(role and hasText(feeds.last().displayName)).performClick().assertIsSelected().assertIsDisplayed()
+        ui
+            .onNode(role and hasText(feeds.last().displayName))
+            .performClick()
+            .assertIsSelected()
+            .assertIsDisplayed()
         ui.runOnIdle { assertEquals(listOf(1, 1, feeds.lastIndex), choices) }
     }
 
@@ -154,8 +193,16 @@ class ExpressiveFeedTest {
             }
         }
         ui.onNodeWithText("No feeds pinned").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithText("Add recommended feeds").performScrollTo().assertIsDisplayed().performClick()
-        ui.onNodeWithText("Manage my feeds").performScrollTo().assertIsDisplayed().performClick()
+        ui
+            .onNodeWithText("Add recommended feeds")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        ui
+            .onNodeWithText("Manage my feeds")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         ui.runOnIdle { assertEquals(listOf("recommendations", "manage"), actions) }
     }
 
@@ -179,16 +226,25 @@ class ExpressiveFeedTest {
         }
         ui.onNodeWithText("99+", useUnmergedTree = true).assertIsDisplayed()
         ui.onNodeWithText("4", useUnmergedTree = true).assertIsDisplayed()
-        ui.onNodeWithText("Chats").performClick().assertIsSelected().performClick()
+        ui
+            .onNodeWithText("Chats")
+            .performClick()
+            .assertIsSelected()
+            .performClick()
         ui.runOnIdle { assertEquals(listOf(TopLevelDestination.Chats, TopLevelDestination.Chats), actions) }
     }
 
-    private fun sources(vararg labels: String) = labels.mapIndexed { index, label ->
-        val descriptor = if (index == 0) FeedDescriptor.Following else FeedDescriptor.Feedgen("feed/$index")
-        FeedSourceInfo(null, descriptor, descriptor.key, label, null, null, null, null, false, null, null)
-    }
+    private fun sources(vararg labels: String) =
+        labels.mapIndexed { index, label ->
+            val descriptor = if (index == 0) FeedDescriptor.Following else FeedDescriptor.Feedgen("feed/$index")
+            FeedSourceInfo(null, descriptor, descriptor.key, label, null, null, null, null, false, null, null)
+        }
 
-    private fun post(handle: String, name: String, text: String) = FeedPost(
+    private fun post(
+        handle: String,
+        name: String,
+        text: String,
+    ) = FeedPost(
         uri = "at://did:example:$handle/app.bsky.feed.post/1",
         cid = handle,
         author = FeedAuthor("did:example:$handle", "$handle.example", name, null),

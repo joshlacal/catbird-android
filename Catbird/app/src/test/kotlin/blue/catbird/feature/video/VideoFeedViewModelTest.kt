@@ -1,15 +1,19 @@
 package blue.catbird.feature.video
 
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.feed.FeedConstants
 import blue.catbird.data.feed.FeedFeedbackManager
 import blue.catbird.data.feed.FeedPageState
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
+import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.feed.FeedSlice
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.feature.search.explore.preview
 import blue.catbird.services.feed.ProfileShadowManager
+import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.util.MainDispatcherRule
 import io.mockk.coVerify
@@ -19,6 +23,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -62,6 +69,44 @@ class VideoFeedViewModelTest {
             rootUri = p.uri,
             isIncompleteThread = false,
         )
+
+    @Test
+    fun `search selects exact video in the shared page and rejects stale taps`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val first = post("at://v/1", isVideo = true)
+            val second = post("at://v/2", isVideo = true)
+            val pages = MutableStateFlow(FeedPageState(slices = listOf(slice(first), slice(second))))
+            every { pager.state } returns pages
+            every { pagerFactory.create(any(), FeedDescriptor.Feedgen(FeedConstants.THE_VIDS_FEED_URI), any(), any()) } returns pager
+            val saved = SavedStateHandle()
+            val vm = TrendingVideosViewModel(saved, pagerFactory, feedbackManager, postInteractionService, profileShadowManager)
+            advanceUntilIdle()
+            assertTrue(vm.selectPreview(second.uri))
+            assertEquals(1, vm.uiState.value.currentIndex)
+            assertEquals(second.uri, saved.get<String>("startPostUri"))
+            assertTrue(vm.selectPreview(null))
+            assertEquals(0, vm.uiState.value.currentIndex)
+            pages.value = FeedPageState(slices = listOf(slice(second)))
+            advanceUntilIdle()
+            assertFalse(vm.selectPreview(first.uri))
+            assertTrue(vm.selectPreview(second.uri))
+            assertEquals(0, vm.uiState.value.currentIndex)
+        }
+
+    @Test
+    fun `hidden and covered media never expose alt text or thumbnail previews`() {
+        val post = post("at://v/1", isVideo = true)
+        val item = VideoFeedItem(post, "playlist", "thumbnail", "alt", null, null, null)
+        assertEquals("thumbnail", item.preview()?.thumbnail)
+        assertEquals("alt", item.preview()?.alt)
+        val blur = ModerationUi(false, true, false, false, false, null)
+        val covered = item.copy(post = post.copy(moderationMediaUi = blur)).preview()
+        assertTrue(requireNotNull(covered).covered)
+        assertNull(covered.thumbnail)
+        assertNull(covered.alt)
+        assertNull(item.copy(post = post.copy(moderationListUi = blur.copy(filter = true))).preview())
+    }
 
     @Test
     fun `items contain only video posts and start index matches startPostUri`() =
