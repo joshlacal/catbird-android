@@ -1,0 +1,21 @@
+<resources>
+    <string name="bookmarks_title">Guardados</string>
+    <string name="bookmarks_short_title">Guardados</string>
+    <string name="bookmarks_back">Atrás</string>
+    <string name="bookmarks_search">Buscar en guardados</string>
+    <string name="bookmarks_query">Buscar</string>
+    <string name="bookmarks_scope">Solo posts cargados</string>
+    <string name="bookmarks_close">Cerrar búsqueda</string>
+    <string name="bookmarks_clear">Borrar búsqueda</string>
+    <string name="bookmarks_no_match">Sin resultados</string>
+    <string name="bookmarks_empty">Aún no hay posts guardados</string>
+    <string name="bookmarks_hint">Toca el marcador de un post para guardarlo aquí.</string>
+    <string name="bookmarks_failure">No se pudieron cargar los posts guardados</string>
+    <string name="bookmarks_refresh_failure">No se pudieron actualizar los posts guardados</string>
+    <string name="bookmarks_more_failure">No se pudieron cargar más posts</string>
+    <string name="bookmarks_retry">Reintentar</string>
+    <string name="bookmarks_more">Cargar más</string>
+    <string name="bookmarks_removed">Marcador eliminado</string>
+    <string name="bookmarks_undo">Deshacer</string>
+    <string name="bookmarks_action_failure">No se pudo actualizar el marcador</string>
+</resources>
