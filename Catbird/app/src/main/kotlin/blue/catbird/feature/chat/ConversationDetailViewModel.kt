@@ -1,6 +1,5 @@
 package blue.catbird.feature.chat
 
-import android.net.Uri
 import android.os.Parcelable
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -128,7 +127,7 @@ data class ConversationDetailUiState(
     val isConfirmingRepin: Boolean = false,
     val witnessAnomaly: String? = null,
     val draftRestored: String? = null,
-    val photoForReview: Uri? = null,
+    val photoForReview: ChatPhotoSelection? = null,
     val photoSendError: String? = null,
 )
 
@@ -612,10 +611,8 @@ class ConversationDetailViewModel
             _uiState.value = _uiState.value.copy(replyTarget = null)
         }
 
-        fun reviewPhoto(uri: Uri?) {
-            if (!_uiState.value.isSending) {
-                _uiState.update { it.copy(photoForReview = uri, photoSendError = null) }
-            }
+        fun reviewPhoto(selection: ChatPhotoSelection?) {
+            _uiState.update { it.reviewingPhoto(selection, currentUserDid) }
         }
 
         fun sendReviewedPhoto(
@@ -623,27 +620,11 @@ class ConversationDetailViewModel
             altText: String?,
             caption: String,
         ) {
-            val state = _uiState.value
-            val uri = state.photoForReview?.takeUnless { state.isSending } ?: return
-            val unavailable = unavailablePhotoSendReason(state)
-            if (unavailable != null) {
-                _uiState.update { it.copy(photoSendError = unavailable) }
-                return
-            }
-
-            _uiState.update { it.copy(isSending = true, photoSendError = null) }
+            val selection = _uiState.beginPhotoSend(currentUserDid) ?: return
             viewModelScope.launch(ioDispatcher) {
                 try {
-                    val photo = prepareChatPhoto(contentResolver, uri)
-                    mlsImageSender.sendImage(
-                        conversationId = conversationId,
-                        imageBytes = photo.jpeg,
-                        width = photo.width,
-                        height = photo.height,
-                        altText = altText,
-                        caption = caption,
-                    )
-
+                    check(selection.belongsTo(currentUserDid))
+                    mlsImageSender.sendReviewedAttachment(selection, conversationId, contentResolver, altText, caption)
                     _uiState.update { it.copy(isSending = false, photoForReview = null) }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -955,14 +936,6 @@ private fun buildReplyTarget(
         textPreview = preview,
     )
 }
-
-private fun unavailablePhotoSendReason(state: ConversationDetailUiState): String? =
-    when {
-        state.isPendingInvitation -> "Accept this invitation before sending messages."
-        state.quarantine != null -> "Conversation paused. Reset to continue."
-        state.isPendingDeviceAccess -> "Approve this device before sending messages."
-        else -> null
-    }
 
 data class EmojiReactionGroup(
     val emoji: String,

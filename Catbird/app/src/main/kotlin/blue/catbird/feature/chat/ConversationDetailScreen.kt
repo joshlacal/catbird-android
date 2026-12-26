@@ -39,7 +39,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
@@ -108,6 +107,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.domain.model.ReportSubject
@@ -127,6 +127,7 @@ import blue.catbird.feature.chat.components.formatMessageTimestamp
 import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.senderColorForDid
+import blue.catbird.feature.composer.BluemojiPickerViewModel
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
@@ -205,13 +206,13 @@ fun ConversationDetailScreen(
     val singlePhotoPickerLauncher =
         key(conversationId) {
             rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-                uri?.let(viewModel::reviewPhoto)
+                uri?.let { viewModel.reviewPhoto(ChatPhotoSelection.Gallery(it)) }
             }
         }
 
-    uiState.photoForReview?.let { uri ->
+    uiState.photoForReview?.let { selection ->
         PhotoReviewDialog(
-            uri = uri,
+            selection = selection,
             isSending = uiState.isSending,
             error = uiState.photoSendError,
             onDismiss = { viewModel.reviewPhoto(null) },
@@ -516,10 +517,31 @@ fun ConversationDetailScreen(
                             }
                             viewModel.sendMessage(text)
                         },
-                        onAttachClick = {
-                            singlePhotoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
+                        attachmentButton = {
+                            val owner = viewModel.currentUserDid
+                            key(conversationId, owner) {
+                                ChatAttachmentButton(
+                                    enabled =
+                                        owner.isNotBlank() &&
+                                            !uiState.isSending &&
+                                            !uiState.isPendingDeviceAccess &&
+                                            uiState.quarantine == null,
+                                    onPhoto = {
+                                        singlePhotoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        )
+                                    },
+                                ) { dismiss ->
+                                    val catalog = hiltViewModel<BluemojiPickerViewModel>().catalog
+                                    ChatBluemojiSheet(
+                                        ownerDid = owner,
+                                        search = catalog::search,
+                                        imageData = catalog::imageData,
+                                        onReview = viewModel::reviewPhoto,
+                                        onDismiss = dismiss,
+                                    )
+                                }
+                            }
                         },
                         isSending = uiState.isSending,
                         isQuarantined = uiState.quarantine != null,
@@ -1023,7 +1045,7 @@ internal fun mlsCopyableText(parsed: ParsedMlsMessage): String? =
  * (failed or blocked send) in place.
  */
 @Composable
-private fun MlsComposerSection(
+internal fun MlsComposerSection(
     conversationId: String,
     initialDraft: () -> String,
     draftRestored: String?,
@@ -1033,7 +1055,7 @@ private fun MlsComposerSection(
     onMentionSelected: (TextFieldValue) -> Unit = {},
     onDismissMentions: () -> Unit = {},
     onSend: (String) -> Unit,
-    onAttachClick: () -> Unit,
+    attachmentButton: @Composable () -> Unit,
     isSending: Boolean,
     isQuarantined: Boolean,
 ) {
@@ -1101,7 +1123,7 @@ private fun MlsComposerSection(
                 onSend(inputValue.text)
                 inputValue = TextFieldValue("")
             },
-            onAttachClick = onAttachClick,
+            attachmentButton = attachmentButton,
             isSending = isSending,
             isQuarantined = isQuarantined,
         )
@@ -1115,7 +1137,7 @@ private fun MessageInputBar(
     onPreviewKeyEvent: (KeyEvent) -> Boolean = { false },
     onBlur: () -> Unit = {},
     onSend: () -> Unit,
-    onAttachClick: () -> Unit,
+    attachmentButton: @Composable () -> Unit,
     isSending: Boolean,
     isQuarantined: Boolean = false,
 ) {
@@ -1130,25 +1152,7 @@ private fun MessageInputBar(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        IconButton(
-            onClick = onAttachClick,
-            enabled = !isQuarantined,
-            modifier =
-                Modifier
-                    .size(48.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
-        ) {
-            Icon(
-                Icons.Default.AttachFile,
-                contentDescription = "Attach",
-                tint =
-                    if (isQuarantined) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            )
-        }
+        attachmentButton()
 
         OutlinedTextField(
             value = if (isQuarantined) TextFieldValue("") else value,
