@@ -93,7 +93,7 @@ fun AltBadge(
 }
 
 @Composable
-internal fun MediaDescriptionButton(
+internal fun AltTextButton(
     text: String,
     modifier: Modifier = Modifier,
 ) {

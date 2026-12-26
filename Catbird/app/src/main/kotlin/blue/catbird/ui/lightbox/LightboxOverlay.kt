@@ -83,7 +83,7 @@ import blue.catbird.R
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
-import blue.catbird.ui.components.MediaDescriptionButton
+import blue.catbird.ui.components.AltTextButton
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
@@ -328,7 +328,7 @@ fun LightboxOverlay(
                             val description = currentImage?.alt
                             if (!description.isNullOrBlank()) {
                                 key(pagerState.currentPage, description) {
-                                    MediaDescriptionButton(description)
+                                    AltTextButton(description)
                                     Spacer(Modifier.height(8.dp))
                                     SelectionContainer {
                                         Text(
@@ -457,7 +457,7 @@ fun LightboxOverlay(
                 ) {
                     // Adjacent pages may even contain the same image or description.
                     key(pagerState.currentPage, description) {
-                        MediaDescriptionButton(description)
+                        AltTextButton(description)
                     }
                 }
             }
