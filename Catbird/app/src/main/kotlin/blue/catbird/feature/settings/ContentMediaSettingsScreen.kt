@@ -189,22 +189,13 @@ fun ContentMediaSettingsScreen(
                 )
             }
 
-            // No trending-videos surface renders yet (FeedPageList draws no interstitial for
-            // TRENDING_VIDEOS), so the switch would control nothing. Shown once one exists.
-            if (TRENDING_VIDEOS_SURFACE_AVAILABLE) {
-                item {
-                    ListItem(
-                        headlineContent = { Text("Enable trending videos") },
-                        supportingContent = { Text("Show popular videos in your Discover feed") },
-                        trailingContent = {
-                            Switch(
-                                checked = uiState.trendingVideosEnabled,
-                                onCheckedChange = { viewModel.setTrendingVideosEnabled(it) },
-                                modifier = Modifier.semantics { role = Role.Switch },
-                            )
-                        },
-                    )
-                }
+            item {
+                SettingsSwitchRow(
+                    title = "Show trending videos",
+                    description = "Show popular videos in Search.",
+                    checked = uiState.trendingVideosEnabled,
+                    onCheckedChange = viewModel::setTrendingVideosEnabled,
+                )
             }
 
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
@@ -361,6 +352,3 @@ private fun SegmentedControl(
         }
     }
 }
-
-/** Flip when a Discover trending-videos module reads `trendingVideosDisabled`. */
-internal const val TRENDING_VIDEOS_SURFACE_AVAILABLE = false
