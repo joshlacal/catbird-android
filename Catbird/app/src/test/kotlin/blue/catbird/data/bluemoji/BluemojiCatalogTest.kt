@@ -10,7 +10,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.mockk.mockk
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -84,6 +86,46 @@ class BluemojiCatalogTest {
                 val stale = Json.parseToJsonElement(wire.replace(cid, asset)).jsonObject
                 assertTrue(runCatching { catalog.sticker(stale) }.isFailure)
             }
+        }
+
+    @Test
+    fun trendingDistinguishesThrottlingFromRemovedOrFilteredItems() =
+        runTest {
+            var calls = 0
+            val engine =
+                MockEngine { request ->
+                    if (request.url.encodedPath.endsWith("getTrending")) {
+                        val visible = """{"emoji":{"name":":wave:","uri":"$uri"}}"""
+                        val hidden = """{"emoji":{"name":":wave:","uri":"$uri","adultOnly":true}}"""
+                        val malformed = """{"emoji":{"name":":wave:","uri":"$uri","adultOnly":"false"}}"""
+                        respond("""{"items":[$visible,$hidden,$malformed]}""")
+                    } else {
+                        calls++
+                        respond("", if (calls == 1) HttpStatusCode.TooManyRequests else HttpStatusCode.Gone)
+                    }
+                }
+            HttpClient(engine).use { http ->
+                val catalog = BluemojiCatalog(http, mockk())
+                assertTrue(runCatching { catalog.search("") }.isFailure)
+                assertTrue(catalog.search("").items.isEmpty())
+                assertEquals(2, calls)
+            }
+        }
+
+    @Test
+    fun cacheCombinesConcurrentReadsAndEvictsOldEntries() =
+        runTest {
+            var requests = 0
+            val cache = BluemojiReadCache<Int>(capacity = 1, ttlSeconds = 60)
+            val first = async { cache.value("a") { ++requests } }
+            val second = async { cache.value("a") { ++requests } }
+            assertEquals(first.await(), second.await())
+            assertEquals(1, requests)
+            cache.store("b", 2)
+            assertEquals(2, cache.value("a") { ++requests })
+            val expired = BluemojiReadCache<Int>(capacity = 1, ttlSeconds = 0)
+            expired.store("a", 3)
+            assertEquals(4, expired.value("a") { 4 })
         }
 
     @Test

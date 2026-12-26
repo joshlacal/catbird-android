@@ -44,7 +44,6 @@ data class PostOutboxPayload(
      * queued by older versions.
      */
     val recordRkey: String? = null,
-    val bluemoji: Map<String, BluemojiItem> = emptyMap(),
     val bluemojiSticker: BluemojiItem? = null,
     val bluemojiPlacements: List<BluemojiPlacement> = emptyList(),
 ) {
@@ -109,7 +108,6 @@ data class PostOutboxPayload(
             quoteTo = quoteRef,
             languages = languages,
             labels = labels,
-            bluemoji = bluemoji,
             bluemojiSticker = bluemojiSticker,
             bluemojiPlacements = bluemojiPlacements,
         )
@@ -133,7 +131,6 @@ data class PostOutboxPayload(
                 quoteCid = draft.quoteTo?.cid,
                 languages = draft.languages,
                 labels = draft.labels,
-                bluemoji = draft.bluemoji,
                 bluemojiSticker = draft.bluemojiSticker,
                 bluemojiPlacements = draft.bluemojiPlacements,
                 replyRootResolved = draft.replyTo != null,

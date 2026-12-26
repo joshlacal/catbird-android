@@ -68,6 +68,7 @@ internal suspend fun publishBluemoji(
     alt: String,
     imageData: ByteArray,
     sticker: Boolean,
+    images: BluemojiReadCache<ByteArray>,
 ): BluemojiItem {
     val alias = uploadAlias(name)
     require(alt.isNotBlank() && imageData.size in 1..32_000_000)
@@ -97,7 +98,10 @@ internal suspend fun publishBluemoji(
                 put("cid", output.cid.toString())
                 put("did", did)
             }
-        checkNotNull(view.toBluemoji())
+        val item = checkNotNull(view.toBluemoji())
+        images.store(item.imageUrl, small)
+        if (large != null) images.store(checkNotNull(item.stickerUrl), large)
+        item
     }
 }
 

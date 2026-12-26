@@ -19,7 +19,6 @@ data class DraftPost(
     val languages: List<String> = emptyList(),
     val labels: List<String> = emptyList(),
     val threadgate: List<String>? = null,
-    val bluemoji: Map<String, BluemojiItem> = emptyMap(),
     val bluemojiSticker: BluemojiItem? = null,
     val bluemojiPlacements: List<BluemojiPlacement> = emptyList(),
 ) {
