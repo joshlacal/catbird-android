@@ -1,5 +1,6 @@
 package blue.catbird.feature.home
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -61,8 +62,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -123,7 +127,7 @@ fun FeedScreen(
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
     var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val scrollBehavior = rememberFeedScrollBehavior()
     var localScrollToTopSignal by rememberSaveable { mutableIntStateOf(0) }
 
     val pinnedFeeds = uiState.pinnedFeeds
@@ -251,6 +255,25 @@ fun FeedScreen(
             subject = subject,
             onDismiss = { reportingPostSubject = null },
         )
+    }
+}
+
+// Keep every app bar action in the focus order for keyboard and touch exploration users.
+// For touch scrolling, a short drag towards earlier posts restores the entire bar.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun rememberFeedScrollBehavior(): TopAppBarScrollBehavior {
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    var exploring by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { exploring = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return if (exploring || LocalInputModeManager.current.inputMode == InputMode.Keyboard) {
+        TopAppBarDefaults.pinnedScrollBehavior()
+    } else {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
     }
 }
 

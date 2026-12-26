@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,14 +17,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -40,6 +43,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
@@ -57,6 +61,7 @@ import blue.catbird.domain.model.FeedReason
 import blue.catbird.domain.model.FeedReplyRef
 import blue.catbird.feature.home.FeedHeader
 import blue.catbird.feature.home.NoFeedsPinnedState
+import blue.catbird.feature.home.rememberFeedScrollBehavior
 import blue.catbird.navigation.TopLevelDestination
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.theme.PostSpacing
@@ -92,7 +97,9 @@ class ExpressiveFeedTest {
             }
         val feeds = sources("Following", "Discover", "Field notes")
         val actions = mutableListOf<String>()
+        lateinit var inputMode: InputModeManager
         ui.setContent {
+            inputMode = LocalInputModeManager.current
             var selected by remember { mutableIntStateOf(0) }
             CatbirdTheme(dynamicColor = false) {
                 CatbirdDestinationScaffold(
@@ -102,7 +109,7 @@ class ExpressiveFeedTest {
                     notificationBadgeLabel = "",
                     onSelect = {},
                 ) {
-                    val behavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+                    val behavior = rememberFeedScrollBehavior()
                     Scaffold(
                         modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
                         topBar = {
@@ -136,7 +143,7 @@ class ExpressiveFeedTest {
                 }
             }
         }
-        verifyFeedLayout(rows.lastIndex)
+        verifyFeedLayout(rows.lastIndex, inputMode)
         ui.onNodeWithContentDescription("Open feeds").performClick()
         ui.onNodeWithContentDescription("Open account menu").performClick()
         ui.onNodeWithTag("fab_compose").performClick()
@@ -185,7 +192,10 @@ class ExpressiveFeedTest {
         captureExpressiveScreen("feed-skeleton", ui.onRoot())
     }
 
-    private fun verifyFeedLayout(lastIndex: Int) {
+    private fun verifyFeedLayout(
+        lastIndex: Int,
+        inputMode: InputModeManager,
+    ) {
         for (label in listOf("Open feeds", "Open account menu")) {
             ui
                 .onNodeWithContentDescription(label)
@@ -206,7 +216,11 @@ class ExpressiveFeedTest {
         ui.waitForIdle()
         ui.onNodeWithText("Following").assertIsSelected().assertIsDisplayed()
         captureExpressiveScreen("home-reading", ui.onRoot())
-        ui.onNodeWithTag("feed_list").performTouchInput { swipeDown() }
+        ui.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        ui.waitForIdle()
+        ui.onNodeWithTag("fab_compose").requestFocus().assertIsFocused().assertIsDisplayed()
+        ui.onNodeWithTag("feed_list").performTouchInput { swipeUp() }
+        ui.onNodeWithTag("feed_list").performTouchInput { swipeDown(endY = centerY + 80.dp.toPx(), startY = centerY) }
         ui.waitForIdle()
         assertComposeClearOfPosts()
     }
