@@ -68,15 +68,14 @@ fun composerReduce(
         is ComposerAction.UpdateText -> {
             state
                 .updatePost(action.postId) { post ->
-                    post.copy(text = action.text, bluemoji = post.bluemoji.filterKeys { it in action.text })
+                    post.editText(action.text, action.cursor)
                 }.copy(isDirty = true)
         }
 
         is ComposerAction.InsertBluemoji -> {
             state
-                .updatePost(action.postId) { post ->
-                    post.insertBluemoji(action.item, action.start, action.end).draft
-                }.copy(isDirty = true)
+                .updatePost(action.draft.id) { action.draft }
+                .copy(isDirty = true)
         }
 
         is ComposerAction.SetSticker -> {

@@ -754,7 +754,7 @@ fun PostComposerScreen(
     if (showBluemoji) {
         BluemojiPickerSheet(
             did = uiState.userDid,
-            allowSticker = uiState.activePost.canAddSticker && !uiState.isQuoting,
+            allowSticker = uiState.activePost.canAddSticker && !(uiState.isQuoting && uiState.threadState.activePostIndex == 0),
             onSelect = { item, sticker ->
                 viewModel.selectBluemoji(item, sticker)
                 showBluemoji = false
@@ -1074,7 +1074,7 @@ private fun ComposerPostCard(
             }
         }
 
-        if (post.bluemoji.isNotEmpty() || post.bluemojiSticker != null) {
+        if (post.bluemojiPlacements.isNotEmpty() || post.bluemojiSticker != null) {
             BluemojiDraftPreview(post, onRemoveSticker)
         }
 

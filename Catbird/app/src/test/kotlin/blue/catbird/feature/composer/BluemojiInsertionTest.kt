@@ -33,37 +33,76 @@ class BluemojiInsertionTest {
         val result = ComposerPostDraft(text = text).insertBluemoji(wave, 5, 3)
         assertEquals("🦢 :wave: 世界", result.draft.text)
         assertEquals("🦢 :wave:".length, result.cursor)
-        assertEquals(wave, result.draft.bluemoji[":wave:"])
+        assertEquals(
+            wave,
+            result.draft.bluemojiPlacements
+                .single()
+                .item,
+        )
         val json = Json.encodeToString(result.draft)
         assertEquals(result.draft, Json.decodeFromString<ComposerPostDraft>(json))
     }
 
     @Test
-    fun avoidsExistingTextAndDisambiguatesDifferentRecords() {
+    fun sameShortcodesCanReferToDifferentItemsAndTypedTextStaysPlain() {
         val first = ComposerPostDraft(text = "keep :wave:").insertBluemoji(wave, 100, 100)
-        val second = first.draft.insertBluemoji(wave.copy(uri = wave.uri + "2"), first.cursor, first.cursor)
+        val other = wave.copy(uri = wave.uri + "2")
+        val second = first.draft.insertBluemoji(other, first.cursor, first.cursor)
         val third = second.draft.insertBluemoji(wave, second.cursor, second.cursor)
-        assertEquals("keep :wave: :wave-2: :wave-3: :wave-2: ", third.draft.text)
-        assertEquals(setOf(":wave-2:", ":wave-3:"), third.draft.bluemoji.keys)
+        assertEquals("keep :wave: :wave: :wave: :wave: ", third.draft.text)
+        assertEquals(listOf(wave, other, wave), third.draft.bluemojiPlacements.map { it.item })
+        assertEquals(listOf(12, 19, 26), third.draft.bluemojiPlacements.map { it.start })
+    }
+
+    @Test
+    fun typedCopyBeforeInsertionAndDeletionAfterItKeepOnlySelectedInstance() {
+        val initial = ComposerThreadState()
+        val post = initial.activePost.insertBluemoji(wave, 0, 0).draft
+        val inserted = composerReduce(initial, ComposerAction.InsertBluemoji(post))
+        val more = composerReduce(inserted, ComposerAction.UpdateText(post.id, ":wave: :wave: ", 7))
+        assertEquals(
+            7,
+            more.activePost.bluemojiPlacements
+                .single()
+                .start,
+        )
+        val less = composerReduce(more, ComposerAction.UpdateText(post.id, ":wave: ", 7))
+        assertTrue(less.activePost.bluemojiPlacements.isEmpty())
     }
 
     @Test
     fun onlyBindsTheEditedThreadPostAndDropsDeletedAliases() {
         val initial = ComposerThreadState(posts = listOf(ComposerPostDraft(id = "a"), ComposerPostDraft(id = "b")))
-        val inserted = composerReduce(initial, ComposerAction.InsertBluemoji("b", wave, 0, 0))
+        val inserted =
+            composerReduce(
+                initial,
+                ComposerAction.InsertBluemoji(
+                    initial.posts
+                        .last()
+                        .insertBluemoji(wave, 0, 0)
+                        .draft,
+                ),
+            )
         assertTrue(inserted.isDirty)
         assertTrue(
             inserted.posts
                 .first()
-                .bluemoji
+                .bluemojiPlacements
                 .isEmpty(),
         )
-        assertEquals(mapOf(":wave:" to wave), inserted.posts.last().bluemoji)
+        assertEquals(
+            wave,
+            inserted.posts
+                .last()
+                .bluemojiPlacements
+                .single()
+                .item,
+        )
         val edited = composerReduce(inserted, ComposerAction.UpdateText("b", "hello"))
         assertTrue(
             edited.posts
                 .last()
-                .bluemoji
+                .bluemojiPlacements
                 .isEmpty(),
         )
     }

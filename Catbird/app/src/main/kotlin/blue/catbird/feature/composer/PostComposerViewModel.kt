@@ -44,6 +44,7 @@ import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.VideoCaptionRules
 import blue.catbird.feature.composer.state.composerReduce
+import blue.catbird.feature.composer.state.insertBluemoji
 import blue.catbird.navigation.ShareIntentParser
 import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.client.ATProtoClient
@@ -300,6 +301,8 @@ class PostComposerViewModel
                     else -> null
                 }
         }
+
+        private val selections = mutableMapOf<String, IntRange>()
 
         init {
             restoreOrInitState()
@@ -577,6 +580,7 @@ class PostComposerViewModel
         }
 
         fun dispatch(action: ComposerAction) {
+            if (action is ComposerAction.Clear || action is ComposerAction.RestoreFromDraft) selections.clear()
             val previousState = _uiState.value.threadState
             val next = composerReduce(previousState, action)
             _uiState.update { it.copy(threadState = next) }
@@ -1219,21 +1223,19 @@ class PostComposerViewModel
             saveDraft(closeOnSuccess = false)
         }
 
-        private val selections = mutableMapOf<String, IntRange>()
-
         fun selectBluemoji(
             item: BluemojiItem,
             sticker: Boolean,
         ) {
+            if (_uiState.value.isPosting) return
             val post = _uiState.value.activePost
             if (sticker) {
                 dispatch(ComposerAction.SetSticker(post.id, item))
                 return
             }
             val selection = selections[post.id] ?: (post.text.length..post.text.length)
-            dispatch(ComposerAction.InsertBluemoji(post.id, item, selection.first, selection.last))
-            val updated = _uiState.value.activePost
-            val cursor = updated.text.length - (post.text.length - selection.last).coerceAtLeast(0)
+            val (updated, cursor) = post.insertBluemoji(item, selection.first, selection.last)
+            dispatch(ComposerAction.InsertBluemoji(updated))
             selections[post.id] = cursor..cursor
             activeMentionToken = null
             searchJob?.cancel()
@@ -1253,7 +1255,7 @@ class PostComposerViewModel
             selectionStart: Int = cursorPos,
         ) {
             selections[postId] = minOf(selectionStart, cursorPos)..maxOf(selectionStart, cursorPos)
-            dispatch(ComposerAction.UpdateText(postId, text))
+            dispatch(ComposerAction.UpdateText(postId, text, cursorPos))
 
             // Check mention token
             val token = detectMentionToken(text, cursorPos)
@@ -1341,7 +1343,7 @@ class PostComposerViewModel
                 val newCursor = token.startIndex + replacement.length
                 val newText = originalText.substring(0, token.startIndex) + replacement + originalText.substring(token.endIndex)
                 selections[active.id] = newCursor..newCursor
-                dispatch(ComposerAction.UpdateText(active.id, newText))
+                dispatch(ComposerAction.UpdateText(active.id, newText, newCursor))
                 _uiState.update {
                     it.copy(
                         mentionSuggestions = emptyList(),
@@ -1852,11 +1854,15 @@ class PostComposerViewModel
                         preUploadedBlob = VideoBlobCodec.decode(vid.blobJson),
                     )
                 }
+            val leading = post.text.length - post.text.trimStart().length
             val postQuote = resolveQuoteRefForPublish(post)
 
             return DraftPost(
                 text = post.text.trim().ifBlank { post.bluemojiSticker?.name.orEmpty() },
-                bluemoji = post.bluemoji,
+                bluemojiPlacements =
+                    post.bluemojiPlacements.map {
+                        it.copy(start = it.start - leading, end = it.end - leading)
+                    },
                 bluemojiSticker = post.bluemojiSticker,
                 images = postImages,
                 video = postVideo,

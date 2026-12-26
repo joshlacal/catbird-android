@@ -42,21 +42,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.bluemoji.BLUEMOJI_CREATE_SCOPE
 import blue.catbird.data.bluemoji.BluemojiCatalog
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
+import blue.catbird.data.bluemoji.BluemojiUploadAccess
+import blue.catbird.data.bluemoji.BluemojiUploadException
+import blue.catbird.data.bluemoji.BluemojiUploadFailure
 import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.util.InAppBrowser
 import coil3.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -69,6 +77,7 @@ class BluemojiPickerViewModel
     @Inject
     constructor(
         val catalog: BluemojiCatalog,
+        val auth: AuthRepository,
     ) : ViewModel()
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,23 +91,37 @@ internal fun BluemojiPickerSheet(
     viewModel: BluemojiPickerViewModel = hiltViewModel(),
 ) {
     val catalog = viewModel.catalog
+    val context = LocalContext.current
     var canUpload by remember(did, allowUpload) { mutableStateOf(false) }
     var uploading by remember(did, allowUpload) { mutableStateOf(false) }
-    var adding by remember(did, allowUpload) { mutableStateOf(false) }
+    var adding by rememberSaveable(did, allowUpload) { mutableStateOf(false) }
     LaunchedEffect(did, allowUpload) {
-        canUpload = allowUpload && did != null && catalog.canUpload(did)
+        canUpload = allowUpload && did != null && catalog.uploadAccess(did) != BluemojiUploadAccess.UNAVAILABLE
     }
     ModalBottomSheet(
         onDismissRequest = { if (!uploading) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !uploading }),
     ) {
-        if (adding && canUpload && did != null) {
+        if (adding && allowUpload && did != null) {
             BluemojiUploadForm(
+                allowSticker = allowSticker,
+                authorize = {
+                    when (catalog.uploadAccess(did)) {
+                        BluemojiUploadAccess.GRANTED -> true
+                        BluemojiUploadAccess.REQUEST_CREATE -> {
+                            check(viewModel.auth.currentAuthenticatedDidOrNull() == did)
+                            val url = viewModel.auth.beginGatewayScopeUpgrade(listOf(BLUEMOJI_CREATE_SCOPE)).getOrThrow()
+                            InAppBrowser.openUrl(context, url, useInApp = true)
+                            false
+                        }
+                        BluemojiUploadAccess.UNAVAILABLE -> throw BluemojiUploadException(BluemojiUploadFailure.PERMISSION)
+                    }
+                },
                 publish = { name, alt, image, sticker -> catalog.upload(did, name, alt, image, sticker) },
                 uploading = uploading,
                 onUploading = { uploading = it },
                 onCancel = { adding = false },
-                onPublished = { onSelect(it, false) },
+                onPublished = onSelect,
             )
         } else {
             BluemojiPickerContent(
@@ -196,7 +219,7 @@ internal fun BluemojiPickerContent(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(88.dp),
                 state = grid,
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).weight(1f, fill = false),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -243,7 +266,10 @@ internal fun BluemojiPickerContent(
                         when {
                             loading -> CircularProgressIndicator()
                             failed -> Text("Couldn’t load Bluemoji. Check your connection.")
-                            visible.isEmpty() -> Text(if (stickers) "No stickers here. Try another search." else "No Bluemoji found.")
+                            visible.isEmpty() && cursor == null ->
+                                Text(
+                                    if (stickers) "No stickers here. Try another search." else "No Bluemoji found.",
+                                )
                         }
                         if (!loading && (failed || cursor != null)) {
                             TextButton(
@@ -277,31 +303,59 @@ private fun ScopeChip(
 internal fun BluemojiDraftPreview(
     post: ComposerPostDraft,
     onRemoveSticker: () -> Unit,
+    viewModel: BluemojiPickerViewModel = hiltViewModel(),
 ) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(post.bluemoji.keys.toList(), key = { it }) { alias ->
-            val emoji = post.bluemoji.getValue(alias)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (post.bluemojiPlacements.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(post.bluemojiPlacements.map { it.item }.distinctBy { it.uri }, key = { it.uri }) { emoji ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BluemojiDraftImage(viewModel.catalog, emoji, sticker = false)
+                        Text(emoji.name, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+        post.bluemojiSticker?.let { sticker ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AsyncImage(model = emoji.imageUrl, contentDescription = emoji.alt, modifier = Modifier.size(40.dp))
-                Text(alias, style = MaterialTheme.typography.labelMedium)
+                BluemojiDraftImage(viewModel.catalog, sticker, sticker = true)
+                IconButton(onClick = onRemoveSticker, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Close, "Remove sticker")
+                }
             }
         }
+        Text(
+            "Saved drafts keep text only for Bluemoji. Reinsert them after reopening a draft.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-    post.bluemojiSticker?.let { sticker ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AsyncImage(
-                model = sticker.stickerUrl,
-                contentDescription = sticker.alt ?: sticker.name,
-                modifier = Modifier.size(120.dp),
-            )
-            IconButton(onClick = onRemoveSticker, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Close, "Remove sticker")
+}
+
+@Composable
+private fun BluemojiDraftImage(
+    catalog: BluemojiCatalog,
+    item: BluemojiItem,
+    sticker: Boolean,
+) {
+    // Publication can precede indexing. The catalog already has the freshly uploaded bytes.
+    val bytes by produceState<ByteArray?>(null, item, sticker) {
+        value =
+            try {
+                catalog.imageData(item, sticker)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
             }
-        }
     }
-    Text(
-        "Saved drafts keep text only for Bluemoji. Reinsert them after reopening a draft.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    if (bytes == null && sticker) {
+        Text(item.name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.size(120.dp))
+    } else {
+        AsyncImage(
+            model = bytes,
+            contentDescription = item.alt ?: item.name,
+            modifier = Modifier.size(if (sticker) 120.dp else 40.dp),
+        )
+    }
 }

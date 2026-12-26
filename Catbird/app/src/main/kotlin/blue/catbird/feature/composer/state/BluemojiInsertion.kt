@@ -1,11 +1,45 @@
 package blue.catbird.feature.composer.state
 
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiPlacement
 
 internal data class BluemojiInsertion(
     val draft: ComposerPostDraft,
     val cursor: Int,
 )
+
+/** Track only selected instances. Never infer a selection from a matching shortcode. */
+internal fun ComposerPostDraft.editText(
+    value: String,
+    cursor: Int?,
+): ComposerPostDraft {
+    if (value == text) return this
+    if (bluemojiPlacements.isEmpty()) return copy(text = value)
+    // A caret at the end of the edit disambiguates inserting or deleting a repeated alias.
+    val suffix = text.commonSuffixWith(value).length
+    val after = cursor?.coerceIn(0, value.length)?.let { value.length - it }
+    val prefix = text.commonPrefixWith(value).length
+    val keptTail = if (after != null && after <= suffix) after else minOf(suffix, minOf(value.length, text.length) - prefix)
+    val keptHead = minOf(prefix, minOf(value.length, text.length) - keptTail)
+    return replaceText(value, keptHead, text.length - keptTail)
+}
+
+private fun ComposerPostDraft.replaceText(
+    value: String,
+    from: Int,
+    to: Int,
+): ComposerPostDraft {
+    val delta = value.length - text.length
+    val retained =
+        bluemojiPlacements.mapNotNull {
+            when {
+                it.end <= from -> it
+                it.start >= to -> it.copy(start = it.start + delta, end = it.end + delta)
+                else -> null
+            }
+        }
+    return copy(text = value, bluemojiPlacements = retained)
+}
 
 /** Editor offsets are UTF-16 positions. The posting service computes UTF-8 facet ranges later. */
 internal fun ComposerPostDraft.insertBluemoji(
@@ -17,28 +51,13 @@ internal fun ComposerPostDraft.insertBluemoji(
     val to = maxOf(start, end).coerceIn(from, text.length)
     val before = text.substring(0, from)
     val after = text.substring(to)
-    // Never turn unrelated typed text into a facet when two collections share a name.
-    val existing = bluemoji.entries.firstOrNull { it.value.uri == item.uri }?.key
-    val alias =
-        existing ?: generateSequence(1) { it + 1 }
-            .map { n ->
-                if (n == 1) {
-                    item.name
-                } else {
-                    val suffix = "-$n:"
-                    val stem = item.name.dropLast(1).take(130 - suffix.length)
-                    stem.trimEnd { it.isHighSurrogate() } + suffix
-                }
-            }.first { it !in bluemoji && it !in before && it !in after }
     val leading = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
     val trailing = if (after.firstOrNull()?.isWhitespace() == true) "" else " "
-    val replacement = leading + alias + trailing
-    val newText = before + replacement + after
+    val aliasStart = from + leading.length
+    val placement = BluemojiPlacement(aliasStart, aliasStart + item.name.length, item)
+    val replaced = replaceText(before + leading + item.name + trailing + after, from, to)
     return BluemojiInsertion(
-        copy(
-            text = newText,
-            bluemoji = bluemoji.filterKeys { it in newText } + (alias to item),
-        ),
-        from + replacement.length,
+        replaced.copy(bluemojiPlacements = (replaced.bluemojiPlacements + placement).sortedBy { it.start }),
+        placement.end + trailing.length,
     )
 }

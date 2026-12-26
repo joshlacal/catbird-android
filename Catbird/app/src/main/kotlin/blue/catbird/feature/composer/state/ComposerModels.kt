@@ -1,6 +1,7 @@
 package blue.catbird.feature.composer.state
 
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiPlacement
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -118,7 +119,7 @@ data class ComposerPostDraft(
     val dismissedLinkUrls: Set<String> = emptySet(),
     val quoteUri: String? = null,
     val quotePreview: ComposerQuotePreview? = null,
-    val bluemoji: Map<String, BluemojiItem> = emptyMap(),
+    val bluemojiPlacements: List<BluemojiPlacement> = emptyList(),
     val bluemojiSticker: BluemojiItem? = null,
 ) {
     val isEmpty: Boolean
@@ -196,13 +197,11 @@ sealed interface ComposerAction {
     data class UpdateText(
         val postId: String,
         val text: String,
+        val cursor: Int? = null,
     ) : ComposerAction
 
     data class InsertBluemoji(
-        val postId: String,
-        val item: BluemojiItem,
-        val start: Int,
-        val end: Int,
+        val draft: ComposerPostDraft,
     ) : ComposerAction
 
     data class SetSticker(

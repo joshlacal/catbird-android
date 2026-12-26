@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiUploadException
+import blue.catbird.data.bluemoji.BluemojiUploadFailure
+import blue.catbird.data.bluemoji.uploadAlias
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -45,19 +49,23 @@ import java.io.ByteArrayOutputStream
 
 @Composable
 internal fun BluemojiUploadForm(
+    allowSticker: Boolean,
+    authorize: suspend () -> Boolean,
     publish: suspend (String, String, ByteArray, Boolean) -> BluemojiItem,
     uploading: Boolean,
     onUploading: (Boolean) -> Unit,
     onCancel: () -> Unit,
-    onPublished: (BluemojiItem) -> Unit,
+    onPublished: (BluemojiItem, Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
-    var image by remember { mutableStateOf<Uri?>(null) }
+    var image by rememberSaveable { mutableStateOf<Uri?>(null) }
     var name by rememberSaveable { mutableStateOf("") }
     var alt by rememberSaveable { mutableStateOf("") }
     var sticker by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var confirming by remember { mutableStateOf(false) }
+    val alias = remember(name) { runCatching { uploadAlias(name) }.getOrNull() }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) image = uri
@@ -83,11 +91,12 @@ internal fun BluemojiUploadForm(
         ) { Text(if (image == null) "Choose image" else "Change image") }
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it.take(64) },
+            onValueChange = { name = it },
+            isError = name.isNotEmpty() && alias == null,
             enabled = !uploading,
             singleLine = true,
             label = { Text("Shortcode") },
-            supportingText = { Text("Use letters, numbers, dots, underscores or hyphens.") },
+            supportingText = { Text("Use 1–64 letters, numbers, dots, underscores or hyphens. Start and end with a letter or number.") },
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -97,35 +106,59 @@ internal fun BluemojiUploadForm(
             label = { Text("Image description") },
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(value = sticker, enabled = !uploading, role = Role.Checkbox, onValueChange = { sticker = it }),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Checkbox(checked = sticker, onCheckedChange = null)
-            Text("Also make available as a sticker")
+        if (allowSticker) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(value = sticker, enabled = !uploading, role = Role.Checkbox, onValueChange = { sticker = it }),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Checkbox(checked = sticker, onCheckedChange = null)
+                Text("Insert as a sticker")
+            }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
-            enabled = !uploading && image != null && name.isNotBlank() && alt.isNotBlank(),
+            enabled = !uploading && image != null && alias != null && alt.isNotBlank(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            onClick = {
-                val chosen = image ?: return@Button
+            onClick = { confirming = true },
+        ) { Text(if (uploading) "Publishing…" else "Publish and insert") }
+        TextButton(enabled = !uploading, onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Cancel")
+        }
+    }
+    if (confirming && alias != null) {
+        ConfirmBluemojiPublication(
+            alias,
+            onCancel = { confirming = false },
+            onConfirm = {
+                confirming = false
+                val chosen = image ?: return@ConfirmBluemojiPublication
                 onUploading(true)
                 error = null
                 scope.launch {
                     try {
+                        if (!authorize()) {
+                            error = "After approving access, choose Publish and insert again."
+                            return@launch
+                        }
                         val data = withContext(Dispatchers.IO) { readImage(resolver, chosen) }
-                        onPublished(publish(name, alt, data, sticker))
+                        val asSticker = allowSticker && sticker
+                        onPublished(publish(alias, alt, data, asSticker), asSticker)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
+                    } catch (failure: BluemojiUploadException) {
+                        error =
+                            when (failure.reason) {
+                                BluemojiUploadFailure.PERMISSION -> "This account can’t publish Bluemoji."
+                                BluemojiUploadFailure.IMAGE_TOO_LARGE -> "The image is too large. Try a simpler image."
+                                BluemojiUploadFailure.INVALID_RESPONSE -> "Check your collection to confirm publication."
+                                BluemojiUploadFailure.CREATE_FAILED -> "Couldn’t publish. Try another shortcode."
+                            }
                     } catch (_: IllegalArgumentException) {
-                        error = "Check the shortcode and description or choose a smaller image."
-                    } catch (_: IllegalStateException) {
-                        error = "Check your account permission or choose another shortcode."
+                        error = "Couldn’t read this image. Choose a supported image under 32 MB."
                     } catch (_: Exception) {
                         error = "Couldn’t publish Bluemoji. Try again."
                     } finally {
@@ -133,11 +166,31 @@ internal fun BluemojiUploadForm(
                     }
                 }
             },
-        ) { Text(if (uploading) "Publishing…" else "Publish and insert") }
-        TextButton(enabled = !uploading, onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("Cancel")
-        }
+        )
     }
+}
+
+@Composable
+internal fun ConfirmBluemojiPublication(
+    alias: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Publish :$alias: publicly?") },
+        text = {
+            Text(
+                "Anyone can see the image and description. You may be asked to approve adding Bluemoji to your collection.",
+            )
+        },
+        confirmButton = {
+            Button(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Publish publicly") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+        },
+    )
 }
 
 private fun readImage(

@@ -9,11 +9,13 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -23,6 +25,9 @@ import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
 import blue.catbird.feature.composer.BluemojiPickerContent
 import blue.catbird.feature.composer.BluemojiUploadForm
+import blue.catbird.feature.composer.ComposerFooter
+import blue.catbird.feature.composer.ConfirmBluemojiPublication
+import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.theme.CatbirdTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -119,15 +124,18 @@ class BluemojiPickerTest {
     @Test
     fun grantedAccountCanReviewAndCancelPublicUploadWithoutPublishing() {
         val adding = mutableStateOf(false)
-        ui.setContent {
+        val restoration = StateRestorationTester(ui)
+        restoration.setContent {
             CatbirdTheme(dynamicColor = false) {
                 if (adding.value) {
                     BluemojiUploadForm(
+                        allowSticker = true,
+                        authorize = { error("No permission request expected") },
                         publish = { _, _, _, _ -> error("No upload expected") },
                         uploading = false,
                         onUploading = {},
                         onCancel = { adding.value = false },
-                        onPublished = { error("No upload expected") },
+                        onPublished = { _, _ -> error("No upload expected") },
                     )
                 } else {
                     BluemojiPickerContent(
@@ -144,9 +152,80 @@ class BluemojiPickerTest {
         ui.onNodeWithContentDescription("Publish new Bluemoji").performClick()
         ui.onNodeWithText("public collection", substring = true).assertIsDisplayed()
         ui.onNodeWithText("Publish and insert").assertIsNotEnabled()
-        ui.onNodeWithText("Also make available as a sticker").performClick().assertIsOn()
+        ui.onNodeWithText("Insert as a sticker").performClick().assertIsOn()
         captureExpressiveScreen("bluemoji-publication", ui.onRoot())
+        ui.onNodeWithText("Shortcode").performTextInput(":wave:")
+        restoration.emulateSavedInstanceStateRestore()
+        ui.onNodeWithText(":wave:").assertIsDisplayed()
+        ui.onNodeWithText("Insert as a sticker").assertIsOn()
         ui.onNodeWithText("Cancel").performClick()
         ui.onNodeWithContentDescription("Publish new Bluemoji").assertIsDisplayed()
+    }
+
+    @Test
+    fun publicConfirmationLetsYouBackOutBeforeAnyPermissionRequest() {
+        val showing = mutableStateOf(true)
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                if (showing.value) {
+                    ConfirmBluemojiPublication(
+                        "wave",
+                        onCancel = { showing.value = false },
+                        onConfirm = { error("Unexpected permission request") },
+                    )
+                }
+            }
+        }
+        ui.onNodeWithText("Publish publicly").assertIsDisplayed()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Publish publicly").assertDoesNotExist()
+    }
+
+    @Test
+    fun composerOpensPickerFromBothToolbarsAndDisablesWhilePosting() {
+        val posting = mutableStateOf(false)
+        val compact = mutableStateOf(false)
+        var opens = 0
+        val thread = ComposerThreadState()
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                ComposerFooter(
+                    activePost = thread.activePost,
+                    threadState = thread,
+                    requireAltText = false,
+                    suggestedLanguage = null,
+                    onAddPost = {},
+                    onOpenPhotos = {},
+                    onOpenVideo = {},
+                    onOpenGif = {},
+                    onOpenInteractionSettings = {},
+                    onOpenLanguages = {},
+                    onOpenLabels = {},
+                    onAcceptLanguage = {},
+                    onDismissLanguage = {},
+                    onOpenBluemoji = { opens++ },
+                    isLandscape = compact.value,
+                    isPosting = posting.value,
+                )
+            }
+        }
+        for (isCompact in listOf(false, true)) {
+            ui.runOnIdle {
+                compact.value = isCompact
+                posting.value = false
+            }
+            for (action in listOf("Add image", "Add video", "Add GIF")) {
+                val bounds = ui.onNodeWithContentDescription(action).getUnclippedBoundsInRoot()
+                assertTrue(bounds.width >= 47.5.dp && bounds.height >= 47.5.dp)
+            }
+            val add = ui.onNodeWithContentDescription("Add Bluemoji").performScrollTo().assertIsDisplayed()
+            val bounds = add.getUnclippedBoundsInRoot()
+            assertTrue(bounds.width >= 47.5.dp && bounds.height >= 47.5.dp)
+            captureExpressiveScreen(if (isCompact) "bluemoji-compact" else "bluemoji-footer", ui.onRoot())
+            add.performClick()
+            ui.runOnIdle { posting.value = true }
+            add.assertIsNotEnabled()
+        }
+        ui.runOnIdle { assertEquals(2, opens) }
     }
 }

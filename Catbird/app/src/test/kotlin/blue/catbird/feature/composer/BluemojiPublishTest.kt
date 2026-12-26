@@ -63,29 +63,42 @@ class BluemojiPublishTest {
     }
 
     @Test
-    fun `Bluemoji is staged at selection and forwarded only on publish`() = runTest {
-        val did = "did:plc:w5pfavrjij2ax3ur34tvbkg2"
-        val item = BluemojiItem(
-            uri = "at://$did/blue.moji.collection.item/wave",
-            cid = "bafyreigcbejsa3332dexqnqg5t5nx5d46g57u2nndfotuiwjsq3hvsmkfa",
-            did = did,
-            name = ":wave:",
-            alt = "Waving hand",
-            inlineFormats = mapOf("png_128" to "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"),
-        )
-        val request = slot<ThreadPublishRequest>()
-        coEvery { postingService.publishThread(capture(request)) } returns
-            Result.success(listOf("at://did:plc:me/app.bsky.feed.post/new1"))
-        val vm = createViewModel()
-        advanceUntilIdle()
-        val id = vm.uiState.value.activePost.id
-        vm.onTextChanged(id, "🦢 hello world", 8, 3)
-        vm.selectBluemoji(item, sticker = false)
-        assertFalse(request.isCaptured)
-        assertEquals("🦢 :wave: world", vm.uiState.value.activePost.text)
-        assertEquals("🦢 :wave:".length, vm.uiState.value.pendingCursorSelection?.cursorPosition)
-        vm.publish()
-        advanceUntilIdle()
-        assertEquals(mapOf(":wave:" to item), request.captured.posts.single().bluemoji)
-    }
+    fun `Bluemoji is staged at selection and forwarded only on publish`() =
+        runTest {
+            val did = "did:plc:w5pfavrjij2ax3ur34tvbkg2"
+            val item =
+                BluemojiItem(
+                    uri = "at://$did/blue.moji.collection.item/wave",
+                    cid = "bafyreigcbejsa3332dexqnqg5t5nx5d46g57u2nndfotuiwjsq3hvsmkfa",
+                    did = did,
+                    name = ":wave:",
+                    alt = "Waving hand",
+                    inlineFormats = mapOf("png_128" to "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"),
+                )
+            val request = slot<ThreadPublishRequest>()
+            coEvery { postingService.publishThread(capture(request)) } returns
+                Result.success(listOf("at://did:plc:me/app.bsky.feed.post/new1"))
+            val vm = createViewModel()
+            advanceUntilIdle()
+            val id = vm.uiState.value.activePost.id
+            vm.onTextChanged(id, "   🦢 hello world", 11, 6)
+            vm.selectBluemoji(item, sticker = false)
+            assertFalse(request.isCaptured)
+            assertEquals("   🦢 :wave: world", vm.uiState.value.activePost.text)
+            assertEquals(
+                "   🦢 :wave:".length,
+                vm.uiState.value.pendingCursorSelection
+                    ?.cursorPosition,
+            )
+            vm.publish()
+            advanceUntilIdle()
+            val placement =
+                request.captured.posts
+                    .single()
+                    .bluemojiPlacements
+                    .single()
+            assertEquals(item, placement.item)
+            assertEquals("🦢 ".length, placement.start)
+            assertEquals("🦢 :wave:".length, placement.end)
+        }
 }
