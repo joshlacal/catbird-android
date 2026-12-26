@@ -330,7 +330,8 @@ internal fun FeedHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val width = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val widthPx = LocalWindowInfo.current.containerSize.width
+    val width = with(density) { widthPx.toDp() }
     // The switcher stays visible while the top bar scrolls away. Only a lone feed needs its name in the title.
     val hasSwitcher = feeds.size > 1
     Column(Modifier.fillMaxWidth().background(colors.primaryContainer).displayCutoutPadding()) {

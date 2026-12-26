@@ -218,7 +218,11 @@ class ExpressiveFeedTest {
         captureExpressiveScreen("home-reading", ui.onRoot())
         ui.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
         ui.waitForIdle()
-        ui.onNodeWithTag("fab_compose").requestFocus().assertIsFocused().assertIsDisplayed()
+        ui
+            .onNodeWithTag("fab_compose")
+            .requestFocus()
+            .assertIsFocused()
+            .assertIsDisplayed()
         ui.onNodeWithTag("feed_list").performTouchInput { swipeUp() }
         ui.onNodeWithTag("feed_list").performTouchInput { swipeDown(endY = centerY + 80.dp.toPx(), startY = centerY) }
         ui.waitForIdle()
