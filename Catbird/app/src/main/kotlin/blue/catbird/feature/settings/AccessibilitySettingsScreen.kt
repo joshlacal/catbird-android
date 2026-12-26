@@ -97,7 +97,7 @@ fun AccessibilitySettingsScreen(
                         checked = uiState.reduceMotion,
                         onCheckedChange = viewModel::setReduceMotion,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     SettingsSwitchRow(
                         title = stringResource(R.string.accessibility_increase_contrast),
                         description =
@@ -123,7 +123,7 @@ fun AccessibilitySettingsScreen(
                         checked = uiState.requireAltText,
                         onCheckedChange = viewModel::setRequireAltText,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     SettingsSwitchRow(
                         title = "Display larger alt text badges",
                         description = "Enlarge the ALT badge indicator displayed on media items.",

@@ -45,6 +45,19 @@ class AccessibilitySettingsJourneyTest {
 
     @Volatile private var contrastApplied = false
 
+    private fun assertGutter(
+        above: String,
+        below: String,
+    ) {
+        val first = compose.onNodeWithText(above).fetchSemanticsNode()
+        val second = compose.onNodeWithText(below).fetchSemanticsNode()
+        compose.runOnIdle {
+            val gapPx = second.touchBoundsInRoot.top - first.touchBoundsInRoot.bottom
+            val minimumPx = with(first.layoutInfo.density) { 8.dp.roundToPx() }
+            assertTrue("$above and $below leave only $gapPx px", gapPx >= minimumPx)
+        }
+    }
+
     private fun openAccessibility(dark: Boolean) {
         val activity = compose.activity
         val normal = if (dark) CatbirdDarkScheme else CatbirdLightScheme
@@ -76,6 +89,8 @@ class AccessibilitySettingsJourneyTest {
             val contrast = compose.onNodeWithText("Increase contrast")
             motion.assertIsOff().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             contrast.assertIsOff().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            assertGutter("Reduce motion", "Increase contrast")
+            assertGutter("Require alt text before posting", "Display larger alt text badges")
             captureExpressiveScreen("accessibility-light", compose.onRoot())
             motion.performClick()
             motion.assertIsOn()
@@ -128,6 +143,7 @@ class AccessibilitySettingsJourneyTest {
                 list.performScrollToNode(hasText(title))
                 compose.onNodeWithText(title).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             }
+            switches.zipWithNext().forEach { (first, second) -> assertGutter(first, second) }
             val row = compose.onNodeWithText("Show trending videos")
             row.assertIsOn().assertHeightIsAtLeast(48.dp).performClick()
             row.assertIsOff()

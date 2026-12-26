@@ -72,6 +72,7 @@ fun ContentMediaSettingsScreen(
         },
     ) { paddingValues ->
         LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -137,7 +138,7 @@ fun ContentMediaSettingsScreen(
                 )
             }
 
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+            item { HorizontalDivider() }
 
             // General Media & Browsing Toggles
             item {
@@ -183,7 +184,7 @@ fun ContentMediaSettingsScreen(
                 )
             }
 
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+            item { HorizontalDivider() }
 
             // Content Filtering (Moderation Labels)
             item {
@@ -207,7 +208,7 @@ fun ContentMediaSettingsScreen(
                 )
             }
 
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+            item { HorizontalDivider() }
 
             item {
                 SettingsSectionHeader(
@@ -280,7 +281,7 @@ private fun SegmentedControl(
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.forEach { option ->
             val isSelected = selectedOption == option
