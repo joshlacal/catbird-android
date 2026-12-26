@@ -107,6 +107,7 @@ internal fun inlineBluemoji(
     if (facets.none { it.feature is FacetFeature.Bluemoji }) return emptyList()
     val links = RichTextSpans.build(text, facets)
     val matches = mutableListOf<InlineBluemoji>()
+
     fun overlapsLink(item: InlineBluemoji): Boolean = links.any { it.start < item.end && it.end > item.start }
 
     for (facet in facets.sortedBy { it.byteStart }) {
