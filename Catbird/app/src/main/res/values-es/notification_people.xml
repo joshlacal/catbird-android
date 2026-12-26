@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_people_show">Mostrar a %1$d personas</string>
+    <string name="notification_people_hide">Ocultar a %1$d personas</string>
+    <string name="notification_people_profile">Ver el perfil de %1$s</string>
+</resources>
