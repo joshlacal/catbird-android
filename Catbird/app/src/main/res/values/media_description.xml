@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_description_badge" translatable="false">ALT</string>
+    <string name="media_description_view">View image description</string>
+    <string name="media_description_read">Read description</string>
+    <string name="media_description_title">Alt Text</string>
+    <string name="media_description_close">Close</string>
+    <string name="media_description_copy">Copy</string>
+    <string name="media_description_missing">No description provided for this image.</string>
+    <string name="media_description_fallback">Image %1$d of %2$d. No description provided.</string>
+    <string name="media_description_copied">Copied</string>
+</resources>
