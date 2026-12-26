@@ -57,6 +57,7 @@ import blue.catbird.domain.feed.InterstitialKind
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.PostSpacing
 import blue.catbird.ui.components.RepostHeader
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -584,7 +585,7 @@ private fun FeedSliceRowItem(
                 text = "Replying to @${itemPost.reply.parentAuthor.handle}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 68.dp, top = 6.dp, bottom = 2.dp),
+                modifier = Modifier.padding(start = PostSpacing.TextStart, end = PostSpacing.Margin, top = 8.dp),
             )
         }
 
@@ -611,8 +612,8 @@ private fun FeedSliceRowItem(
             Box(
                 modifier =
                     Modifier
-                        .padding(start = 36.dp)
-                        .width(2.dp)
+                        .padding(start = PostSpacing.ConnectorStart)
+                        .width(PostSpacing.ConnectorWidth)
                         .height(8.dp)
                         .background(MaterialTheme.colorScheme.outlineVariant),
             )
