@@ -21,7 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import blue.catbird.ui.components.PostSpacing
+import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.components.loadingPulse
 
 /**
@@ -39,7 +39,7 @@ fun FeedCardSkeleton(
     ) {
         items(count) { index ->
             SingleFeedCardSkeleton(animateAvatar = index == 0)
-            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), thickness = PostSpacing.Divider)
         }
     }
 }

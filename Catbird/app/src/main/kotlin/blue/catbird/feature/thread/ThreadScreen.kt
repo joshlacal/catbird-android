@@ -98,6 +98,7 @@ import blue.catbird.services.moderation.PostModeration
 import blue.catbird.services.notifications.AutomatedFunnelLabelPolicy
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.theme.PostSpacing
 import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
@@ -125,10 +126,7 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val AVATAR_SIZE_NORMAL = 40.dp
 private val AVATAR_SIZE_ROOT = 48.dp
-private val CONNECTING_LINE_WIDTH = 2.dp
-private val AVATAR_COLUMN_WIDTH = 52.dp
 
 private val rootTimestampFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("h:mm a · MMM d, yyyy", Locale.getDefault())
@@ -623,7 +621,7 @@ private fun ThreadControlsBar(
         if (isReloading) {
             LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(thickness = PostSpacing.Divider, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     }
 }
 
@@ -853,6 +851,13 @@ private fun RootPostItem(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            IconButton(onClick = onOverflowClick, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = "More options",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         // Post body
@@ -1044,14 +1049,6 @@ private fun RootPostItem(
                 contentDescription = "Share",
                 onClick = onShareClick,
             )
-
-            IconButton(onClick = onOverflowClick, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = "More options",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
@@ -1115,97 +1112,94 @@ private fun ThreadRowItem(
             }.trim()
         }
 
-    Box(
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(start = depthIndent),
+                .semantics(mergeDescendants = true) {
+                    contentDescription = a11yDesc
+                    customActions =
+                        listOfNotNull(
+                            if (post.viewer?.replyDisabled != true) {
+                                CustomAccessibilityAction(
+                                    label = "Reply to $authorName",
+                                    action = {
+                                        onReplyClick()
+                                        true
+                                    },
+                                )
+                            } else {
+                                null
+                            },
+                            CustomAccessibilityAction(
+                                label = if (isLiked) "Unlike post" else "Like post",
+                                action = {
+                                    onLikeClick()
+                                    true
+                                },
+                            ),
+                            CustomAccessibilityAction(
+                                label = if (isReposted) "Undo repost" else "Repost",
+                                action = {
+                                    onRepostClick()
+                                    true
+                                },
+                            ),
+                            if (post.viewer?.embeddingDisabled != true) {
+                                CustomAccessibilityAction(
+                                    label = "Quote post",
+                                    action = {
+                                        onQuoteClick()
+                                        true
+                                    },
+                                )
+                            } else {
+                                null
+                            },
+                            CustomAccessibilityAction(
+                                label = "Bookmark post",
+                                action = {
+                                    onBookmarkClick()
+                                    true
+                                },
+                            ),
+                            CustomAccessibilityAction(
+                                label = "Share post",
+                                action = {
+                                    onShareClick()
+                                    true
+                                },
+                            ),
+                            CustomAccessibilityAction(
+                                label = "View profile of $authorName",
+                                action = {
+                                    onAuthorClick()
+                                    true
+                                },
+                            ),
+                            CustomAccessibilityAction(
+                                label = "More post options",
+                                action = {
+                                    onOverflowClick()
+                                    true
+                                },
+                            ),
+                        )
+                }.clickable(onClick = onPostClick)
+                .padding(horizontal = PostSpacing.Margin)
+                .padding(top = PostSpacing.Top, bottom = PostSpacing.Bottom),
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = a11yDesc
-                        customActions =
-                            listOfNotNull(
-                                if (post.viewer?.replyDisabled != true) {
-                                    CustomAccessibilityAction(
-                                        label = "Reply to $authorName",
-                                        action = {
-                                            onReplyClick()
-                                            true
-                                        },
-                                    )
-                                } else {
-                                    null
-                                },
-                                CustomAccessibilityAction(
-                                    label = if (isLiked) "Unlike post" else "Like post",
-                                    action = {
-                                        onLikeClick()
-                                        true
-                                    },
-                                ),
-                                CustomAccessibilityAction(
-                                    label = if (isReposted) "Undo repost" else "Repost",
-                                    action = {
-                                        onRepostClick()
-                                        true
-                                    },
-                                ),
-                                if (post.viewer?.embeddingDisabled != true) {
-                                    CustomAccessibilityAction(
-                                        label = "Quote post",
-                                        action = {
-                                            onQuoteClick()
-                                            true
-                                        },
-                                    )
-                                } else {
-                                    null
-                                },
-                                CustomAccessibilityAction(
-                                    label = "Bookmark post",
-                                    action = {
-                                        onBookmarkClick()
-                                        true
-                                    },
-                                ),
-                                CustomAccessibilityAction(
-                                    label = "Share post",
-                                    action = {
-                                        onShareClick()
-                                        true
-                                    },
-                                ),
-                                CustomAccessibilityAction(
-                                    label = "View profile of $authorName",
-                                    action = {
-                                        onAuthorClick()
-                                        true
-                                    },
-                                ),
-                                CustomAccessibilityAction(
-                                    label = "More post options",
-                                    action = {
-                                        onOverflowClick()
-                                        true
-                                    },
-                                ),
-                            )
-                    }.clickable(onClick = onPostClick)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
+        // Nest the reply body only. The actions need the full reading width.
+        Row(Modifier.fillMaxWidth().padding(start = depthIndent)) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(AVATAR_COLUMN_WIDTH),
+                modifier = Modifier.width(PostSpacing.AvatarTarget),
             ) {
                 AvatarImage(
                     avatarUrl = post.author.avatar?.toString(),
                     contentDescription = authorName,
                     displayName = authorName,
-                    size = AVATAR_SIZE_NORMAL,
+                    size = PostSpacing.Avatar,
                     onClick = onAuthorClick,
                 )
                 if (item.hasChildren && viewMode == ThreadViewOption.TREE) {
@@ -1220,35 +1214,39 @@ private fun ThreadRowItem(
                 }
                 if (item.showChildLine && !item.isBranchCollapsed) {
                     Box(
-                        Modifier.width(CONNECTING_LINE_WIDTH).height(32.dp).background(MaterialTheme.colorScheme.outlineVariant),
+                        Modifier.width(PostSpacing.ConnectorWidth).height(32.dp).background(MaterialTheme.colorScheme.outlineVariant),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(PostSpacing.AvatarGap))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = authorName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "@${post.author.handle.value}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = authorName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "@$authorHandle",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = onOverflowClick, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = "More",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
                 if (text.isNotEmpty()) {
@@ -1256,7 +1254,7 @@ private fun ThreadRowItem(
                     Text(
                         text = highlightedText,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = 8.dp),
                     )
                 }
 
@@ -1273,145 +1271,131 @@ private fun ThreadRowItem(
                     onPostClick = onQuotePostClick,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-
-                // Interaction Row
-                PostActionRow(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                ) {
-                    val isLiked = post.viewer?.like != null
-                    val isReposted = post.viewer?.repost != null
-                    val isBookmarked = post.viewer?.bookmarked == true
-
-                    ActionButton(
-                        icon = CatbirdIcons.messageSquare,
-                        count = post.replyCount?.toDisplayCount() ?: 0,
-                        contentDescription = "Reply",
-                        enabled = post.viewer?.replyDisabled != true,
-                        onClick = onReplyClick,
-                    )
-
-                    val semanticColors = LocalCatbirdSemanticColors.current
-                    val feedback = rememberCatbirdFeedback()
-                    val view = LocalView.current
-                    var showRepostMenu by rememberSaveable { mutableStateOf(false) }
-                    val repostColor = if (isReposted) semanticColors.repost else MaterialTheme.colorScheme.onSurfaceVariant
-                    Box {
-                        ActionButton(
-                            icon = CatbirdIcons.repeat2,
-                            count = (post.repostCount?.toDisplayCount() ?: 0).adjustDisplayCount(post.quoteCount?.toDisplayCount() ?: 0),
-                            contentDescription = "Repost",
-                            tint = repostColor,
-                            activeContainerColor = semanticColors.repost.copy(alpha = 0.14f),
-                            isActive = isReposted,
-                            onClick = { showRepostMenu = true },
-                        )
-                        DropdownMenu(
-                            expanded = showRepostMenu,
-                            onDismissRequest = { showRepostMenu = false },
-                            shape = RoundedCornerShape(18.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(if (isReposted) "Undo repost" else "Repost", fontWeight = FontWeight.Medium) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = CatbirdIcons.repeat2,
-                                        contentDescription = null,
-                                        tint = repostColor,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    showRepostMenu = false
-                                    feedback.play(
-                                        if (isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
-                                        view = view,
-                                    )
-                                    onRepostClick()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Quote post", fontWeight = FontWeight.Medium) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = CatbirdIcons.messageSquare,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                enabled = post.viewer?.embeddingDisabled != true,
-                                onClick = {
-                                    showRepostMenu = false
-                                    onQuoteClick()
-                                },
-                            )
-                        }
-                    }
-
-                    val (likeIcon, likeColor) =
-                        if (isLiked) {
-                            Icons.Filled.Favorite to semanticColors.like
-                        } else {
-                            CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    ActionButton(
-                        icon = likeIcon,
-                        count = post.likeCount?.toDisplayCount() ?: 0,
-                        contentDescription = "Like",
-                        tint = likeColor,
-                        activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
-                        isActive = isLiked,
-                        onClick = {
-                            feedback.play(
-                                if (isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
-                                view = view,
-                            )
-                            onLikeClick()
-                        },
-                    )
-
-                    val (bookmarkIcon, bookmarkColor) =
-                        if (isBookmarked) {
-                            Icons.Filled.Bookmark to MaterialTheme.colorScheme.primary
-                        } else {
-                            Icons.Outlined.BookmarkBorder to MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    ActionButton(
-                        icon = bookmarkIcon,
-                        count = 0,
-                        contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
-                        tint = bookmarkColor,
-                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        isActive = isBookmarked,
-                        onClick = onBookmarkClick,
-                    )
-
-                    ActionButton(
-                        icon = Icons.Outlined.Share,
-                        count = 0,
-                        contentDescription = "Share",
-                        onClick = onShareClick,
-                    )
-
-                    IconButton(
-                        modifier = Modifier.size(48.dp),
-                        onClick = onOverflowClick,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = "More",
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
             }
         }
+        PostActionRow(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = PostSpacing.ActionsGap),
+        ) {
+            val isLiked = post.viewer?.like != null
+            val isReposted = post.viewer?.repost != null
+            val isBookmarked = post.viewer?.bookmarked == true
+
+            ActionButton(
+                icon = CatbirdIcons.messageSquare,
+                count = post.replyCount?.toDisplayCount() ?: 0,
+                contentDescription = "Reply",
+                enabled = post.viewer?.replyDisabled != true,
+                onClick = onReplyClick,
+            )
+
+            val semanticColors = LocalCatbirdSemanticColors.current
+            val feedback = rememberCatbirdFeedback()
+            val view = LocalView.current
+            var showRepostMenu by rememberSaveable { mutableStateOf(false) }
+            val repostColor = if (isReposted) semanticColors.repost else MaterialTheme.colorScheme.onSurfaceVariant
+            Box {
+                ActionButton(
+                    icon = CatbirdIcons.repeat2,
+                    count = (post.repostCount?.toDisplayCount() ?: 0).adjustDisplayCount(post.quoteCount?.toDisplayCount() ?: 0),
+                    contentDescription = "Repost",
+                    tint = repostColor,
+                    activeContainerColor = semanticColors.repost.copy(alpha = 0.14f),
+                    isActive = isReposted,
+                    onClick = { showRepostMenu = true },
+                )
+                DropdownMenu(
+                    expanded = showRepostMenu,
+                    onDismissRequest = { showRepostMenu = false },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (isReposted) "Undo repost" else "Repost", fontWeight = FontWeight.Medium) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = CatbirdIcons.repeat2,
+                                contentDescription = null,
+                                tint = repostColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            showRepostMenu = false
+                            feedback.play(
+                                if (isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                                view = view,
+                            )
+                            onRepostClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Quote post", fontWeight = FontWeight.Medium) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = CatbirdIcons.messageSquare,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        enabled = post.viewer?.embeddingDisabled != true,
+                        onClick = {
+                            showRepostMenu = false
+                            onQuoteClick()
+                        },
+                    )
+                }
+            }
+
+            val (likeIcon, likeColor) =
+                if (isLiked) {
+                    Icons.Filled.Favorite to semanticColors.like
+                } else {
+                    CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            ActionButton(
+                icon = likeIcon,
+                count = post.likeCount?.toDisplayCount() ?: 0,
+                contentDescription = "Like",
+                tint = likeColor,
+                activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
+                isActive = isLiked,
+                onClick = {
+                    feedback.play(
+                        if (isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
+                        view = view,
+                    )
+                    onLikeClick()
+                },
+            )
+
+            val (bookmarkIcon, bookmarkColor) =
+                if (isBookmarked) {
+                    Icons.Filled.Bookmark to MaterialTheme.colorScheme.primary
+                } else {
+                    Icons.Outlined.BookmarkBorder to MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            ActionButton(
+                icon = bookmarkIcon,
+                count = 0,
+                contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+                tint = bookmarkColor,
+                activeContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                isActive = isBookmarked,
+                onClick = onBookmarkClick,
+            )
+
+            ActionButton(
+                icon = Icons.Outlined.Share,
+                count = 0,
+                contentDescription = "Share",
+                onClick = onShareClick,
+            )
+        }
     }
-    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    HorizontalDivider(thickness = PostSpacing.Divider, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 @Composable
@@ -1556,7 +1540,7 @@ private fun ReadMoreRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(start = depthIndent + 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                .padding(start = depthIndent + PostSpacing.TextStart, end = 16.dp, top = 6.dp, bottom = 10.dp),
     ) {
         Surface(
             shape = CircleShape,
@@ -1584,7 +1568,7 @@ private fun ReadMoreUpRow(onClick: () -> Unit) {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp + AVATAR_COLUMN_WIDTH, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                .padding(start = PostSpacing.TextStart, end = 16.dp, top = 6.dp, bottom = 10.dp),
     ) {
         Surface(
             shape = CircleShape,
@@ -1656,7 +1640,7 @@ private fun CollapsedBranchBadgeRow(
     badge: ThreadDisplayItem.CollapsedBranchBadge,
     onExpandClick: () -> Unit,
 ) {
-    val depthIndent = (badge.depth.coerceAtMost(6) * 12).dp + 16.dp + AVATAR_COLUMN_WIDTH
+    val depthIndent = (badge.depth.coerceAtMost(6) * 12).dp + PostSpacing.TextStart
 
     Row(
         modifier =
