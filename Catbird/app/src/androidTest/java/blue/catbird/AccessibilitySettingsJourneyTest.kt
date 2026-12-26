@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -114,12 +115,28 @@ class AccessibilitySettingsJourneyTest {
                     }
                 }
             }
-            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Show trending videos"))
+            compose.onNodeWithContentDescription("Back").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            val list = compose.onNode(hasScrollToIndexAction())
+            val switches =
+                listOf(
+                    "Use in-app browser to open links",
+                    "Autoplay videos and GIFs",
+                    "Enable trending topics",
+                    "Show trending videos",
+                )
+            for (title in switches) {
+                list.performScrollToNode(hasText(title))
+                compose.onNodeWithText(title).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            }
             val row = compose.onNodeWithText("Show trending videos")
             row.assertIsOn().assertHeightIsAtLeast(48.dp).performClick()
             row.assertIsOff()
             assertTrue(settings.trendingVideosDisabled)
             captureExpressiveScreen("content-hide-videos", compose.onRoot())
+            list.performScrollToNode(hasText("Enable Adult Content"))
+            compose.onNodeWithText("Enable Adult Content").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            list.performScrollToNode(hasText("Graphic Media"))
+            captureExpressiveScreen("content-filter-controls", compose.onRoot())
         } finally {
             settings.trendingVideosDisabled = initial
         }
