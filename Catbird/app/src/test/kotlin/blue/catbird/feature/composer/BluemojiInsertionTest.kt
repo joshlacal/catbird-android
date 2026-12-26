@@ -45,6 +45,15 @@ class BluemojiInsertionTest {
     }
 
     @Test
+    fun insertingBesideHashtagsLeavesEachTagSeparate() {
+        val initial = ComposerPostDraft(text = "#birds#swans")
+        val post = initial.insertBluemoji(wave, 6, 6).draft
+        assertEquals("#birds :wave: #swans", post.text)
+        val placement = post.bluemojiPlacements.single()
+        assertEquals(wave.name, post.text.substring(placement.start, placement.end))
+    }
+
+    @Test
     fun sameShortcodesCanReferToDifferentItemsAndTypedTextStaysPlain() {
         val first = ComposerPostDraft(text = "keep :wave:").insertBluemoji(wave, 100, 100)
         val other = wave.copy(uri = wave.uri + "2")

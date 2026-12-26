@@ -87,6 +87,7 @@ class BluemojiPickerTest {
             }
         }
         ui.onNodeWithContentDescription("Publish new Bluemoji").assertDoesNotExist()
+        ui.onNodeWithText("Searches and image requests go to moji.blue.").assertIsDisplayed()
         val first = ui.onNodeWithText(":wave:").assertIsDisplayed().getUnclippedBoundsInRoot()
         val second = ui.onNodeWithText(":heart:").getUnclippedBoundsInRoot()
         assertTrue(first.width >= 47.5.dp && first.height >= 47.5.dp)

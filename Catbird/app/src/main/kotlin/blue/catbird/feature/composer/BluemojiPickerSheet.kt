@@ -161,6 +161,7 @@ internal fun BluemojiPickerContent(
             value = query,
             onValueChange = { query = it.take(100) },
             label = { Text("Search Bluemoji") },
+            supportingText = { Text("Searches and image requests go to moji.blue.") },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -236,7 +237,7 @@ private fun ColumnScope.BluemojiResults(
             )
         }
         items(visible, key = { it.uri }) { item ->
-            val action = if (stickers) "Attach sticker" else "Insert Bluemoji"
+            val action = if (stickers) "Attach sticker" else "Choose Bluemoji"
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = MaterialTheme.shapes.medium,
