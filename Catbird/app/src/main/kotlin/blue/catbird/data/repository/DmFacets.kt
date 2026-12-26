@@ -38,6 +38,7 @@ internal fun RichTextFacet.toLexiconFacet(): AppBskyRichtextFacet? =
     runCatching {
         val union =
             when (val f = feature) {
+                is FacetFeature.Bluemoji -> return null
                 is FacetFeature.Mention -> {
                     if (f.did.isBlank()) return null
                     AppBskyRichtextFacetFeaturesUnion.Mention(AppBskyRichtextFacetMention(did = DID.parse(f.did)))

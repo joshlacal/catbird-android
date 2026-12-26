@@ -1,0 +1,161 @@
+package blue.catbird
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
+import androidx.core.graphics.drawable.toBitmap
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import blue.catbird.data.bluemoji.BluemojiClaim
+import blue.catbird.domain.model.FacetFeature
+import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedEmbed
+import blue.catbird.domain.model.QuotePost
+import blue.catbird.domain.model.RichTextFacet
+import blue.catbird.services.moderation.ModerationUi
+import blue.catbird.theme.CatbirdTheme
+import blue.catbird.ui.components.BluemojiPixels
+import blue.catbird.ui.components.BluemojiPostText
+import blue.catbird.ui.components.BluemojiReader
+import blue.catbird.ui.components.LocalBluemojiReader
+import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.PostCardData
+import blue.catbird.ui.richtext.LocalRichTextLinkHandler
+import blue.catbird.ui.richtext.RichLinkTarget
+import blue.catbird.ui.richtext.RichTextLinkHandler
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class BluemojiPostDisplayTest {
+    @get:Rule val ui = createComposeRule()
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz"
+    private val claim = BluemojiClaim(did, ":bird:", null, null)
+    private val sticker = FeedEmbed.Sticker(claim.name, claim)
+    private val text = "Good morning :bird: #birding"
+    private val facets =
+        listOf(
+            RichTextFacet(13, 19, FacetFeature.Bluemoji(claim)),
+            RichTextFacet(20, 28, FacetFeature.Hashtag("birding")),
+        )
+    private val post =
+        PostCardData(
+            authorName = "River",
+            authorDid = did,
+            authorAvatarUrl = null,
+            authorHandle = "river.test",
+            postUri = "at://$did/app.bsky.feed.post/one",
+            text = text,
+            facets = facets,
+            embed = sticker,
+            timeAgo = "2026-01-01T08:01:00Z",
+        )
+
+    @Test
+    fun feedInlineAndStickerAndQuotedMediaRenderWithVerifiedDescriptions() {
+        val pixels = requireNotNull(context.getDrawable(R.drawable.entry_perched_catbird)).toBitmap().asImageBitmap()
+        val other = claim.copy(name = ":sunrise:")
+        val quote =
+            QuotePost(
+                uri = post.postUri + "-quote",
+                cid = "",
+                author = FeedAuthor(did, "river.test", "River", null),
+                text = "Look who stopped by.",
+                indexedAt = post.timeAgo,
+                embed = FeedEmbed.Sticker(other.name, other),
+            )
+        val reader =
+            BluemojiReader { ref, large ->
+                val label =
+                    when {
+                        ref == other -> "Quoted bird"
+                        large -> "Perched catbird"
+                        else -> "Inline bird"
+                    }
+                BluemojiPixels(pixels, label)
+            }
+        var selected: RichLinkTarget? = null
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                CompositionLocalProvider(
+                    LocalBluemojiReader provides reader,
+                    LocalRichTextLinkHandler provides RichTextLinkHandler { selected = it },
+                ) {
+                    Surface {
+                        Column {
+                            PostCard(post)
+                            PostCard(
+                                post.copy(
+                                    authorName = "Morgan",
+                                    authorHandle = "morgan.test",
+                                    postUri = post.postUri + "-reply",
+                                    text = "Beautiful!",
+                                    facets = emptyList(),
+                                    embed = FeedEmbed.Record(quote),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        for (description in listOf("Inline bird", "Perched catbird", "Quoted bird")) {
+            ui.onNodeWithContentDescription(description, useUnmergedTree = true).assertExists()
+        }
+        ui.onNodeWithText(text, useUnmergedTree = true).assertExists()
+        captureExpressiveScreen("feed", ui.onRoot())
+        ui.onNodeWithText(text, useUnmergedTree = true).performFirstLinkClick()
+        ui.runOnIdle { assertEquals(RichLinkTarget.Hashtag("birding"), selected) }
+    }
+
+    @Test
+    fun concealedContentNeverResolvesAndUnverifiedMediaRetainsAlias() {
+        val warning = ModerationUi(false, true, false, false, false, null)
+        val current = mutableStateOf(post.copy(moderationMediaUi = warning, embed = FeedEmbed.Sticker(":sun:", claim.copy(name = ":sun:"))))
+        var calls = 0
+        val reader =
+            BluemojiReader { _, _ ->
+                calls++
+                null
+            }
+        ui.setContent {
+            CatbirdTheme {
+                CompositionLocalProvider(LocalBluemojiReader provides reader) { PostCard(current.value) }
+            }
+        }
+        ui.onNodeWithText(text, useUnmergedTree = true).assertExists()
+        ui.runOnIdle { assertEquals(0, calls) }
+        ui.onNodeWithText(context.getString(R.string.post_moderation_reveal)).performClick()
+        ui.onNodeWithText(":sun:", useUnmergedTree = true).assertExists()
+        ui.runOnIdle {
+            assertEquals(1, calls)
+            current.value = post.copy(moderationListUi = warning.copy(noOverride = true))
+        }
+        ui.onNodeWithText(text, useUnmergedTree = true).assertDoesNotExist()
+        ui.runOnIdle { assertEquals(1, calls) }
+    }
+
+    @Test
+    fun threadTextRetainsAliasWhenTheImageIsUnavailable() {
+        ui.setContent {
+            CatbirdTheme {
+                CompositionLocalProvider(LocalBluemojiReader provides BluemojiReader { _, _ -> null }) {
+                    BluemojiPostText(text, facets, post.postUri, MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+        ui.onNodeWithText(text).assertExists()
+    }
+}
