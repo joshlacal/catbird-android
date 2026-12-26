@@ -719,7 +719,7 @@ class PostingService
             val embed = buildEmbed(draft, imageBlobs, videoBlob, captionsBlobs, thumbBlob)
 
             val atFacets =
-                facets.map { facet ->
+                facets.mapNotNull { facet ->
                     AppBskyRichtextFacet(
                         index =
                             AppBskyRichtextFacetByteSlice(
@@ -729,6 +729,7 @@ class PostingService
                         features =
                             listOf(
                                 when (facet.feature) {
+                                    is FacetFeature.Bluemoji -> return@mapNotNull null
                                     is FacetFeature.Mention ->
                                         AppBskyRichtextFacetFeaturesUnion.Mention(
                                             AppBskyRichtextFacetMention(

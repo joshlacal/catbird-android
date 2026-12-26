@@ -41,7 +41,7 @@ object RichTextSpans {
     fun build(
         text: String,
         facets: List<RichTextFacet>,
-    ): List<RichTextSpan> = if (facets.isEmpty()) fromRegex(text) else fromFacets(text, facets)
+    ): List<RichTextSpan> = if (facets.all { it.feature is FacetFeature.Bluemoji }) fromRegex(text) else fromFacets(text, facets)
 
     fun fromRegex(text: String): List<RichTextSpan> = findHighlightTokens(text).map { RichTextSpan(it.start, it.end, regexTarget(it)) }
 
@@ -91,6 +91,7 @@ object RichTextSpans {
         visible: String,
     ): RichLinkTarget? =
         when (feature) {
+            is FacetFeature.Bluemoji -> null
             is FacetFeature.Link -> feature.uri.takeIf { it.isNotBlank() }?.let { RichLinkTarget.Url(it, visible) }
             is FacetFeature.Mention -> {
                 val id = feature.did.ifBlank { visible.removePrefix("@") }

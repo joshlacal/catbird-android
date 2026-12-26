@@ -84,8 +84,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.data.repository.parseRecordFacets
-import blue.catbird.data.repository.toDomainModel
+import blue.catbird.data.repository.postEmbed
+import blue.catbird.data.repository.postFacets
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.domain.model.toDisplayCount
@@ -103,6 +103,7 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.ActionButton
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.BluemojiPostText
 import blue.catbird.ui.components.InlinePostTranslation
 import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostActionFeedback
@@ -113,7 +114,6 @@ import blue.catbird.ui.components.PostMenuRequest
 import blue.catbird.ui.components.PostMenuSheet
 import blue.catbird.ui.components.PostShareMenu
 import blue.catbird.ui.components.computePostMenuVisibility
-import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.ui.components.toPostMenuTarget
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
@@ -121,6 +121,8 @@ import blue.catbird.ui.icons.CatbirdIcons
 import blue.catbird.ui.moderation.ModeratedPostContent
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -718,8 +720,8 @@ private fun RootPostItem(
     onQuotesClick: () -> Unit,
 ) {
     val record = remember(post.record) { decodePostRecord(post) }
-    val text = record?.text.orEmpty()
-    val facets = remember(post.record) { parseRecordFacets(post.record) }
+    val text = record?.text ?: ((post.record as? JsonObject)?.get("text") as? JsonPrimitive)?.content.orEmpty()
+    val facets = remember(post) { post.postFacets() }
     val postUri = post.uri.value
     val translationFlow =
         remember(translationService, postUri) {
@@ -857,9 +859,11 @@ private fun RootPostItem(
 
         // Post body
         if (text.isNotEmpty()) {
-            val highlightedText = rememberHighlightedPostText(text, facets = facets)
-            Text(
-                text = highlightedText,
+            BluemojiPostText(
+                text = text,
+                facets = facets,
+                postUri = post.uri.value,
+                mediaUi = mediaUi,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(top = 12.dp),
             )
@@ -875,6 +879,7 @@ private fun RootPostItem(
         ThreadPostEmbed(
             post = post,
             mediaUi = mediaUi,
+            caption = text,
             createdAt = record?.createdAt?.value,
             onPostClick = onPostClick,
             modifier = Modifier.padding(top = 12.dp),
@@ -1077,8 +1082,8 @@ private fun ThreadRowItem(
 ) {
     val post = item.item.post ?: return
     val record = remember(post.record) { decodePostRecord(post) }
-    val text = record?.text.orEmpty()
-    val facets = remember(post.record) { parseRecordFacets(post.record) }
+    val text = record?.text ?: ((post.record as? JsonObject)?.get("text") as? JsonPrimitive)?.content.orEmpty()
+    val facets = remember(post) { post.postFacets() }
     val postUri = post.uri.value
     val translationFlow =
         remember(translationService, postUri) {
@@ -1252,9 +1257,11 @@ private fun ThreadRowItem(
                 }
 
                 if (text.isNotEmpty()) {
-                    val highlightedText = rememberHighlightedPostText(text, facets = facets)
-                    Text(
-                        text = highlightedText,
+                    BluemojiPostText(
+                        text = text,
+                        facets = facets,
+                        postUri = post.uri.value,
+                        mediaUi = mediaUi,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -1269,6 +1276,7 @@ private fun ThreadRowItem(
                 ThreadPostEmbed(
                     post = post,
                     mediaUi = mediaUi,
+                    caption = text,
                     createdAt = record?.createdAt?.value,
                     onPostClick = onQuotePostClick,
                     modifier = Modifier.padding(top = 8.dp),
@@ -1610,18 +1618,20 @@ private fun ReadMoreUpRow(onClick: () -> Unit) {
 private fun ThreadPostEmbed(
     post: AppBskyFeedDefsPostView,
     mediaUi: ModerationUi?,
+    caption: String,
     createdAt: String?,
     onPostClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val embed =
-        remember(post.embed) {
-            runCatching { post.embed?.toDomainModel() }.getOrNull()
+        remember(post) {
+            runCatching { post.postEmbed() }.getOrNull()
         }
     if (embed != null) {
         ModeratedPostContent(post.uri.value, mediaUi) {
             PostEmbed(
                 embed = embed,
+                caption = caption,
                 postUri = post.uri.value,
                 createdAt = createdAt,
                 onQuotePostClick = onPostClick,

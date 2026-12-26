@@ -7,11 +7,13 @@ import blue.catbird.petrel.generated.AppBskyRichtextFacetFeaturesUnion
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 /** Unverified claim from an incoming record. Resolve with BluemojiCatalog.item before rendering. */
+@Serializable
 data class BluemojiClaim(
     val did: String,
     val name: String,
@@ -21,15 +23,17 @@ data class BluemojiClaim(
     companion object {
         fun fromFacet(feature: AppBskyRichtextFacetFeaturesUnion): BluemojiClaim? {
             val obj = (feature as? AppBskyRichtextFacetFeaturesUnion.Unexpected)?.value as? JsonObject ?: return null
+            return fromFacet(obj)
+        }
+
+        internal fun fromFacet(obj: JsonObject): BluemojiClaim? {
             return if (obj.string("\$type") == MOJI_FACET) parse(obj) else null
         }
 
         fun fromSticker(embed: JsonObject): BluemojiClaim? {
             val type = embed.string("\$type")
             if (type != MOJI_STICKER && type != "$MOJI_STICKER#view") return null
-            return (embed["sticker"] as? JsonObject)
-                ?.takeIf { "labels" !in it || it["labels"] == JsonArray(emptyList()) }
-                ?.let(::parse)
+            return (embed["sticker"] as? JsonObject)?.let(::parse)
         }
 
         private fun parse(obj: JsonObject): BluemojiClaim? {
@@ -40,6 +44,8 @@ data class BluemojiClaim(
             val did = obj.string("did") ?: uri?.removePrefix("at://")?.substringBefore('/')
             return when {
                 did == null || name == null -> null
+                "adultOnly" in obj && obj["adultOnly"] != JsonPrimitive(false) -> null
+                "labels" in obj && obj["labels"] != JsonArray(emptyList()) -> null
                 "record" in obj && (uri == null || cid == null) -> null
                 uri != null && !uri.startsWith("at://$did/$MOJI_COLLECTION/") -> null
                 else -> BluemojiClaim(did, name, uri, cid)
