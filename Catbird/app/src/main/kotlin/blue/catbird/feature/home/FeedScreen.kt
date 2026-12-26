@@ -305,12 +305,13 @@ private fun FeedComposeAction(
         icon = {
             Icon(
                 imageVector = Icons.Default.Edit,
-                contentDescription = if (expanded) null else label,
+                contentDescription = label,
             )
         },
         text = {
             Text(
                 text = label,
+                modifier = Modifier.clearAndSetSemantics {},
                 style = MaterialTheme.typography.labelLarge,
             )
         },
