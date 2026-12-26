@@ -1,5 +1,6 @@
 package blue.catbird.feature.composer.state
 
+import blue.catbird.data.bluemoji.BluemojiItem
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -117,6 +118,8 @@ data class ComposerPostDraft(
     val dismissedLinkUrls: Set<String> = emptySet(),
     val quoteUri: String? = null,
     val quotePreview: ComposerQuotePreview? = null,
+    val bluemoji: Map<String, BluemojiItem> = emptyMap(),
+    val bluemojiSticker: BluemojiItem? = null,
 ) {
     val isEmpty: Boolean
         get() =
@@ -126,10 +129,14 @@ data class ComposerPostDraft(
                 gif == null &&
                 linkUrl == null &&
                 quoteUri == null &&
-                quotePreview == null
+                quotePreview == null &&
+                bluemojiSticker == null
 
     val hasMedia: Boolean
-        get() = images.isNotEmpty() || video != null || gif != null
+        get() = images.isNotEmpty() || video != null || gif != null || bluemojiSticker != null
+
+    val canAddSticker: Boolean
+        get() = !hasMediaOrLink && quoteUri == null && quotePreview == null
 
     val hasMediaOrLink: Boolean
         get() = hasMedia || linkUrl != null
@@ -189,6 +196,18 @@ sealed interface ComposerAction {
     data class UpdateText(
         val postId: String,
         val text: String,
+    ) : ComposerAction
+
+    data class InsertBluemoji(
+        val postId: String,
+        val item: BluemojiItem,
+        val start: Int,
+        val end: Int,
+    ) : ComposerAction
+
+    data class SetSticker(
+        val postId: String,
+        val item: BluemojiItem?,
     ) : ComposerAction
 
     data class AddImages(

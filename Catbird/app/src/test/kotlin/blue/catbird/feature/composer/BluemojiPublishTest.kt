@@ -1,0 +1,91 @@
+package blue.catbird.feature.composer
+
+import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.services.posting.PostingService
+import blue.catbird.services.posting.ThreadPublishRequest
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BluemojiPublishTest {
+    private val testDispatcher = StandardTestDispatcher()
+    private val postingService = mockk<PostingService>()
+    private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        every { settingsRepository.observePostLanguage() } returns emptyFlow()
+        every { settingsRepository.observeRequireAltText() } returns emptyFlow()
+        every { settingsRepository.postLanguage } returns "en"
+        every { settingsRepository.requireAltText } returns false
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun createViewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()): PostComposerViewModel {
+        return PostComposerViewModel(
+            savedStateHandle = savedStateHandle,
+            postingService = postingService,
+            searchRepository = mockk(relaxed = true),
+            linkResolver = mockk(relaxed = true),
+            gifRepository = mockk(relaxed = true),
+            draftRepository = mockk(relaxed = true),
+            settingsRepository = settingsRepository,
+            preferencesRepository = mockk(relaxed = true),
+            languageSuggester = mockk(relaxed = true),
+            atProtoClient = mockk(relaxed = true),
+            sessionManager = mockk(relaxed = true),
+            context = mockk(relaxed = true),
+            ioDispatcher = testDispatcher,
+            videoUploadManager = mockk(relaxed = true),
+        )
+    }
+
+    @Test
+    fun `Bluemoji is staged at selection and forwarded only on publish`() = runTest {
+        val did = "did:plc:w5pfavrjij2ax3ur34tvbkg2"
+        val item = BluemojiItem(
+            uri = "at://$did/blue.moji.collection.item/wave",
+            cid = "bafyreigcbejsa3332dexqnqg5t5nx5d46g57u2nndfotuiwjsq3hvsmkfa",
+            did = did,
+            name = ":wave:",
+            alt = "Waving hand",
+            inlineFormats = mapOf("png_128" to "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"),
+        )
+        val request = slot<ThreadPublishRequest>()
+        coEvery { postingService.publishThread(capture(request)) } returns
+            Result.success(listOf("at://did:plc:me/app.bsky.feed.post/new1"))
+        val vm = createViewModel()
+        advanceUntilIdle()
+        val id = vm.uiState.value.activePost.id
+        vm.onTextChanged(id, "🦢 hello world", 8, 3)
+        vm.selectBluemoji(item, sticker = false)
+        assertFalse(request.isCaptured)
+        assertEquals("🦢 :wave: world", vm.uiState.value.activePost.text)
+        assertEquals("🦢 :wave:".length, vm.uiState.value.pendingCursorSelection?.cursorPosition)
+        vm.publish()
+        advanceUntilIdle()
+        assertEquals(mapOf(":wave:" to item), request.captured.posts.single().bluemoji)
+    }
+}

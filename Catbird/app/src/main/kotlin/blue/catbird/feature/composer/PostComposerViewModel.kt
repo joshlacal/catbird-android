@@ -12,6 +12,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.outbox.AlwaysOnlineNetworkMonitor
 import blue.catbird.data.outbox.NoOpOutboxManager
 import blue.catbird.data.outbox.OutboxManager
@@ -160,6 +161,7 @@ data class ComposerUiState(
     val requireAltText: Boolean = false,
     val openGalleryOnStart: Boolean = false,
     val userAvatarUrl: String? = null,
+    val userDid: String? = null,
     val userHandle: String? = null,
     val draftSaveStatus: DraftSaveStatus = DraftSaveStatus.Idle,
     val activePanel: ComposerPanel = ComposerPanel.NONE,
@@ -502,6 +504,7 @@ class PostComposerViewModel
                 val gatewaySession = sessionManager.getGatewaySession()
                 val activeDid = gatewaySession?.did ?: session?.did ?: atProtoClient.getDid()
                 if (activeDid != null) {
+                    _uiState.update { it.copy(userDid = activeDid) }
                     val meta = runCatching { sessionManager.getAccountsMetadata()[activeDid] }.getOrNull()
                     val cachedHandle = meta?.first ?: gatewaySession?.handle ?: session?.handle
                     val cachedAvatar = meta?.second
@@ -1216,11 +1219,40 @@ class PostComposerViewModel
             saveDraft(closeOnSuccess = false)
         }
 
+        private val selections = mutableMapOf<String, IntRange>()
+
+        fun selectBluemoji(
+            item: BluemojiItem,
+            sticker: Boolean,
+        ) {
+            val post = _uiState.value.activePost
+            if (sticker) {
+                dispatch(ComposerAction.SetSticker(post.id, item))
+                return
+            }
+            val selection = selections[post.id] ?: (post.text.length..post.text.length)
+            dispatch(ComposerAction.InsertBluemoji(post.id, item, selection.first, selection.last))
+            val updated = _uiState.value.activePost
+            val cursor = updated.text.length - (post.text.length - selection.last).coerceAtLeast(0)
+            selections[post.id] = cursor..cursor
+            activeMentionToken = null
+            searchJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    mentionSuggestions = emptyList(),
+                    mentionQueryActive = false,
+                    pendingCursorSelection = CursorSelectionRequest(post.id, cursor, nextCursorNonce++),
+                )
+            }
+        }
+
         fun onTextChanged(
             postId: String,
             text: String,
             cursorPos: Int,
+            selectionStart: Int = cursorPos,
         ) {
+            selections[postId] = minOf(selectionStart, cursorPos)..maxOf(selectionStart, cursorPos)
             dispatch(ComposerAction.UpdateText(postId, text))
 
             // Check mention token
@@ -1308,6 +1340,7 @@ class PostComposerViewModel
                 val replacement = "@$handle "
                 val newCursor = token.startIndex + replacement.length
                 val newText = originalText.substring(0, token.startIndex) + replacement + originalText.substring(token.endIndex)
+                selections[active.id] = newCursor..newCursor
                 dispatch(ComposerAction.UpdateText(active.id, newText))
                 _uiState.update {
                     it.copy(
@@ -1822,7 +1855,9 @@ class PostComposerViewModel
             val postQuote = resolveQuoteRefForPublish(post)
 
             return DraftPost(
-                text = post.text.trim(),
+                text = post.text.trim().ifBlank { post.bluemojiSticker?.name.orEmpty() },
+                bluemoji = post.bluemoji,
+                bluemojiSticker = post.bluemojiSticker,
                 images = postImages,
                 video = postVideo,
                 gif = post.gif,

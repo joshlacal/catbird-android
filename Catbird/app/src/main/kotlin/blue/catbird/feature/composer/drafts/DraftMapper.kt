@@ -226,7 +226,7 @@ object DraftMapper {
                     }
 
                 AppBskyDraftDefsDraftPost(
-                    text = post.text,
+                    text = post.text.ifBlank { post.bluemojiSticker?.name ?: post.text },
                     labels = labels,
                     embedGallery = embedGallery,
                     embedVideos = embedVideos,

@@ -82,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -177,6 +178,7 @@ fun PostComposerScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showInteractionSettings by rememberSaveable { mutableStateOf(false) }
+    var showBluemoji by rememberSaveable { mutableStateOf(false) }
     var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
     var showSelfLabelSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -587,7 +589,8 @@ fun PostComposerScreen(
                         pendingCursorSelection = uiState.pendingCursorSelection?.takeIf { it.postId == post.id },
                         onConsumeCursorSelection = viewModel::consumeCursorSelection,
                         onFocus = { viewModel.dispatch(ComposerAction.FocusPost(post.id)) },
-                        onTextChange = { text, cursor -> viewModel.onTextChanged(post.id, text, cursor) },
+                        onTextChange = { text, start, end -> viewModel.onTextChanged(post.id, text, end, start) },
+                        onRemoveSticker = { viewModel.dispatch(ComposerAction.SetSticker(post.id, null)) },
                         onRemovePost = {
                             if (!post.isEmpty) {
                                 postToDeleteId = post.id
@@ -654,6 +657,7 @@ fun PostComposerScreen(
                     videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 },
                 onOpenGif = viewModel::openGifPicker,
+                onOpenBluemoji = { showBluemoji = true },
                 onOpenInteractionSettings = { showInteractionSettings = true },
                 onOpenLanguages = { showLanguageSheet = true },
                 onOpenLabels = { showSelfLabelSheet = true },
@@ -744,6 +748,18 @@ fun PostComposerScreen(
             onDraftSelected = viewModel::selectDraft,
             onDeleteDraft = viewModel::deleteDraft,
             onDismiss = viewModel::closeDrafts,
+        )
+    }
+
+    if (showBluemoji) {
+        BluemojiPickerSheet(
+            did = uiState.userDid,
+            allowSticker = uiState.activePost.canAddSticker && !uiState.isQuoting,
+            onSelect = { item, sticker ->
+                viewModel.selectBluemoji(item, sticker)
+                showBluemoji = false
+            },
+            onDismiss = { showBluemoji = false },
         )
     }
 
@@ -937,7 +953,8 @@ private fun ComposerPostCard(
     isActive: Boolean,
     isThread: Boolean,
     onFocus: () -> Unit,
-    onTextChange: (String, Int) -> Unit,
+    onTextChange: (String, Int, Int) -> Unit,
+    onRemoveSticker: () -> Unit,
     onRemovePost: () -> Unit,
     onRemoveImage: (String) -> Unit,
     onEditAlt: (String, String) -> Unit,
@@ -1023,7 +1040,7 @@ private fun ComposerPostCard(
                     value = textFieldValue,
                     onValueChange = { newTfv ->
                         textFieldValue = newTfv
-                        onTextChange(newTfv.text, newTfv.selection.end)
+                        onTextChange(newTfv.text, newTfv.selection.start, newTfv.selection.end)
                     },
                     textStyle = MaterialTheme.typography.bodyLarge,
                     placeholder = {
@@ -1045,6 +1062,7 @@ private fun ComposerPostCard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { if (it.isFocused && !isActive) onFocus() }
                             .testTag("composer_input"),
                 )
             }
@@ -1054,6 +1072,10 @@ private fun ComposerPostCard(
                     Icon(Icons.Default.Close, contentDescription = "Remove post")
                 }
             }
+        }
+
+        if (post.bluemoji.isNotEmpty() || post.bluemojiSticker != null) {
+            BluemojiDraftPreview(post, onRemoveSticker)
         }
 
         // Images preview
