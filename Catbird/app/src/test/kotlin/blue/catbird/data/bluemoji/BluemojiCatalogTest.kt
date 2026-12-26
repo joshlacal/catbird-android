@@ -1,0 +1,124 @@
+package blue.catbird.data.bluemoji
+
+import blue.catbird.petrel.core.types.ATProtoLink
+import blue.catbird.petrel.core.types.Blob
+import blue.catbird.petrel.generated.AppBskyFeedPostEmbedUnion
+import blue.catbird.petrel.generated.AppBskyRichtextFacet
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BluemojiCatalogTest {
+    private val did = "did:plc:w5pfavrjij2ax3ur34tvbkg2"
+    private val uri = "at://$did/blue.moji.collection.item/legacy"
+    private val cid = "bafyreigcbejsa3332dexqnqg5t5nx5d46g57u2nndfotuiwjsq3hvsmkfa"
+    private val asset = "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"
+    private val png = Blob(ref = ATProtoLink(asset), size = 1024, mimeType = "image/png")
+    private val view =
+        buildJsonObject {
+            bluemojiRecord("wave", "Waving", png, png).forEach { (key, value) -> put(key, value) }
+            put("uri", uri)
+            put("did", did)
+            put("cid", cid)
+        }
+    private val item = requireNotNull(view.toBluemoji())
+
+    @Test
+    fun publicReadsAndStickerVerification() =
+        runTest {
+            val adult = JsonObject(view + ("adultOnly" to JsonPrimitive(true)))
+            val engine =
+                MockEngine { request ->
+                    assertNull(request.headers[HttpHeaders.Authorization])
+                    assertEquals("moji.blue", request.url.host)
+                    val params = request.url.parameters
+                    when (request.url.encodedPath.substringAfterLast('/')) {
+                        "blue.moji.collection.searchItems" -> {
+                            assertEquals("x+y & z", params["q"])
+                            assertEquals("a+b=", params["cursor"])
+                            respond("""{"items":[$adult,$view,$view],"cursor":"next"}""")
+                        }
+                        "blue.moji.collection.listCollection" -> {
+                            assertEquals(did, params["repo"])
+                            respond("""{"items":[$view]}""")
+                        }
+                        "blue.moji.feed.getTrending" -> respond("""{"items":[{"emoji":{"name":":wave:","uri":"$uri"}}]}""")
+                        "blue.moji.collection.getItem" -> {
+                            assertEquals(did, params["repo"])
+                            assertEquals("legacy", params["name"])
+                            respond("""{"item":$view,"uri":"$uri"}""")
+                        }
+                        asset -> respond(byteArrayOf(1, 2, 3))
+                        else -> error("Unexpected URL")
+                    }
+                }
+            HttpClient(engine).use { http ->
+                val catalog = BluemojiCatalog(http, mockk())
+                val page = catalog.search("x+y & z", cursor = "a+b=")
+                assertEquals(listOf(item), page.items)
+                assertEquals("next", page.cursor)
+                assertEquals(listOf(item), catalog.collection(did).items)
+                assertEquals(listOf(item), catalog.search("").items)
+                val wire = Json.encodeToString(AppBskyFeedPostEmbedUnion.serializer(), item.stickerEmbed())
+                val embed = Json.parseToJsonElement(wire).jsonObject
+                assertEquals(MOJI_STICKER, embed.string("\$type"))
+                assertEquals(item, catalog.sticker(embed))
+                assertEquals(3, catalog.imageData(item, sticker = true).size)
+                val stale = Json.parseToJsonElement(wire.replace(cid, asset)).jsonObject
+                assertTrue(runCatching { catalog.sticker(stale) }.isFailure)
+            }
+        }
+
+    @Test
+    fun finalTextFacetsAreUtf8AndPreserveHistoricalRecordIdentity() {
+        val text = "😺 :wave-2: and :wave-2:"
+        val facets = appendBluemojiFacets(text, mapOf(":wave-2:" to item), emptyList())
+        assertEquals(listOf(5L, 18L), facets.map { it.index.byteStart })
+        assertEquals(listOf(13L, 26L), facets.map { it.index.byteEnd })
+        val wire = Json.encodeToString(AppBskyRichtextFacet.serializer(), facets.first())
+        val decoded = Json.decodeFromString(AppBskyRichtextFacet.serializer(), wire)
+        assertTrue(wire.contains("blue.moji.richtext.facet#formats_v1"))
+        assertEquals(BluemojiClaim(did, ":wave:", uri, cid), BluemojiClaim.fromFacet(decoded.features.single()))
+        assertEquals(facets, appendBluemojiFacets(text, mapOf(":wave-2:" to item), facets))
+        assertTrue(appendBluemojiFacets("edited", mapOf(":wave:" to item), emptyList()).isEmpty())
+    }
+
+    @Test
+    fun noUploadWithoutBlobAndRecordPermissions() {
+        assertFalse(permitsUpload(setOf("atproto", "blob:*/*")))
+        assertFalse(permitsUpload(setOf("repo:$MOJI_COLLECTION?action=create")))
+        assertTrue(permitsUpload(setOf("transition:generic")))
+        assertTrue(permitsUpload(setOf("repo:$MOJI_COLLECTION?action=create", "blob:image/png")))
+        assertFalse(permitsUpload(setOf("repo:$MOJI_COLLECTION?action=delete", "blob:image/png")))
+    }
+
+    @Test
+    fun newRecordsAreVersionOneAndCanRemainInlineOnly() {
+        val alias = uploadAlias(" :Wave: ")
+        assertEquals("wave", alias)
+        listOf("", ".cat", "ab--cd", "a:b", "cat dog", "a".repeat(65)).forEach {
+            assertThrows(IllegalArgumentException::class.java) { uploadAlias(it) }
+        }
+        val record = bluemojiRecord(alias, "Waving", png, null)
+        assertEquals(":wave:", record.string("name"))
+        assertTrue(record.toString().contains("blue.moji.collection.item#formats_v1"))
+        assertFalse(record.containsKey("stickerFormats"))
+        assertNull(JsonObject(view + ("did" to JsonPrimitive("did:plc:other"))).toBluemoji())
+        assertNull(JsonObject(view + ("adultOnly" to JsonPrimitive("false"))).toBluemoji())
+    }
+}

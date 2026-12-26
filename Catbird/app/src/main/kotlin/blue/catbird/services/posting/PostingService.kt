@@ -7,6 +7,8 @@ import android.net.Uri
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.bluemoji.appendBluemojiFacets
+import blue.catbird.data.bluemoji.stickerEmbed
 import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.domain.model.FacetFeature
@@ -27,9 +29,56 @@ import blue.catbird.petrel.core.types.CID
 import blue.catbird.petrel.core.types.Language
 import blue.catbird.petrel.core.types.NSID
 import blue.catbird.petrel.core.types.URI
-import blue.catbird.petrel.generated.*
+import blue.catbird.petrel.generated.AppBskyEmbedDefsAspectRatio
+import blue.catbird.petrel.generated.AppBskyEmbedExternal
+import blue.catbird.petrel.generated.AppBskyEmbedExternalExternal
+import blue.catbird.petrel.generated.AppBskyEmbedGallery
+import blue.catbird.petrel.generated.AppBskyEmbedGalleryImage
+import blue.catbird.petrel.generated.AppBskyEmbedGalleryItemsUnion
+import blue.catbird.petrel.generated.AppBskyEmbedImages
+import blue.catbird.petrel.generated.AppBskyEmbedImagesImage
+import blue.catbird.petrel.generated.AppBskyEmbedRecord
+import blue.catbird.petrel.generated.AppBskyEmbedRecordWithMedia
+import blue.catbird.petrel.generated.AppBskyEmbedRecordWithMediaMediaUnion
+import blue.catbird.petrel.generated.AppBskyEmbedVideo
+import blue.catbird.petrel.generated.AppBskyEmbedVideoCaption
 import blue.catbird.petrel.generated.AppBskyFeedGetPostsParameters
+import blue.catbird.petrel.generated.AppBskyFeedPost
+import blue.catbird.petrel.generated.AppBskyFeedPostEmbedUnion
+import blue.catbird.petrel.generated.AppBskyFeedPostLabelsUnion
+import blue.catbird.petrel.generated.AppBskyFeedPostReplyRef
+import blue.catbird.petrel.generated.AppBskyFeedPostgate
+import blue.catbird.petrel.generated.AppBskyFeedPostgateDisableRule
+import blue.catbird.petrel.generated.AppBskyFeedPostgateEmbeddingRulesUnion
+import blue.catbird.petrel.generated.AppBskyFeedThreadgate
+import blue.catbird.petrel.generated.AppBskyFeedThreadgateAllowUnion
+import blue.catbird.petrel.generated.AppBskyFeedThreadgateFollowerRule
+import blue.catbird.petrel.generated.AppBskyFeedThreadgateFollowingRule
+import blue.catbird.petrel.generated.AppBskyFeedThreadgateListRule
+import blue.catbird.petrel.generated.AppBskyFeedThreadgateMentionRule
+import blue.catbird.petrel.generated.AppBskyRichtextFacet
+import blue.catbird.petrel.generated.AppBskyRichtextFacetByteSlice
+import blue.catbird.petrel.generated.AppBskyRichtextFacetFeaturesUnion
+import blue.catbird.petrel.generated.AppBskyRichtextFacetLink
+import blue.catbird.petrel.generated.AppBskyRichtextFacetMention
+import blue.catbird.petrel.generated.AppBskyRichtextFacetTag
+import blue.catbird.petrel.generated.ComAtprotoLabelDefsSelfLabel
+import blue.catbird.petrel.generated.ComAtprotoLabelDefsSelfLabels
+import blue.catbird.petrel.generated.ComAtprotoRepoApplyWritesCreate
+import blue.catbird.petrel.generated.ComAtprotoRepoApplyWritesInput
+import blue.catbird.petrel.generated.ComAtprotoRepoApplyWritesInputWritesUnion
+import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordInput
+import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordOutput
+import blue.catbird.petrel.generated.ComAtprotoRepoDeleteRecordInput
+import blue.catbird.petrel.generated.ComAtprotoRepoGetRecordParameters
+import blue.catbird.petrel.generated.ComAtprotoRepoStrongRef
+import blue.catbird.petrel.generated.ComAtprotoRepoUploadBlobInput
+import blue.catbird.petrel.generated.applyWrites
+import blue.catbird.petrel.generated.createRecord
+import blue.catbird.petrel.generated.deleteRecord
 import blue.catbird.petrel.generated.getPosts
+import blue.catbird.petrel.generated.getRecord
+import blue.catbird.petrel.generated.uploadBlob
 import blue.catbird.util.Cid
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -714,7 +763,7 @@ class PostingService
 
             return AppBskyFeedPost(
                 text = draft.text,
-                facets = atFacets.ifEmpty { null },
+                facets = appendBluemojiFacets(draft.text, draft.bluemoji, atFacets).ifEmpty { null },
                 reply = replyRef,
                 embed = embed,
                 langs =
@@ -734,6 +783,16 @@ class PostingService
             captionsBlobs: List<Pair<String, Blob>> = emptyList(),
             thumbBlob: Blob? = null,
         ): AppBskyFeedPostEmbedUnion? {
+            draft.bluemojiSticker?.let {
+                require(
+                    draft.images.isEmpty() &&
+                        draft.video == null &&
+                        draft.gif == null &&
+                        draft.externalLink == null &&
+                        draft.quoteTo == null,
+                ) { "A Bluemoji sticker must be the only attachment." }
+                return it.stickerEmbed()
+            }
             val hasImages = imageBlobs.isNotEmpty()
             val hasVideo = videoBlob != null && draft.video != null
             val hasGif = draft.gif != null

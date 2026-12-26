@@ -22,7 +22,14 @@ data class DraftPost(
     val bluemojiSticker: BluemojiItem? = null,
 ) {
     val isEmpty: Boolean
-        get() = text.isBlank() && images.isEmpty() && video == null && gif == null && externalLink == null && quoteTo == null && bluemojiSticker == null
+        get() =
+            text.isBlank() &&
+                images.isEmpty() &&
+                video == null &&
+                gif == null &&
+                externalLink == null &&
+                quoteTo == null &&
+                bluemojiSticker == null
     val hasImages: Boolean
         get() = images.isNotEmpty()
 
