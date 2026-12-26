@@ -1,5 +1,7 @@
 package blue.catbird.data.bluemoji
 
+import blue.catbird.data.outbox.PostOutboxPayload
+import blue.catbird.domain.model.DraftPost
 import blue.catbird.petrel.core.types.ATProtoLink
 import blue.catbird.petrel.core.types.Blob
 import blue.catbird.petrel.generated.AppBskyFeedPostEmbedUnion
@@ -96,6 +98,17 @@ class BluemojiCatalogTest {
         assertEquals(BluemojiClaim(did, ":wave:", uri, cid), BluemojiClaim.fromFacet(decoded.features.single()))
         assertEquals(facets, appendBluemojiFacets(text, mapOf(":wave-2:" to item), facets))
         assertTrue(appendBluemojiFacets("edited", mapOf(":wave:" to item), emptyList()).isEmpty())
+    }
+
+    @Test
+    fun queuedPostsKeepSelectionsAndReadLegacyPayloads() {
+        val draft = DraftPost(text = ":wave:", bluemoji = mapOf(":wave:" to item), bluemojiSticker = item)
+        val queued = PostOutboxPayload.fromDraftPost(draft)
+        val wire = Json.encodeToString(PostOutboxPayload.serializer(), queued)
+        val restored = Json.decodeFromString(PostOutboxPayload.serializer(), wire).toDraftPost()
+        assertEquals(draft, restored)
+        val legacy = Json.decodeFromString(PostOutboxPayload.serializer(), """{"text":"hello"}""").toDraftPost()
+        assertEquals(DraftPost(text = "hello"), legacy)
     }
 
     @Test
