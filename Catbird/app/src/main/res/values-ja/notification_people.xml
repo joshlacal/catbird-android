@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="notification_people_show">
+        <item quantity="other">%1$d 人を表示</item>
+    </plurals>
+    <plurals name="notification_people_hide">
+        <item quantity="other">%1$d 人を非表示</item>
+    </plurals>
+    <string name="notification_people_profile">%1$s のプロフィールを表示</string>
+</resources>
