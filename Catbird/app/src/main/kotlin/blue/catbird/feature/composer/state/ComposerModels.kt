@@ -139,6 +139,18 @@ data class ComposerPostDraft(
     val hasBluemoji: Boolean
         get() = bluemojiSticker != null || bluemojiPlacements.isNotEmpty()
 
+    // app.bsky.draft has no custom facets or stickers. Preserve a readable fallback
+    // without treating typed aliases as selections when the draft is reopened.
+    val serverDraftText: String
+        get() {
+            val sticker = bluemojiSticker ?: return text
+            return when {
+                text.isBlank() -> sticker.name
+                sticker.name in text -> text
+                else -> "${text.trimEnd()} ${sticker.name}"
+            }
+        }
+
     val canAddSticker: Boolean
         get() = !hasMediaOrLink && quoteUri == null && quotePreview == null
 

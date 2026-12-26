@@ -120,17 +120,6 @@ object DraftMapper {
         return if (text.length <= VideoCaptionRules.MAX_DRAFT_CAPTION_CHARS) text else ""
     }
 
-    // app.bsky.draft has no field for custom facets or stickers. Preserve a readable
-    // fallback without treating typed aliases as selections when the draft is reopened.
-    internal fun serverText(post: ComposerPostDraft): String {
-        val sticker = post.bluemojiSticker ?: return post.text
-        return when {
-            post.text.isBlank() -> sticker.name
-            sticker.name in post.text -> post.text
-            else -> "${post.text.trimEnd()} ${sticker.name}"
-        }
-    }
-
     fun toServerDraft(
         state: ComposerThreadState,
         deviceId: String,
@@ -237,7 +226,7 @@ object DraftMapper {
                     }
 
                 AppBskyDraftDefsDraftPost(
-                    text = serverText(post),
+                    text = post.serverDraftText,
                     labels = labels,
                     embedGallery = embedGallery,
                     embedVideos = embedVideos,
