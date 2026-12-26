@@ -52,8 +52,9 @@ class CirclesReadTest {
                 )
             }
         }
-        ui.onNodeWithText("This account needs access to view these Circles.").assertExists()
-        ui.onNodeWithText("You haven’t joined any circles yet.").assertDoesNotExist()
+        ui.onNodeWithText("Approving Circle permissions updates your account session", substring = true).assertExists()
+        ui.onNodeWithText("Enable Circles").assertHeightIsAtLeast(48.dp)
+        ui.onNodeWithText("You haven’t joined or created any Circles yet.").assertDoesNotExist()
     }
 
     @Test
