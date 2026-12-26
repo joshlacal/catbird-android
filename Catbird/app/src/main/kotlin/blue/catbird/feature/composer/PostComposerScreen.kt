@@ -263,9 +263,10 @@ fun PostComposerScreen(
     fun confirmDraftAction(
         label: String,
         action: () -> Unit,
+        switching: Boolean = false,
     ) {
         if (hasBluemoji) {
-            pendingDraftAction = BluemojiDraftAction(label, action)
+            pendingDraftAction = BluemojiDraftAction(label, action, switching)
         } else {
             action()
         }
@@ -724,6 +725,7 @@ fun PostComposerScreen(
     pendingDraftAction?.let { action ->
         BluemojiDraftWarning(
             label = action.label,
+            switching = action.switching,
             onConfirm = {
                 pendingDraftAction = null
                 action.proceed()
@@ -733,25 +735,23 @@ fun PostComposerScreen(
     }
 
     // Autosave can mark a draft clean while its Bluemoji selections still exist only here.
-    if (showCancelPrompt && hasBluemoji && !uiState.threadState.isDirty) {
+    if (showCancelPrompt && hasBluemoji) {
+        val unsaved = uiState.threadState.isDirty
         BluemojiDraftWarning(
-            label = "Close draft",
-            onConfirm = onClose,
+            label = if (unsaved) "Save draft" else "Close draft",
+            onConfirm = {
+                showCancelPrompt = false
+                if (unsaved) viewModel.saveDraft(closeOnSuccess = true) else onClose()
+            },
+            onDiscard = if (unsaved) onClose else null,
             onDismiss = { showCancelPrompt = false },
+            saving = uiState.isSavingDraft,
         )
     } else if (showCancelPrompt) {
         AlertDialog(
             onDismissRequest = { if (!uiState.isSavingDraft) showCancelPrompt = false },
             title = { Text(if (uiState.threadState.draftId != null) "Save changes?" else "Save draft?") },
-            text = {
-                Text(
-                    if (hasBluemoji) {
-                        BLUEMOJI_DRAFT_NOTICE
-                    } else {
-                        "You can save this post as a draft to continue later, or discard your changes."
-                    },
-                )
-            },
+            text = { Text("You can save this post as a draft to continue later, or discard your changes.") },
             confirmButton = {
                 TextButton(
                     enabled = !uiState.isSavingDraft,
@@ -783,7 +783,7 @@ fun PostComposerScreen(
             onRetry = viewModel::loadDrafts,
             onDraftSelected = { draft ->
                 viewModel.closeDrafts()
-                confirmDraftAction("Switch drafts") { viewModel.selectDraft(draft) }
+                confirmDraftAction("Switch drafts", { viewModel.selectDraft(draft) }, switching = true)
             },
             onDeleteDraft = viewModel::deleteDraft,
             onDismiss = viewModel::closeDrafts,

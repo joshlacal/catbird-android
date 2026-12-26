@@ -242,18 +242,34 @@ class BluemojiPickerTest {
             CatbirdTheme(dynamicColor = false) {
                 if (showing.value) {
                     BluemojiDraftWarning(
-                        "Close draft",
-                        onConfirm = { error("Unexpected close") },
+                        "Save draft",
+                        onConfirm = { error("Unexpected save") },
+                        onDiscard = { error("Unexpected discard") },
                         onDismiss = { showing.value = false },
                     )
                 }
             }
         }
         ui.onNodeWithText("Bluemoji names as plain text", substring = true).assertIsDisplayed()
-        ui.onNodeWithText("Close draft").assertIsDisplayed()
+        ui.onNodeWithText("Save draft").assertIsDisplayed()
+        ui.onNodeWithText("Discard").assertIsDisplayed()
         captureExpressiveScreen("bluemoji-draft-warning", ui.onNode(isDialog()))
         ui.onNodeWithText("Keep editing").performClick()
-        ui.onNodeWithText("Close draft").assertDoesNotExist()
+        ui.onNodeWithText("Save draft").assertDoesNotExist()
+    }
+
+    @Test
+    fun switchingDraftsDisclosesThatUnsavedChangesAreLost() {
+        var switched = false
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                BluemojiDraftWarning("Switch drafts", onConfirm = { switched = true }, onDismiss = {}, switching = true)
+            }
+        }
+        ui.onNodeWithText("lose any unsaved changes", substring = true).assertIsDisplayed()
+        ui.runOnIdle { assertTrue(!switched) }
+        ui.onNodeWithText("Switch drafts").performClick()
+        ui.runOnIdle { assertTrue(switched) }
     }
 
     @Test
