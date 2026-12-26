@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -232,8 +233,9 @@ private fun AggregatedNotificationRow(
                 val group = authors.size > 1
                 val authorLabel =
                     if (group) {
-                        stringResource(
-                            if (isExpanded) R.string.notification_people_hide else R.string.notification_people_show,
+                        pluralStringResource(
+                            if (isExpanded) R.plurals.notification_people_hide else R.plurals.notification_people_show,
+                            authors.size,
                             authors.size,
                         )
                     } else {
