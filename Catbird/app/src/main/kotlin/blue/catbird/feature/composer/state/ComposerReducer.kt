@@ -68,11 +68,34 @@ fun composerReduce(
         is ComposerAction.UpdateText -> {
             state
                 .updatePost(action.postId) { post ->
-                    post.copy(text = action.text)
+                    post.editText(action.text, action.cursor)
+                }.copy(isDirty = true)
+        }
+
+        is ComposerAction.InsertBluemoji -> {
+            state
+                .updatePost(action.draft.id) { action.draft }
+                .copy(isDirty = true)
+        }
+
+        is ComposerAction.SetSticker -> {
+            state
+                .updatePost(action.postId) { post ->
+                    val item = action.item
+                    when {
+                        item == null ->
+                            post.copy(
+                                bluemojiSticker = null,
+                                labels = if (post.bluemojiSticker != null) emptyList() else post.labels,
+                            )
+                        item.stickerUrl != null && post.canAddSticker -> post.copy(bluemojiSticker = item)
+                        else -> post
+                    }
                 }.copy(isDirty = true)
         }
 
         is ComposerAction.AddImages -> {
+            if (state.posts.any { it.id == action.postId && it.bluemojiSticker != null }) return state
             state
                 .updatePost(action.postId) { post ->
                     val availableSlots = (MAX_GALLERY_IMAGES - post.images.size).coerceAtLeast(0)
@@ -127,6 +150,7 @@ fun composerReduce(
         }
 
         is ComposerAction.SetVideo -> {
+            if (state.posts.any { it.id == action.postId && it.bluemojiSticker != null }) return state
             state
                 .updatePost(action.postId) { post ->
                     post.copy(
@@ -204,6 +228,7 @@ fun composerReduce(
         }
 
         is ComposerAction.SetGif -> {
+            if (state.posts.any { it.id == action.postId && it.bluemojiSticker != null }) return state
             state
                 .updatePost(action.postId) { post ->
                     post.copy(
@@ -236,6 +261,7 @@ fun composerReduce(
         }
 
         is ComposerAction.AttachLink -> {
+            if (state.posts.any { it.id == action.postId && it.bluemojiSticker != null }) return state
             state
                 .updatePost(action.postId) { post ->
                     if (isBskyPostUrl(action.url)) {
@@ -276,6 +302,7 @@ fun composerReduce(
         }
 
         is ComposerAction.SetQuote -> {
+            if (state.posts.any { it.id == action.postId && it.bluemojiSticker != null }) return state
             state
                 .updatePost(action.postId) { post ->
                     post.copy(

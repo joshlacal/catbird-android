@@ -226,7 +226,7 @@ object DraftMapper {
                     }
 
                 AppBskyDraftDefsDraftPost(
-                    text = post.text,
+                    text = post.serverDraftText,
                     labels = labels,
                     embedGallery = embedGallery,
                     embedVideos = embedVideos,

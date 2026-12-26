@@ -1,5 +1,7 @@
 package blue.catbird.feature.composer.state
 
+import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiPlacement
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -117,6 +119,8 @@ data class ComposerPostDraft(
     val dismissedLinkUrls: Set<String> = emptySet(),
     val quoteUri: String? = null,
     val quotePreview: ComposerQuotePreview? = null,
+    val bluemojiPlacements: List<BluemojiPlacement> = emptyList(),
+    val bluemojiSticker: BluemojiItem? = null,
 ) {
     val isEmpty: Boolean
         get() =
@@ -126,10 +130,29 @@ data class ComposerPostDraft(
                 gif == null &&
                 linkUrl == null &&
                 quoteUri == null &&
-                quotePreview == null
+                quotePreview == null &&
+                bluemojiSticker == null
 
     val hasMedia: Boolean
-        get() = images.isNotEmpty() || video != null || gif != null
+        get() = images.isNotEmpty() || video != null || gif != null || bluemojiSticker != null
+
+    val hasBluemoji: Boolean
+        get() = bluemojiSticker != null || bluemojiPlacements.isNotEmpty()
+
+    // app.bsky.draft has no custom facets or stickers. Preserve a readable fallback
+    // without treating typed aliases as selections when the draft is reopened.
+    val serverDraftText: String
+        get() {
+            val sticker = bluemojiSticker ?: return text
+            return when {
+                text.isBlank() -> sticker.name
+                sticker.name in text -> text
+                else -> "${text.trimEnd()} ${sticker.name}"
+            }
+        }
+
+    val canAddSticker: Boolean
+        get() = !hasMediaOrLink && quoteUri == null && quotePreview == null
 
     val hasMediaOrLink: Boolean
         get() = hasMedia || linkUrl != null
@@ -189,6 +212,16 @@ sealed interface ComposerAction {
     data class UpdateText(
         val postId: String,
         val text: String,
+        val cursor: Int? = null,
+    ) : ComposerAction
+
+    data class InsertBluemoji(
+        val draft: ComposerPostDraft,
+    ) : ComposerAction
+
+    data class SetSticker(
+        val postId: String,
+        val item: BluemojiItem?,
     ) : ComposerAction
 
     data class AddImages(
