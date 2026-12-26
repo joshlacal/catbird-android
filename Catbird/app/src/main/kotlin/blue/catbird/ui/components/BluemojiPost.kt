@@ -103,8 +103,10 @@ internal data class InlineBluemoji(
 internal fun inlineBluemoji(
     text: String,
     facets: List<RichTextFacet>,
+    mediaUi: ModerationUi? = null,
 ): List<InlineBluemoji> {
-    if (facets.none { it.feature is FacetFeature.Bluemoji }) return emptyList()
+    val covered = mediaUi?.run { blur || alert || noOverride } == true
+    if (covered || mediaUi?.filter == true || facets.none { it.feature is FacetFeature.Bluemoji }) return emptyList()
     val links = RichTextSpans.build(text, facets)
     val matches = mutableListOf<InlineBluemoji>()
 
@@ -174,10 +176,7 @@ internal fun BluemojiPostText(
     overflow: TextOverflow = TextOverflow.Clip,
 ) {
     val highlighted = rememberHighlightedPostText(text, facets = facets)
-    val matches =
-        remember(text, facets, mediaUi) {
-            if (mediaUi?.blur == true || mediaUi?.filter == true) emptyList() else inlineBluemoji(text, facets)
-        }
+    val matches = remember(text, facets, mediaUi) { inlineBluemoji(text, facets, mediaUi) }
     val pixels = rememberPixels(postUri, matches.map { it.claim }, sticker = false)
     if (pixels.isEmpty()) {
         Text(highlighted, modifier = modifier, style = style, maxLines = maxLines, overflow = overflow)

@@ -8,6 +8,7 @@ import blue.catbird.domain.model.RichTextFacet
 import blue.catbird.petrel.generated.AppBskyActorDefsViewerState
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostViewEmbedUnion
+import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.ui.components.inlineBluemoji
 import blue.catbird.ui.richtext.RichTextSpans
 import kotlinx.serialization.json.Json
@@ -86,6 +87,22 @@ class BluemojiPostMappingTest {
         assertEquals(FeedEmbed.Sticker(":bird:", claim), embed.post.embed)
         assertEquals(1, embed.post.facets.size)
         assertEquals(embed, AppDatabaseConverters.decodeFeedEmbed(AppDatabaseConverters.encodeFeedEmbed(embed)))
+    }
+
+    @Test
+    fun coveredMediaKeepsTheAliasWithoutStartingAnyInlineResolution() {
+        val clear = ModerationUi(false, false, false, false, false, null)
+        val text = "😸 :bird: fly"
+        val facets = post.postFacets()
+        val restrictions =
+            listOf(
+                clear.copy(alert = true),
+                clear.copy(noOverride = true),
+                clear.copy(blur = true),
+                clear.copy(filter = true),
+            )
+        restrictions.forEach { assertTrue(inlineBluemoji(text, facets, it).isEmpty()) }
+        assertEquals(1, inlineBluemoji(text, facets, clear).size)
     }
 
     @Test
