@@ -7,6 +7,7 @@ import blue.catbird.data.local.dao.CachedPostDao
 import blue.catbird.data.local.dao.FeedCursorDao
 import blue.catbird.data.local.entities.FeedCursorEntity
 import blue.catbird.data.local.entities.toEntity
+import blue.catbird.data.mapper.toDomain
 import blue.catbird.domain.model.*
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.*
@@ -686,6 +687,7 @@ internal fun AppBskyActorDefsProfileViewBasic.toDomainModel(): FeedAuthor =
         handle = handle.toString(),
         displayName = displayName,
         avatarUrl = avatar?.toString(),
+        verification = verification?.toDomain(),
     )
 
 internal fun AppBskyActorDefsProfileViewBasic.toAuthorModerationState(): AuthorModerationState {

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.core.graphics.scale
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.mapper.toDomain
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.ListCreator
@@ -637,5 +638,6 @@ internal fun AppBskyGraphDefsListItemView.toDomainMember(): ListMember {
         isBlocked = isBlocked,
         isMuted = isMuted,
         followingUri = viewer?.following?.value,
+        verification = subject.verification?.toDomain(),
     )
 }

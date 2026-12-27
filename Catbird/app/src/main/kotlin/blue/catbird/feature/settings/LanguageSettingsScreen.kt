@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -38,7 +39,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,12 +53,36 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.ui.components.CatbirdTopAppBar
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.util.AppLocales
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LanguageSettingsTopBar(
+    showBackButton: Boolean,
+    onBack: () -> Unit,
+) {
+    CatbirdTopAppBar(
+        title = stringResource(R.string.languages_title),
+        navigationIcon = {
+            if (showBackButton) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.settings_back),
+                    )
+                }
+            }
+        },
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LanguageSettingsScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: LanguageSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -68,17 +92,11 @@ fun LanguageSettingsScreen(
     var primaryLangExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.languages_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.settings_back),
-                        )
-                    }
-                },
+            LanguageSettingsTopBar(
+                showBackButton = showBackButton,
+                onBack = onBack,
             )
         },
     ) { paddingValues ->
@@ -86,7 +104,8 @@ fun LanguageSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues),
         ) {
             item {
                 SettingsSectionHeader(

@@ -1,0 +1,11 @@
+<resources>
+    <string name="bluemoji_picker_preview">Preview Bluemoji</string>
+    <string name="bluemoji_picker_creator">Creator %1$s</string>
+    <string name="bluemoji_picker_inline">Inline</string>
+    <string name="bluemoji_picker_sticker">Sticker</string>
+    <string name="bluemoji_picker_back">Back</string>
+    <string name="bluemoji_picker_insert">Insert inline</string>
+    <string name="bluemoji_picker_attach">Attach sticker</string>
+    <string name="bluemoji_picker_unavailable">Preview unavailable</string>
+    <string name="bluemoji_picker_retry">Retry</string>
+</resources>

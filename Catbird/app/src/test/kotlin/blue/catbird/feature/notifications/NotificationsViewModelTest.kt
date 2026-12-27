@@ -239,4 +239,70 @@ class NotificationsViewModelTest {
             coVerify(atLeast = 1) { repository.getFeedPage(NotificationFilter.ALL, any(), any(), hydrateSubjects = true, any()) }
             assertEquals(4, vm.uiState.value.items.size)
         }
+
+    @Test
+    fun `hasUnreadMentions reflects unread mention items while viewing ALL tab`() =
+        runTest {
+            val now = Instant.parse("2026-08-24T12:00:00Z")
+            val unreadMention =
+                NotificationItem(
+                    key = "mention-1",
+                    type = NotificationType.MENTION,
+                    primary =
+                        AppNotification(
+                            uri = "at://did:plc:user1/app.bsky.feed.post/1",
+                            cid = "cid-m1",
+                            author = NotificationAuthor("did:plc:user1", "user1", "User 1", null),
+                            reason = NotificationReason.MENTION,
+                            reasonSubject = null,
+                            record = null,
+                            isRead = false,
+                            indexedAt = now.toString(),
+                        ),
+                )
+            val readLike =
+                NotificationItem(
+                    key = "like-1",
+                    type = NotificationType.POST_LIKE,
+                    primary =
+                        AppNotification(
+                            uri = "at://did:plc:user2/app.bsky.feed.like/1",
+                            cid = "cid-l1",
+                            author = NotificationAuthor("did:plc:user2", "user2", "User 2", null),
+                            reason = NotificationReason.LIKE,
+                            reasonSubject = "at://did:plc:me/app.bsky.feed.post/1",
+                            record = null,
+                            isRead = true,
+                            indexedAt = now.toString(),
+                        ),
+                )
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
+                Result.success(
+                    NotificationFeedPage(
+                        items = listOf(unreadMention, readLike),
+                        cursor = null,
+                        seenAt = now,
+                        unreadCountOnPage = 1,
+                    ),
+                )
+
+            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            advanceUntilIdle()
+
+            assertEquals(NotificationFilter.ALL, vm.uiState.value.filter)
+            assertTrue(vm.uiState.value.hasUnreadMentions)
+        }
+
+    @Test
+    fun `hasUnreadMentions is false when ALL tab only has unread non-mention items`() =
+        runTest {
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
+                Result.success(samplePage(3, NotificationFilter.ALL))
+
+            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            advanceUntilIdle()
+
+            assertEquals(NotificationFilter.ALL, vm.uiState.value.filter)
+            assertEquals(false, vm.uiState.value.hasUnreadMentions)
+        }
 }

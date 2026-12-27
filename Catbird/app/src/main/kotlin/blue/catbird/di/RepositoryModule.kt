@@ -26,9 +26,12 @@ object RepositoryModule {
      */
     @Provides
     @Singleton
-    fun provideProfileRepository(atProtoClient: blue.catbird.petrel.client.ATProtoClient): blue.catbird.data.repository.ProfileRepository {
+    fun provideProfileRepository(
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
+        followProgressGuideRepository: blue.catbird.data.repository.FollowProgressGuideRepository,
+    ): blue.catbird.data.repository.ProfileRepository {
         return blue.catbird.data.repository
-            .ProfileRepositoryImpl(atProtoClient)
+            .ProfileRepositoryImpl(atProtoClient, followProgressGuideRepository)
     }
 
     /**
@@ -173,6 +176,7 @@ object RepositoryModule {
         gatewaySessionStore: blue.catbird.data.auth.AndroidGatewaySessionStore,
         accountManager: blue.catbird.data.auth.AccountManager,
         mlsImageCache: blue.catbird.mls.MLSImageCache,
+        sessionExpiryCoordinator: blue.catbird.data.auth.SessionExpiryCoordinator,
     ): blue.catbird.data.auth.AuthRepository {
         return blue.catbird.data.auth.AuthRepository(
             context = context,
@@ -182,6 +186,7 @@ object RepositoryModule {
             gatewaySessionStore = gatewaySessionStore,
             accountManager = accountManager,
             mlsImageCache = mlsImageCache,
+            sessionExpiryCoordinator = sessionExpiryCoordinator,
         )
     }
 

@@ -44,6 +44,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -326,7 +327,10 @@ class BookmarksViewModelTest {
                 viewModel.uiState.value.posts
                     .all { it.isBookmarked },
             )
-            assertEquals("deleteBookmark failed: HTTP 500", viewModel.uiState.value.error)
+            val error = viewModel.uiState.value.error
+            assertNotNull(error)
+            assertEquals(blue.catbird.domain.error.UiError.Kind.SERVER, error!!.kind)
+            assertFalse(error.message.contains("deleteBookmark failed: HTTP 500"))
             assertNull(viewModel.uiState.value.recentlyRemoved)
         }
 
@@ -462,7 +466,14 @@ class BookmarksViewModelTest {
             val loaded = vm.uiState.value
             vm.refresh()
             advanceUntilIdle()
-            assertEquals(loaded.copy(loadFailure = BookmarkLoadFailure.Refresh), vm.uiState.value)
+            assertNotNull(vm.uiState.value.loadError)
+            assertEquals(
+                loaded.copy(
+                    loadFailure = BookmarkLoadFailure.Refresh,
+                    loadError = vm.uiState.value.loadError,
+                ),
+                vm.uiState.value,
+            )
         }
 
     @Test

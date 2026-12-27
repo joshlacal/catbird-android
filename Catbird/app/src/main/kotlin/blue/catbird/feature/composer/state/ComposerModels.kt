@@ -44,12 +44,20 @@ sealed interface ComposerVideoState {
     val uri: String
     val altText: String
     val captions: List<VideoCaption>
+    val thumbnailUri: String?
+    val durationMs: Long
+    val width: Int
+    val height: Int
 
     @Serializable
     data class Idle(
         override val uri: String,
         override val altText: String = "",
         override val captions: List<VideoCaption> = emptyList(),
+        override val thumbnailUri: String? = null,
+        override val durationMs: Long = 0L,
+        override val width: Int = 0,
+        override val height: Int = 0,
     ) : ComposerVideoState
 
     @Serializable
@@ -58,6 +66,10 @@ sealed interface ComposerVideoState {
         val progress: Float,
         override val altText: String = "",
         override val captions: List<VideoCaption> = emptyList(),
+        override val thumbnailUri: String? = null,
+        override val durationMs: Long = 0L,
+        override val width: Int = 0,
+        override val height: Int = 0,
     ) : ComposerVideoState
 
     @Serializable
@@ -66,6 +78,10 @@ sealed interface ComposerVideoState {
         val progress: Float,
         override val altText: String = "",
         override val captions: List<VideoCaption> = emptyList(),
+        override val thumbnailUri: String? = null,
+        override val durationMs: Long = 0L,
+        override val width: Int = 0,
+        override val height: Int = 0,
     ) : ComposerVideoState
 
     @Serializable
@@ -75,6 +91,10 @@ sealed interface ComposerVideoState {
         val progress: Float,
         override val altText: String = "",
         override val captions: List<VideoCaption> = emptyList(),
+        override val thumbnailUri: String? = null,
+        override val durationMs: Long = 0L,
+        override val width: Int = 0,
+        override val height: Int = 0,
     ) : ComposerVideoState
 
     @Serializable
@@ -82,10 +102,12 @@ sealed interface ComposerVideoState {
         override val uri: String,
         val jobId: String,
         val blobJson: String,
-        val width: Int = 0,
-        val height: Int = 0,
+        override val width: Int = 0,
+        override val height: Int = 0,
         override val altText: String = "",
         override val captions: List<VideoCaption> = emptyList(),
+        override val thumbnailUri: String? = null,
+        override val durationMs: Long = 0L,
     ) : ComposerVideoState
 
     @Serializable
@@ -95,6 +117,10 @@ sealed interface ComposerVideoState {
         val jobId: String? = null,
         override val altText: String = "",
         override val captions: List<VideoCaption> = emptyList(),
+        override val thumbnailUri: String? = null,
+        override val durationMs: Long = 0L,
+        override val width: Int = 0,
+        override val height: Int = 0,
     ) : ComposerVideoState
 }
 
@@ -233,6 +259,11 @@ sealed interface ComposerAction {
         val draft: ComposerPostDraft,
     ) : ComposerAction
 
+    data class RemoveBluemoji(
+        val postId: String,
+        val placement: BluemojiPlacement,
+    ) : ComposerAction
+
     data class SetSticker(
         val postId: String,
         val item: BluemojiItem?,
@@ -282,6 +313,15 @@ sealed interface ComposerAction {
     data class SetVideoState(
         val postId: String,
         val videoState: ComposerVideoState,
+    ) : ComposerAction
+
+    data class UpdateVideoMetadata(
+        val postId: String,
+        val uri: String,
+        val thumbnailUri: String?,
+        val durationMs: Long,
+        val width: Int,
+        val height: Int,
     ) : ComposerAction
 
     data class RemoveVideo(

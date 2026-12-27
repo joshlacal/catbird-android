@@ -44,7 +44,8 @@ object Routes {
     const val MEMBER_HISTORY = "member_history/{conversationId}"
     const val POST_COMPOSER =
         "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}" +
-            "&initialText={initialText}&openGallery={openGallery}&sharedImageUris={sharedImageUris}&sharedVideoUri={sharedVideoUri}"
+            "&initialText={initialText}&openGallery={openGallery}&sharedImageUris={sharedImageUris}" +
+            "&sharedVideoUri={sharedVideoUri}&outboxId={outboxId}"
     const val FEED_PICKER = "feed_picker"
     const val FEED_DETAIL = "feed/{feedUri}"
     const val CIRCLES = "circles"
@@ -184,7 +185,10 @@ object Routes {
         }
     }
 
-    fun topic(topic: String): String = "topic/${URLEncoder.encode(topic, "UTF-8")}"
+    // Navigation consumes one layer, leaving an encoded SavedStateHandle argument as on older builds.
+    fun topic(topic: String): String = "topic/${encodePathSegment(encodePathSegment(topic))}"
+
+    fun topicShareUrl(topic: String): String = "https://bsky.app/topic/${encodePathSegment(topic)}"
 
     fun starterPack(
         did: String,
@@ -244,6 +248,7 @@ object Routes {
         openGallery: Boolean = false,
         sharedImageUris: List<String>? = null,
         sharedVideoUri: String? = null,
+        outboxId: String? = null,
     ): String {
         val params = mutableListOf<String>()
         if (replyToUri != null) {
@@ -266,6 +271,9 @@ object Routes {
         }
         if (!sharedVideoUri.isNullOrBlank()) {
             params.add("sharedVideoUri=${ShareIntentParser.encodeSingleUri(sharedVideoUri)}")
+        }
+        if (!outboxId.isNullOrBlank()) {
+            params.add("outboxId=${URLEncoder.encode(outboxId, "UTF-8")}")
         }
         return if (params.isEmpty()) {
             "post_composer"

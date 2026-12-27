@@ -5,10 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,9 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,27 +51,33 @@ import blue.catbird.data.repository.NotificationPref
 import blue.catbird.domain.model.ProfileSummary
 import blue.catbird.feature.profile.SubscribeActivitySheet
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActivityNotificationSettingsScreen(
     onBack: () -> Unit,
     onProfileClick: (String) -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: ActivityNotificationSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var editingProfile by remember { mutableStateOf<ProfileSummary?>(null) }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
-            TopAppBar(
-                title = { Text("Activity notifications") },
+            CatbirdTopAppBar(
+                title = "Activity notifications",
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )
@@ -84,7 +87,8 @@ fun ActivityNotificationSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             // Header explainer card
             item {
@@ -133,61 +137,23 @@ fun ActivityNotificationSettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .toggleable(
-                                    value = pref.push,
-                                    role = Role.Switch,
-                                    onValueChange = { checked ->
-                                        viewModel.updateSubscribedPostPref(pref.copy(push = checked))
-                                    },
-                                ).padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "Push notifications", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                text = "Receive push alerts on this device",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
+                    SettingsGroupCard {
+                        SettingsSwitchRow(
+                            title = "Push notifications",
+                            description = "Receive push alerts on this device",
                             checked = pref.push,
-                            onCheckedChange = null,
+                            onCheckedChange = { checked ->
+                                viewModel.updateSubscribedPostPref(pref.copy(push = checked))
+                            },
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .toggleable(
-                                    value = pref.list,
-                                    role = Role.Switch,
-                                    onValueChange = { checked ->
-                                        viewModel.updateSubscribedPostPref(pref.copy(list = checked))
-                                    },
-                                ).padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "In-app notifications", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                text = "Show in your notifications feed",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
+                        SettingsGroupDivider()
+                        SettingsSwitchRow(
+                            title = "In-app notifications",
+                            description = "Show in your notifications feed",
                             checked = pref.list,
-                            onCheckedChange = null,
+                            onCheckedChange = { checked ->
+                                viewModel.updateSubscribedPostPref(pref.copy(list = checked))
+                            },
                         )
                     }
                 }

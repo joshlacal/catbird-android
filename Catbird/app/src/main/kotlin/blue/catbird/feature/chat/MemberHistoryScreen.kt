@@ -20,15 +20,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.local.db.entity.MembershipEventEntity
+import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,8 +40,8 @@ fun MemberHistoryScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Member history", style = MaterialTheme.typography.titleLarge) },
+            CatbirdTopAppBar(
+                title = "Member history",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -92,9 +92,10 @@ fun MemberHistoryScreen(
 @Composable
 private fun EventRow(event: MembershipEventItem) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -118,14 +119,15 @@ private fun EventRow(event: MembershipEventItem) {
     }
 }
 
-private fun describe(event: MembershipEventItem): String = when (event.eventType) {
-    MembershipEventEntity.EVENT_JOINED -> "${event.memberDisplay} joined"
-    MembershipEventEntity.EVENT_LEFT -> "${event.memberDisplay} left or was removed"
-    MembershipEventEntity.EVENT_REMOVED -> "${event.memberDisplay} was removed"
-    MembershipEventEntity.EVENT_PROMOTED -> "${event.memberDisplay} was promoted to admin"
-    MembershipEventEntity.EVENT_DEMOTED -> "${event.memberDisplay} was demoted from admin"
-    else -> "${event.memberDisplay}: ${event.eventType}"
-}
+private fun describe(event: MembershipEventItem): String =
+    when (event.eventType) {
+        MembershipEventEntity.EVENT_JOINED -> "${event.memberDisplay} joined"
+        MembershipEventEntity.EVENT_LEFT -> "${event.memberDisplay} left or was removed"
+        MembershipEventEntity.EVENT_REMOVED -> "${event.memberDisplay} was removed"
+        MembershipEventEntity.EVENT_PROMOTED -> "${event.memberDisplay} was promoted to admin"
+        MembershipEventEntity.EVENT_DEMOTED -> "${event.memberDisplay} was demoted from admin"
+        else -> "${event.memberDisplay}: ${event.eventType}"
+    }
 
 private fun formatRelative(epochMs: Long): String {
     val diff = System.currentTimeMillis() - epochMs

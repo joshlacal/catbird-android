@@ -383,6 +383,7 @@ class UnifiedChatRepository @Inject constructor(
             avatarUrl = avatarUrl,
             isMuted = isMuted,
             convo = convo,
+            otherMemberDid = convo.primaryPartner(ownerDid)?.did,
         )
     }
 

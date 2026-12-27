@@ -1,16 +1,28 @@
 package blue.catbird.feature.settings
 
 import android.os.Bundle
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import blue.catbird.navigation.Routes
+import blue.catbird.theme.AccessibilityPreferences
+import blue.catbird.theme.CatbirdTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsAdaptiveScaffoldTest {
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
     @Test
     fun fromRoute_mapsSettingsDestinations() {
         val testCases =
@@ -156,5 +168,20 @@ class SettingsAdaptiveScaffoldTest {
                 initialDestination = SettingsDestination.About,
             )
         assertEquals(SettingsDestination.About, active)
+    }
+
+    @Test
+    fun settingsDetailPlaceholder_rendersLocalizedEmptyStateWithReduceMotionAndHighContrast() {
+        composeTestRule.setContent {
+            CatbirdTheme(
+                dynamicColor = false,
+                accessibilityPreferences = AccessibilityPreferences(reduceMotion = true, systemContrast = 1f),
+            ) {
+                SettingsDetailEmptyPlaceholder()
+            }
+        }
+        composeTestRule.onNodeWithTag("settings_detail_placeholder").assertIsDisplayed()
+        composeTestRule.onNode(hasText("Select a setting") and isHeading()).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Choose a preference category from the list to view settings").assertIsDisplayed()
     }
 }

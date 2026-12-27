@@ -12,6 +12,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.ThreadMuteRepository
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.data.repository.ThreadgateRepository
+import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.domain.model.ThreadV2
 import blue.catbird.petrel.core.types.ATProtocolDate
@@ -29,6 +30,7 @@ import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.translation.TranslationService
+import blue.catbird.ui.components.PostActionCoordinator
 import blue.catbird.ui.components.PostActionFeedback
 import blue.catbird.util.recordFixtureCid
 import io.mockk.coEvery
@@ -83,6 +85,8 @@ class ThreadViewModelActionsTest {
     private lateinit var postgateRepository: PostgateRepository
     private lateinit var sessionManager: SessionManager
     private lateinit var translationService: TranslationService
+    private lateinit var unifiedChatRepository: UnifiedChatRepository
+    private lateinit var postActionCoordinator: PostActionCoordinator
     private lateinit var appScope: CoroutineScope
 
     @Before
@@ -135,6 +139,8 @@ class ThreadViewModelActionsTest {
                     )
             }
         translationService = mockk(relaxed = true)
+        unifiedChatRepository = mockk(relaxed = true)
+        postActionCoordinator = mockk(relaxed = true)
         appScope = CoroutineScope(SupervisorJob() + testDispatcher)
     }
 
@@ -190,6 +196,8 @@ class ThreadViewModelActionsTest {
             postgateRepository = postgateRepository,
             sessionManager = sessionManager,
             translationService = translationService,
+            unifiedChatRepository = unifiedChatRepository,
+            postActionCoordinator = postActionCoordinator,
             applicationScope = applicationScope,
             moderationEngine = mockk(relaxed = true),
             defaultDispatcher = testDispatcher,
@@ -442,6 +450,8 @@ class ThreadViewModelActionsTest {
                     postgateRepository = postgateRepository,
                     sessionManager = sessionManager,
                     translationService = translationService,
+                    unifiedChatRepository = unifiedChatRepository,
+                    postActionCoordinator = postActionCoordinator,
                     applicationScope = appScope,
                     moderationEngine = mockk(relaxed = true),
                     defaultDispatcher = testDispatcher,
@@ -519,6 +529,8 @@ class ThreadViewModelActionsTest {
             postgateRepository = postgateRepository,
             sessionManager = sessionManager,
             translationService = translationService,
+            unifiedChatRepository = unifiedChatRepository,
+            postActionCoordinator = postActionCoordinator,
             applicationScope = appScope,
             moderationEngine = mockk(relaxed = true),
             defaultDispatcher = testDispatcher,
@@ -575,6 +587,29 @@ class ThreadViewModelActionsTest {
                     .isEmpty(),
             )
             assertEquals(listOf(rawUri, botReplyUri, humanReplyUri), postUris())
+            collector.cancel()
+        }
+
+    @Test
+    fun `sendPostToMlsChat delegates to PostActionCoordinator and emits feedback`() =
+        runTest(testDispatcher) {
+            val shareUrl = "https://bsky.app/profile/author.bsky.social/post/123"
+            coEvery {
+                postActionCoordinator.sendPostToMlsChat("mls-convo-1", shareUrl)
+            } returns PostActionFeedback.Success("Sent to chat")
+
+            val viewModel = createViewModel()
+            val feedback = mutableListOf<PostActionFeedback>()
+            val collector =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.actionFeedback.collect { feedback.add(it) }
+                }
+
+            viewModel.sendPostToMlsChat("mls-convo-1", shareUrl)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { postActionCoordinator.sendPostToMlsChat("mls-convo-1", shareUrl) }
+            assertEquals(listOf(PostActionFeedback.Success("Sent to chat")), feedback)
             collector.cancel()
         }
 }

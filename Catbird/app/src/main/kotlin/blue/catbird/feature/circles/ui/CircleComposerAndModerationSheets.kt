@@ -41,7 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -74,6 +73,7 @@ import blue.catbird.feature.circles.data.MAX_CIRCLE_ATTACHMENTS
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import coil3.compose.AsyncImage
 import java.util.UUID
 
@@ -102,7 +102,7 @@ internal fun CirclePostComposerSheet(
             }
         }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = CatbirdCornerShapes.xl,

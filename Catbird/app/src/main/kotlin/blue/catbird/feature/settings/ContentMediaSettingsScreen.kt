@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +44,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,20 +54,25 @@ fun ContentMediaSettingsScreen(
     onExternalMediaClick: () -> Unit = {},
     onFollowingFeedPrefsClick: () -> Unit = {},
     onThreadPrefsClick: () -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: ContentMediaSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Content and Media", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )
@@ -76,7 +83,8 @@ fun ContentMediaSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues),
         ) {
             // Preferences links
             item {
@@ -169,7 +177,7 @@ fun ContentMediaSettingsScreen(
             item {
                 SettingsSwitchRow(
                     title = "Enable trending topics",
-                    description = "Show trending topics and tags in search",
+                    description = "Show trending topics and tags in Search and feeds",
                     checked = uiState.trendingTopicsEnabled,
                     onCheckedChange = viewModel::setTrendingTopicsEnabled,
                 )
@@ -178,7 +186,7 @@ fun ContentMediaSettingsScreen(
             item {
                 SettingsSwitchRow(
                     title = "Show trending videos",
-                    description = "Show popular videos in Search.",
+                    description = "Show popular videos in Search and feeds",
                     checked = uiState.trendingVideosEnabled,
                     onCheckedChange = viewModel::setTrendingVideosEnabled,
                 )

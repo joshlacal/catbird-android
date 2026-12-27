@@ -5,6 +5,7 @@ import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -12,33 +13,36 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ClosedCaptionOff
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +50,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -96,11 +104,14 @@ import blue.catbird.ui.components.AltBadge
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.LocalPostActionController
+import blue.catbird.ui.components.rememberHapticFeedbackController
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.moderation.ModeratedPostContent
 import kotlinx.coroutines.delay
 
@@ -122,11 +133,11 @@ fun VideoFeedScreen(
         return
     }
 
-    if (uiState.error != null && uiState.items.isEmpty()) {
+    val videoError = uiState.error
+    if (videoError != null && uiState.items.isEmpty()) {
         VideoFeedDarkFallbackSurface(onBack = onBack) {
             CatbirdErrorState(
-                title = uiState.errorTitle ?: "Couldn't load videos",
-                message = uiState.error,
+                error = videoError,
                 onRetry = { viewModel.retry() },
                 secondaryActions = {
                     OutlinedButton(onClick = onBack, shape = CircleShape, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -158,11 +169,33 @@ fun VideoFeedScreen(
         return
     }
 
+    val postActionController = LocalPostActionController.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) {
+        viewModel.interactionErrors.collect { error ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result =
+                snackbarHostState.showSnackbar(
+                    message = error.message,
+                    actionLabel = "Retry",
+                    duration = SnackbarDuration.Short,
+                )
+            if (result == SnackbarResult.ActionPerformed) {
+                error.retry()
+            }
+        }
+    }
+
     var controls by rememberSaveable(stateSaver = VideoFeedControlsSaver) {
         mutableStateOf(VideoFeedControlsState())
     }
 
-    VideoFeedPager(uiState, onBack, viewModel::onPageChanged) { item, isCurrentPage ->
+    VideoFeedPager(
+        uiState = uiState,
+        onBack = onBack,
+        onPageChanged = viewModel::onPageChanged,
+        snackbarHostState = snackbarHostState,
+    ) { item, isCurrentPage ->
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             ModeratedPostContent(item.post.uri, item.post.moderationListUi) {
                 val mediaUi = item.post.moderationMediaUi?.takeUnless { it == item.post.moderationListUi }
@@ -179,6 +212,15 @@ fun VideoFeedScreen(
                         onLikeClick = { viewModel.toggleLike(item.post) },
                         onRepostClick = { viewModel.toggleRepost(item.post) },
                         onReplyClick = { onReplyClick(item.post.uri) },
+                        onBookmarkClick = { viewModel.toggleBookmark(item.post) },
+                        onShareClick = { postActionController?.openShare(item.post) },
+                        onMoreClick = {
+                            postActionController?.openMenu(
+                                post = item.post,
+                                onShowMore = { viewModel.showMore(item.post) },
+                                onShowLess = { viewModel.showLess(item.post) },
+                            )
+                        },
                     )
                 }
             }
@@ -192,6 +234,7 @@ internal fun VideoFeedPager(
     uiState: VideoFeedUiState,
     onBack: () -> Unit,
     onPageChanged: (Int) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     page: @Composable (VideoFeedItem, Boolean) -> Unit,
 ) {
     val initialPage = uiState.currentIndex.coerceIn(0, uiState.items.lastIndex)
@@ -216,8 +259,7 @@ internal fun VideoFeedPager(
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                     .padding(start = 16.dp, top = 8.dp)
                     .size(48.dp)
                     .background(Color.Black, CircleShape),
@@ -228,6 +270,16 @@ internal fun VideoFeedPager(
                 tint = Color.White,
             )
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = SCRUB_BAR_CLEARANCE + 8.dp),
+        )
     }
 }
 
@@ -264,8 +316,7 @@ private fun VideoFeedDarkFallbackSurface(
                 modifier =
                     Modifier
                         .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .displayCutoutPadding()
+                        .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                         .padding(start = 16.dp, top = 8.dp)
                         .size(48.dp),
             ) {
@@ -293,10 +344,11 @@ private fun VideoFeedPageItem(
     onLikeClick: () -> Unit,
     onRepostClick: () -> Unit,
     onReplyClick: () -> Unit,
+    onBookmarkClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onMoreClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val view = LocalView.current
-    val feedback = rememberCatbirdFeedback()
     val lifecycleOwner = LocalLifecycleOwner.current
     val audioAttributes =
         remember {
@@ -460,25 +512,26 @@ private fun VideoFeedPageItem(
             }
         }
 
-        if (!item.altText.isNullOrBlank()) {
-            AltBadge(
-                text = item.altText,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .displayCutoutPadding()
-                        .padding(end = 16.dp, top = 8.dp),
-            )
-        }
+        VideoFeedTopRightControls(
+            altText = item.altText,
+            muted = muted,
+            captionsAvailable = captionsAvailable,
+            showCaptions = showCaptions,
+            onToggleMute = onToggleMute,
+            onToggleCaptions = onToggleCaptions,
+            modifier =
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
+                    .padding(end = 16.dp, top = 8.dp),
+        )
 
         // Overlay: Author info & text (bottom left)
         Column(
             modifier =
                 Modifier
                     .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE)
                     .background(Color.Black, MaterialTheme.shapes.medium)
                     .padding(horizontal = 8.dp),
@@ -521,110 +574,20 @@ private fun VideoFeedPageItem(
         }
 
         // Overlay: Actions (bottom right)
-        Column(
+        VideoFeedActionRail(
+            item = item,
+            onLikeClick = onLikeClick,
+            onRepostClick = onRepostClick,
+            onReplyClick = onReplyClick,
+            onBookmarkClick = onBookmarkClick,
+            onShareClick = onShareClick,
+            onMoreClick = onMoreClick,
             modifier =
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
-                    .statusBarsPadding()
-                    .padding(end = 16.dp, bottom = SCRUB_BAR_CLEARANCE)
-                    .background(Color.Black, MaterialTheme.shapes.medium)
-                    .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Like
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    modifier = Modifier.size(48.dp),
-                    onClick = {
-                        feedback.play(
-                            if (item.post.isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
-                            view = view,
-                        )
-                        onLikeClick()
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (item.post.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Like",
-                        tint = if (item.post.isLiked) MaterialTheme.colorScheme.error else Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Text(
-                    text = "${item.post.likeCount}",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-
-            // Repost
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    modifier = Modifier.size(48.dp),
-                    onClick = {
-                        feedback.play(
-                            if (item.post.isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
-                            view = view,
-                        )
-                        onRepostClick()
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Repeat,
-                        contentDescription = "Repost",
-                        tint = if (item.post.isReposted) MaterialTheme.colorScheme.primary else Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Text(
-                    text = "${item.post.repostCount}",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-
-            // Reply
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onReplyClick, enabled = !item.post.viewerReplyDisabled, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Chat,
-                        contentDescription = "Reply",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Text(
-                    text = "${item.post.replyCount}",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-
-            // Mute / unmute (shared across pages)
-            IconButton(onClick = onToggleMute, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = if (muted) "Unmute" else "Mute",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-
-            // Captions (shared across pages), only when this stream has caption tracks
-            if (captionsAvailable) {
-                IconButton(onClick = onToggleCaptions, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = if (showCaptions) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
-                        contentDescription = if (showCaptions) "Turn captions off" else "Turn captions on",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-            }
-        }
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
+                    .padding(top = 64.dp, end = 16.dp, bottom = SCRUB_BAR_CLEARANCE),
+        )
 
         // Scrub bar with elapsed / total time (bottom). No animation, so reduce-motion is respected.
         Row(
@@ -635,8 +598,7 @@ private fun VideoFeedPageItem(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(Color.Black)
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(horizontal = 16.dp),
         ) {
             Slider(
@@ -672,7 +634,232 @@ private fun VideoFeedPageItem(
     }
 }
 
-private val SCRUB_BAR_CLEARANCE = 64.dp
+@Composable
+internal fun VideoFeedTopRightControls(
+    altText: String?,
+    muted: Boolean,
+    captionsAvailable: Boolean,
+    showCaptions: Boolean,
+    onToggleMute: () -> Unit,
+    onToggleCaptions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (!altText.isNullOrBlank()) {
+            AltBadge(text = altText)
+        }
+
+        if (captionsAvailable) {
+            IconButton(onClick = onToggleCaptions, modifier = Modifier.size(48.dp)) {
+                val pillBackground =
+                    if (showCaptions) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        Color.Black.copy(alpha = 0.6f)
+                    }
+                val iconTint =
+                    if (showCaptions) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        Color.White
+                    }
+                Box(
+                    modifier =
+                        Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(pillBackground)
+                            .then(
+                                if (showCaptions) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
+                                },
+                            ).padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (showCaptions) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
+                        contentDescription = if (showCaptions) "Turn captions off" else "Turn captions on",
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        IconButton(onClick = onToggleMute, modifier = Modifier.size(48.dp)) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = if (muted) "Unmute" else "Mute",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VideoFeedActionRail(
+    item: VideoFeedItem,
+    onLikeClick: () -> Unit,
+    onRepostClick: () -> Unit,
+    onReplyClick: () -> Unit,
+    onBookmarkClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onMoreClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val feedback = rememberCatbirdFeedback()
+    val hapticController = rememberHapticFeedbackController()
+
+    Column(
+        modifier =
+            modifier
+                .background(Color.Black, MaterialTheme.shapes.medium)
+                .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Like
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            IconButton(
+                modifier = Modifier.size(48.dp),
+                onClick = {
+                    feedback.play(
+                        if (item.post.isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
+                        view = view,
+                    )
+                    onLikeClick()
+                },
+            ) {
+                Icon(
+                    imageVector = if (item.post.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "Like",
+                    tint = if (item.post.isLiked) MaterialTheme.colorScheme.error else Color.White,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Text(
+                text = "${item.post.likeCount}",
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+
+        // Repost
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            IconButton(
+                modifier = Modifier.size(48.dp),
+                onClick = {
+                    feedback.play(
+                        if (item.post.isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                        view = view,
+                    )
+                    onRepostClick()
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Repeat,
+                    contentDescription = "Repost",
+                    tint = if (item.post.isReposted) MaterialTheme.colorScheme.primary else Color.White,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Text(
+                text = "${item.post.repostCount}",
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+
+        // Reply
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            IconButton(
+                onClick = onReplyClick,
+                enabled = !item.post.viewerReplyDisabled,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                    contentDescription = "Reply",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Text(
+                text = "${item.post.replyCount}",
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+
+        // Bookmark
+        IconButton(
+            modifier = Modifier.size(48.dp),
+            onClick = {
+                hapticController.performTap()
+                onBookmarkClick()
+            },
+        ) {
+            Icon(
+                imageVector = if (item.post.isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                contentDescription = if (item.post.isBookmarked) "Remove bookmark" else "Bookmark",
+                tint = if (item.post.isBookmarked) MaterialTheme.colorScheme.primary else Color.White,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+
+        // Share
+        IconButton(
+            modifier = Modifier.size(48.dp),
+            onClick = {
+                hapticController.performTap()
+                onShareClick()
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Share,
+                contentDescription = "Share",
+                tint = Color.White,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+
+        // Overflow menu
+        IconButton(
+            modifier = Modifier.size(48.dp),
+            onClick = {
+                hapticController.performTap()
+                onMoreClick()
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = "More options",
+                tint = Color.White,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
+}
+
+internal val SCRUB_BAR_CLEARANCE = 64.dp
 
 private val VideoFeedControlsSaver =
     listSaver<VideoFeedControlsState, Boolean>(

@@ -23,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MimeTypes
 import blue.catbird.R
 import blue.catbird.services.live.LiveStatusResolver
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.video.LocalFeedPlaybackCoordinator
 import blue.catbird.ui.video.VideoFullscreenDialog
 import blue.catbird.ui.video.pip.LocalVideoPipManager
@@ -73,7 +73,7 @@ internal fun ProfileLiveSurface(
                     onDismiss()
                 }
             }
-            ModalBottomSheet(onDismissRequest = { if (!state.saving) onDismiss() }) {
+            CatbirdModalBottomSheet(onDismissRequest = { if (!state.saving) onDismiss() }) {
                 LiveStatusEditor(
                     state = state,
                     onPublish = { url, duration -> model.publish(did, url, duration) },
@@ -86,7 +86,7 @@ internal fun ProfileLiveSurface(
             val state by model.listState.collectAsStateWithLifecycle()
             var playing by rememberSaveable(did) { mutableStateOf<String?>(null) }
             LaunchedEffect(did) { model.loadRecordings(did, refresh = true) }
-            ModalBottomSheet(onDismissRequest = onDismiss) {
+            CatbirdModalBottomSheet(onDismissRequest = onDismiss) {
                 StreamplaceVideoList(
                     state = state,
                     onMore = { model.loadRecordings(did) },

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -68,6 +69,7 @@ import blue.catbird.navigation.Routes
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,10 +110,12 @@ internal fun SettingsHomeContent(
     var showSignOutAllDialog by remember { mutableStateOf(false) }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             val isScrolled = scrollBehavior.state.overlappedFraction > 0.01f
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
                     Text(
                         text = stringResource(R.string.settings_title),
@@ -144,7 +148,8 @@ internal fun SettingsHomeContent(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -477,15 +482,8 @@ private fun SettingsGroup(
             color = labelColor,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() },
         )
-        Surface(
-            color = Color.Transparent,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                content()
-            }
+        SettingsGroupCard {
+            content()
         }
     }
 }
@@ -502,7 +500,7 @@ private fun SettingsRow(
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().semantics { if (isSelected) selected = true },
-        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
         shape = MaterialTheme.shapes.small,
     ) {
         Row(
