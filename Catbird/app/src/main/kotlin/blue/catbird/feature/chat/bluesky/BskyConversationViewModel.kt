@@ -531,6 +531,35 @@ class BskyConversationViewModel
             }
         }
 
+        fun blockAndReject() {
+            val otherDid = _uiState.value.otherMemberDid ?: return
+            val alreadyBlocked = _uiState.value.blockedByMe
+
+            viewModelScope.launch {
+                if (!alreadyBlocked) {
+                    val blockResult = profileRepository.blockUser(otherDid)
+                    if (blockResult.isFailure) {
+                        val err = blockResult.exceptionOrNull()
+                        Timber.e(err, "Failed to block user $otherDid")
+                        _uiState.update { it.copy(error = "Failed to block user") }
+                        return@launch
+                    }
+                    _uiState.update { it.copy(blockedByMe = true, blockUri = blockResult.getOrNull()) }
+                }
+
+                repository.leaveConversation(convoId).fold(
+                    onSuccess = {
+                        session.dispose()
+                        _uiState.update { it.copy(didLeave = true) }
+                    },
+                    onFailure = { err ->
+                        Timber.e(err, "Failed to reject conversation $convoId")
+                        _uiState.update { it.copy(error = "Failed to reject conversation") }
+                    },
+                )
+            }
+        }
+
         fun toggleBlockOtherMember() {
             val otherDid = _uiState.value.otherMemberDid ?: return
             val currentBlocked = _uiState.value.blockedByMe
