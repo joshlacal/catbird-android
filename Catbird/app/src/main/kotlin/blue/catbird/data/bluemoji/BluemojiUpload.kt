@@ -142,13 +142,18 @@ private suspend fun ATProtoClient.sendPng(bytes: ByteArray): Blob {
     return blob
 }
 
+internal fun checkedBluemojiBounds(data: ByteArray): BitmapFactory.Options {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(data, 0, data.size, options)
+    require(options.outWidth > 0 && options.outHeight > 0)
+    return options
+}
+
 internal fun renderBluemoji(
     data: ByteArray,
     sticker: Boolean,
 ): Pair<ByteArray, ByteArray?> {
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(data, 0, data.size, options)
-    require(options.outWidth > 0 && options.outHeight > 0)
+    val options = checkedBluemojiBounds(data)
     val longest = max(options.outWidth, options.outHeight)
     while (longest / options.inSampleSize.coerceAtLeast(1) > 1024) {
         options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2

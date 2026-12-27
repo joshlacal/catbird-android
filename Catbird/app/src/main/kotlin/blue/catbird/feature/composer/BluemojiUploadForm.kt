@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiUploadException
 import blue.catbird.data.bluemoji.BluemojiUploadFailure
+import blue.catbird.data.bluemoji.checkedBluemojiBounds
 import blue.catbird.data.bluemoji.uploadAlias
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -49,6 +50,7 @@ import java.io.ByteArrayOutputStream
 
 @Composable
 internal fun BluemojiUploadForm(
+    guard: BluemojiUploadGuard,
     allowSticker: Boolean,
     authorize: suspend () -> Boolean,
     publish: suspend (String, String, ByteArray, Boolean) -> BluemojiItem,
@@ -65,6 +67,7 @@ internal fun BluemojiUploadForm(
     var sticker by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirming by remember { mutableStateOf(false) }
+    ProtectBluemojiUpload(guard, image, name, alt, sticker, onCancel)
     val alias = remember(name) { runCatching { uploadAlias(name) }.getOrNull() }
 
     Column(
@@ -114,7 +117,11 @@ internal fun BluemojiUploadForm(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             onClick = { confirming = true },
         ) { Text(if (uploading) "Publishing…" else "Publish and insert") }
-        TextButton(enabled = !uploading, onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
+        TextButton(
+            enabled = !uploading,
+            onClick = { if (guard.mayLeave()) onCancel() },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text("Cancel")
         }
     }
@@ -131,8 +138,10 @@ internal fun BluemojiUploadForm(
                 scope.launch {
                     try {
                         error =
-                            publishConfirmedBluemoji(authorize) {
-                                val data = withContext(Dispatchers.IO) { readImage(resolver, chosen) }
+                            publishConfirmedBluemoji(
+                                authorize = authorize,
+                                prepare = { withContext(Dispatchers.IO) { readImage(resolver, chosen) } },
+                            ) { data ->
                                 val asSticker = allowSticker && sticker
                                 onPublished(publish(alias, alt, data, asSticker), asSticker)
                             }
@@ -169,11 +178,13 @@ private fun BluemojiImageChoice(
 /** Starting a permission request never implicitly publishes when its callback returns. */
 internal suspend fun publishConfirmedBluemoji(
     authorize: suspend () -> Boolean,
-    publish: suspend () -> Unit,
+    prepare: suspend () -> ByteArray,
+    publish: suspend (ByteArray) -> Unit,
 ): String? =
     try {
+        val data = prepare()
         if (authorize()) {
-            publish()
+            publish(data)
             null
         } else {
             "After approving access, choose Publish and insert again."
@@ -230,5 +241,5 @@ private fun readImage(
             output.write(bytes, 0, count)
         }
     }
-    return output.toByteArray()
+    return output.toByteArray().also { checkedBluemojiBounds(it) }
 }

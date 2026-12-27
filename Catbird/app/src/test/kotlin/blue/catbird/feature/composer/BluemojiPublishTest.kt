@@ -129,10 +129,26 @@ class BluemojiPublishTest {
     fun requestingPermissionNeverPublishesUntilExplicitResubmission() =
         runTest {
             var published = 0
-            val message = publishConfirmedBluemoji({ false }) { published++ }
+            val message = publishConfirmedBluemoji({ false }, { byteArrayOf(1) }) { published++ }
             assertEquals(0, published)
             assertEquals("After approving access, choose Publish and insert again.", message)
-            assertEquals(null, publishConfirmedBluemoji({ true }) { published++ })
+            assertEquals(null, publishConfirmedBluemoji({ true }, { byteArrayOf(1) }) { published++ })
             assertEquals(1, published)
+        }
+
+    @Test
+    fun unreadableImageNeverStartsPermissionUpgrade() =
+        runTest {
+            var authorized = false
+            val message =
+                publishConfirmedBluemoji(
+                    authorize = {
+                        authorized = true
+                        true
+                    },
+                    prepare = { throw IllegalArgumentException() },
+                ) { error("Unexpected publication") }
+            assertEquals(false, authorized)
+            assertEquals("Couldn’t read this image. Choose a supported image under 32 MB.", message)
         }
 }
