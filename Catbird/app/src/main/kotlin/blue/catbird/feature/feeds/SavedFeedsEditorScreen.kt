@@ -1,7 +1,5 @@
 package blue.catbird.feature.feeds
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,20 +14,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,7 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -50,15 +46,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdErrorState
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -76,7 +71,7 @@ fun SavedFeedsEditorScreen(
             when (event) {
                 is SavedFeedsEditorEvent.Success -> {
                     snackbarHostState.showSnackbar(event.message)
-                    if (event.message == "Feeds updated!") {
+                    if (event.closeEditor) {
                         onNavigateBack()
                     }
                 }
@@ -125,9 +120,10 @@ fun SavedFeedsEditorScreen(
     ) { padding ->
         if (uiState.isLoading) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
@@ -135,24 +131,32 @@ fun SavedFeedsEditorScreen(
             return@Scaffold
         }
 
-        val hasTimeline = uiState.pinned.any { it.savedFeed?.type == SavedFeedType.TIMELINE } ||
-            uiState.saved.any { it.savedFeed?.type == SavedFeedType.TIMELINE }
+        if (uiState.error != null) {
+            FeedLibraryProblem(checkNotNull(uiState.error), viewModel::loadFeeds, Modifier.padding(padding))
+            return@Scaffold
+        }
+
+        val hasTimeline =
+            uiState.pinned.any { it.savedFeed?.type == SavedFeedType.TIMELINE } ||
+                uiState.saved.any { it.savedFeed?.type == SavedFeedType.TIMELINE }
 
         val lazyListState = rememberLazyListState()
-        val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-            // Shift index accounting for the header item
-            val fromIndex = from.index - 1
-            val toIndex = to.index - 1
-            if (fromIndex in uiState.pinned.indices && toIndex in uiState.pinned.indices) {
-                viewModel.movePinned(fromIndex, toIndex)
+        val reorderableState =
+            rememberReorderableLazyListState(lazyListState) { from, to ->
+                // Shift index accounting for the header item
+                val fromIndex = from.index - 1
+                val toIndex = to.index - 1
+                if (fromIndex in uiState.pinned.indices && toIndex in uiState.pinned.indices) {
+                    viewModel.movePinned(fromIndex, toIndex)
+                }
             }
-        }
 
         LazyColumn(
             state = lazyListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             // Header: Pinned Feeds
             item(key = "header-pinned") {
@@ -169,9 +173,10 @@ fun SavedFeedsEditorScreen(
                     )
                     if (uiState.pinned.isEmpty()) {
                         Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         ) {
@@ -183,6 +188,7 @@ fun SavedFeedsEditorScreen(
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Button(
                                     onClick = { viewModel.addRecommendedFeeds() },
+                                    enabled = !uiState.hasUnsavedChanges && !uiState.isSaving,
                                     shape = CircleShape,
                                 ) {
                                     Text("Add recommended feeds")
@@ -201,23 +207,27 @@ fun SavedFeedsEditorScreen(
                 ReorderableItem(reorderableState, key = "pinned-${feed.savedFeed?.id ?: feed.uri}") { isDragging ->
                     val elevation = if (isDragging) 4.dp else 0.dp
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(20.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = elevation),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isDragging) {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                        ),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor =
+                                    if (isDragging) {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                            ),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AvatarImage(
@@ -267,12 +277,12 @@ fun SavedFeedsEditorScreen(
 
                             // Drag Handle
                             Box(
-                                modifier = Modifier
-                                    .draggableHandle(
-                                        onDragStarted = {},
-                                        onDragStopped = {},
-                                    )
-                                    .padding(4.dp),
+                                modifier =
+                                    Modifier
+                                        .draggableHandle(
+                                            onDragStarted = {},
+                                            onDragStopped = {},
+                                        ).padding(4.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DragHandle,
@@ -307,9 +317,10 @@ fun SavedFeedsEditorScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -318,7 +329,10 @@ fun SavedFeedsEditorScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
-                                TextButton(onClick = { viewModel.addFollowingFeed() }) {
+                                TextButton(
+                                    onClick = { viewModel.addFollowingFeed() },
+                                    enabled = !uiState.hasUnsavedChanges && !uiState.isSaving,
+                                ) {
                                     Text("Add Following")
                                 }
                             }
@@ -333,16 +347,18 @@ fun SavedFeedsEditorScreen(
                 key = { _, item -> "saved-${item.savedFeed?.id ?: item.uri}" },
             ) { _, feed ->
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AvatarImage(
@@ -393,9 +409,10 @@ fun SavedFeedsEditorScreen(
             // Footer
             item(key = "footer-help") {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -406,5 +423,19 @@ fun SavedFeedsEditorScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun FeedLibraryProblem(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.Center,
+    ) {
+        CatbirdErrorState(title = "Editing paused", message = message, onRetry = onRetry, retryLabel = "Reload")
     }
 }
