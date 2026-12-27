@@ -72,45 +72,49 @@ class TagFeedViewModelTest {
     }
 
     @Test
-    fun `hashtag title formats lowercased with hash`() = runTest {
-        val handle = SavedStateHandle(mapOf("tag" to "KotlinAndroid"))
-        val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
-        advanceUntilIdle()
+    fun `hashtag title formats lowercased with hash`() =
+        runTest {
+            val handle = SavedStateHandle(mapOf("tag" to "KotlinAndroid"))
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            advanceUntilIdle()
 
-        assertEquals("#kotlinandroid", vm.uiState.value.title)
-        assertNull(vm.uiState.value.subtitle)
-        assertTrue(vm.buildShareUrl().contains("hashtag/KotlinAndroid"))
-    }
-
-    @Test
-    fun `cashtag title formats uppercased with dollar sign`() = runTest {
-        val handle = SavedStateHandle(mapOf("tag" to "\$aapl"))
-        val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
-        advanceUntilIdle()
-
-        assertEquals("\$AAPL", vm.uiState.value.title)
-    }
+            assertEquals("#kotlinandroid", vm.uiState.value.title)
+            assertNull(vm.uiState.value.subtitle)
+            assertTrue(vm.buildShareUrl().contains("hashtag/KotlinAndroid"))
+        }
 
     @Test
-    fun `author subtitle appears when author param present`() = runTest {
-        val handle = SavedStateHandle(mapOf("tag" to "cats", "author" to "alice.bsky.social"))
-        val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
-        advanceUntilIdle()
+    fun `cashtag title formats uppercased with dollar sign`() =
+        runTest {
+            val handle = SavedStateHandle(mapOf("tag" to "\$aapl"))
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            advanceUntilIdle()
 
-        assertEquals("#cats", vm.uiState.value.title)
-        assertEquals("From @alice.bsky.social", vm.uiState.value.subtitle)
-        assertTrue(vm.buildShareUrl().contains("author=alice.bsky.social"))
-    }
+            assertEquals("\$AAPL", vm.uiState.value.title)
+        }
 
     @Test
-    fun `topic mode sets topic title and query`() = runTest {
-        val handle = SavedStateHandle(mapOf("topic" to "Machine%20Learning"))
-        val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
-        advanceUntilIdle()
+    fun `author subtitle appears when author param present`() =
+        runTest {
+            val handle = SavedStateHandle(mapOf("tag" to "cats", "author" to "alice.bsky.social"))
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            advanceUntilIdle()
 
-        assertEquals("Machine Learning", vm.uiState.value.title)
-        assertTrue(vm.buildShareUrl().contains("topic/"))
-    }
+            assertEquals("#cats", vm.uiState.value.title)
+            assertEquals("From @alice.bsky.social", vm.uiState.value.subtitle)
+            assertTrue(vm.buildShareUrl().contains("author=alice.bsky.social"))
+        }
+
+    @Test
+    fun `topic mode sets topic title and query`() =
+        runTest {
+            val handle = SavedStateHandle(mapOf("topic" to "Machine%20Learning"))
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            advanceUntilIdle()
+
+            assertEquals("Machine Learning", vm.uiState.value.title)
+            assertTrue(vm.buildShareUrl().contains("topic/"))
+        }
 
     private fun page(
         uri: String,
@@ -121,99 +125,132 @@ class TagFeedViewModelTest {
         TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, SavedStateHandle(mapOf(key to "birds")))
 
     @Test
-    fun `returning offline keeps loaded top rows and the next cursor`() = runTest {
-        coEvery { searchRepository.searchPosts(any(), any(), "top", "cur1") } returns page("second", "cur2")
-        coEvery { searchRepository.searchPosts(any(), any(), "top", "cur2") } returns page("third")
-        val vm = tagFeed()
-        advanceUntilIdle()
-        vm.loadMore()
-        advanceUntilIdle()
-        val top = vm.uiState.value.page
-        assertEquals(2, top.items.size)
-        coEvery { searchRepository.searchPosts(any(), any(), any(), null) } returns Result.failure(Exception("offline"))
-        vm.selectSort(TagSort.LATEST)
-        advanceUntilIdle()
-        assertEquals("offline", vm.uiState.value.page.error)
-        vm.selectSort(TagSort.TOP)
-        advanceUntilIdle()
-        assertEquals(top, vm.uiState.value.page)
-        coVerify(exactly = 1) { searchRepository.searchPosts(any(), any(), "top", null) }
-        vm.loadMore()
-        advanceUntilIdle()
-        assertEquals(listOf("at://post/1", "second", "third"), vm.uiState.value.page.items.map { it.uri })
-    }
+    fun `returning offline keeps loaded top rows and the next cursor`() =
+        runTest {
+            coEvery { searchRepository.searchPosts(any(), any(), "top", "cur1") } returns page("second", "cur2")
+            coEvery { searchRepository.searchPosts(any(), any(), "top", "cur2") } returns page("third")
+            val vm = tagFeed()
+            advanceUntilIdle()
+            vm.loadMore()
+            advanceUntilIdle()
+            val top = vm.uiState.value.page
+            assertEquals(2, top.items.size)
+            coEvery { searchRepository.searchPosts(any(), any(), any(), null) } returns Result.failure(Exception("offline"))
+            vm.selectSort(TagSort.LATEST)
+            advanceUntilIdle()
+            assertEquals("offline", vm.uiState.value.page.error)
+            vm.selectSort(TagSort.TOP)
+            advanceUntilIdle()
+            assertEquals(top, vm.uiState.value.page)
+            coVerify(exactly = 1) { searchRepository.searchPosts(any(), any(), "top", null) }
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals(
+                listOf("at://post/1", "second", "third"),
+                vm.uiState.value.page.items
+                    .map { it.uri },
+            )
+        }
 
     @Test
-    fun `slow latest stays isolated and completes once even across switches`() = runTest {
-        val latest = CompletableDeferred<Result<PostSearchPage>>()
-        coEvery { searchRepository.searchPosts(any(), any(), "recent", null) } coAnswers { latest.await() }
-        val vm = tagFeed("topic")
-        advanceUntilIdle()
-        vm.selectSort(TagSort.LATEST)
-        advanceUntilIdle()
-        vm.selectSort(TagSort.TOP)
-        vm.selectSort(TagSort.LATEST)
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.page.isLoading)
-        vm.selectSort(TagSort.TOP)
-        latest.complete(page("new"))
-        advanceUntilIdle()
-        assertEquals("at://post/1", vm.uiState.value.page.items.single().uri)
-        vm.selectSort(TagSort.LATEST)
-        assertEquals("new", vm.uiState.value.page.items.single().uri)
-        coVerify(exactly = 1) { searchRepository.searchPosts(any(), any(), "recent", null) }
-    }
+    fun `slow latest stays isolated and completes once even across switches`() =
+        runTest {
+            val latest = CompletableDeferred<Result<PostSearchPage>>()
+            coEvery { searchRepository.searchPosts(any(), any(), "recent", null) } coAnswers { latest.await() }
+            val vm = tagFeed("topic")
+            advanceUntilIdle()
+            vm.selectSort(TagSort.LATEST)
+            advanceUntilIdle()
+            vm.selectSort(TagSort.TOP)
+            vm.selectSort(TagSort.LATEST)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.page.isLoading)
+            vm.selectSort(TagSort.TOP)
+            latest.complete(page("new"))
+            advanceUntilIdle()
+            assertEquals(
+                "at://post/1",
+                vm.uiState.value.page.items
+                    .single()
+                    .uri,
+            )
+            vm.selectSort(TagSort.LATEST)
+            assertEquals(
+                "new",
+                vm.uiState.value.page.items
+                    .single()
+                    .uri,
+            )
+            coVerify(exactly = 1) { searchRepository.searchPosts(any(), any(), "recent", null) }
+        }
 
     @Test
-    fun `an empty tab stays fetched until refresh and refreshing leaves the other tab alone`() = runTest {
-        val empty = PostSearchPage(emptyList(), null, false, emptyList())
-        coEvery { searchRepository.searchPosts(any(), any(), "recent", null) } returns Result.success(empty) andThen page("new")
-        val vm = tagFeed()
-        advanceUntilIdle()
-        val top = vm.uiState.value.page
-        vm.selectSort(TagSort.LATEST)
-        advanceUntilIdle()
-        vm.selectSort(TagSort.TOP)
-        vm.selectSort(TagSort.LATEST)
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.page.isFetched)
-        assertTrue(vm.uiState.value.page.items.isEmpty())
-        coVerify(exactly = 1) { searchRepository.searchPosts(any(), any(), "recent", null) }
-        vm.refresh()
-        advanceUntilIdle()
-        assertEquals("new", vm.uiState.value.page.items.single().uri)
-        vm.selectSort(TagSort.TOP)
-        assertEquals(top, vm.uiState.value.page)
-    }
+    fun `an empty tab stays fetched until refresh and refreshing leaves the other tab alone`() =
+        runTest {
+            val empty = PostSearchPage(emptyList(), null, false, emptyList())
+            coEvery { searchRepository.searchPosts(any(), any(), "recent", null) } returns Result.success(empty) andThen page("new")
+            val vm = tagFeed()
+            advanceUntilIdle()
+            val top = vm.uiState.value.page
+            vm.selectSort(TagSort.LATEST)
+            advanceUntilIdle()
+            vm.selectSort(TagSort.TOP)
+            vm.selectSort(TagSort.LATEST)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.page.isFetched)
+            assertTrue(
+                vm.uiState.value.page.items
+                    .isEmpty(),
+            )
+            coVerify(exactly = 1) { searchRepository.searchPosts(any(), any(), "recent", null) }
+            vm.refresh()
+            advanceUntilIdle()
+            assertEquals(
+                "new",
+                vm.uiState.value.page.items
+                    .single()
+                    .uri,
+            )
+            vm.selectSort(TagSort.TOP)
+            assertEquals(top, vm.uiState.value.page)
+        }
 
     @Test
-    fun `shadow changes and a failed second page survive a round trip`() = runTest {
-        val revision = MutableStateFlow(0L)
-        every { postShadowManager.revision } returns revision
-        coEvery { searchRepository.searchPosts(any(), any(), "top", "cur1") } returns
-            Result.failure<PostSearchPage>(Exception("offline")) andThen page("second")
-        val vm = tagFeed()
-        advanceUntilIdle()
-        vm.loadMore()
-        advanceUntilIdle()
-        vm.selectSort(TagSort.LATEST)
-        advanceUntilIdle()
-        every { postShadowManager.mergeInto(any()) } answers { firstArg<FeedPost>().copy(isBookmarked = true) }
-        revision.value++
-        advanceUntilIdle()
-        vm.selectSort(TagSort.TOP)
-        assertTrue(vm.uiState.value.page.items.single().isBookmarked)
-        assertEquals("cur1", vm.uiState.value.page.failedCursor)
-        vm.loadMore()
-        advanceUntilIdle()
-        assertEquals(2, vm.uiState.value.page.items.size)
-        assertNull(vm.uiState.value.page.error)
-        every { postShadowManager.mergeInto(any()) } returns null
-        revision.value++
-        advanceUntilIdle()
-        vm.selectSort(TagSort.LATEST)
-        assertTrue(vm.uiState.value.page.items.isEmpty())
-        assertTrue(vm.uiState.value.page.isFetched)
-        assertFalse(vm.uiState.value.page.isLoading)
-    }
+    fun `shadow changes and a failed second page survive a round trip`() =
+        runTest {
+            val revision = MutableStateFlow(0L)
+            every { postShadowManager.revision } returns revision
+            coEvery { searchRepository.searchPosts(any(), any(), "top", "cur1") } returns
+                Result.failure<PostSearchPage>(Exception("offline")) andThen page("second")
+            val vm = tagFeed()
+            advanceUntilIdle()
+            vm.loadMore()
+            advanceUntilIdle()
+            vm.selectSort(TagSort.LATEST)
+            advanceUntilIdle()
+            every { postShadowManager.mergeInto(any()) } answers { firstArg<FeedPost>().copy(isBookmarked = true) }
+            revision.value++
+            advanceUntilIdle()
+            vm.selectSort(TagSort.TOP)
+            assertTrue(
+                vm.uiState.value.page.items
+                    .single()
+                    .isBookmarked,
+            )
+            assertEquals("cur1", vm.uiState.value.page.failedCursor)
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals(2, vm.uiState.value.page.items.size)
+            assertNull(vm.uiState.value.page.error)
+            every { postShadowManager.mergeInto(any()) } returns null
+            revision.value++
+            advanceUntilIdle()
+            vm.selectSort(TagSort.LATEST)
+            assertTrue(
+                vm.uiState.value.page.items
+                    .isEmpty(),
+            )
+            assertTrue(vm.uiState.value.page.isFetched)
+            assertFalse(vm.uiState.value.page.isLoading)
+        }
 }

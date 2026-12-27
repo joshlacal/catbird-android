@@ -86,8 +86,16 @@ class TagFeedTabsTest {
         val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         val top = ui.onNode(tab and hasText("Top"))
         val latest = ui.onNode(tab and hasText("Latest"))
-        top.assertIsSelected().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-        latest.assertIsNotSelected().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        top
+            .assertIsSelected()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+        latest
+            .assertIsNotSelected()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
         val results = ui.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
         results.performScrollToIndex(8)
         ui.onNodeWithText("Robin 8", useUnmergedTree = true).assertIsDisplayed()
