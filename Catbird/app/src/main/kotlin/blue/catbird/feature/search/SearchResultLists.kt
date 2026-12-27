@@ -41,6 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -127,6 +130,7 @@ fun PostResultsList(
     onQuotePost: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    notice: String? = null,
 ) {
     SearchPageEffect(listState, page, onLoadMore)
 
@@ -153,7 +157,23 @@ fun PostResultsList(
                     contentPadding = PaddingValues(vertical = 4.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(page.items, key = { it.uri }) { post ->
+                    if (notice != null) {
+                        item(key = "search-results-notice") {
+                            Text(
+                                text = notice,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    // On refresh the same first post may match both searches. Keeping its old
+                    // scroll anchor would put a newly inserted notice above the viewport.
+                    items(page.items, key = { if (notice == null) it.uri else "with-notice:${it.uri}" }) { post ->
                         PostCard(
                             post = post,
                             onPostClick = { onPostClick(post.uri) },

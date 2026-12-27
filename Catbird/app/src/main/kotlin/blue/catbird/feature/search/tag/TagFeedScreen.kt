@@ -27,10 +27,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.feature.search.PostResultsList
 import blue.catbird.ui.adaptive.adaptiveContentWidth
@@ -165,6 +167,7 @@ internal fun TagFeedResults(
                 onReplyToPost = onReplyToPost,
                 onQuotePost = onQuotePost,
                 listState = listState,
+                notice = if (uiState.showingKeywordMatches) stringResource(R.string.topic_keyword_matches) else null,
             )
         }
     }
