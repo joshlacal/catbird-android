@@ -92,12 +92,15 @@ class ThreadInteractionParityTest {
         val reader = BluemojiReader { ref, _ -> BluemojiPixels(pixels, "Art for " + ref.name) }
         val translation = TranslationService(context)
 
-        fun sticker(key: String): AppBskyFeedDefsPostView {
-            val base = post(key, "River", ":$key:")
+        fun sticker(
+            key: String,
+            text: String = ":$key:",
+        ): AppBskyFeedDefsPostView {
+            val base = post(key, "River", text)
             return base.copy(
                 record =
                     buildJsonObject {
-                        put("text", ":$key:")
+                        put("text", text)
                         put("createdAt", "2026-12-08T12:30:00Z")
                         putJsonObject("embed") {
                             put("\$type", "blue.moji.embed.sticker")
@@ -109,11 +112,17 @@ class ThreadInteractionParityTest {
                     },
             )
         }
+        val offline = mutableStateOf(false)
+        val missing = BluemojiReader { _, _ -> null }
         val root = sticker("bird")
         val reply = sticker("sunrise")
         ui.setContent {
-            CompositionLocalProvider(LocalBluemojiReader provides reader) {
-                ThreadFixture(root, reply, translation)
+            CompositionLocalProvider(LocalBluemojiReader provides (if (offline.value) missing else reader)) {
+                if (offline.value) {
+                    ThreadFixture(sticker("bird", "Hello :bird:"), sticker("sunrise", "Hello :sunrise:"), translation)
+                } else {
+                    ThreadFixture(root, reply, translation)
+                }
             }
         }
         for (alias in listOf(":bird:", ":sunrise:")) {
@@ -121,6 +130,13 @@ class ThreadInteractionParityTest {
             ui.onNodeWithText(alias, useUnmergedTree = true).assertDoesNotExist()
         }
         captureExpressiveScreen("thread-stickers", ui.onRoot())
+        ui.runOnIdle { offline.value = true }
+        for (alias in listOf(":bird:", ":sunrise:")) {
+            ui.onNodeWithContentDescription("Art for $alias", useUnmergedTree = true).assertDoesNotExist()
+            ui.onNodeWithText("Hello $alias", useUnmergedTree = true).assertExists()
+            ui.onNodeWithText("Sticker · $alias", useUnmergedTree = true).assertExists()
+        }
+        captureExpressiveScreen("thread-stickers-offline", ui.onRoot())
     }
 
     @Test

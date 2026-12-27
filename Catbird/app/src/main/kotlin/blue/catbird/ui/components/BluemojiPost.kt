@@ -223,7 +223,10 @@ internal fun BluemojiSticker(
     val pixels = rememberPixels(postUri, listOfNotNull(embed.claim), sticker = true)
     val asset = embed.claim?.let { pixels[it] }
     if (asset == null) {
-        if (!caption.contains(embed.name)) Text(embed.name, modifier = modifier, style = MaterialTheme.typography.bodyMedium)
+        // authoredCaption already removed the bare alias. A remaining match may belong
+        // to a different collection, a link, or literal text. Keep the attachment distinct.
+        val fallback = if (caption.contains(embed.name)) "Sticker · ${embed.name}" else embed.name
+        Text(fallback, modifier = modifier, style = MaterialTheme.typography.bodyMedium)
     } else {
         val edge = if (compact) 96.dp else 168.dp
         Image(asset.image, asset.description, modifier.sizeIn(maxWidth = edge, maxHeight = edge))
