@@ -114,8 +114,7 @@ import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.services.posting.PublishStage
-import blue.catbird.theme.CatbirdMotionIntent
-import blue.catbird.theme.CatbirdMotionSpecs
+import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.delight.FeedbackMoment
@@ -278,7 +277,7 @@ fun PostComposerScreen(
     }
 
     val predictiveProgress = remember { Animatable(0f) }
-    val gestureReturnSpec = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE)
+    val gestureReturnSpec = CatbirdMotion.spatialFast<Float>()
 
     PredictiveBackHandler(enabled = requiresConfirmation) { progress ->
         try {

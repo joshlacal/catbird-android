@@ -352,17 +352,11 @@ class CatbirdBrandParityTest {
         assertTrue(CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.EMPHASIS, reduceMotion = false) is SpringSpec)
         assertTrue(CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE, reduceMotion = false) is SpringSpec)
 
-        // Reduce Motion fallbacks (Motion.pkl v0.2.1)
-        val rmInstant = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.INSTANT, reduceMotion = true) as TweenSpec
-        assertEquals(150, rmInstant.durationMillis)
-        val rmEnter = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.ENTER, reduceMotion = true) as TweenSpec
-        assertEquals(200, rmEnter.durationMillis)
-        val rmExit = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.EXIT, reduceMotion = true) as TweenSpec
-        assertEquals(180, rmExit.durationMillis)
-        val rmEmphasis = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.EMPHASIS, reduceMotion = true) as TweenSpec
-        assertEquals(200, rmEmphasis.durationMillis)
-        val rmGesture = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE, reduceMotion = true)
-        assertTrue("GESTURE Reduce Motion fallback must be SnapSpec (none/0s)", rmGesture is SnapSpec)
+        // Reduce Motion fallbacks resolve immediately to SnapSpec (0ms final state)
+        for (intent in CatbirdMotionIntent.entries) {
+            val reduced = CatbirdMotionSpecs.specFor<Float>(intent, reduceMotion = true)
+            assertTrue("$intent Reduce Motion fallback must be SnapSpec", reduced is SnapSpec)
+        }
 
         var resolvedInTheme = false
         composeRule.setContent {

@@ -78,8 +78,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
-import blue.catbird.theme.CatbirdMotionIntent
-import blue.catbird.theme.CatbirdMotionSpecs
+import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.adaptive.TabletopContainer
@@ -152,7 +151,7 @@ fun LightboxOverlay(
     val activity = context as? Activity
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val dismissResetSpec = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE)
+    val dismissResetSpec = CatbirdMotion.spatialFast<Float>()
     val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     val showControls = if (reduceMotion) EnterTransition.None else CatbirdMotionTransitions.fadeInFast()
     val hideControls = if (reduceMotion) ExitTransition.None else CatbirdMotionTransitions.fadeOutFast()
