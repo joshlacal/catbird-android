@@ -44,6 +44,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.feature.notifications.NotificationsContent
@@ -168,7 +169,8 @@ class SectionTabsLayoutTest {
         assertSelected("Mentions")
         checkGap("All", "Mentions")
         ui.onNodeWithText("All").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unread"))
-        ui.onNodeWithText("No notifications yet!").assertIsDisplayed()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        ui.onNodeWithText(context.getString(R.string.notifications_empty_mentions)).assertIsDisplayed()
         captureExpressiveScreen("mentions-$direction", screen)
         ui.onNodeWithText("Mentions").performClick()
         ui.onNodeWithContentDescription("Filter by followed users only").performClick()
