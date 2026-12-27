@@ -21,7 +21,7 @@ import javax.inject.Inject
 
 data class ChatRequestsUiState(
     val requests: List<BlueskyConvo> = emptyList(),
-    val currentUserDid: String = "",
+    val currentUserDid: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null,
@@ -43,7 +43,7 @@ class ChatRequestsViewModel
         private val _uiState =
             MutableStateFlow(
                 ChatRequestsUiState(
-                    currentUserDid = sessionManager.getSession()?.did.orEmpty(),
+                    currentUserDid = sessionManager.getSession()?.did,
                 ),
             )
         val uiState: StateFlow<ChatRequestsUiState> = _uiState.asStateFlow()
@@ -65,7 +65,7 @@ class ChatRequestsViewModel
 
         fun refresh() {
             viewModelScope.launch {
-                val activeDid = sessionManager.getSession()?.did.orEmpty()
+                val activeDid = sessionManager.getSession()?.did
                 _uiState.update { it.copy(currentUserDid = activeDid, isRefreshing = true, error = null) }
                 repository.listConvoRequests(cursor = null).fold(
                     onSuccess = { page ->
@@ -144,9 +144,9 @@ class ChatRequestsViewModel
             convoId: String,
             did: String,
         ) {
-            val viewerDid = sessionManager.getSession()?.did
+            val viewerDid = sessionManager.getSession()?.did ?: _uiState.value.currentUserDid
             if (did.isBlank() || (viewerDid != null && did == viewerDid)) {
-                Timber.w("Refusing to block self or blank DID in chat request $convoId")
+                Timber.w("Refusing to block self or blank DID in chat request %s", convoId)
                 _uiState.update { it.copy(error = "Cannot block your own account") }
                 return
             }
@@ -180,9 +180,9 @@ class ChatRequestsViewModel
             reasonType: String,
             details: String?,
         ) {
-            val viewerDid = sessionManager.getSession()?.did
+            val viewerDid = sessionManager.getSession()?.did ?: _uiState.value.currentUserDid
             if (otherDid.isBlank() || (viewerDid != null && otherDid == viewerDid)) {
-                Timber.w("Refusing to report self or blank DID in chat request $convoId")
+                Timber.w("Refusing to report self or blank DID in chat request %s", convoId)
                 _uiState.update { it.copy(error = "Cannot report your own account") }
                 return
             }

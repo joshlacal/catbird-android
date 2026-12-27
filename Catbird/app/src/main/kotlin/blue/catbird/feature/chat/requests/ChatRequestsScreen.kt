@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.feature.chat.bluesky.ReportMessageDialog
 import blue.catbird.ui.components.AvatarImage
 
@@ -58,7 +57,11 @@ fun ChatRequestsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var reportingConvo by remember { mutableStateOf<BlueskyConvo?>(null) }
+    var reportingTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(uiState.currentUserDid) {
+        reportingTarget = null
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         uiState.snackbarMessage?.let { msg ->
@@ -135,7 +138,7 @@ fun ChatRequestsScreen(
                         uiState.requests,
                         key = { it.id },
                     ) { convo ->
-                        val requester = convo.otherMember(uiState.currentUserDid)
+                        val requester = convo.primaryPartner(uiState.currentUserDid)
                         val displayName = requester?.effectiveDisplayName ?: "Unknown"
                         val handle = requester?.handle ?: ""
                         val preview = convo.lastMessage?.text.orEmpty()
@@ -156,7 +159,12 @@ fun ChatRequestsScreen(
                                     viewModel.reject(convo.id)
                                 }
                             },
-                            onReport = { reportingConvo = convo },
+                            onReport =
+                                if (requester != null) {
+                                    { reportingTarget = convo.id to requester.did }
+                                } else {
+                                    null
+                                },
                         )
                     }
                 }
@@ -164,16 +172,13 @@ fun ChatRequestsScreen(
         }
     }
 
-    reportingConvo?.let { convo ->
-        val requester = convo.otherMember(uiState.currentUserDid)
+    reportingTarget?.let { (convoId, requesterDid) ->
         ReportMessageDialog(
             title = "Report Account",
-            onDismiss = { reportingConvo = null },
+            onDismiss = { reportingTarget = null },
             onSubmit = { reasonType, details ->
-                reportingConvo = null
-                if (requester != null) {
-                    viewModel.report(convo.id, requester.did, reasonType, details)
-                }
+                reportingTarget = null
+                viewModel.report(convoId, requesterDid, reasonType, details)
             },
         )
     }
@@ -190,7 +195,7 @@ private fun RequestItemRow(
     onAccept: () -> Unit,
     onReject: () -> Unit,
     onBlock: () -> Unit,
-    onReport: () -> Unit,
+    onReport: (() -> Unit)?,
 ) {
     var showRejectMenu by remember { mutableStateOf(false) }
 
@@ -282,9 +287,10 @@ private fun RequestItemRow(
                     )
                     DropdownMenuItem(
                         text = { Text("Report") },
+                        enabled = onReport != null,
                         onClick = {
                             showRejectMenu = false
-                            onReport()
+                            onReport?.invoke()
                         },
                     )
                 }

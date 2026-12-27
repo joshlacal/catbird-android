@@ -5,7 +5,6 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.CurrentConvoTracker
 import blue.catbird.data.chat.MessageDraftStore
-import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.FakeBlueskyConversationRepository
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
@@ -40,7 +39,6 @@ import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BskyConversationViewModelTest {
-
     private val testDispatcher = StandardTestDispatcher()
     private val testScope = TestScope(testDispatcher)
 
@@ -62,12 +60,13 @@ class BskyConversationViewModelTest {
         profileRepository = mockk(relaxed = true)
         postLookupRepository = mockk(relaxed = true)
         sessionManager = mockk(relaxed = true)
-        chatEventBus = ChatEventBus(
-            repo = fakeRepository,
-            sessionManager = sessionManager,
-            scope = testScope,
-            dispatcher = testDispatcher,
-        )
+        chatEventBus =
+            ChatEventBus(
+                repo = fakeRepository,
+                sessionManager = sessionManager,
+                scope = testScope,
+                dispatcher = testDispatcher,
+            )
         draftStore = MessageDraftStore()
         currentConvoTracker = CurrentConvoTracker()
         atProtoClient = mockk(relaxed = true)
@@ -96,143 +95,170 @@ class BskyConversationViewModelTest {
     }
 
     @Test
-    fun `init loads messages`() = runTest {
-        val convo = makeConvo("convo-1")
-        val messages = listOf(
-            makeMessage("m2", "Hi there", isFromMe = true),
-            makeMessage("m1", "Hello", isFromMe = false),
+    fun `init loads messages`() =
+        runTest {
+            val convo = makeConvo("convo-1")
+            val messages =
+                listOf(
+                    makeMessage("m2", "Hi there", isFromMe = true),
+                    makeMessage("m1", "Hello", isFromMe = false),
+                )
+            fakeRepository.conversations = listOf(convo)
+            fakeRepository.messages = messages
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals("convo-1", state.conversationId)
+            assertEquals(2, state.messages.size)
+            assertEquals("m1", state.messages[0].id)
+            assertEquals("m2", state.messages[1].id)
+        }
+
+    @Test
+    fun `sendMessage appends pending message and resolves to confirmed message`() =
+        runTest {
+            val convo = makeConvo("convo-1")
+            fakeRepository.conversations = listOf(convo)
+            fakeRepository.messages = emptyList()
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.sendMessage("Test message")
+            advanceUntilIdle()
+
+            // Confirmed message should replace pending
+            val stateAfterConfirm = vm.uiState.value
+            assertEquals(1, stateAfterConfirm.messages.size)
+            val confirmedMsg = stateAfterConfirm.messages.first()
+            assertTrue(!confirmedMsg.isPending)
+            assertEquals("Test message", confirmedMsg.text)
+        }
+
+    @Test
+    fun `sendMessage with reply target passes replyTo and clears target`() =
+        runTest {
+            val parent = makeMessage("m1", "Original", isFromMe = false)
+            val convo = makeConvo("convo-1")
+            fakeRepository.conversations = listOf(convo)
+            fakeRepository.messages = listOf(parent)
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            val loadedParent =
+                vm.uiState.value.messages
+                    .first { it.id == "m1" }
+            vm.setReplyTarget(loadedParent)
+            assertEquals(
+                "m1",
+                vm.uiState.value.replyTarget
+                    ?.id,
+            )
+
+            vm.sendMessage("My reply")
+
+            val stateAfterSend = vm.uiState.value
+            assertEquals(null, stateAfterSend.replyTarget)
+
+            advanceUntilIdle()
+            assertEquals("m1", fakeRepository.lastSendReplyToMessageId)
+        }
+
+    @Test
+    fun `clearReplyTarget removes active reply target`() =
+        runTest {
+            val parent = makeMessage("m1", "Original", isFromMe = false)
+            val convo = makeConvo("convo-1")
+            fakeRepository.conversations = listOf(convo)
+            fakeRepository.messages = listOf(parent)
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.setReplyTarget(
+                vm.uiState.value.messages
+                    .first { it.id == "m1" },
+            )
+            assertNotNull(vm.uiState.value.replyTarget)
+
+            vm.clearReplyTarget()
+            assertEquals(null, vm.uiState.value.replyTarget)
+        }
+
+    @Test
+    fun `sendMessage sends embed-only message when text is blank and staged embed is present`() =
+        runTest {
+            val postUri = "at://did:plc:author/app.bsky.feed.post/xyz123"
+            val preview =
+                EmbeddedPostPreview(
+                    uri = postUri,
+                    cid = "bafyembed1",
+                    authorDid = "did:plc:author",
+                    authorHandle = "author.bsky.social",
+                    authorDisplayName = "Author",
+                    authorAvatarUrl = null,
+                    text = "Check this out",
+                    mediaCount = 1,
+                    indexedAt = Date(),
+                    labels = emptyList(),
+                )
+            io.mockk.coEvery { postLookupRepository.getPost(postUri) } returns Result.success(preview)
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+            fakeRepository.messages = emptyList()
+
+            val savedState = SavedStateHandle(mapOf("convoId" to "convo-1", "pendingEmbedUri" to postUri))
+            val vm =
+                BskyConversationViewModel(
+                    repository = fakeRepository,
+                    moderationRepository = moderationRepository,
+                    profileRepository = profileRepository,
+                    postLookupRepository = postLookupRepository,
+                    chatEventBus = chatEventBus,
+                    draftStore = draftStore,
+                    currentConvoTracker = currentConvoTracker,
+                    atProtoClient = atProtoClient,
+                    savedStateHandle = savedState,
+                )
+            advanceUntilIdle()
+
+            assertEquals(
+                postUri,
+                vm.uiState.value.stagedEmbed
+                    ?.uri,
+            )
+
+            vm.sendMessage("")
+            advanceUntilIdle()
+
+            assertEquals(postUri, fakeRepository.lastSendEmbed?.postUri)
+            assertEquals("bafyembed1", fakeRepository.lastSendEmbed?.postCid)
+            assertEquals(null, vm.uiState.value.stagedEmbed)
+            assertEquals(1, vm.uiState.value.messages.size)
+        }
+
+    private fun makeConvo(id: String) =
+        BlueskyConvo(
+            id = id,
+            rev = "1",
+            members =
+                listOf(
+                    BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
+                    BlueskyProfile("did:plc:other", "other.bsky.social", "Other", null),
+                ),
+            lastMessage = null,
+            unreadCount = 0,
+            muted = false,
+            status = null,
         )
-        fakeRepository.conversations = listOf(convo)
-        fakeRepository.messages = messages
 
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        val state = vm.uiState.value
-        assertEquals("convo-1", state.conversationId)
-        assertEquals(2, state.messages.size)
-        assertEquals("m1", state.messages[0].id)
-        assertEquals("m2", state.messages[1].id)
-    }
-
-    @Test
-    fun `sendMessage appends pending message and resolves to confirmed message`() = runTest {
-        val convo = makeConvo("convo-1")
-        fakeRepository.conversations = listOf(convo)
-        fakeRepository.messages = emptyList()
-
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        vm.sendMessage("Test message")
-        advanceUntilIdle()
-
-        // Confirmed message should replace pending
-        val stateAfterConfirm = vm.uiState.value
-        assertEquals(1, stateAfterConfirm.messages.size)
-        val confirmedMsg = stateAfterConfirm.messages.first()
-        assertTrue(!confirmedMsg.isPending)
-        assertEquals("Test message", confirmedMsg.text)
-    }
-
-    @Test
-    fun `sendMessage with reply target passes replyTo and clears target`() = runTest {
-        val parent = makeMessage("m1", "Original", isFromMe = false)
-        val convo = makeConvo("convo-1")
-        fakeRepository.conversations = listOf(convo)
-        fakeRepository.messages = listOf(parent)
-
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        val loadedParent = vm.uiState.value.messages.first { it.id == "m1" }
-        vm.setReplyTarget(loadedParent)
-        assertEquals("m1", vm.uiState.value.replyTarget?.id)
-
-        vm.sendMessage("My reply")
-
-        val stateAfterSend = vm.uiState.value
-        assertEquals(null, stateAfterSend.replyTarget)
-
-        advanceUntilIdle()
-        assertEquals("m1", fakeRepository.lastSendReplyToMessageId)
-    }
-
-    @Test
-    fun `clearReplyTarget removes active reply target`() = runTest {
-        val parent = makeMessage("m1", "Original", isFromMe = false)
-        val convo = makeConvo("convo-1")
-        fakeRepository.conversations = listOf(convo)
-        fakeRepository.messages = listOf(parent)
-
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        vm.setReplyTarget(vm.uiState.value.messages.first { it.id == "m1" })
-        assertNotNull(vm.uiState.value.replyTarget)
-
-        vm.clearReplyTarget()
-        assertEquals(null, vm.uiState.value.replyTarget)
-    }
-
-    @Test
-    fun `sendMessage sends embed-only message when text is blank and staged embed is present`() = runTest {
-        val postUri = "at://did:plc:author/app.bsky.feed.post/xyz123"
-        val preview = EmbeddedPostPreview(
-            uri = postUri,
-            cid = "bafyembed1",
-            authorDid = "did:plc:author",
-            authorHandle = "author.bsky.social",
-            authorDisplayName = "Author",
-            authorAvatarUrl = null,
-            text = "Check this out",
-            mediaCount = 1,
-            indexedAt = Date(),
-            labels = emptyList(),
-        )
-        io.mockk.coEvery { postLookupRepository.getPost(postUri) } returns Result.success(preview)
-        fakeRepository.conversations = listOf(makeConvo("convo-1"))
-        fakeRepository.messages = emptyList()
-
-        val savedState = SavedStateHandle(mapOf("convoId" to "convo-1", "pendingEmbedUri" to postUri))
-        val vm = BskyConversationViewModel(
-            repository = fakeRepository,
-            moderationRepository = moderationRepository,
-            profileRepository = profileRepository,
-            postLookupRepository = postLookupRepository,
-            chatEventBus = chatEventBus,
-            draftStore = draftStore,
-            currentConvoTracker = currentConvoTracker,
-            atProtoClient = atProtoClient,
-            savedStateHandle = savedState,
-        )
-        advanceUntilIdle()
-
-        assertEquals(postUri, vm.uiState.value.stagedEmbed?.uri)
-
-        vm.sendMessage("")
-        advanceUntilIdle()
-
-        assertEquals(postUri, fakeRepository.lastSendEmbed?.postUri)
-        assertEquals("bafyembed1", fakeRepository.lastSendEmbed?.postCid)
-        assertEquals(null, vm.uiState.value.stagedEmbed)
-        assertEquals(1, vm.uiState.value.messages.size)
-    }
-
-    private fun makeConvo(id: String) = BlueskyConvo(
-        id = id,
-        rev = "1",
-        members = listOf(
-            BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
-            BlueskyProfile("did:plc:other", "other.bsky.social", "Other", null),
-        ),
-        lastMessage = null,
-        unreadCount = 0,
-        muted = false,
-        status = null,
-    )
-
-    private fun makeMessage(id: String, text: String = "", isFromMe: Boolean = false) = BlueskyMessage(
+    private fun makeMessage(
+        id: String,
+        text: String = "",
+        isFromMe: Boolean = false,
+    ) = BlueskyMessage(
         id = id,
         rev = "1",
         senderDid = if (isFromMe) "did:plc:me" else "did:plc:other",
@@ -267,7 +293,6 @@ class BskyConversationViewModelTest {
         assertTrue(message.exceedsByteLimit)
         assertTrue(!message.canSend(hasEmbed = true))
     }
-
     @Test
     fun `loadViewerRelationship sets blockedMe from profile viewer blockedBy`() =
         runTest {
@@ -335,5 +360,65 @@ class BskyConversationViewModelTest {
             assertNull(vm.uiState.value.blockUri)
             assertEquals("Account unblocked", vm.uiState.value.snackbarMessage)
             coVerify(exactly = 1) { profileRepository.unblockUser(blockUri) }
+        }
+
+    @Test
+    fun `viewer-first members resolves partner DID and sets blockedMe when profile viewer has blockedBy true`() =
+        runTest {
+            val otherProfile =
+                ProfileDetailed(
+                    did = "did:plc:other",
+                    handle = "other.bsky.social",
+                    displayName = "Other",
+                    description = null,
+                    avatarUrl = null,
+                    bannerUrl = null,
+                    followersCount = 0,
+                    followsCount = 0,
+                    postsCount = 0,
+                    viewer = ProfileViewerState(blockedBy = true),
+                )
+            coEvery { profileRepository.getProfile("did:plc:other") } returns Result.success(otherProfile)
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+            fakeRepository.messages = emptyList()
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals("did:plc:other", state.otherMemberDid)
+            assertTrue(state.blockedMe)
+            assertFalse(state.blockedByMe)
+            coVerify { profileRepository.getProfile("did:plc:other") }
+        }
+
+    @Test
+    fun `loadViewerRelationship sets blockedByMe and keeps blockedMe false when viewer blocks partner`() =
+        runTest {
+            val blockUri = "at://did:plc:me/app.bsky.graph.block/abc"
+            val otherProfile =
+                ProfileDetailed(
+                    did = "did:plc:other",
+                    handle = "other.bsky.social",
+                    displayName = "Other",
+                    description = null,
+                    avatarUrl = null,
+                    bannerUrl = null,
+                    followersCount = 0,
+                    followsCount = 0,
+                    postsCount = 0,
+                    viewer = ProfileViewerState(blocking = blockUri, blockedBy = false),
+                )
+            coEvery { profileRepository.getProfile("did:plc:other") } returns Result.success(otherProfile)
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+            fakeRepository.messages = emptyList()
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertTrue(state.blockedByMe)
+            assertEquals(blockUri, state.blockUri)
+            assertFalse(state.blockedMe)
         }
 }

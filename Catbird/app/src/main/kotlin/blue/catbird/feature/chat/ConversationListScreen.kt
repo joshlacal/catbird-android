@@ -993,11 +993,11 @@ private fun BlueskyConversationActionSheet(
                 )
             }
 
-            if (onGoToProfile != null) {
+            onGoToProfile?.let { goToProfile ->
                 ActionSheetRow(
                     icon = Icons.Default.Person,
                     label = "Go to profile",
-                    onClick = onGoToProfile,
+                    onClick = goToProfile,
                 )
             }
 

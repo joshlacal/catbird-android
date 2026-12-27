@@ -10,6 +10,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.ReportSubject
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -48,6 +49,8 @@ class ChatRequestsViewModelTest {
         profileRepo = mockk(relaxed = true)
         moderationRepo = mockk(relaxed = true)
         sessionManager = mockk(relaxed = true)
+        every { sessionManager.getSession() } returns
+            SessionData(did = "did:plc:me", email = null, handle = "me.bsky.social")
         bus =
             ChatEventBus(
                 repo = fakeRepo,
@@ -162,23 +165,17 @@ class ChatRequestsViewModelTest {
         }
 
     @Test
-    fun `exposes currentUserDid from sessionManager`() =
+    fun `uiState exposes currentUserDid from SessionManager`() =
         runTest {
-            every { sessionManager.getSession() } returns
-                SessionData(did = "did:plc:viewer", email = null, handle = "viewer.bsky.social")
-
             vm = createViewModel()
             advanceUntilIdle()
 
-            assertEquals("did:plc:viewer", vm.uiState.value.currentUserDid)
+            assertEquals("did:plc:me", vm.uiState.value.currentUserDid)
         }
 
     @Test
-    fun `rejectAndBlock aborts when target DID equals active viewer DID`() =
+    fun `rejectAndBlock aborts without calling blockUser when target DID equals currentUserDid`() =
         runTest {
-            val viewerDid = "did:plc:viewer"
-            every { sessionManager.getSession() } returns
-                SessionData(did = viewerDid, email = null, handle = "viewer.bsky.social")
             fakeRepo.requests =
                 listOf(
                     BlueskyConvo(
@@ -186,13 +183,8 @@ class ChatRequestsViewModelTest {
                         rev = "1",
                         members =
                             listOf(
-                                BlueskyProfile(did = viewerDid, handle = "viewer.bsky.social", displayName = "Viewer", avatarUrl = null),
-                                BlueskyProfile(
-                                    did = "did:plc:requester",
-                                    handle = "req.bsky.social",
-                                    displayName = "Requester",
-                                    avatarUrl = null,
-                                ),
+                                BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
+                                BlueskyProfile("did:plc:requester", "req.bsky.social", "Requester", null),
                             ),
                         lastMessage = null,
                         unreadCount = 1,
@@ -204,25 +196,21 @@ class ChatRequestsViewModelTest {
             vm = createViewModel()
             advanceUntilIdle()
 
-            vm.rejectAndBlock("r1", viewerDid)
+            vm.rejectAndBlock("r1", "did:plc:me")
             advanceUntilIdle()
 
+            coVerify(exactly = 0) { profileRepo.blockUser(any()) }
             assertEquals(1, vm.uiState.value.requests.size)
             assertNotNull(vm.uiState.value.error)
-            coVerify(exactly = 0) { profileRepo.blockUser(any()) }
         }
 
     @Test
-    fun `report aborts when target DID equals active viewer DID`() =
+    fun `report aborts without calling createReport when target DID equals currentUserDid`() =
         runTest {
-            val viewerDid = "did:plc:viewer"
-            every { sessionManager.getSession() } returns
-                SessionData(did = viewerDid, email = null, handle = "viewer.bsky.social")
-
             vm = createViewModel()
             advanceUntilIdle()
 
-            vm.report("r1", viewerDid, "com.atproto.moderation.defs#reasonSpam", "spam")
+            vm.report("r1", "did:plc:me", "com.atproto.moderation.defs#reasonSpam", "details")
             advanceUntilIdle()
 
             assertNotNull(vm.uiState.value.error)
@@ -231,7 +219,72 @@ class ChatRequestsViewModelTest {
                     reasonType = any<String>(),
                     subject = any<ReportSubject>(),
                     reason = any<String>(),
+                    labelerDid = any(),
                 )
             }
+        }
+
+    @Test
+    fun `rejectAndBlock blocks partner DID and removes request`() =
+        runTest {
+            coEvery {
+                profileRepo.blockUser("did:plc:requester")
+            } returns Result.success("at://did:plc:me/app.bsky.graph.block/1")
+            fakeRepo.requests =
+                listOf(
+                    BlueskyConvo(
+                        id = "r1",
+                        rev = "1",
+                        members =
+                            listOf(
+                                BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
+                                BlueskyProfile("did:plc:requester", "req.bsky.social", "Requester", null),
+                            ),
+                        lastMessage = null,
+                        unreadCount = 1,
+                        muted = false,
+                        status = "request",
+                    ),
+                )
+
+            vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.rejectAndBlock("r1", "did:plc:requester")
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { profileRepo.blockUser("did:plc:requester") }
+            assertTrue(
+                vm.uiState.value.requests
+                    .isEmpty(),
+            )
+            assertEquals("Account blocked and request removed", vm.uiState.value.snackbarMessage)
+        }
+
+    @Test
+    fun `report submits Account report for partner DID`() =
+        runTest {
+            coEvery {
+                moderationRepo.createReport(
+                    reasonType = "com.atproto.moderation.defs#reasonSpam",
+                    subject = ReportSubject.Account(did = "did:plc:requester"),
+                    reason = "spam",
+                )
+            } returns Result.success(Unit)
+
+            vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.report("r1", "did:plc:requester", "com.atproto.moderation.defs#reasonSpam", "spam")
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) {
+                moderationRepo.createReport(
+                    reasonType = "com.atproto.moderation.defs#reasonSpam",
+                    subject = ReportSubject.Account(did = "did:plc:requester"),
+                    reason = "spam",
+                )
+            }
+            assertEquals("Report submitted", vm.uiState.value.snackbarMessage)
         }
 }

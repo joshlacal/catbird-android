@@ -20,7 +20,7 @@ sealed interface UnifiedConversation {
         val isGroup: Boolean,
         val isActive: Boolean,
         val needsRejoin: Boolean,
-        val memberCount: Int
+        val memberCount: Int,
     ) : UnifiedConversation {
         override val isMuted: Boolean
             get() = mutedUntil != null && mutedUntil > System.currentTimeMillis()
@@ -34,6 +34,7 @@ sealed interface UnifiedConversation {
         override val unreadCount: Int,
         override val avatarUrl: String?,
         override val isMuted: Boolean,
-        val convo: BlueskyConvo
+        val convo: BlueskyConvo,
+        val otherMemberDid: String? = null,
     ) : UnifiedConversation
 }
