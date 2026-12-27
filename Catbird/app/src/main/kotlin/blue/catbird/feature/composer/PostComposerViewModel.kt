@@ -185,7 +185,8 @@ data class ComposerUiState(
 
     val canPost: Boolean
         get() {
-            if (isPosting || isLoadingTarget || targetFetchFailed || threadState.hasUnresolvedPhotos) return false
+            if (isPosting || isLoadingTarget || targetFetchFailed) return false
+            if (threadState.hasUnresolvedPhotos) return false
             if (isReplying && !hasResolvedReplyTarget) return false
             if (isQuoting && !hasResolvedQuoteTarget) return false
             val activePosts = threadState.posts.filterNot { it.isEmpty }
@@ -1435,16 +1436,23 @@ class PostComposerViewModel
             if (uris.isNotEmpty()) addImages(uris, context.contentResolver, owner)
         }
 
+        private fun photoSelectionTarget(
+            postId: String,
+            uris: List<Uri>,
+        ): ComposerPostDraft? {
+            val ui = _uiState.value
+            if (uris.isEmpty() || ui.isPosting) return null
+            return ui.threadState.posts
+                .firstOrNull { it.id == postId }
+                ?.takeIf { it.video == null && it.gif == null && it.bluemojiSticker == null }
+        }
+
         fun addImages(
             uris: List<Uri>,
             contentResolver: ContentResolver,
             activeId: String = _uiState.value.activePost.id,
         ) {
-            val post =
-                _uiState.value.threadState.posts
-                    .firstOrNull { it.id == activeId } ?: return
-            if (uris.isEmpty() || _uiState.value.isPosting || post.video != null || post.gif != null || post.bluemojiSticker != null) return
-            val currentImages = post.images
+            val currentImages = photoSelectionTarget(activeId, uris)?.images ?: return
 
             val capResult = applyGalleryCap(currentImages.size, uris.size)
             when (capResult) {
