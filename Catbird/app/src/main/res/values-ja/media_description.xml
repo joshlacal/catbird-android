@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_description_view">画像の説明を表示</string>
+    <string name="media_description_read">説明を読む</string>
+    <string name="media_description_title">代替テキスト</string>
+    <string name="media_description_close">閉じる</string>
+    <string name="media_description_copy">コピー</string>
+    <string name="media_description_missing">この画像には説明がありません。</string>
+    <string name="media_description_fallback">画像 %2$d 枚中 %1$d 枚目。説明はありません。</string>
+    <string name="media_description_copied">コピーしました</string>
+</resources>

@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import blue.catbird.ui.adaptive.AdaptiveDimensions
-import blue.catbird.ui.adaptive.DevicePosture
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -23,19 +22,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE])
 class LightboxInsetsAndBoundsTest {
-
     @get:Rule
     val composeTestRule = createComposeRule()
 
     @Test
-    fun lightboxAltTextBounds_neverExceedsMaxDialogWidth() {
-        val testImages = listOf(
-            LightboxImage(
-                fullsizeUri = "https://example.com/photo.jpg",
-                thumbUri = null,
-                alt = "Detailed photo description for accessibility verification",
+    fun dismissingTheReaderKeepsThePhotoOpen() {
+        val testImages =
+            listOf(
+                LightboxImage(
+                    fullsizeUri = "https://example.com/photo.jpg",
+                    thumbUri = null,
+                    alt = "Detailed photo description for accessibility verification",
+                ),
             )
-        )
         val request = LightboxRequest(images = testImages, initialIndex = 0)
         var closeClicked = false
 
@@ -51,8 +50,11 @@ class LightboxInsetsAndBoundsTest {
         // Alt text badge / button is visible
         composeTestRule.onNodeWithText("ALT").assertIsDisplayed().performClick()
 
-        // Detailed alt text description is visible in card
+        // Closing the reader must keep the current image open.
         composeTestRule.onNodeWithText("Detailed photo description for accessibility verification").assertIsDisplayed()
+
+        composeTestRule.onNodeWithText("Close").performClick()
+        assertTrue(!closeClicked)
 
         // Close button works
         composeTestRule.onNodeWithContentDescription("Close").assertIsDisplayed().performClick()
@@ -61,10 +63,11 @@ class LightboxInsetsAndBoundsTest {
 
     @Test
     fun lightboxOverlay_inNormalMode_rendersNavigationControls() {
-        val testImages = listOf(
-            LightboxImage(fullsizeUri = "https://example.com/photo1.jpg", thumbUri = null, alt = "Photo 1"),
-            LightboxImage(fullsizeUri = "https://example.com/photo2.jpg", thumbUri = null, alt = "Photo 2"),
-        )
+        val testImages =
+            listOf(
+                LightboxImage(fullsizeUri = "https://example.com/photo1.jpg", thumbUri = null, alt = "Photo 1"),
+                LightboxImage(fullsizeUri = "https://example.com/photo2.jpg", thumbUri = null, alt = "Photo 2"),
+            )
         val request = LightboxRequest(images = testImages, initialIndex = 0)
 
         composeTestRule.setContent {
