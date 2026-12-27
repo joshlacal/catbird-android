@@ -622,7 +622,7 @@ private fun MutableList<ActiveFilterChip>.addOptionalChip(
 @Composable
 internal fun ActiveSearchFiltersStrip(
     filters: SearchFilters,
-    fixedAuthor: String? = null,
+    fixedAuthor: String?,
     onUpdateFilters: (SearchFilters) -> Unit,
     onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
