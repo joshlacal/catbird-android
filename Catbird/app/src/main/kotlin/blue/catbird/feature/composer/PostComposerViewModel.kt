@@ -63,6 +63,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1439,28 +1440,19 @@ class PostComposerViewModel
             viewModelScope.launch { _events.emit(ComposerEvent.ShowToast("Couldn’t apply the crop. Try cropping the photo again.")) }
         }
 
-        internal fun onImageCropped(
-            target: CropTarget,
-            croppedUri: Uri,
-        ) {
-            viewModelScope.launch {
-                if (!target.matches(_uiState.value.threadState)) {
-                    reportCropFailure()
-                    return@launch
-                }
-                val (file, width, height) =
-                    try {
-                        withContext(ioDispatcher) { context.processAndSaveImage(croppedUri, context.contentResolver) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.w("Failed to process cropped image: %s", e.javaClass.simpleName)
+        internal fun onImageCropped(crop: PendingCrop) {
+            // Enter the cleanup scope even if this ViewModel has just been cancelled.
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    if (!crop.applyTo(context, ioDispatcher, { _uiState.value.threadState }, ::dispatch)) {
                         reportCropFailure()
-                        return@launch
                     }
-                // The user can change posts, replace a photo or restore a different draft during decode.
-                val action = target.cropAction(_uiState.value.threadState, Uri.fromFile(file), width, height)
-                if (action == null) reportCropFailure() else dispatch(action)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w("Failed to process cropped image: %s", e.javaClass.simpleName)
+                    reportCropFailure()
+                }
             }
         }
 

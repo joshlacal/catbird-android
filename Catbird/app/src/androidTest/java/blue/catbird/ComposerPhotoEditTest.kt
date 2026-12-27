@@ -25,6 +25,7 @@ import blue.catbird.feature.composer.ComposerPostCard
 import blue.catbird.feature.composer.CropImageContract
 import blue.catbird.feature.composer.CropResult
 import blue.catbird.feature.composer.CropTarget
+import blue.catbird.feature.composer.PendingCrop
 import blue.catbird.feature.composer.processAndSaveImage
 import blue.catbird.feature.composer.rememberCropImage
 import blue.catbird.feature.composer.state.ComposerImageRef
@@ -33,6 +34,11 @@ import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.theme.CatbirdTheme
 import com.yalantis.ucrop.UCrop
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,9 +66,20 @@ class ComposerPhotoEditTest {
         bitmap.recycle()
         ExifInterface(source.path).apply {
             setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
+            setAttribute(ExifInterface.TAG_MAKE, "Synthetic Camera")
+            setLatLong(45.0, -70.0)
             saveAttributes()
         }
+        assertEquals("Synthetic Camera", ExifInterface(source.path).getAttribute(ExifInterface.TAG_MAKE))
+        assertTrue(ExifInterface(source.path).latLong != null)
         return source
+    }
+
+    private fun assertMetadataRemoved(file: File) {
+        val exif = ExifInterface(file.path)
+        assertNull(exif.getAttribute(ExifInterface.TAG_MAKE))
+        assertNull(exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
+        assertNull(exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE))
     }
 
     @Test
@@ -77,6 +94,7 @@ class ComposerPhotoEditTest {
             val source = photo(orientation)
             val before = source.readBytes()
             val (file, width, height) = context.processAndSaveImage(Uri.fromFile(source), context.contentResolver)
+            assertMetadataRemoved(file)
             val mirrored = orientation == ExifInterface.ORIENTATION_FLIP_HORIZONTAL
             assertEquals(if (mirrored) 320 else 160, width)
             assertEquals(if (mirrored) 160 else 320, height)
@@ -93,15 +111,19 @@ class ComposerPhotoEditTest {
     @Test
     fun pendingCropRetainsPostImageAndSourceAcrossRecreation() {
         val restoration = StateRestorationTester(ui)
-        val target = CropTarget("A", "photo", "file:///camera.jpg")
-        var initial: CropTarget? = target
-        var restored: CropTarget? = null
+        val target = PendingCrop(CropTarget("A", "photo", "file:///camera.jpg"))
+        var initial: PendingCrop? = target
+        var restored: PendingCrop? = null
         restoration.setContent {
-            restored = rememberSaveable(stateSaver = CropTarget.Saver) { mutableStateOf(initial) }.value
+            restored = rememberSaveable(stateSaver = PendingCrop.Saver) { mutableStateOf(initial) }.value
         }
         ui.runOnIdle { initial = null }
         restoration.emulateSavedInstanceStateRestore()
         ui.runOnIdle { assertEquals(target, restored) }
+        val destination = target.destination(context)
+        destination.writeText("partial")
+        assertFalse(checkNotNull(restored).accepts(context, CropResult.Cancelled))
+        assertFalse(destination.exists())
     }
 
     @Test
@@ -123,6 +145,92 @@ class ComposerPhotoEditTest {
     }
 
     @Test
+    fun failedCancelledAndUnexpectedResultsOnlyCleanTheirOwnDestination() {
+        val original = photo()
+        val before = original.readBytes()
+        val uri = Uri.fromFile(original)
+        for (result in listOf(CropResult.Cancelled, CropResult.Failed, CropResult.Success(uri))) {
+            val crop = PendingCrop(CropTarget("A", "image", uri.toString()))
+            val destination = original.copyTo(crop.destination(context))
+            assertFalse(crop.accepts(context, result))
+            assertFalse(destination.exists())
+            assertArrayEquals(before, original.readBytes())
+        }
+    }
+
+    @Test
+    fun replacedTargetDiscardsIntermediateAndUnclaimedOutput() {
+        val source = photo()
+        val before = source.readBytes()
+        val image = ComposerImageRef("image", Uri.fromFile(source).toString(), localRefPath = source.path)
+        val post = ComposerPostDraft(id = "A", images = listOf(image))
+        val crop = PendingCrop(CropTarget(post.id, image.id, image.uri))
+        val input = source.copyTo(crop.destination(context))
+        val existing = savedImages()
+        var checks = 0
+        val applied =
+            runBlocking {
+                crop.applyTo(context, Dispatchers.IO, {
+                    checks++
+                    ComposerThreadState(posts = listOf(if (checks == 1) post else post.copy(images = emptyList())))
+                }) { error("Stale edit applied") }
+            }
+        assertEquals(2, checks)
+        assertFalse(applied)
+        assertFalse(input.exists())
+        assertEquals(existing, savedImages())
+        assertArrayEquals(before, source.readBytes())
+    }
+
+    @Test
+    fun corruptOutputCannotReplaceOrDeleteTheDraftSource() {
+        val source = photo()
+        val before = source.readBytes()
+        val image = ComposerImageRef("image", Uri.fromFile(source).toString(), localRefPath = source.path)
+        val thread = ComposerThreadState(posts = listOf(ComposerPostDraft(id = "A", images = listOf(image))))
+        val crop = PendingCrop(CropTarget("A", image.id, image.uri))
+        val input = crop.destination(context)
+        input.writeText("not a JPEG")
+        val result =
+            runCatching {
+                runBlocking {
+                    crop.applyTo(context, Dispatchers.IO, { thread }) { error("Corrupt edit applied") }
+                }
+            }
+        assertTrue(result.isFailure)
+        assertFalse(input.exists())
+        assertArrayEquals(before, source.readBytes())
+    }
+
+    @Test
+    fun cancellingProcessingRemovesOnlyThePendingEdit() {
+        val source = photo()
+        val before = source.readBytes()
+        val image = ComposerImageRef("image", Uri.fromFile(source).toString())
+        val thread = ComposerThreadState(posts = listOf(ComposerPostDraft(id = "A", images = listOf(image))))
+        val crop = PendingCrop(CropTarget("A", image.id, image.uri))
+        val input = source.copyTo(crop.destination(context))
+        val existing = savedImages()
+        runBlocking {
+            val job =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    crop.applyTo(context, Dispatchers.IO, { thread }) { error("Cancelled edit applied") }
+                }
+            job.cancelAndJoin()
+        }
+        assertFalse(input.exists())
+        assertEquals(existing, savedImages())
+        assertArrayEquals(before, source.readBytes())
+    }
+
+    private fun savedImages() =
+        context.cacheDir
+            .listFiles()
+            .orEmpty()
+            .filter { it.name.startsWith("img_") }
+            .toSet()
+
+    @Test
     fun cropInactiveCardWhileSecondPostIsSelected() {
         val source = photo()
         val before = source.readBytes()
@@ -130,12 +238,43 @@ class ComposerPhotoEditTest {
         val a = ComposerPostDraft(id = "A", text = "First post", images = listOf(image))
         val b = a.copy(id = "B", text = "Second post")
         val thread = ComposerThreadState(posts = listOf(a, b), activePostIndex = 1)
-        val result = AtomicReference<Pair<CropTarget, Uri>>()
+        val pending = cropInactiveCard(a)
+        assertEquals(CropTarget("A", image.id, image.uri), pending.target)
+        val input = pending.destination(context)
+        assertTrue(input.isFile)
+        var updated = thread
+        val applied =
+            runBlocking {
+                pending.applyTo(context, Dispatchers.IO, { thread }) { updated = composerReduce(thread, it) }
+            }
+        assertTrue(applied)
+        assertFalse(input.exists())
+        val edited = updated.posts[0].images.single()
+        val file = File(checkNotNull(Uri.parse(edited.uri).path))
+        assertMetadataRemoved(file)
+        val decoded = BitmapFactory.decodeFile(file.path)
+        val width = decoded.width
+        val height = decoded.height
+        decoded.recycle()
+        assertEquals(b, updated.posts[1])
+        assertEquals(1, updated.activePostIndex)
+        assertEquals(image.altText, edited.altText)
+        assertFalse(edited.uri == image.uri)
+        assertNull(edited.localRefPath)
+        assertEquals(160, width)
+        assertEquals(160, height)
+        assertEquals(width, edited.width)
+        assertEquals(height, edited.height)
+        assertArrayEquals(before, source.readBytes())
+    }
+
+    private fun cropInactiveCard(post: ComposerPostDraft): PendingCrop {
+        val result = AtomicReference<PendingCrop>()
         ui.setContent {
             CatbirdTheme(dynamicColor = false) {
-                val crop = rememberCropImage({ target, uri -> result.set(target to uri) }, { error("Crop failed") })
+                val crop = rememberCropImage({ result.set(it) }, { error("Crop failed") })
                 ComposerPostCard(
-                    post = a,
+                    post = post,
                     isActive = false,
                     isThread = true,
                     onFocus = {},
@@ -160,28 +299,13 @@ class ComposerPhotoEditTest {
         crop.performClick()
         cropSquareInEditor()
         ui.waitUntil(15_000L) { result.get() != null }
-        val (target, uri) = result.get()
-        assertEquals(CropTarget("A", image.id, image.uri), target)
-        val (file, width, height) = context.processAndSaveImage(uri, context.contentResolver)
-        val action = checkNotNull(target.cropAction(thread, Uri.fromFile(file), width, height))
-        val updated = composerReduce(thread, action)
-        val edited = updated.posts[0].images.single()
-        assertEquals(b, updated.posts[1])
-        assertEquals(1, updated.activePostIndex)
-        assertEquals(image.altText, edited.altText)
-        assertFalse(edited.uri == image.uri)
-        assertNull(edited.localRefPath)
-        assertEquals(160, width)
-        assertEquals(160, height)
-        assertEquals(width, edited.width)
-        assertEquals(height, edited.height)
-        assertArrayEquals(before, source.readBytes())
+        return result.get()
     }
 
     private fun cropSquareInEditor() {
         val device = UiDevice.getInstance(instrumentation)
-        val done = checkNotNull(device.wait(Until.findObject(By.res(context.packageName, "menu_crop")), 15_000L))
-        val square = checkNotNull(device.wait(Until.findObject(By.text("1:1")), 5_000L))
+        val done = checkNotNull(device.wait(Until.findObject(By.res(context.packageName, "menu_crop")), 30_000L))
+        val square = checkNotNull(device.wait(Until.findObject(By.text("1:1")), 15_000L))
         square.click()
         device.waitForIdle()
         val args = InstrumentationRegistry.getArguments()

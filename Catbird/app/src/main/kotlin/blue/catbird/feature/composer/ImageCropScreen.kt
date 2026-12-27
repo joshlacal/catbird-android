@@ -17,6 +17,8 @@ import androidx.core.net.toUri
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerThreadState
 import com.yalantis.ucrop.UCrop
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -70,12 +72,61 @@ internal data class CropTarget(
         } else {
             null
         }
+}
+
+// Keep the destination token, never a caller-supplied path, across activity recreation.
+internal data class PendingCrop(
+    val target: CropTarget,
+    private val token: UUID = UUID.randomUUID(),
+) {
+    fun destination(context: Context): File = File(context.cacheDir, "crop_$token.jpg")
+
+    fun accepts(
+        context: Context,
+        result: CropResult,
+    ): Boolean {
+        val file = destination(context)
+        if (result is CropResult.Success && result.uri == Uri.fromFile(file)) return true
+        file.delete()
+        return false
+    }
+
+    suspend fun applyTo(
+        context: Context,
+        ioDispatcher: CoroutineDispatcher,
+        thread: () -> ComposerThreadState,
+        dispatch: (ComposerAction.SetImageCrop) -> Unit,
+    ): Boolean {
+        val input = destination(context)
+        var staged: File? = null
+        try {
+            if (!target.matches(thread())) return false
+            val (file, width, height) =
+                withContext(ioDispatcher) {
+                    // Track the output before the cancellable hop back to the main thread.
+                    context.processAndSaveImage(Uri.fromFile(input), context.contentResolver).also { staged = it.first }
+                }
+            val action = target.cropAction(thread(), Uri.fromFile(file), width, height)
+            if (action != null) {
+                dispatch(action)
+                staged = null
+            }
+            return action != null
+        } finally {
+            input.delete()
+            staged?.delete()
+        }
+    }
 
     companion object {
         val Saver =
-            listSaver<CropTarget?, String>(
-                save = { target -> target?.let { listOf(it.postId, it.imageId, it.sourceUri) }.orEmpty() },
-                restore = { if (it.size == 3) CropTarget(it[0], it[1], it[2]) else null },
+            listSaver<PendingCrop?, String>(
+                save = { crop ->
+                    crop?.run { listOf(target.postId, target.imageId, target.sourceUri, token.toString()) }.orEmpty()
+                },
+                restore = {
+                    if (it.size == 4) PendingCrop(CropTarget(it[0], it[1], it[2]), UUID.fromString(it[3])) else null
+                },
             )
     }
 }
@@ -121,35 +172,32 @@ internal class CropImageContract : ActivityResultContract<CropImageInput, CropRe
 
 @Composable
 internal fun rememberCropImage(
-    onCropped: (CropTarget, Uri) -> Unit,
+    onCropped: (PendingCrop) -> Unit,
     onFailure: () -> Unit,
 ): (CropTarget) -> Unit {
     val context = LocalContext.current
-    var pending by rememberSaveable(stateSaver = CropTarget.Saver) { mutableStateOf(null) }
+    var pending by rememberSaveable(stateSaver = PendingCrop.Saver) { mutableStateOf(null) }
     val launcher =
         rememberLauncherForActivityResult(CropImageContract()) { result ->
-            val target = pending
+            val crop = pending
             pending = null
-            when (result) {
-                CropResult.Cancelled -> Unit
-                CropResult.Failed -> onFailure()
-                is CropResult.Success -> if (target != null) onCropped(target, result.uri) else onFailure()
+            if (crop != null && crop.accepts(context, result)) {
+                onCropped(crop)
+            } else if (result != CropResult.Cancelled) {
+                onFailure()
             }
         }
     return { target ->
         if (pending == null) {
-            pending = target
+            val crop = PendingCrop(target)
+            pending = crop
             try {
-                launcher.launch(CropImageInput(target.sourceUri.toUri(), createCropDestinationUri(context)))
+                launcher.launch(CropImageInput(target.sourceUri.toUri(), Uri.fromFile(crop.destination(context))))
             } catch (_: RuntimeException) {
                 pending = null
+                crop.destination(context).delete()
                 onFailure()
             }
         }
     }
-}
-
-fun createCropDestinationUri(context: Context): Uri {
-    val file = File(context.cacheDir, "crop_${UUID.randomUUID()}.jpg")
-    return Uri.fromFile(file)
 }
