@@ -5,6 +5,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.CurrentConvoTracker
 import blue.catbird.data.chat.MessageDraftStore
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.FakeBlueskyConversationRepository
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
@@ -19,12 +20,14 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -293,6 +296,129 @@ class BskyConversationViewModelTest {
         assertTrue(message.exceedsByteLimit)
         assertTrue(!message.canSend(hasEmbed = true))
     }
+
+    @Test
+    fun `blockAndReject awaits blockUser completion before calling leaveConversation`() =
+        runTest {
+            val blockDeferred = CompletableDeferred<Result<String>>()
+            val events = mutableListOf<String>()
+            val trackingRepo =
+                object : BlueskyConversationRepository by fakeRepository {
+                    override suspend fun leaveConversation(convoId: String): Result<Unit> {
+                        events.add("leave:$convoId")
+                        return fakeRepository.leaveConversation(convoId)
+                    }
+                }
+            coEvery { profileRepository.blockUser("did:plc:other") } coAnswers {
+                events.add("block:start")
+                val result = blockDeferred.await()
+                events.add("block:end")
+                result
+            }
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+
+            val vm =
+                BskyConversationViewModel(
+                    repository = trackingRepo,
+                    moderationRepository = moderationRepository,
+                    profileRepository = profileRepository,
+                    postLookupRepository = postLookupRepository,
+                    chatEventBus = chatEventBus,
+                    draftStore = draftStore,
+                    currentConvoTracker = currentConvoTracker,
+                    atProtoClient = atProtoClient,
+                    savedStateHandle = SavedStateHandle(mapOf("convoId" to "convo-1")),
+                )
+            advanceUntilIdle()
+
+            vm.blockAndReject()
+            runCurrent()
+
+            // Block is in-flight; leaveConversation must NOT have run yet
+            assertEquals(listOf("block:start"), events)
+            assertFalse(vm.uiState.value.didLeave)
+
+            blockDeferred.complete(Result.success("at://did:plc:me/app.bsky.graph.block/1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("block:start", "block:end", "leave:convo-1"), events)
+            assertTrue(vm.uiState.value.blockedByMe)
+            assertEquals("at://did:plc:me/app.bsky.graph.block/1", vm.uiState.value.blockUri)
+            assertTrue(vm.uiState.value.didLeave)
+        }
+
+    @Test
+    fun `blockAndReject does not leave conversation when blockUser fails`() =
+        runTest {
+            var leaveCalled = false
+            val trackingRepo =
+                object : BlueskyConversationRepository by fakeRepository {
+                    override suspend fun leaveConversation(convoId: String): Result<Unit> {
+                        leaveCalled = true
+                        return fakeRepository.leaveConversation(convoId)
+                    }
+                }
+            coEvery { profileRepository.blockUser("did:plc:other") } returns
+                Result.failure(RuntimeException("Block failed"))
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+
+            val vm =
+                BskyConversationViewModel(
+                    repository = trackingRepo,
+                    moderationRepository = moderationRepository,
+                    profileRepository = profileRepository,
+                    postLookupRepository = postLookupRepository,
+                    chatEventBus = chatEventBus,
+                    draftStore = draftStore,
+                    currentConvoTracker = currentConvoTracker,
+                    atProtoClient = atProtoClient,
+                    savedStateHandle = SavedStateHandle(mapOf("convoId" to "convo-1")),
+                )
+            advanceUntilIdle()
+
+            vm.blockAndReject()
+            advanceUntilIdle()
+
+            assertFalse(leaveCalled)
+            assertFalse(vm.uiState.value.blockedByMe)
+            assertFalse(vm.uiState.value.didLeave)
+            assertEquals("Failed to block user", vm.uiState.value.error)
+        }
+
+    @Test
+    fun `blockAndReject preserves blocked state and surfaces error if leaveConversation fails`() =
+        runTest {
+            val trackingRepo =
+                object : BlueskyConversationRepository by fakeRepository {
+                    override suspend fun leaveConversation(convoId: String): Result<Unit> = Result.failure(RuntimeException("Leave failed"))
+                }
+            coEvery { profileRepository.blockUser("did:plc:other") } returns
+                Result.success("at://did:plc:me/app.bsky.graph.block/1")
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+
+            val vm =
+                BskyConversationViewModel(
+                    repository = trackingRepo,
+                    moderationRepository = moderationRepository,
+                    profileRepository = profileRepository,
+                    postLookupRepository = postLookupRepository,
+                    chatEventBus = chatEventBus,
+                    draftStore = draftStore,
+                    currentConvoTracker = currentConvoTracker,
+                    atProtoClient = atProtoClient,
+                    savedStateHandle = SavedStateHandle(mapOf("convoId" to "convo-1")),
+                )
+            advanceUntilIdle()
+
+            vm.blockAndReject()
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.blockedByMe)
+            assertEquals("at://did:plc:me/app.bsky.graph.block/1", vm.uiState.value.blockUri)
+            assertFalse(vm.uiState.value.didLeave)
+            assertEquals("Failed to reject conversation", vm.uiState.value.error)
+            coVerify(exactly = 1) { profileRepository.blockUser("did:plc:other") }
+        }
 
     @Test
     fun `loadViewerRelationship sets blockedMe from profile viewer blockedBy`() =

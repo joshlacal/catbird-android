@@ -111,6 +111,7 @@ import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
+import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.MentionSuggestion
 import blue.catbird.ui.components.MentionSuggestionsState
@@ -151,7 +152,7 @@ fun BskyConversationScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showOverflow by rememberSaveable { mutableStateOf(false) }
-    var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingDestructiveAction by rememberSaveable { mutableStateOf<PendingDestructiveAction?>(null) }
     var showBlockDialog by rememberSaveable { mutableStateOf(false) }
     var showMembersSheet by rememberSaveable { mutableStateOf(false) }
     var showReportConvoDialog by rememberSaveable { mutableStateOf(false) }
@@ -405,7 +406,7 @@ fun BskyConversationScreen(
                                 },
                                 onClick = {
                                     showOverflow = false
-                                    showLeaveDialog = true
+                                    pendingDestructiveAction = PendingDestructiveAction.LeaveConversation
                                 },
                             )
                         }
@@ -462,18 +463,15 @@ fun BskyConversationScreen(
                 if (uiState.isRequest) {
                     RequestFooter(
                         onAccept = { viewModel.accept() },
-                        onReject = { viewModel.reject() },
-                        onBlock = {
-                            viewModel.toggleBlockOtherMember()
-                            viewModel.reject()
-                        },
+                        onReject = { pendingDestructiveAction = PendingDestructiveAction.RejectRequest },
+                        onBlock = { pendingDestructiveAction = PendingDestructiveAction.BlockAndRejectRequest },
                         onReport = { showReportConvoDialog = true },
                     )
                 } else if (uiState.blockedByMe || uiState.blockedMe) {
                     BlockedFooter(
                         blockedByMe = uiState.blockedByMe,
                         onUnblock = { viewModel.toggleBlockOtherMember() },
-                        onLeave = { viewModel.leaveConversation() },
+                        onLeave = { pendingDestructiveAction = PendingDestructiveAction.LeaveConversation },
                     )
                 } else {
                     BskyComposerSection(
@@ -612,7 +610,7 @@ fun BskyConversationScreen(
             onDismiss = { selectedMessageForActionsId = null },
             onReact = { emoji -> viewModel.toggleReaction(msg.id, emoji) },
             onReply = { viewModel.setReplyTarget(msg) },
-            onDeleteForSelf = { viewModel.deleteMessage(msg.id) },
+            onDeleteForSelf = { pendingDestructiveAction = PendingDestructiveAction.DeleteMessage(msg.id) },
             onReport = { selectedMessageForReportId = msg.id },
         )
     }
@@ -693,28 +691,18 @@ fun BskyConversationScreen(
         )
     }
 
-    if (showLeaveDialog) {
-        AlertDialog(
-            onDismissRequest = { showLeaveDialog = false },
-            title = {
-                Text(if (uiState.isGroup) "Leave Group?" else "Leave Conversation?")
-            },
-            text = {
-                Text("Your messages will be deleted for you, but not for the other participant.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLeaveDialog = false
-                        viewModel.leaveConversation()
-                    },
-                ) {
-                    Text("Leave", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLeaveDialog = false }) {
-                    Text("Cancel")
+    pendingDestructiveAction?.let { action ->
+        DestructiveActionConfirmationDialog(
+            action = action,
+            isGroup = uiState.isGroup,
+            onDismiss = { pendingDestructiveAction = null },
+            onConfirm = { confirmed ->
+                pendingDestructiveAction = null
+                when (confirmed) {
+                    PendingDestructiveAction.LeaveConversation -> viewModel.leaveConversation()
+                    PendingDestructiveAction.RejectRequest -> viewModel.reject()
+                    PendingDestructiveAction.BlockAndRejectRequest -> viewModel.blockAndReject()
+                    is PendingDestructiveAction.DeleteMessage -> viewModel.deleteMessage(confirmed.messageId)
                 }
             },
         )
@@ -768,6 +756,58 @@ fun BskyConversationScreen(
             }
         }
     }
+}
+
+@Composable
+internal fun DestructiveActionConfirmationDialog(
+    action: PendingDestructiveAction,
+    isGroup: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (PendingDestructiveAction) -> Unit,
+) {
+    val title =
+        when (action) {
+            PendingDestructiveAction.LeaveConversation ->
+                if (isGroup) "Leave Group?" else "Leave Conversation?"
+            PendingDestructiveAction.RejectRequest -> "Delete request?"
+            PendingDestructiveAction.BlockAndRejectRequest -> "Block account?"
+            is PendingDestructiveAction.DeleteMessage -> "Delete message?"
+        }
+    val message =
+        when (action) {
+            PendingDestructiveAction.LeaveConversation ->
+                "Your messages will be deleted for you, but not for the other participant."
+            PendingDestructiveAction.RejectRequest ->
+                "This chat request will be deleted for you, and its messages will be removed from your inbox."
+            PendingDestructiveAction.BlockAndRejectRequest ->
+                "This account will be blocked from messaging you, and this chat request will be removed."
+            is PendingDestructiveAction.DeleteMessage ->
+                "This message will be deleted for you, but other participants will still see it."
+        }
+    val confirmLabel =
+        when (action) {
+            PendingDestructiveAction.LeaveConversation -> "Leave"
+            PendingDestructiveAction.RejectRequest -> "Delete"
+            PendingDestructiveAction.BlockAndRejectRequest -> "Block"
+            is PendingDestructiveAction.DeleteMessage -> "Delete"
+        }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.adaptiveDialogWidth(),
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(action) }) {
+                Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @Composable
