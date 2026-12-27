@@ -3,8 +3,10 @@ name: Release Android
 # Tag-triggered signed Android release build, SHA-256 checksums, SLSA build
 # provenance attestation, and GitHub Release publication.
 #
-# Google Play Store upload is intentionally omitted until the Android release
-# signing/distribution owner decision (ctl #56) is finalized.
+# Google Play Store internal-track upload is guarded behind
+# vars.ENABLE_PLAY_INTERNAL_UPLOAD == 'true' inside the protected
+# `android-release` environment and remains disabled by default until the
+# Android release owner configures PLAY_STORE_SERVICE_ACCOUNT_JSON.
 
 # Production signing only ever happens for a pushed v*.*.* tag, inside the
 # protected `android-release` environment (required reviewers + tag-only
@@ -155,11 +157,12 @@ jobs:
           set -euo pipefail
           STAGE_DIR="$RUNNER_TEMP/release-stage"
           rm -rf "$STAGE_DIR"
-          mkdir -p "$STAGE_DIR/aab" "$STAGE_DIR/apk" "$STAGE_DIR/mapping" "$STAGE_DIR/checksums"
+          mkdir -p "$STAGE_DIR/aab" "$STAGE_DIR/apk" "$STAGE_DIR/mapping" "$STAGE_DIR/symbols" "$STAGE_DIR/checksums"
 
           AAB_SRC="android/Catbird/app/build/outputs/bundle/release/app-release.aab"
           APK_SRC="android/Catbird/app/build/outputs/apk/release/app-release.apk"
           MAP_SRC="android/Catbird/app/build/outputs/mapping/release/mapping.txt"
+          SYM_SRC="android/Catbird/app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip"
 
           test -f "$AAB_SRC"
           test -f "$APK_SRC"
@@ -168,16 +171,26 @@ jobs:
           AAB_NAME="catbird-android-${VERSION_NAME}.aab"
           APK_NAME="catbird-android-${VERSION_NAME}.apk"
           MAP_NAME="catbird-android-mapping-${VERSION_NAME}.txt"
+          SYM_NAME="catbird-android-native-debug-symbols-${VERSION_NAME}.zip"
 
           cp "$AAB_SRC" "$STAGE_DIR/aab/$AAB_NAME"
           cp "$APK_SRC" "$STAGE_DIR/apk/$APK_NAME"
           cp "$MAP_SRC" "$STAGE_DIR/mapping/$MAP_NAME"
 
+          CHECKSUM_FILES=("$AAB_NAME" "$APK_NAME" "$MAP_NAME")
+          mkdir -p "$STAGE_DIR/all"
+          cp "$STAGE_DIR/aab/$AAB_NAME" "$STAGE_DIR/apk/$APK_NAME" "$STAGE_DIR/mapping/$MAP_NAME" "$STAGE_DIR/all/"
+          if [[ -f "$SYM_SRC" ]]; then
+            cp "$SYM_SRC" "$STAGE_DIR/symbols/$SYM_NAME"
+            cp "$STAGE_DIR/symbols/$SYM_NAME" "$STAGE_DIR/all/"
+            CHECKSUM_FILES+=("$SYM_NAME")
+          else
+            echo "::notice::native-debug-symbols.zip not emitted yet (enable ndk.debugSymbolLevel in app/build.gradle.kts)."
+          fi
+
           (
-            mkdir -p "$STAGE_DIR/all"
-            cp "$STAGE_DIR/aab/$AAB_NAME" "$STAGE_DIR/apk/$APK_NAME" "$STAGE_DIR/mapping/$MAP_NAME" "$STAGE_DIR/all/"
             cd "$STAGE_DIR/all"
-            sha256sum "$AAB_NAME" "$APK_NAME" "$MAP_NAME" > "$STAGE_DIR/checksums/SHA256SUMS.txt"
+            sha256sum "${CHECKSUM_FILES[@]}" > "$STAGE_DIR/checksums/SHA256SUMS.txt"
           )
           cat "$STAGE_DIR/checksums/SHA256SUMS.txt"
 
@@ -201,6 +214,13 @@ jobs:
           name: catbird-android-mapping-${{ steps.version.outputs.version_name }}
           path: ${{ runner.temp }}/release-stage/mapping/*.txt
           if-no-files-found: error
+
+      - name: Upload native debug symbols artifact (when emitted)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: catbird-android-native-symbols-${{ steps.version.outputs.version_name }}
+          path: ${{ runner.temp }}/release-stage/symbols/*.zip
+          if-no-files-found: ignore
 
       - name: Upload SHA256SUMS artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -291,3 +311,81 @@ jobs:
             --title "Catbird Android ${TAG_NAME}" \
             --generate-notes \
             "${EXTRA_ARGS[@]}"
+
+  # Opt-in Play Store internal-track upload.
+  # Disabled by default; requires repository/environment variable
+  # ENABLE_PLAY_INTERNAL_UPLOAD=true and secret PLAY_STORE_SERVICE_ACCOUNT_JSON
+  # in the protected `android-release` environment.
+  publish-play-internal:
+    name: Upload Signed AAB to Google Play Internal Track
+    needs: build-release
+    if: startsWith(github.ref, 'refs/tags/v') && vars.ENABLE_PLAY_INTERNAL_UPLOAD == 'true'
+    environment: android-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download signed AAB artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-aab-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
+      - name: Download signed APK artifact (for checksum verification)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-apk-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
+      - name: Download R8 mapping artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-mapping-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
+      - name: Download native debug symbols artifact (if present)
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-native-symbols-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
+      - name: Download SHA256SUMS artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-checksums-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
+      - name: Verify SHA-256 checksums and Play credentials
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          VERSION_NAME: ${{ needs.build-release.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          (cd release-assets && sha256sum -c SHA256SUMS.txt)
+          if [[ -z "$PLAY_JSON" ]]; then
+            echo "ERROR: ENABLE_PLAY_INTERNAL_UPLOAD is true, but PLAY_STORE_SERVICE_ACCOUNT_JSON secret is missing." >&2
+            exit 1
+          fi
+          SYM_PATH="release-assets/catbird-android-native-debug-symbols-${VERSION_NAME}.zip"
+          if [[ -f "$SYM_PATH" ]]; then
+            echo "debug_symbols=$SYM_PATH" >> "$GITHUB_OUTPUT"
+          else
+            echo "debug_symbols=" >> "$GITHUB_OUTPUT"
+          fi
+        id: preflight
+
+      - name: Upload AAB, R8 mapping, and native symbols to Google Play internal track
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          packageName: blue.catbird
+          releaseFiles: release-assets/catbird-android-${{ needs.build-release.outputs.version_name }}.aab
+          tracks: internal
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
+          mappingFile: release-assets/catbird-android-mapping-${{ needs.build-release.outputs.version_name }}.txt
+          debugSymbols: ${{ steps.preflight.outputs.debug_symbols }}

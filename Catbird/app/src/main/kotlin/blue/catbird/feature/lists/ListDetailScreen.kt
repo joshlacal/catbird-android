@@ -68,11 +68,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ListPurpose
@@ -106,6 +108,7 @@ fun ListDetailScreen(
     viewModel: ListDetailViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val shareListTitle = stringResource(R.string.lists_share_chooser)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -133,7 +136,7 @@ fun ListDetailScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = (uiState as? ListDetailUiState.Success)?.list?.name ?: "List",
+                        text = (uiState as? ListDetailUiState.Success)?.list?.name ?: stringResource(R.string.lists_singular_title),
                         style = expressiveTopAppBarTitleStyle(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -141,7 +144,7 @@ fun ListDetailScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -152,7 +155,10 @@ fun ListDetailScreen(
                             IconButton(onClick = { viewModel.togglePin() }) {
                                 Icon(
                                     imageVector = if (state.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                    contentDescription = if (state.isPinned) "Unpin" else "Pin to home",
+                                    contentDescription =
+                                        stringResource(
+                                            if (state.isPinned) R.string.lists_unpin else R.string.lists_pin_home,
+                                        ),
                                     tint = if (state.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -167,7 +173,7 @@ fun ListDetailScreen(
                                         shape = CircleShape,
                                         modifier = Modifier.padding(end = 4.dp),
                                     ) {
-                                        Text("Subscribe")
+                                        Text(stringResource(R.string.lists_subscribe))
                                     }
                                     DropdownMenu(
                                         expanded = showSubscribeMenu,
@@ -176,7 +182,7 @@ fun ListDetailScreen(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         DropdownMenuItem(
-                                            text = { Text("Mute accounts") },
+                                            text = { Text(stringResource(R.string.lists_mute_accounts)) },
                                             leadingIcon = { Icon(Icons.AutoMirrored.Filled.VolumeOff, contentDescription = null) },
                                             onClick = {
                                                 showSubscribeMenu = false
@@ -184,7 +190,7 @@ fun ListDetailScreen(
                                             },
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("Block accounts") },
+                                            text = { Text(stringResource(R.string.lists_block_accounts)) },
                                             leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
                                             onClick = {
                                                 showSubscribeMenu = false
@@ -200,7 +206,7 @@ fun ListDetailScreen(
                                         shape = CircleShape,
                                         modifier = Modifier.padding(end = 4.dp),
                                     ) {
-                                        Text("Unmute")
+                                        Text(stringResource(R.string.lists_unmute))
                                     }
                                 }
                                 if (state.blockedUri != null) {
@@ -209,7 +215,7 @@ fun ListDetailScreen(
                                         shape = CircleShape,
                                         modifier = Modifier.padding(end = 4.dp),
                                     ) {
-                                        Text("Unblock")
+                                        Text(stringResource(R.string.lists_unblock))
                                     }
                                 }
                             }
@@ -218,7 +224,7 @@ fun ListDetailScreen(
                         // Overflow menu
                         Box {
                             IconButton(onClick = { showOverflowMenu = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.common_more_options))
                             }
                             DropdownMenu(
                                 expanded = showOverflowMenu,
@@ -227,7 +233,7 @@ fun ListDetailScreen(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Share via...") },
+                                    text = { Text(stringResource(R.string.common_share_via)) },
                                     leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                     onClick = {
                                         showOverflowMenu = false
@@ -238,13 +244,15 @@ fun ListDetailScreen(
                                                 type = "text/plain"
                                                 putExtra(Intent.EXTRA_TEXT, shareUrl)
                                             }
-                                        context.startActivity(Intent.createChooser(intent, "Share List"))
+                                        context.startActivity(
+                                            Intent.createChooser(intent, shareListTitle),
+                                        )
                                     },
                                 )
 
                                 if (state.savedFeedId != null) {
                                     DropdownMenuItem(
-                                        text = { Text("Remove from my feeds") },
+                                        text = { Text(stringResource(R.string.lists_remove_from_feeds)) },
                                         onClick = {
                                             showOverflowMenu = false
                                             viewModel.removeFromSavedFeeds()
@@ -254,7 +262,7 @@ fun ListDetailScreen(
 
                                 if (state.isOwner) {
                                     DropdownMenuItem(
-                                        text = { Text("Edit list") },
+                                        text = { Text(stringResource(R.string.lists_edit_list_action)) },
                                         leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                         onClick = {
                                             showOverflowMenu = false
@@ -262,7 +270,12 @@ fun ListDetailScreen(
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Delete list", color = MaterialTheme.colorScheme.error) },
+                                        text = {
+                                            Text(
+                                                stringResource(R.string.lists_delete_action),
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
                                         leadingIcon = {
                                             Icon(
                                                 Icons.Default.Delete,
@@ -277,7 +290,7 @@ fun ListDetailScreen(
                                     )
                                 } else {
                                     DropdownMenuItem(
-                                        text = { Text("Report list") },
+                                        text = { Text(stringResource(R.string.lists_report_action)) },
                                         leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
                                         onClick = {
                                             showOverflowMenu = false
@@ -298,7 +311,7 @@ fun ListDetailScreen(
                     onClick = onNavigateToComposer,
                     modifier = Modifier.displayCutoutPadding(),
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Create Post")
+                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.lists_create_post))
                 }
             }
         },
@@ -370,8 +383,8 @@ fun ListDetailScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete this list?") },
-            text = { Text("If you delete this list, you won't be able to recover it.") },
+            title = { Text(stringResource(R.string.lists_delete_this_title)) },
+            text = { Text(stringResource(R.string.lists_delete_message_generic)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -379,12 +392,12 @@ fun ListDetailScreen(
                         viewModel.deleteList(onSuccess = onBack)
                     },
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -393,8 +406,8 @@ fun ListDetailScreen(
     if (showMuteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showMuteConfirmDialog = false },
-            title = { Text("Mute accounts on this list?") },
-            text = { Text("Muting is private. You won't see posts or notifications from accounts on this list.") },
+            title = { Text(stringResource(R.string.lists_mute_title)) },
+            text = { Text(stringResource(R.string.lists_mute_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -402,12 +415,12 @@ fun ListDetailScreen(
                         viewModel.toggleMute()
                     },
                 ) {
-                    Text("Mute")
+                    Text(stringResource(R.string.lists_mute))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showMuteConfirmDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -417,7 +430,7 @@ fun ListDetailScreen(
         AlertDialog(
             onDismissRequest = { showBlockConfirmDialog = false },
             modifier = Modifier.adaptiveDialogWidth(),
-            title = { Text("Block accounts on this list?") },
+            title = { Text(stringResource(R.string.lists_block_title)) },
             text = {
                 Column(
                     modifier =
@@ -425,7 +438,7 @@ fun ListDetailScreen(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                 ) {
-                    Text("Blocking is public. Accounts on this list won't be able to view your posts or interact with you.")
+                    Text(stringResource(R.string.lists_block_message))
                 }
             },
             confirmButton = {
@@ -435,12 +448,12 @@ fun ListDetailScreen(
                         viewModel.toggleBlock()
                     },
                 ) {
-                    Text("Block", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showBlockConfirmDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -526,10 +539,12 @@ private fun CurateListContent(
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(list = state.list, onCreatorClick = { onNavigateToProfile(state.list.creator.did) })
 
+        val postsTabLabel = stringResource(R.string.lists_tab_posts)
+        val peopleTabLabel = stringResource(R.string.lists_tab_people_count, state.list.memberCount)
         SectionTabs(
             tabs = ListDetailTab.entries,
             selected = state.selectedTab,
-            label = { tab -> if (tab == ListDetailTab.POSTS) "Posts" else "People (${state.list.memberCount})" },
+            label = { tab -> if (tab == ListDetailTab.POSTS) postsTabLabel else peopleTabLabel },
             onSelect = onSelectTab,
         )
 
@@ -559,18 +574,20 @@ private fun CurateListContent(
                                     modifier = Modifier.padding(32.dp),
                                 ) {
                                     Text(
-                                        text = "No posts yet",
+                                        text = stringResource(R.string.lists_no_posts_title),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text =
-                                            if (state.isOwner) {
-                                                "Add people to your list to see posts in this feed."
-                                            } else {
-                                                "This list has no posts yet."
-                                            },
+                                            stringResource(
+                                                if (state.isOwner) {
+                                                    R.string.lists_no_posts_owner
+                                                } else {
+                                                    R.string.lists_no_posts_viewer
+                                                },
+                                            ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -580,7 +597,7 @@ private fun CurateListContent(
                                             onClick = onOpenAddMember,
                                             shape = CircleShape,
                                         ) {
-                                            Text("Add people")
+                                            Text(stringResource(R.string.lists_add_people))
                                         }
                                     }
                                 }
@@ -624,7 +641,7 @@ private fun CurateListContent(
                                 ) {
                                     Icon(Icons.Default.PersonAdd, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Add people")
+                                    Text(stringResource(R.string.lists_add_people))
                                 }
                             }
                         }
@@ -640,7 +657,7 @@ private fun CurateListContent(
                                             IconButton(onClick = { onRemoveMember(member.itemUri) }) {
                                                 Icon(
                                                     imageVector = Icons.Default.Delete,
-                                                    contentDescription = "Remove from list",
+                                                    contentDescription = stringResource(R.string.lists_remove_from_list),
                                                     tint = MaterialTheme.colorScheme.error,
                                                 )
                                             }
@@ -695,14 +712,14 @@ private fun ModListAboutContent(
                     ) {
                         Icon(Icons.Default.PersonAdd, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Add accounts")
+                        Text(stringResource(R.string.lists_add_accounts))
                     }
                 }
             }
 
             item(key = "members_header") {
                 Text(
-                    text = "Accounts on this list (${state.list.memberCount})",
+                    text = stringResource(R.string.lists_accounts_header, state.list.memberCount),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
@@ -720,7 +737,7 @@ private fun ModListAboutContent(
                                 IconButton(onClick = { onRemoveMember(member.itemUri) }) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
-                                        contentDescription = "Remove from list",
+                                        contentDescription = stringResource(R.string.lists_remove_from_list),
                                         tint = MaterialTheme.colorScheme.error,
                                     )
                                 }
@@ -819,7 +836,7 @@ private fun ListAddRemoveMemberDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("Add People to List") },
+        title = { Text(stringResource(R.string.lists_add_people_title)) },
         text = {
             Column(
                 modifier =
@@ -831,8 +848,8 @@ private fun ListAddRemoveMemberDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onQueryChange,
-                    label = { Text("Search users") },
-                    placeholder = { Text("Username or handle") },
+                    label = { Text(stringResource(R.string.lists_search_users)) },
+                    placeholder = { Text(stringResource(R.string.lists_search_users_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -893,7 +910,7 @@ private fun ListAddRemoveMemberDialog(
                                 }
                                 if (isAlreadyMember) {
                                     Text(
-                                        text = "Added",
+                                        text = stringResource(R.string.common_added),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(end = 8.dp),
@@ -903,7 +920,7 @@ private fun ListAddRemoveMemberDialog(
                                         onClick = { onAddMember(profile.did) },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     ) {
-                                        Text("Add")
+                                        Text(stringResource(R.string.common_add))
                                     }
                                 }
                             }
@@ -914,7 +931,7 @@ private fun ListAddRemoveMemberDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done")
+                Text(stringResource(R.string.common_done))
             }
         },
     )

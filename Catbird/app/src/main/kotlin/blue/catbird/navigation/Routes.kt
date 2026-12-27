@@ -184,7 +184,10 @@ object Routes {
         }
     }
 
-    fun topic(topic: String): String = "topic/${URLEncoder.encode(topic, "UTF-8")}"
+    // Navigation consumes one layer, leaving an encoded SavedStateHandle argument as on older builds.
+    fun topic(topic: String): String = "topic/${encodePathSegment(encodePathSegment(topic))}"
+
+    fun topicShareUrl(topic: String): String = "https://bsky.app/topic/${encodePathSegment(topic)}"
 
     fun starterPack(
         did: String,

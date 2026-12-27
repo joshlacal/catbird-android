@@ -57,6 +57,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -231,6 +232,36 @@ class AuthRepository(
     internal var teardownNetworkTimeoutMs: Long = TEARDOWN_NETWORK_TIMEOUT_MS
 
     private val stateGeneration = AtomicLong(0L)
+
+    /**
+     * Tracks whether this app actually started a gateway or direct OAuth login flow.
+     * Guards `completeGatewayLogin` / `completeOAuthLogin` against stray
+     * `catbird.blue/oauth/callback` deep links until Petrel exposes `hasPendingOAuthFlow()`.
+     */
+    private val pendingGatewayLogin = AtomicBoolean(false)
+    private val pendingOAuthLogin = AtomicBoolean(false)
+
+    internal fun hasPendingGatewayLogin(): Boolean = pendingGatewayLogin.get()
+
+    internal fun hasPendingOAuthLogin(): Boolean = pendingOAuthLogin.get()
+
+    private fun extractNonBlankQueryParam(
+        rawUrl: String,
+        key: String,
+    ): String? =
+        runCatching {
+            val query = URI(rawUrl.trim()).rawQuery ?: return@runCatching null
+            query
+                .split('&')
+                .asSequence()
+                .mapNotNull { pair ->
+                    val idx = pair.indexOf('=')
+                    if (idx <= 0) return@mapNotNull null
+                    val k = pair.substring(0, idx)
+                    val v = pair.substring(idx + 1).trim()
+                    if (k == key && v.isNotEmpty()) v else null
+                }.firstOrNull()
+        }.getOrNull()
 
     @Volatile
     private var inFlightOwner: Long = 0L
@@ -430,8 +461,16 @@ class AuthRepository(
      * saved account that nobody asked to sign out; see [clearClientAuthorization] for that case.
      */
     private suspend fun signOutOfGateway(did: String) {
-        boundedTeardownCall("Gateway logout") {
-            atProtoClient.gatewayLogoutViaStrategy(storedDidFor(did))
+        val storedDid = storedDidFor(did)
+        val succeeded =
+            boundedTeardownCall("Gateway logout") {
+                atProtoClient.gatewayLogoutViaStrategy(storedDid)
+            }
+        if (!succeeded) {
+            Timber.w("Retrying gateway logout for $did after initial failure")
+            boundedTeardownCall("Gateway logout (retry)") {
+                atProtoClient.gatewayLogoutViaStrategy(storedDid)
+            }
         }
     }
 
@@ -956,17 +995,20 @@ class AuthRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 val url = atProtoClient.gatewayStartOAuthFlow(identifier)
+                pendingGatewayLogin.set(true)
                 synchronized(stateLock) {
                     _authState.value = AuthState.OAuthLoginRequired(url)
                 }
                 url
-            }
+            }.onFailure { pendingGatewayLogin.set(false) }
         }
 
     /**
-     * Non-destructive sign-out of [did]: closes the active MLS SQLCipher handle without retiring
-     * the device on the server or deleting local `<did_hash>.db` / Keystore keys (matching iOS
-     * `closeMLSForSignOut()`), unregisters push, and revokes the OAuth/gateway session.
+     * Non-destructive sign-out of [did]: while the session is still live, disables chat push
+     * delivery (`enabled = false`) and deletes the push wake key + cached read token, then
+     * closes the active MLS SQLCipher handle without retiring the device on the server or
+     * deleting local `<did_hash>.db` / Keystore keys (matching iOS `closeMLSForSignOut()`),
+     * unregisters social push, and revokes the OAuth/gateway session.
      */
     private suspend fun signOutSessionNonDestructive(
         did: String,
@@ -975,6 +1017,9 @@ class AuthRepository(
         invalidateCircleAppViewAuth(did)
         runCatching { mlsImageCache?.evictAccount(did) }
             .onFailure { Timber.w("MLS image cache eviction failed: ${it.message}") }
+        boundedTeardownCall("MLS push deactivation") {
+            mlsSdkManager.deactivatePushForSignOut(did)
+        }
         runCatching { mlsSdkManager.closeForSignOut(did) }
             .onFailure { Timber.w("MLS closeForSignOut failed: ${it.message}") }
         if (pushToken != null) unregisterPushFor(pushToken, did)
@@ -1394,6 +1439,7 @@ class AuthRepository(
             // and a process-memory browser nonce. Nest binds both to the OAuth
             // initiation and returns only a short-lived, single-use exchange code.
             val authUrl = atProtoClient.gatewayStartOAuthFlow(identifier)
+            pendingGatewayLogin.set(true)
             synchronized(stateLock) {
                 if (generation == stateGeneration.get()) {
                     _authState.value = AuthState.OAuthLoginRequired(authUrl)
@@ -1409,7 +1455,9 @@ class AuthRepository(
      */
     suspend fun beginAddAccountGatewayLogin(identifier: String? = null): String =
         withContext(Dispatchers.IO) {
-            atProtoClient.gatewayStartOAuthFlow(identifier)
+            atProtoClient.gatewayStartOAuthFlow(identifier).also {
+                pendingGatewayLogin.set(true)
+            }
         }
 
     /**
@@ -1429,7 +1477,9 @@ class AuthRepository(
                 }
 
             if (preserveActiveSession) {
-                return@withContext atProtoClient.gatewayStartOAuthFlowForSignUp(normalizedPds)
+                return@withContext atProtoClient.gatewayStartOAuthFlowForSignUp(normalizedPds).also {
+                    pendingGatewayLogin.set(true)
+                }
             }
 
             val generation =
@@ -1442,6 +1492,7 @@ class AuthRepository(
                     gen
                 }
             val authUrl = atProtoClient.gatewayStartOAuthFlowForSignUp(normalizedPds)
+            pendingGatewayLogin.set(true)
             synchronized(stateLock) {
                 if (generation == stateGeneration.get()) {
                     _authState.value = AuthState.OAuthLoginRequired(authUrl)
@@ -1500,6 +1551,7 @@ class AuthRepository(
                     }
                 try {
                     val url = atProtoClient.startOAuthFlow(identifier, pdsUrl)
+                    pendingOAuthLogin.set(true)
                     synchronized(stateLock) {
                         if (generation == stateGeneration.get()) {
                             _authState.value = AuthState.OAuthLoginRequired(url)
@@ -1507,6 +1559,7 @@ class AuthRepository(
                     }
                     return@withContext url
                 } catch (e: Exception) {
+                    pendingOAuthLogin.set(false)
                     Timber.w("OAuth flow start failed, falling back to gateway: ${e.message}")
                 }
             }
@@ -1515,21 +1568,31 @@ class AuthRepository(
 
     /**
      * Complete an OAuth callback. Handles both gateway and full OAuth callbacks.
+     * Silently drops stray callbacks when no matching login flow is pending so an active
+     * session is never disrupted.
      */
     suspend fun completeOAuthLogin(callbackUrl: String) =
         withContext(Dispatchers.IO) {
-            val generation =
-                synchronized(stateLock) {
-                    val gen = stateGeneration.incrementAndGet()
-                    inFlightOwner = gen
-                    inFlightDid = null
-                    _authState.value = AuthState.Loading
-                    gen
-                }
             val authService = atProtoClient.authService
 
             // If this looks like a direct OAuth callback (has 'code' param), use OAuth flow
             if (authService != null && callbackUrl.contains("code=")) {
+                if (extractNonBlankQueryParam(callbackUrl, "code") == null) {
+                    Timber.w("Dropping OAuth callback with blank code parameter")
+                    return@withContext
+                }
+                if (!pendingOAuthLogin.compareAndSet(true, false)) {
+                    Timber.w("Dropping stray OAuth callback with no pending direct OAuth sign-in")
+                    return@withContext
+                }
+                val generation =
+                    synchronized(stateLock) {
+                        val gen = stateGeneration.incrementAndGet()
+                        inFlightOwner = gen
+                        inFlightDid = null
+                        _authState.value = AuthState.Loading
+                        gen
+                    }
                 try {
                     val (did, handle, _) = atProtoClient.handleOAuthCallback(callbackUrl)
                     val revision =
@@ -1575,6 +1638,16 @@ class AuthRepository(
 
     suspend fun completeGatewayLogin(callbackUrl: String) =
         withContext(Dispatchers.IO) {
+            // Silently drop stray `catbird.blue/oauth/callback` links before touching `_authState`
+            // so a forged or stale link can never throw a signed-in user out to Loading/Failed.
+            if (extractNonBlankQueryParam(callbackUrl, "code") == null) {
+                Timber.w("Dropping stray gateway OAuth callback without a valid code parameter")
+                return@withContext
+            }
+            if (!pendingGatewayLogin.compareAndSet(true, false)) {
+                Timber.w("Dropping stray gateway OAuth callback with no pending gateway sign-in")
+                return@withContext
+            }
             val generation =
                 synchronized(stateLock) {
                     val gen = stateGeneration.incrementAndGet()
