@@ -439,6 +439,10 @@ fun CatbirdScaffold(
                         onRemoveAction = outboxStatusViewModel::removeAction,
                         onRetryAll = outboxStatusViewModel::retryAllFailed,
                         onDismiss = { showOutboxSheet = false },
+                        onEditAction = { id ->
+                            showOutboxSheet = false
+                            navController.navigate(Routes.composer(outboxId = id))
+                        },
                     )
                 }
             }

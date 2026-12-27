@@ -179,7 +179,7 @@ class NavigationTest {
     val expected =
       "post_composer?replyToUri={replyToUri}&quoteUri={quoteUri}&mention={mention}" +
         "&initialText={initialText}&openGallery={openGallery}" +
-        "&sharedImageUris={sharedImageUris}&sharedVideoUri={sharedVideoUri}"
+        "&sharedImageUris={sharedImageUris}&sharedVideoUri={sharedVideoUri}&outboxId={outboxId}"
     assertEquals(expected, Routes.POST_COMPOSER)
   }
 
