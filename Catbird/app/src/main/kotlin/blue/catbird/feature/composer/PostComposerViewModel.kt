@@ -195,6 +195,7 @@ data class ComposerUiState(
             for (post in activePosts) {
                 if (FacetDetector.shortenedGraphemeLength(post.text) > 300) return false
                 if (post.video is ComposerVideoState.Error) return false
+                if (post.needsLinkRecovery(resolvedLinks[post.linkUrl])) return false
                 if (requireAltText) {
                     if (post.images.any { it.importSource == null && it.altText.isBlank() }) return false
                     if (post.gif != null && post.gif.alt.isBlank()) return false
@@ -915,6 +916,7 @@ class PostComposerViewModel
         }
 
         fun selectGif(gif: ComposerGif) {
+            if (_uiState.value.activePost.cardOnlyLink) return
             val activeId = _uiState.value.activePost.id
             dispatch(ComposerAction.SetGif(activeId, gif))
             _uiState.update { it.copy(activePanel = ComposerPanel.NONE) }
@@ -1278,6 +1280,27 @@ class PostComposerViewModel
             }
         }
 
+        internal fun changeLinkText(original: ComposerPostDraft) {
+            val ui = _uiState.value
+            if (ui.isPosting || ui.publishQueued || original !in ui.threadState.posts) return
+            val edit = original.linkTextEdit(ui.resolvedLinks[original.linkUrl]) ?: return
+            // Do not run link suggestion or focus another thread entry during a programmatic edit.
+            dispatch(ComposerAction.UpdateText(original.id, edit.text, edit.cursor))
+            selections[original.id] = edit.cursor..edit.cursor
+            if (ui.activePost.id == original.id) {
+                activeMentionToken = null
+                searchJob?.cancel()
+                prevLinks = detectLinksInText(_uiState.value.activePost.linkDetectionText())
+                _uiState.update {
+                    it.copy(
+                        mentionSuggestions = emptyList(),
+                        mentionQueryActive = false,
+                        pendingCursorSelection = CursorSelectionRequest(original.id, edit.cursor, nextCursorNonce++),
+                    )
+                }
+            }
+        }
+
         fun onTextChanged(
             postId: String,
             text: String,
@@ -1317,7 +1340,10 @@ class PostComposerViewModel
             }
 
             // Link suggestions
-            val nextLinks = detectLinksInText(text)
+            val editedPost =
+                _uiState.value.threadState.posts
+                    .firstOrNull { it.id == postId }
+            val nextLinks = detectLinksInText(editedPost?.linkDetectionText() ?: text)
             val suggestedUrl =
                 linkSuggester.suggest(
                     immediate = false,
@@ -1349,8 +1375,7 @@ class PostComposerViewModel
         }
 
         private fun detectLinksInText(text: String): List<LinkCardSuggester.DetectedLink> {
-            val urlRegex = Regex("""https?://[^\s<>\[\]()'"]*[^\s<>\[\]()'"\.,;:!?]""")
-            return urlRegex
+            return composerLinkPattern
                 .findAll(text)
                 .map { match ->
                     val end = match.range.last + 1
@@ -1856,8 +1881,11 @@ class PostComposerViewModel
         private suspend fun buildDraftPost(post: ComposerPostDraft): DraftPost {
             val resolvedExternal =
                 post.linkUrl?.let { url ->
-                    _uiState.value.resolvedLinks[url]
-                        ?: (safeResolveLink(url).getOrNull() as? ResolvedLink.External)
+                    val preview =
+                        _uiState.value.resolvedLinks[url]
+                            ?: (safeResolveLink(url).getOrNull() as? ResolvedLink.External)
+                    // A redirect from the metadata provider must not replace the author's only URL.
+                    if (post.cardOnlyLink) checkNotNull(preview).copy(uri = url) else preview
                 }
             val postImages =
                 post.images.map { img ->

@@ -1,0 +1,7 @@
+<resources>
+    <string name="link_hide_url">本文のURLを隠す</string>
+    <string name="link_show_url">本文にURLを表示</string>
+    <string name="link_card_recovery">このカードを含められません。投稿するには本文にURLを表示するか、カードを削除してください。</string>
+    <string name="link_remove_preview">リンクを削除</string>
+    <string name="link_preview_loading">リンクのプレビューを読み込んでいます…</string>
+</resources>
