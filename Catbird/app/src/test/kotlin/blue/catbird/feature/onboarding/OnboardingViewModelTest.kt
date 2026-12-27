@@ -1,5 +1,6 @@
 package blue.catbird.feature.onboarding
 
+import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
@@ -18,10 +19,11 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -43,6 +45,7 @@ class OnboardingViewModelTest {
     private lateinit var preferencesRepository: PreferencesRepository
     private lateinit var starterPackRepository: StarterPackRepository
     private lateinit var settingsRepository: SettingsRepository
+    private lateinit var accountManager: AccountManager
 
     @Before
     fun setUp() {
@@ -52,6 +55,8 @@ class OnboardingViewModelTest {
         preferencesRepository = mockk(relaxed = true)
         starterPackRepository = mockk(relaxed = true)
         settingsRepository = mockk(relaxed = true)
+        accountManager = mockk(relaxed = true)
+        every { accountManager.currentDid } returns MutableStateFlow("did:plc:active")
 
         coEvery { preferencesRepository.setInterests(any()) } returns Result.success(Unit)
         coEvery { searchRepository.getSuggestedUsersForExplore(any(), any()) } returns Result.success(emptyList())
@@ -70,6 +75,7 @@ class OnboardingViewModelTest {
             preferencesRepository = preferencesRepository,
             starterPackRepository = starterPackRepository,
             settingsRepository = settingsRepository,
+            accountManager = accountManager,
         )
 
     @Test
@@ -220,7 +226,7 @@ class OnboardingViewModelTest {
 
         assertTrue(vm.uiState.value.isCompleted)
         assertFalse(vm.uiState.value.isSaving)
-        verify { settingsRepository.onboardingCompleted = true }
+        verify { settingsRepository.setOnboardingCompleted("did:plc:active", true) }
     }
 
     @Test

@@ -203,6 +203,7 @@ class ProfileRepositoryImpl
     @Inject
     constructor(
         private val atProtoClient: ATProtoClient,
+        private val followProgressGuideRepository: FollowProgressGuideRepository? = null,
     ) : ProfileRepository {
         private val cachedMembers = kotlinx.coroutines.flow.MutableStateFlow<Map<String, MemberEntity>>(emptyMap())
 
@@ -403,8 +404,11 @@ class ProfileRepositoryImpl
                 if (response.responseCode !in 200..299) {
                     throw IllegalStateException("followUser failed with HTTP ${response.responseCode}")
                 }
-                response.data?.uri?.value
-                    ?: throw IllegalStateException("followUser returned no URI")
+                val uri =
+                    response.data?.uri?.value
+                        ?: throw IllegalStateException("followUser returned no URI")
+                followProgressGuideRepository?.recordFollow(myDid)
+                uri
             }
 
         override suspend fun unfollowUser(followUri: String): Result<Unit> =

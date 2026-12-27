@@ -52,6 +52,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowSizeClass
+import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.home.FeedPickerDrawerContent
@@ -80,6 +81,8 @@ internal interface CatbirdScaffoldShellEntryPoint {
     fun settingsRepository(): SettingsRepository
 
     fun nuxManager(): NuxManager
+
+    fun accountManager(): AccountManager
 }
 
 /**
@@ -261,13 +264,19 @@ fun CatbirdScaffold(
         }
     }
 
-    var nuxCheckedThisSession by rememberSaveable { mutableStateOf(false) }
-    var activeNuxItem by remember { mutableStateOf<NuxItem?>(null) }
-    LaunchedEffect(isAuthenticated, currentRoute) {
+    val activeDid =
+        shellEntryPoint
+            ?.accountManager()
+            ?.currentDid
+            ?.collectAsStateWithLifecycle()
+            ?.value
+    var nuxCheckedThisSession by rememberSaveable(activeDid) { mutableStateOf(false) }
+    var activeNuxItem by remember(activeDid) { mutableStateOf<NuxItem?>(null) }
+    LaunchedEffect(isAuthenticated, currentRoute, activeDid) {
         if (isAuthenticated && currentRoute == Routes.HOME && !nuxCheckedThisSession) {
             val settingsRepo = shellEntryPoint?.settingsRepository()
             val nuxManager = shellEntryPoint?.nuxManager()
-            if (settingsRepo != null && nuxManager != null && settingsRepo.onboardingCompleted) {
+            if (settingsRepo != null && nuxManager != null && settingsRepo.isOnboardingCompleted(activeDid)) {
                 nuxCheckedThisSession = true
                 activeNuxItem = nuxManager.getNextEligibleNux()
             }

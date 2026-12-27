@@ -169,7 +169,7 @@ fun ContentMediaSettingsScreen(
             item {
                 SettingsSwitchRow(
                     title = "Enable trending topics",
-                    description = "Show trending topics and tags in search",
+                    description = "Show trending topics and tags in Search and feeds",
                     checked = uiState.trendingTopicsEnabled,
                     onCheckedChange = viewModel::setTrendingTopicsEnabled,
                 )
@@ -178,7 +178,7 @@ fun ContentMediaSettingsScreen(
             item {
                 SettingsSwitchRow(
                     title = "Show trending videos",
-                    description = "Show popular videos in Search.",
+                    description = "Show popular videos in Search and feeds",
                     checked = uiState.trendingVideosEnabled,
                     onCheckedChange = viewModel::setTrendingVideosEnabled,
                 )

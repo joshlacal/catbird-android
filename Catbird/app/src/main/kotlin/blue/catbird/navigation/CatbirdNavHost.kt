@@ -23,6 +23,8 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.feed.FeedConstants
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.auth.LoginScreen
@@ -80,6 +82,10 @@ import blue.catbird.ui.video.LocalVideoFeedLauncher
 import blue.catbird.ui.video.VideoFeedEntry
 import blue.catbird.ui.video.VideoFeedLauncher
 import blue.catbird.util.InAppBrowser
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 
 /**
  * SavedStateHandle key on the [Routes.HOME] back-stack entry. CatbirdScaffold
@@ -110,6 +116,16 @@ private fun isModalRoute(route: String?): Boolean {
     val base = route?.substringBefore('?') ?: ""
     return base == Routes.POST_COMPOSER.substringBefore('?') ||
         base == Routes.STARTER_PACK_WIZARD.substringBefore('?')
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface CatbirdNavHostAuthEntryPoint {
+    fun settingsRepository(): SettingsRepository
+
+    fun accountManager(): AccountManager
+
+    fun sessionManager(): SessionManager
 }
 
 @Composable
@@ -367,10 +383,22 @@ fun CatbirdNavHost(
                     // Detail screens
                     composable(Routes.LOGIN) {
                         val ctx = LocalContext.current
-                        val settingsRepo = remember(ctx) { SettingsRepository(ctx) }
+                        val authEntryPoint =
+                            remember(ctx) {
+                                runCatching {
+                                    EntryPointAccessors.fromApplication(
+                                        ctx.applicationContext,
+                                        CatbirdNavHostAuthEntryPoint::class.java,
+                                    )
+                                }.getOrNull()
+                            }
+                        val settingsRepo = remember(ctx, authEntryPoint) { authEntryPoint?.settingsRepository() ?: SettingsRepository(ctx) }
                         LoginScreen(
                             onLoginSuccess = {
-                                val target = if (!settingsRepo.onboardingCompleted) Routes.ONBOARDING else Routes.HOME
+                                val activeDid =
+                                    authEntryPoint?.accountManager()?.currentDid?.value
+                                        ?: authEntryPoint?.sessionManager()?.getSession()?.did
+                                val target = if (!settingsRepo.isOnboardingCompleted(activeDid)) Routes.ONBOARDING else Routes.HOME
                                 navController.navigate(target) {
                                     popUpTo(0) { inclusive = true }
                                     launchSingleTop = true
@@ -406,9 +434,23 @@ fun CatbirdNavHost(
                             ),
                     ) {
                         val ctx = LocalContext.current
+                        val authEntryPoint =
+                            remember(ctx) {
+                                runCatching {
+                                    EntryPointAccessors.fromApplication(
+                                        ctx.applicationContext,
+                                        CatbirdNavHostAuthEntryPoint::class.java,
+                                    )
+                                }.getOrNull()
+                            }
+                        val settingsRepo = remember(ctx, authEntryPoint) { authEntryPoint?.settingsRepository() ?: SettingsRepository(ctx) }
                         LoginScreen(
                             onLoginSuccess = {
-                                navController.navigate(Routes.HOME) {
+                                val activeDid =
+                                    authEntryPoint?.accountManager()?.currentDid?.value
+                                        ?: authEntryPoint?.sessionManager()?.getSession()?.did
+                                val target = if (!settingsRepo.isOnboardingCompleted(activeDid)) Routes.ONBOARDING else Routes.HOME
+                                navController.navigate(target) {
                                     popUpTo(0) { inclusive = true }
                                     launchSingleTop = true
                                 }
@@ -859,6 +901,8 @@ fun CatbirdNavHost(
                             onLikedByClick = { uri -> navController.navigate(Routes.feedLikedBy(uri)) },
                             onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
                             onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
+                            onNewPost = { navController.navigate(Routes.composer()) },
+                            onNavigateToRoute = navController::navigate,
                         )
                     }
 
