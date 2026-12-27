@@ -508,8 +508,10 @@ class PostComposerViewModel
         private suspend fun loadEditableOutboxPayload(outboxId: String): PostOutboxPayload? {
             val entity =
                 runCatching { outboxManager.getActionById(outboxId) }
-                    .onFailure { Timber.w(it, "Failed to load outbox action %s", outboxId) }
-                    .getOrNull()
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        Timber.w(it, "Failed to load outbox action %s", outboxId)
+                    }.getOrNull()
             if (entity == null || entity.actionType != OutboxActionType.CREATE_POST) {
                 Timber.w("Outbox action %s not found or not editable", outboxId)
                 return null
@@ -645,6 +647,8 @@ class PostComposerViewModel
                             .data
                             ?.posts
                             ?.firstOrNull()
+                    }.onFailure {
+                        if (it is CancellationException) throw it
                     }.getOrNull() ?: return@launch
 
                 val authorHandle = targetPost.author.handle.toString()
@@ -684,7 +688,10 @@ class PostComposerViewModel
         private suspend fun removeSupersededOutboxAction() {
             val outboxId = editingOutboxId ?: return
             runCatching { outboxManager.removeAction(outboxId) }
-                .onFailure { Timber.w(it, "Failed to remove superseded outbox action %s", outboxId) }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    Timber.w(it, "Failed to remove superseded outbox action %s", outboxId)
+                }
             editingOutboxId = null
             savedStateHandle.remove<String>("outboxId")
         }
