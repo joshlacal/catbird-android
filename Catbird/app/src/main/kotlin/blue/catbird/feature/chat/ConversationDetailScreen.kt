@@ -135,6 +135,7 @@ import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.PeerRepinProposalInfo
 import blue.catbird.mls.unsupportedAttachmentLabel
 import blue.catbird.theme.CatbirdGradients
+import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.SentBubble
@@ -851,6 +852,7 @@ private fun MessageBubble(
             } else {
                 androidx.compose.ui.graphics.Color.Transparent
             },
+        animationSpec = CatbirdMotion.effectsFast(),
         label = "replyHighlight",
     )
     val accent = LocalAccentColor.current

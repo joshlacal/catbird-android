@@ -5,18 +5,15 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
@@ -27,8 +24,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import kotlinx.coroutines.launch
 
@@ -71,18 +69,24 @@ fun ChangeHandleDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                text = if (uiState.success) "Handle Updated"
-                else if (uiState.page == HandlePage.PROVIDED) "Change Handle"
-                else "Use Custom Domain",
+                text =
+                    if (uiState.success) {
+                        "Handle Updated"
+                    } else if (uiState.page == HandlePage.PROVIDED) {
+                        "Change Handle"
+                    } else {
+                        "Use Custom Domain"
+                    },
                 fontWeight = FontWeight.Bold,
             )
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .imePadding(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (uiState.error != null) {
@@ -96,7 +100,15 @@ fun ChangeHandleDialog(
                 if (uiState.success) {
                     Text("Your handle has been updated successfully!")
                 } else {
-                    AnimatedContent(targetState = uiState.page, label = "handle_page") { page ->
+                    val forwardTransform = CatbirdMotionTransitions.stepContentTransform(forward = true)
+                    val backwardTransform = CatbirdMotionTransitions.stepContentTransform(forward = false)
+                    AnimatedContent(
+                        targetState = uiState.page,
+                        transitionSpec = {
+                            if (targetState == HandlePage.OWN_DOMAIN) forwardTransform else backwardTransform
+                        },
+                        label = "handle_page",
+                    ) { page ->
                         when (page) {
                             HandlePage.PROVIDED -> {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -159,13 +171,13 @@ fun ChangeHandleDialog(
 
                                     if (ownDomainTab == 0) {
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(
-                                                    MaterialTheme.colorScheme.surfaceContainerLow,
-                                                    RoundedCornerShape(14.dp),
-                                                )
-                                                .padding(12.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .background(
+                                                        MaterialTheme.colorScheme.surfaceContainerLow,
+                                                        RoundedCornerShape(14.dp),
+                                                    ).padding(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text("Add a TXT record to your DNS:", style = MaterialTheme.typography.labelSmall)
@@ -181,7 +193,9 @@ fun ChangeHandleDialog(
                                                 )
                                                 IconButton(onClick = {
                                                     coroutineScope.launch {
-                                                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("DNS TXT Value", "did=$did")))
+                                                        clipboard.setClipEntry(
+                                                            ClipEntry(ClipData.newPlainText("DNS TXT Value", "did=$did")),
+                                                        )
                                                         Toast.makeText(context, "Copied DID value", Toast.LENGTH_SHORT).show()
                                                     }
                                                 }) {
@@ -191,13 +205,13 @@ fun ChangeHandleDialog(
                                         }
                                     } else {
                                         Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(
-                                                    MaterialTheme.colorScheme.surfaceContainerLow,
-                                                    RoundedCornerShape(14.dp),
-                                                )
-                                                .padding(12.dp),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .background(
+                                                        MaterialTheme.colorScheme.surfaceContainerLow,
+                                                        RoundedCornerShape(14.dp),
+                                                    ).padding(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Text("Upload a text file at:", style = MaterialTheme.typography.labelSmall)

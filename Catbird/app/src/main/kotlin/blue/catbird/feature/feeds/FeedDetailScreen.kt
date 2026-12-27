@@ -50,7 +50,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,7 +70,6 @@ import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +89,6 @@ fun FeedDetailScreen(
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
     val listState = rememberSaveable(feedUri, saver = LazyListState.Saver) { LazyListState() }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showMenu by rememberSaveable { mutableStateOf(false) }
@@ -360,12 +357,10 @@ fun FeedDetailScreen(
             }
 
             LoadLatestPill(
+                listState = listState,
                 visible = showPill,
                 hasNewPosts = hasNew,
                 onClick = {
-                    scope.launch {
-                        listState.animateScrollToItem(0)
-                    }
                     pageViewModel.onLoadLatest()
                 },
                 modifier =
@@ -396,7 +391,9 @@ fun FeedDetailScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     if (gen?.acceptsInteractions == true) {
                         Text(
-                            text = "Note: This feed accepts user feedback interactions (seen, like, show more/less) to improve recommendations.",
+                            text =
+                                "Note: This feed accepts user feedback interactions " +
+                                    "(seen, like, show more/less) to improve recommendations.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

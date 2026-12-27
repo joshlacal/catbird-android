@@ -1,10 +1,6 @@
 package blue.catbird.feature.profile
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.domain.model.ProfileView
+import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.ui.components.AvatarImage
 
 @Composable
@@ -59,8 +56,8 @@ fun SuggestedFollowsRow(
 ) {
     AnimatedVisibility(
         visible = visible && profiles.isNotEmpty(),
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
+        enter = CatbirdMotionTransitions.expandVerticallyEnter(),
+        exit = CatbirdMotionTransitions.shrinkVerticallyExit(),
     ) {
         Column(
             modifier =

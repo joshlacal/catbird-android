@@ -101,6 +101,7 @@ import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.senderColorForDid
 import blue.catbird.theme.CatbirdGradients
+import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
@@ -828,6 +829,7 @@ private fun MessageBubble(
         }
     val bubbleBg by animateColorAsState(
         targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else normalBg,
+        animationSpec = CatbirdMotion.effectsFast(),
         label = "bubbleHighlight",
     )
     val useSentGradient = isOwn && !isFailed && !isHighlighted
