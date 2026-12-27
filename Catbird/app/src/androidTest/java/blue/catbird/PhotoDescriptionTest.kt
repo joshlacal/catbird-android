@@ -29,7 +29,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -43,6 +45,7 @@ import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.theme.CatbirdTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -55,6 +58,8 @@ class PhotoDescriptionTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    private val previewLabel get() = context.getString(R.string.photo_description_preview)
 
     private fun photo(boat: Boolean): ComposerImageRef {
         val id = if (boat) "boat" else "sky"
@@ -99,10 +104,15 @@ class PhotoDescriptionTest {
     private fun capture(name: String) {
         val args = InstrumentationRegistry.getArguments()
         if (args.getString("expressiveScreenshots") != "true") return
+        val language = args.getString("expectedPhotoLanguage")
+        if (language != null) {
+            val configuration = context.resources.configuration
+            assertEquals(language, configuration.locales[0].language)
+        }
         val run = args.getString("screenshotRun").orEmpty()
         val device = UiDevice.getInstance(instrumentation)
         if (name == "typing" && args.getString("expectCompactPreview") == "true") {
-            val previews = ui.onAllNodesWithContentDescription("Photo preview")
+            val previews = ui.onAllNodesWithContentDescription(previewLabel)
             ui.waitUntil(30_000) {
                 val node = previews.fetchSemanticsNodes().singleOrNull()
                 node != null && node.boundsInRoot.height <= with(node.layoutInfo.density) { 64.dp.roundToPx() }
@@ -111,6 +121,7 @@ class PhotoDescriptionTest {
         ui.waitForIdle()
         device.waitForIdle(1800)
         captureExpressiveScreen(name, ui.onNode(isDialog()))
+        device.dumpWindowHierarchy(File(context.cacheDir, "expressive/$run/$name.xml"))
         assertTrue(device.takeScreenshot(File(context.cacheDir, "expressive/$run/$name-screen.png")))
     }
 
@@ -155,9 +166,10 @@ class PhotoDescriptionTest {
                 }
             }
         }
+        val editLabel = context.getString(R.string.photo_description_edit, 2, 2)
         val edit =
-            SemanticsMatcher("Edit photo 2") {
-                it.config.getOrNull(SemanticsActions.OnClick)?.label == "Edit description for photo 2 of 2"
+            SemanticsMatcher(editLabel) {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == editLabel
             }
         ui
             .onNode(edit)
@@ -168,25 +180,47 @@ class PhotoDescriptionTest {
         return { thread.value }
     }
 
+    private fun assertEditorLabels() {
+        val title = context.getString(R.string.photo_description_heading, 2, 2)
+        val position = context.getString(R.string.photo_description_title, 2, 2)
+        if (title != position) ui.onNodeWithContentDescription(position).assertIsDisplayed()
+        val cancel = context.getString(R.string.photo_description_cancel)
+        val save = context.getString(R.string.photo_description_save)
+        for (label in listOf(title, cancel, save)) {
+            val text = ui.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals(label, 1, layout.lineCount)
+            assertFalse(label, layout.isLineEllipsized(0))
+            assertEquals(label.length, layout.getLineEnd(0, visibleEnd = true))
+            // Paragraph metrics are fractional while the measured size is in whole pixels.
+            assertTrue("Clipped start of $label", layout.getLineLeft(0) >= -1f)
+            assertTrue("Clipped end of $label", layout.getLineRight(0) <= layout.size.width + 1f)
+            assertTrue("Clipped height of $label", layout.getLineBottom(0) <= layout.size.height + 1f)
+        }
+    }
+
     @Test
     fun imageDescription() {
         val thread = openEditor()
         val original = ui.runOnIdle { thread() }
-        ui.onNodeWithText("Photo 2 of 2").assertIsDisplayed()
-        ui.waitUntil(30_000) { ui.onAllNodesWithContentDescription("Photo preview").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(30_000) { ui.onAllNodesWithContentDescription(previewLabel).fetchSemanticsNodes().isNotEmpty() }
         val preview =
             ui
-                .onNodeWithContentDescription("Photo preview")
+                .onNodeWithContentDescription(previewLabel)
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
                 .boundsInRoot
         val field = ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).assertTextContains("A sailboat")
         capture("description")
+        assertEditorLabels()
         field.performClick().performTextReplacement("A sailboat on a lake at sunset.")
         capture("typing")
+        assertEditorLabels()
         val compact =
             ui
-                .onNodeWithContentDescription("Photo preview")
+                .onNodeWithContentDescription(previewLabel)
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
                 .boundsInRoot
@@ -194,13 +228,13 @@ class PhotoDescriptionTest {
         field.assertIsDisplayed()
         val cancel =
             ui
-                .onNodeWithText("Cancel")
+                .onNodeWithText(context.getString(R.string.photo_description_cancel))
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
                 .assertWidthIsAtLeast(48.dp)
         val save =
             ui
-                .onNodeWithText("Save")
+                .onNodeWithText(context.getString(R.string.photo_description_save))
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
                 .assertWidthIsAtLeast(48.dp)
@@ -232,9 +266,9 @@ class PhotoDescriptionTest {
         ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Still editing")
         restore.emulateSavedInstanceStateRestore()
         ui.runOnIdle { state.value = composerReduce(state.value, ComposerAction.MoveImage("post", "boat", 1)) }
-        ui.onNodeWithText("Photo 2 of 2").assertIsDisplayed()
+        assertEditorLabels()
         ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).assertTextContains("Still editing")
-        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText(context.getString(R.string.photo_description_cancel)).performClick()
         ui.runOnIdle {
             assertTrue(dismissed)
             val edited = state.value.activePost
