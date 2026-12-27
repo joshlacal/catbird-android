@@ -1,6 +1,5 @@
 package blue.catbird.feature.composer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -57,12 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -131,6 +124,7 @@ internal fun BluemojiPickerSheet(
                     did = did,
                     allowSticker = allowSticker,
                     search = catalog::search,
+                    loadPreview = catalog::imageData,
                     onSelect = onSelect,
                     onDismiss = onDismiss,
                     onAdd = if (canUpload) add else null,
@@ -190,6 +184,8 @@ internal fun BluemojiPickerContent(
     onDismiss: () -> Unit,
     onAdd: (() -> Unit)? = null,
     imageModel: (BluemojiItem) -> Any = { it.imageUrl },
+    // Chat has its own attachment review and omits the post insertion preview.
+    loadPreview: (suspend (BluemojiItem, Boolean) -> ByteArray)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var mine by rememberSaveable(did) { mutableStateOf(false) }
@@ -229,14 +225,14 @@ internal fun BluemojiPickerContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (did != null) {
-                ScopeChip("My collection", mine) { mine = !mine }
+                BluemojiScopeChip("My collection", mine) { mine = !mine }
             }
             if (allowSticker) {
-                ScopeChip("Stickers", stickers) { stickers = !stickers }
+                BluemojiScopeChip("Stickers", stickers) { stickers = !stickers }
             }
         }
         key(query.trim(), repo) {
-            BluemojiResults(query.trim(), repo, stickers, search, onSelect, imageModel)
+            BluemojiResults(query.trim(), repo, stickers, allowSticker, search, loadPreview, onSelect, imageModel)
         }
     }
 }
@@ -246,11 +242,12 @@ private fun ColumnScope.BluemojiResults(
     query: String,
     repo: String?,
     stickers: Boolean,
+    allowSticker: Boolean,
     search: suspend (String, String?, String?) -> BluemojiPage,
+    loadPreview: (suspend (BluemojiItem, Boolean) -> ByteArray)?,
     onSelect: (BluemojiItem, Boolean) -> Unit,
     imageModel: (BluemojiItem) -> Any,
 ) {
-    val focusManager = LocalFocusManager.current
     val grid = rememberLazyGridState()
     var entries by remember { mutableStateOf(emptyList<BluemojiItem>()) }
     var cursor by remember { mutableStateOf<String?>(null) }
@@ -299,51 +296,20 @@ private fun ColumnScope.BluemojiResults(
             )
         }
         items(visible, key = { it.uri }) { item ->
-            val action = if (stickers) "Attach sticker" else "Choose Bluemoji"
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                Column(
-                    Modifier
-                        .clickable(role = Role.Button, onClickLabel = action) {
-                            focusManager.clearFocus()
-                            onSelect(item, stickers)
-                        }.padding(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    AsyncImage(
-                        model = imageModel(item),
-                        contentDescription = item.alt,
-                        modifier = Modifier.size(56.dp),
-                    )
-                    Text(item.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    duplicates[item.name]?.let { matches -> BluemojiCreator(item, matches) }
-                }
-            }
+            BluemojiTile(
+                item = item,
+                matches = duplicates[item.name],
+                allowSticker = allowSticker,
+                stickers = stickers,
+                imageModel = imageModel(item),
+                loadPreview = loadPreview,
+                onSelect = onSelect,
+            )
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             BluemojiPagingFooter(loading, failed, visible.isEmpty(), cursor != null, stickers) { request++ }
         }
     }
-}
-
-@Composable
-private fun BluemojiCreator(
-    item: BluemojiItem,
-    matches: List<BluemojiItem>,
-) {
-    val suffix = item.did.takeLast(6)
-    val ambiguous = matches.any { it.did != item.did && it.did.endsWith(suffix) }
-    Text(
-        if (ambiguous) "#${matches.indexOf(item) + 1} …$suffix" else "…$suffix",
-        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = "Creator ${item.did}" },
-    )
 }
 
 @Composable
@@ -378,7 +344,7 @@ private fun BluemojiPagingFooter(
 }
 
 @Composable
-private fun ScopeChip(
+internal fun BluemojiScopeChip(
     title: String,
     selected: Boolean,
     onClick: () -> Unit,

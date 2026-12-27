@@ -1,5 +1,6 @@
 # Production Baseline Profile for blue.catbird
 # Compiled and packaged into APK assets/dexopt/baseline.prof
+# Signatures verified against compiled release bytecode via javap.
 
 # Application Startup & Main Activity
 HSPLblue/catbird/CatbirdApplication;-><init>()V
@@ -10,26 +11,25 @@ HSPLblue/catbird/MainActivity;-><init>()V
 HSPLblue/catbird/MainActivity;->onCreate(Landroid/os/Bundle;)V
 HSPLblue/catbird/Hilt_MainActivity;-><init>()V
 HSPLblue/catbird/Hilt_MainActivity;->onCreate(Landroid/os/Bundle;)V
-HSPLblue/catbird/navigation/CatbirdNavHostKt;->CatbirdNavHost(Landroidx/navigation/NavHostController;Landroidx/compose/ui/Modifier;)V
+HSPLblue/catbird/navigation/CatbirdNavHostKt;->CatbirdNavHost(Landroidx/navigation/NavHostController;ZLjava/lang/String;Landroidx/compose/ui/Modifier;Lblue/catbird/ui/lightbox/LightboxController;Landroidx/compose/runtime/Composer;II)V
 
 # Catbird Theme, Brand Tokens & Typography
-HSPLblue/catbird/theme/CatbirdThemeKt;->CatbirdTheme(ZZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+HSPLblue/catbird/theme/CatbirdThemeKt;->CatbirdTheme(ZLblue/catbird/theme/DarkThemeMode;Lblue/catbird/theme/AccentColor;ZZLblue/catbird/theme/AccessibilityPreferences;Lblue/catbird/data/settings/UiPreferences;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 HSPLblue/catbird/theme/ColorKt;-><clinit>()V
 HSPLblue/catbird/theme/TypeKt;-><clinit>()V
 HSPLblue/catbird/theme/TypeKt;->getCatbirdTypography()Landroidx/compose/material3/Typography;
 HSPLblue/catbird/brand/BrandConstants;-><clinit>()V
-HSPLblue/catbird/ui/icons/CatbirdIcons;-><clinit>()V
 
 # Feed Screen & Post Card Composables (CUJ 1 & CUJ 2)
-HSPLblue/catbird/feature/home/FeedScreenKt;->FeedScreen(Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILblue/catbird/feature/home/HomeViewModel;Landroidx/compose/runtime/Composer;II)V
-HSPLblue/catbird/ui/feed/FeedPageListKt;->FeedPageList(Lblue/catbird/data/feed/FeedPageState;Lblue/catbird/domain/feed/FeedDescriptor;Landroidx/compose/foundation/lazy/LazyListState;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;III)V
-HSPLblue/catbird/ui/components/PostCardKt;->PostCard(Lblue/catbird/ui/components/PostCardData;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/runtime/Composer;III)V
-HSPLblue/catbird/ui/components/PostCardKt;->PostCard(Lblue/catbird/domain/model/FeedPost;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZZLandroidx/compose/runtime/Composer;IIII)V
-HSPLblue/catbird/ui/components/PostCardData;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;Ljava/lang/String;Lblue/catbird/domain/model/FeedEmbed;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZ)V
-HSPLblue/catbird/ui/components/AvatarImageKt;->AvatarImage(Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/unit/Dp;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
+HSPLblue/catbird/feature/home/FeedScreenKt;->FeedScreen(Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILblue/catbird/feature/home/HomeViewModel;Landroidx/compose/runtime/Composer;III)V
+HSPLblue/catbird/ui/feed/FeedPageListKt;->FeedPageList(Lblue/catbird/data/feed/FeedPageState;Lblue/catbird/domain/feed/FeedDescriptor;Landroidx/compose/foundation/lazy/LazyListState;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Landroidx/compose/foundation/layout/PaddingValues;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;IIII)V
+HSPLblue/catbird/ui/components/PostCardKt;->PostCard(Lblue/catbird/ui/components/PostCardData;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ZLkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZZZLandroidx/compose/runtime/Composer;IIII)V
+HSPLblue/catbird/ui/components/PostCardKt;->PostCard(Lblue/catbird/domain/model/FeedPost;Lblue/catbird/ui/components/PostCardData;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;ZZZLandroidx/compose/runtime/Composer;IIII)V
+HSPLblue/catbird/ui/components/PostCardData;-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;Ljava/lang/String;Lblue/catbird/domain/model/FeedEmbed;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/String;Ljava/util/List;Ljava/lang/String;Lblue/catbird/services/moderation/ModerationUi;Lblue/catbird/services/moderation/ModerationUi;)V
+HSPLblue/catbird/ui/components/AvatarImageKt;->AvatarImage-jIwJxvA(Ljava/lang/String;Ljava/lang/String;Landroidx/compose/ui/Modifier;FLjava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;II)V
 
 # Thread Detail Screen (CUJ 3)
-HSPLblue/catbird/feature/thread/ThreadScreenKt;->ThreadScreen(Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lblue/catbird/feature/thread/ThreadViewModel;Landroidx/compose/runtime/Composer;II)V
+HSPLblue/catbird/feature/thread/ThreadScreenKt;->ThreadScreen(Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/String;ZLblue/catbird/feature/thread/ThreadViewModel;Landroidx/compose/runtime/Composer;III)V
 HSPLblue/catbird/feature/thread/ThreadViewModel;->loadThread()V
 
 # Post Composer (CUJ 4)
@@ -37,8 +37,8 @@ HSPLblue/catbird/feature/composer/PostComposerScreenKt;->PostComposerScreen(Lkot
 HSPLblue/catbird/feature/composer/PostComposerViewModel;->publish()V
 
 # Chat & Conversation Screens (CUJ 5)
-HSPLblue/catbird/feature/chat/ConversationListScreenKt;->ConversationListScreen(Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lblue/catbird/feature/chat/ConversationListViewModel;Landroidx/compose/runtime/Composer;II)V
-HSPLblue/catbird/feature/chat/ConversationDetailScreenKt;->ConversationDetailScreen(Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lblue/catbird/feature/chat/ConversationDetailViewModel;Landroidx/compose/runtime/Composer;II)V
+HSPLblue/catbird/feature/chat/ConversationListScreenKt;->ConversationListScreen(Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lblue/catbird/feature/chat/ConversationListViewModel;Landroidx/compose/runtime/Composer;II)V
+HSPLblue/catbird/feature/chat/ConversationDetailScreenKt;->ConversationDetailScreen(Ljava/lang/String;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lblue/catbird/feature/chat/ConversationDetailViewModel;Landroidx/compose/runtime/Composer;II)V
 HSPLblue/catbird/feature/chat/ConversationDetailViewModel;->sendMessage(Ljava/lang/String;)V
 
 # Database & Local Caching (Room)
@@ -47,10 +47,10 @@ HSPLblue/catbird/data/local/db/AppDatabase_Impl;-><init>()V
 HSPLblue/catbird/data/local/db/AppDatabase_Impl;->cachedPostDao()Lblue/catbird/data/local/dao/CachedPostDao;
 HSPLblue/catbird/data/local/db/AppDatabase_Impl;->feedCursorDao()Lblue/catbird/data/local/dao/FeedCursorDao;
 HSPLblue/catbird/data/local/db/AppDatabase_Impl;->outboxDao()Lblue/catbird/data/local/dao/OutboxDao;
-HSPLblue/catbird/data/local/dao/CachedPostDao_Impl;->getCachedPosts(ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-HSPLblue/catbird/data/local/dao/CachedPostDao_Impl;->observeCachedPosts(I)Lkotlinx/coroutines/flow/Flow;
-HSPLblue/catbird/data/local/dao/FeedCursorDao_Impl;->getCursor(Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-HSPLblue/catbird/data/local/dao/OutboxDao_Impl;->getPendingActions(ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+HSPLblue/catbird/data/local/dao/CachedPostDao_Impl;->getFeedPosts(Ljava/lang/String;Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+HSPLblue/catbird/data/local/dao/CachedPostDao_Impl;->observeFeedPosts(Ljava/lang/String;Ljava/lang/String;I)Lkotlinx/coroutines/flow/Flow;
+HSPLblue/catbird/data/local/dao/FeedCursorDao_Impl;->getCursor(Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+HSPLblue/catbird/data/local/dao/OutboxDao_Impl;->getPendingActions(Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 
 # Hilt Dependency Injection Modules
 HSPLblue/catbird/di/AppModule;-><init>()V

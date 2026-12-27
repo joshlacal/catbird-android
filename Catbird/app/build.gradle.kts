@@ -321,7 +321,10 @@ android {
         }
 
         release {
-            ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
@@ -787,8 +790,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.serialization.cbor)
 
-    // SQLCipher (Encrypted Database for MLS)
-    implementation(libs.sqlcipher.android)
+    // SQLCipher is used only by LegacyAccountDeletionUpgradeTest in androidTest.
+    // Production MLS encryption lives in Rust libcatbird_mls.so (sqlite3mc / sqlcipher).
+    androidTestImplementation(libs.sqlcipher.android)
 
     // Timber (Logging)
     implementation(libs.timber)
