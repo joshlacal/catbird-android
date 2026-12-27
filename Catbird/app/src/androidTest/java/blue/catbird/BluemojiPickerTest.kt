@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -51,6 +53,7 @@ import blue.catbird.feature.composer.ComposerFooter
 import blue.catbird.feature.composer.ConfirmBluemojiPublication
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.theme.CatbirdTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -129,6 +132,7 @@ class BluemojiPickerTest {
         ui.onNodeWithText(":wave:").performClick()
         ui.runOnIdle { assertEquals(listOf(":swan:" to false), chosen) }
         ui.onNodeWithText("Sticker").performScrollTo().assertIsSelected()
+        awaitAttachable()
         ui
             .onNodeWithText("Attach sticker")
             .performScrollTo()
@@ -259,6 +263,83 @@ class BluemojiPickerTest {
             assertEquals(listOf(wave to false), chosen)
         }
     }
+
+    @Test
+    fun attachStickerWaitsForItsArtworkAndRetriesInPlace() {
+        val chosen = mutableListOf<Boolean>()
+        val images = items.associateWith(::image)
+        var stickerLoads = 0
+        val second = CompletableDeferred<ByteArray>()
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                BluemojiPickerContent(
+                    did = null,
+                    allowSticker = true,
+                    search = { _, _, _ -> BluemojiPage(items.take(1)) },
+                    onSelect = { _, sticker -> chosen.add(sticker) },
+                    onDismiss = {},
+                    loadPreview = { item, sticker ->
+                        when {
+                            !sticker -> artwork(item, false)
+                            ++stickerLoads == 1 -> error("Offline")
+                            else -> second.await()
+                        }
+                    },
+                    imageModel = images::getValue,
+                )
+            }
+        }
+        ui.onNodeWithText(":wave:").performClick()
+        ui.onNodeWithText("Sticker").performScrollTo().performClick()
+        ui.onNodeWithText("Preview unavailable").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Attach sticker").performScrollTo().assertIsNotEnabled()
+        captureExpressiveScreen("bluemoji-sticker-failed", ui.onNode(isDialog()))
+        ui.onNodeWithText("Inline").performScrollTo().performClick()
+        ui.onNodeWithText("Insert inline").performScrollTo().assertIsEnabled()
+        ui.onNodeWithText("Sticker").performScrollTo().performClick()
+        // The second request is still pending.
+        ui.onNodeWithText("Attach sticker").performScrollTo().assertIsNotEnabled()
+        ui.runOnIdle { second.complete(artwork(items.first(), true)) }
+        awaitAttachable()
+        ui.onNodeWithText("Attach sticker").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(listOf(true), chosen) }
+    }
+
+    @Test
+    fun retryReloadsTheFailedSticker() {
+        val images = items.associateWith(::image)
+        var stickerLoads = 0
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                BluemojiPickerContent(
+                    did = null,
+                    allowSticker = true,
+                    search = { _, _, _ -> BluemojiPage(items.take(1)) },
+                    onSelect = { _, _ -> },
+                    onDismiss = {},
+                    loadPreview = { item, sticker ->
+                        if (sticker && ++stickerLoads == 1) error("Offline")
+                        artwork(item, sticker)
+                    },
+                    imageModel = images::getValue,
+                )
+            }
+        }
+        ui.onNodeWithText(":wave:").performClick()
+        ui.onNodeWithText("Sticker").performScrollTo().performClick()
+        ui
+            .onNodeWithText("Retry")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        awaitAttachable()
+        ui.runOnIdle { assertEquals(2, stickerLoads) }
+    }
+
+    private fun awaitAttachable() =
+        ui.waitUntil(5_000) {
+            ui.onAllNodes(hasText("Attach sticker") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
 
     @Test
     fun longPressKeepsUnavailableInlinePreviewReversible() {

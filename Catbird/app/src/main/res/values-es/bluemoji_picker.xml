@@ -7,4 +7,5 @@
     <string name="bluemoji_picker_insert">Insertar en el texto</string>
     <string name="bluemoji_picker_attach">Adjuntar sticker</string>
     <string name="bluemoji_picker_unavailable">Vista previa no disponible</string>
+    <string name="bluemoji_picker_retry">Reintentar</string>
 </resources>

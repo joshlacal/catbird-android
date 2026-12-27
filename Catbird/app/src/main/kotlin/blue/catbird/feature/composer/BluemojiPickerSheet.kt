@@ -295,7 +295,8 @@ private fun ColumnScope.BluemojiResults(
                 matches = duplicates[item.name],
                 allowSticker = allowSticker,
                 stickers = stickers,
-                imageModel = imageModel(item),
+                // The sticker filter shows the artwork that would be attached.
+                imageModel = item.stickerUrl?.takeIf { stickers } ?: imageModel(item),
                 loadPreview = loadPreview,
                 onSelect = onSelect,
             )
