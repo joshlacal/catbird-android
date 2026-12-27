@@ -28,7 +28,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -58,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.settings.EmailFlowState
+import blue.catbird.feature.settings.SettingsGroupCard
+import blue.catbird.feature.settings.SettingsGroupDivider
 import blue.catbird.feature.settings.SettingsSectionHeader
 import blue.catbird.feature.settings.SettingsSwitchRow
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
@@ -115,60 +116,53 @@ fun PrivacySecurityScreen(
 
             // Email 2FA Toggle
             item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                SettingsGroupCard(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
-                    Column {
-                        SettingsSwitchRow(
-                            title = "Email 2FA",
-                            description = "Require an email confirmation code when signing in to your account.",
-                            checked = uiState.emailAuthFactor,
-                            enabled = uiState.twoFaFlow !is EmailFlowState.Sending,
-                            onCheckedChange = { enable ->
-                                if (!enable) {
-                                    viewModel.toggle2FA(false)
-                                    if (!uiState.email.isNullOrBlank()) {
-                                        showDisable2FADialog = true
-                                    }
-                                } else {
-                                    viewModel.toggle2FA(true)
+                    SettingsSwitchRow(
+                        title = "Email 2FA",
+                        description = "Require an email confirmation code when signing in to your account.",
+                        checked = uiState.emailAuthFactor,
+                        enabled = uiState.twoFaFlow !is EmailFlowState.Sending,
+                        onCheckedChange = { enable ->
+                            if (!enable) {
+                                viewModel.toggle2FA(false)
+                                if (!uiState.email.isNullOrBlank()) {
+                                    showDisable2FADialog = true
                                 }
-                            },
-                            leadingContent = {
-                                PrivacyIconBadge(
-                                    icon = Icons.Filled.Shield,
-                                    containerColor =
-                                        if (uiState.emailAuthFactor) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHighest
-                                        },
-                                    contentColor =
-                                        if (uiState.emailAuthFactor) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                )
-                            },
-                        )
-                        val inlineTwoFaError = (uiState.twoFaFlow as? EmailFlowState.Error)?.message
-                        if (!showDisable2FADialog && inlineTwoFaError != null) {
-                            Text(
-                                text = inlineTwoFaError,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier =
-                                    Modifier
-                                        .padding(start = 72.dp, end = 16.dp, bottom = 12.dp)
-                                        .semantics { liveRegion = LiveRegionMode.Polite },
+                            } else {
+                                viewModel.toggle2FA(true)
+                            }
+                        },
+                        leadingContent = {
+                            PrivacyIconBadge(
+                                icon = Icons.Filled.Shield,
+                                containerColor =
+                                    if (uiState.emailAuthFactor) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                contentColor =
+                                    if (uiState.emailAuthFactor) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                             )
-                        }
+                        },
+                    )
+                    val inlineTwoFaError = (uiState.twoFaFlow as? EmailFlowState.Error)?.message
+                    if (!showDisable2FADialog && inlineTwoFaError != null) {
+                        Text(
+                            text = inlineTwoFaError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier =
+                                Modifier
+                                    .padding(start = 72.dp, end = 16.dp, bottom = 12.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                        )
                     }
                 }
             }
@@ -196,57 +190,46 @@ fun PrivacySecurityScreen(
                         else -> uiState.allowSubscriptions ?: "Anyone who follows me"
                     }
 
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                SettingsGroupCard(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
-                    Column {
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text("Allow others to be notified of your posts") },
-                            supportingContent = { Text(subscriptionSubtitle) },
-                            leadingContent = {
-                                PrivacyIconBadge(
-                                    icon = Icons.Filled.NotificationsActive,
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
-                            },
-                            trailingContent = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            modifier = Modifier.clickable { onNavigateToActivityPrivacy() },
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        )
-                        SettingsSwitchRow(
-                            title = "Logged-out visibility",
-                            description =
-                                "Request that your profile and posts be hidden from people who are not signed in. " +
-                                    "Other apps may not honor this request.",
-                            checked = uiState.pwiOptOut,
-                            enabled = !uiState.pwiPending,
-                            onCheckedChange = { viewModel.togglePwiOptOut() },
-                            leadingContent = {
-                                PrivacyIconBadge(
-                                    icon = Icons.Filled.VisibilityOff,
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                )
-                            },
-                        )
-                    }
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        headlineContent = { Text("Allow others to be notified of your posts") },
+                        supportingContent = { Text(subscriptionSubtitle) },
+                        leadingContent = {
+                            PrivacyIconBadge(
+                                icon = Icons.Filled.NotificationsActive,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        modifier = Modifier.clickable { onNavigateToActivityPrivacy() },
+                    )
+                    SettingsGroupDivider()
+                    SettingsSwitchRow(
+                        title = "Logged-out visibility",
+                        description =
+                            "Request that your profile and posts be hidden from people who are not signed in. " +
+                                "Other apps may not honor this request.",
+                        checked = uiState.pwiOptOut,
+                        enabled = !uiState.pwiPending,
+                        onCheckedChange = { viewModel.togglePwiOptOut() },
+                        leadingContent = {
+                            PrivacyIconBadge(
+                                icon = Icons.Filled.VisibilityOff,
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        },
+                    )
                 }
             }
 

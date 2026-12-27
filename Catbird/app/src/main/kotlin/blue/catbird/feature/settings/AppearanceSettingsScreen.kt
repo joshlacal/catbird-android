@@ -25,10 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -36,7 +33,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.dynamicLightColorScheme
@@ -106,36 +102,30 @@ fun AppearanceSettingsScreen(
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
                     )
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                    SettingsGroupCard(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        columnModifier = Modifier.selectableGroup(),
                     ) {
-                        Column(modifier = Modifier.selectableGroup()) {
-                            ThemeOptionRow(
-                                title = "System default",
-                                subtitle = "Match system theme settings",
-                                selected = uiState.themeMode == ThemeMode.SYSTEM,
-                                onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
-                            )
-                            GroupDivider()
-                            ThemeOptionRow(
-                                title = "Light",
-                                subtitle = "Always use light theme",
-                                selected = uiState.themeMode == ThemeMode.LIGHT,
-                                onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
-                            )
-                            GroupDivider()
-                            ThemeOptionRow(
-                                title = "Dark",
-                                subtitle = "Always use dark theme",
-                                selected = uiState.themeMode == ThemeMode.DARK,
-                                onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
-                            )
-                        }
+                        ThemeOptionRow(
+                            title = "System default",
+                            subtitle = "Match system theme settings",
+                            selected = uiState.themeMode == ThemeMode.SYSTEM,
+                            onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
+                        )
+                        GroupDivider()
+                        ThemeOptionRow(
+                            title = "Light",
+                            subtitle = "Always use light theme",
+                            selected = uiState.themeMode == ThemeMode.LIGHT,
+                            onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
+                        )
+                        GroupDivider()
+                        ThemeOptionRow(
+                            title = "Dark",
+                            subtitle = "Always use dark theme",
+                            selected = uiState.themeMode == ThemeMode.DARK,
+                            onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
+                        )
                     }
                 }
             }
@@ -149,29 +139,23 @@ fun AppearanceSettingsScreen(
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
                         )
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
+                        SettingsGroupCard(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            columnModifier = Modifier.selectableGroup(),
                         ) {
-                            Column(modifier = Modifier.selectableGroup()) {
-                                ThemeOptionRow(
-                                    title = "Dim",
-                                    subtitle = "Softened dark blue-grey surfaces",
-                                    selected = uiState.darkThemeStyle == DarkThemeStyle.DIM,
-                                    onClick = { viewModel.setDarkThemeStyle(DarkThemeStyle.DIM) },
-                                )
-                                GroupDivider()
-                                ThemeOptionRow(
-                                    title = "Dark",
-                                    subtitle = "Deep near-black OLED surfaces",
-                                    selected = uiState.darkThemeStyle == DarkThemeStyle.DARK,
-                                    onClick = { viewModel.setDarkThemeStyle(DarkThemeStyle.DARK) },
-                                )
-                            }
+                            ThemeOptionRow(
+                                title = "Dim",
+                                subtitle = "Softened dark blue-grey surfaces",
+                                selected = uiState.darkThemeStyle == DarkThemeStyle.DIM,
+                                onClick = { viewModel.setDarkThemeStyle(DarkThemeStyle.DIM) },
+                            )
+                            GroupDivider()
+                            ThemeOptionRow(
+                                title = "Dark",
+                                subtitle = "Deep near-black OLED surfaces",
+                                selected = uiState.darkThemeStyle == DarkThemeStyle.DARK,
+                                onClick = { viewModel.setDarkThemeStyle(DarkThemeStyle.DARK) },
+                            )
                         }
                     }
                 }
@@ -185,31 +169,25 @@ fun AppearanceSettingsScreen(
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
                     )
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                    SettingsGroupCard(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        columnModifier = Modifier.selectableGroup(),
                     ) {
-                        Column(modifier = Modifier.selectableGroup()) {
-                            ThemeOptionRow(
-                                title = "System Font",
-                                subtitle = "Default Android system typeface",
-                                selected = uiState.fontFamily == AppFontFamily.SYSTEM,
-                                onClick = { viewModel.setFontFamily(AppFontFamily.SYSTEM) },
-                                specimenFontFamily = SystemTypography.bodyLarge.fontFamily,
-                            )
-                            GroupDivider()
-                            ThemeOptionRow(
-                                title = "Brand Typography",
-                                subtitle = "Catbird styled typeface",
-                                selected = uiState.fontFamily == AppFontFamily.THEME,
-                                onClick = { viewModel.setFontFamily(AppFontFamily.THEME) },
-                                specimenFontFamily = CatbirdEditorialTypography.titleMedium.fontFamily,
-                            )
-                        }
+                        ThemeOptionRow(
+                            title = "System Font",
+                            subtitle = "Default Android system typeface",
+                            selected = uiState.fontFamily == AppFontFamily.SYSTEM,
+                            onClick = { viewModel.setFontFamily(AppFontFamily.SYSTEM) },
+                            specimenFontFamily = SystemTypography.bodyLarge.fontFamily,
+                        )
+                        GroupDivider()
+                        ThemeOptionRow(
+                            title = "Brand Typography",
+                            subtitle = "Catbird styled typeface",
+                            selected = uiState.fontFamily == AppFontFamily.THEME,
+                            onClick = { viewModel.setFontFamily(AppFontFamily.THEME) },
+                            specimenFontFamily = CatbirdEditorialTypography.titleMedium.fontFamily,
+                        )
                     }
                 }
             }
@@ -242,13 +220,8 @@ fun AppearanceSettingsScreen(
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
                     )
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                    SettingsGroupCard(
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     ) {
                         LazyRow(
                             modifier =
@@ -335,50 +308,44 @@ fun AppearanceSettingsScreen(
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
                     )
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                    SettingsGroupCard(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        columnModifier = Modifier.selectableGroup(),
                     ) {
-                        Column(modifier = Modifier.selectableGroup()) {
-                            TextSize.entries.forEachIndexed { index, size ->
-                                val selected = uiState.textSize == size
-                                ListItem(
-                                    colors =
-                                        ListItemDefaults.colors(
-                                            containerColor =
-                                                if (selected) {
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                        ),
-                                    headlineContent = {
-                                        Text(
-                                            text = size.label,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        )
-                                    },
-                                    leadingContent = {
-                                        RadioButton(
-                                            selected = selected,
-                                            onClick = null,
-                                        )
-                                    },
-                                    modifier =
-                                        Modifier.selectable(
-                                            selected = selected,
-                                            role = Role.RadioButton,
-                                            onClick = { viewModel.setTextSize(size) },
-                                        ),
-                                )
-                                if (index < TextSize.entries.lastIndex) {
-                                    GroupDivider()
-                                }
+                        TextSize.entries.forEachIndexed { index, size ->
+                            val selected = uiState.textSize == size
+                            ListItem(
+                                colors =
+                                    ListItemDefaults.colors(
+                                        containerColor =
+                                            if (selected) {
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                    ),
+                                headlineContent = {
+                                    Text(
+                                        text = size.label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
+                                leadingContent = {
+                                    RadioButton(
+                                        selected = selected,
+                                        onClick = null,
+                                    )
+                                },
+                                modifier =
+                                    Modifier.selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = { viewModel.setTextSize(size) },
+                                    ),
+                            )
+                            if (index < TextSize.entries.lastIndex) {
+                                GroupDivider()
                             }
                         }
                     }
@@ -393,60 +360,51 @@ fun AppearanceSettingsScreen(
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         padding = PaddingValues(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
                     )
-                    Card(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ),
+                    SettingsGroupCard(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        contentPadding = PaddingValues(16.dp),
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "C",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "Preview Post",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = "@catbird.blue · 2m",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            val previewText =
-                                rememberHighlightedPostText(
-                                    "This is how post text will look with your current theme, font, and text size settings in @catbird.blue #Material3Expressive",
-                                    interactive = false,
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "C",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
-                            Text(
-                                text = previewText,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Preview Post",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "@catbird.blue · 2m",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val previewText =
+                            rememberHighlightedPostText(
+                                "This is how post text will look with your current theme, font, and text size settings in @catbird.blue #Material3Expressive",
+                                interactive = false,
+                            )
+                        Text(
+                            text = previewText,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                     }
                 }
             }
@@ -502,9 +460,5 @@ private fun ThemeOptionRow(
 
 @Composable
 private fun GroupDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 56.dp, end = 16.dp),
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-    )
+    SettingsGroupDivider(startIndent = 56.dp, endIndent = 16.dp, verticalPadding = 0.dp)
 }

@@ -477,15 +477,8 @@ private fun SettingsGroup(
             color = labelColor,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() },
         )
-        Surface(
-            color = Color.Transparent,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                content()
-            }
+        SettingsGroupCard {
+            content()
         }
     }
 }
@@ -502,7 +495,7 @@ private fun SettingsRow(
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().semantics { if (isSelected) selected = true },
-        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
         shape = MaterialTheme.shapes.small,
     ) {
         Row(
