@@ -21,12 +21,14 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -239,5 +241,34 @@ class FeedInterstitialViewModelTest {
             vm.toggleFollowSuggestedUser(failing)
             advanceUntilIdle()
             assertFalse("did:plc:fail" in vm.uiState.value.followedDids)
+        }
+
+    @Test
+    fun `in-flight follow completion after account switch does not pollute new account state`() =
+        runTest {
+            val pendingFollow = CompletableDeferred<Result<String>>()
+            val target = sampleUser(did = "did:plc:target", handle = "target.bsky.social")
+            coEvery { profileRepository.followUser(target.did) } coAnswers { pendingFollow.await() }
+
+            val vm = createViewModel()
+            vm.toggleFollowSuggestedUser(target)
+            runCurrent()
+            assertTrue(target.did in vm.uiState.value.inFlightFollowDids)
+
+            // Switch account before the follow RPC completes.
+            currentDidFlow.value = "did:plc:bob"
+            runCurrent()
+            val afterSwitch = vm.uiState.value
+            assertTrue(afterSwitch.followedDids.isEmpty())
+            assertTrue(afterSwitch.followUris.isEmpty())
+            assertTrue(afterSwitch.inFlightFollowDids.isEmpty())
+
+            pendingFollow.complete(Result.success("at://did:plc:alice/app.bsky.graph.follow/99"))
+            advanceUntilIdle()
+
+            val afterComplete = vm.uiState.value
+            assertFalse(target.did in afterComplete.followedDids)
+            assertTrue(afterComplete.followUris.isEmpty())
+            assertTrue(afterComplete.inFlightFollowDids.isEmpty())
         }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -80,7 +81,7 @@ fun FollowProgressCard(
                 }
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -122,6 +123,7 @@ fun FollowProgressCard(
             FilledTonalButton(
                 onClick = onFindPeopleClick,
                 shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text("Find people to follow")
             }

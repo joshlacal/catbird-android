@@ -242,6 +242,7 @@ private fun TrendingTopicsInterstitial(
                         )
                     },
                     shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
         }
@@ -348,7 +349,7 @@ private fun SuggestedFollowCard(
                     enabled = !isBusy,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text("Following", maxLines = 1)
                 }
@@ -358,7 +359,7 @@ private fun SuggestedFollowCard(
                     enabled = !isBusy,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text("Follow", maxLines = 1)
                 }
@@ -385,7 +386,7 @@ private fun TrendingVideosInterstitial(
                 Modifier
                     .fillMaxWidth()
                     .clickable(role = Role.Button, onClickLabel = "Open trending videos") { onOpenVideo(null) }
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,

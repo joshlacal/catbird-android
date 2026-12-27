@@ -20,6 +20,7 @@ import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.services.moderation.forContentList
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -189,6 +190,7 @@ class FeedInterstitialViewModel
                         _uiState.update { it.copy(trendingVideos = videos) }
                     }
                 }.onFailure { error ->
+                    if (error is CancellationException) throw error
                     Timber.d(error, "Suppressing trending videos interstitial after fetch failure")
                 }
             }
@@ -199,6 +201,7 @@ class FeedInterstitialViewModel
             val current = _uiState.value
             if (did in current.inFlightFollowDids) return
 
+            val requestDid = activeCacheDid
             val wasFollowing = did in current.followedDids
             val existingUri = current.followUris[did] ?: profile.followUri
 
@@ -210,49 +213,65 @@ class FeedInterstitialViewModel
             }
 
             viewModelScope.launch {
-                if (wasFollowing) {
-                    val result =
-                        if (existingUri != null) {
-                            profileRepository.unfollowUser(existingUri)
-                        } else {
-                            Result.failure(IllegalStateException("Missing follow URI"))
+                applyFollowToggleResult(
+                    did = did,
+                    wasFollowing = wasFollowing,
+                    existingUri = existingUri,
+                    requestDid = requestDid,
+                )
+            }
+        }
+
+        private suspend fun applyFollowToggleResult(
+            did: String,
+            wasFollowing: Boolean,
+            existingUri: String?,
+            requestDid: String?,
+        ) {
+            if (wasFollowing) {
+                val result =
+                    if (existingUri != null) {
+                        profileRepository.unfollowUser(existingUri)
+                    } else {
+                        Result.failure(IllegalStateException("Missing follow URI"))
+                    }
+                if (activeCacheDid != requestDid) return
+                result
+                    .onSuccess {
+                        _uiState.update {
+                            it.copy(
+                                inFlightFollowDids = it.inFlightFollowDids - did,
+                                followUris = it.followUris - did,
+                            )
                         }
-                    result
-                        .onSuccess {
-                            _uiState.update {
-                                it.copy(
-                                    inFlightFollowDids = it.inFlightFollowDids - did,
-                                    followUris = it.followUris - did,
-                                )
-                            }
-                        }.onFailure {
-                            _uiState.update {
-                                it.copy(
-                                    inFlightFollowDids = it.inFlightFollowDids - did,
-                                    followedDids = it.followedDids + did,
-                                )
-                            }
+                    }.onFailure {
+                        _uiState.update {
+                            it.copy(
+                                inFlightFollowDids = it.inFlightFollowDids - did,
+                                followedDids = it.followedDids + did,
+                            )
                         }
-                } else {
-                    profileRepository
-                        .followUser(did)
-                        .onSuccess { followUri ->
-                            _uiState.update {
-                                it.copy(
-                                    inFlightFollowDids = it.inFlightFollowDids - did,
-                                    followedDids = it.followedDids + did,
-                                    followUris = it.followUris + (did to followUri),
-                                )
-                            }
-                        }.onFailure {
-                            _uiState.update {
-                                it.copy(
-                                    inFlightFollowDids = it.inFlightFollowDids - did,
-                                    followedDids = it.followedDids - did,
-                                )
-                            }
+                    }
+            } else {
+                val result = profileRepository.followUser(did)
+                if (activeCacheDid != requestDid) return
+                result
+                    .onSuccess { followUri ->
+                        _uiState.update {
+                            it.copy(
+                                inFlightFollowDids = it.inFlightFollowDids - did,
+                                followedDids = it.followedDids + did,
+                                followUris = it.followUris + (did to followUri),
+                            )
                         }
-                }
+                    }.onFailure {
+                        _uiState.update {
+                            it.copy(
+                                inFlightFollowDids = it.inFlightFollowDids - did,
+                                followedDids = it.followedDids - did,
+                            )
+                        }
+                    }
             }
         }
 
