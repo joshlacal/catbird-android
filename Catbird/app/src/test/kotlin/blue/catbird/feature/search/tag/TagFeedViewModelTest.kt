@@ -120,9 +120,22 @@ class TagFeedViewModelTest {
             advanceUntilIdle()
 
             assertEquals("Machine Learning", vm.uiState.value.title)
-            assertTrue(vm.buildShareUrl().contains("topic/"))
+            assertEquals("https://bsky.app/topic/Machine%20Learning", vm.buildShareUrl())
             coVerify { searchRepository.searchTopicPosts("Machine Learning", "top", null, TopicSearchMode.DECLARED) }
             coVerify(exactly = 0) { searchRepository.searchPosts(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `restored topic arguments decode exactly once for search and sharing`() =
+        runTest {
+            val encoded = "C%2B%2B+%252B%2F%23%E7%8C%AB"
+            val handle = SavedStateHandle(mapOf("topic" to encoded))
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            advanceUntilIdle()
+
+            assertEquals("C++ %2B/#猫", vm.uiState.value.title)
+            assertEquals("https://bsky.app/topic/C%2B%2B%20%252B%2F%23%E7%8C%AB", vm.buildShareUrl())
+            coVerify { searchRepository.searchTopicPosts("C++ %2B/#猫", "top", null, TopicSearchMode.DECLARED) }
         }
 
     private fun page(

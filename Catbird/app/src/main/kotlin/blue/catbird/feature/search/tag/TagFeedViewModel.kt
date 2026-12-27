@@ -8,6 +8,7 @@ import blue.catbird.data.repository.TopicSearchMode
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.TabPage
+import blue.catbird.navigation.Routes
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.net.URLDecoder
 import java.net.URLEncoder
 import javax.inject.Inject
 
@@ -71,12 +71,7 @@ class TagFeedViewModel
                     val sub = if (authorParam != null) "From @$authorParam" else null
                     Quad(ellipsizedTitle, q, f, sub)
                 } else {
-                    val decoded =
-                        try {
-                            URLDecoder.decode(rawTopic ?: "", "UTF-8")
-                        } catch (_: Exception) {
-                            rawTopic ?: ""
-                        }
+                    val decoded = Routes.decodeRouteParam(rawTopic.orEmpty())
                     Quad(decoded, decoded, SearchFilters(), null)
                 }
 
@@ -157,8 +152,7 @@ class TagFeedViewModel
                     "https://bsky.app/hashtag/${URLEncoder.encode(tag, "UTF-8")}"
                 }
             } else {
-                val topic = rawTopic.orEmpty()
-                "https://bsky.app/topic/${URLEncoder.encode(topic, "UTF-8")}"
+                Routes.topicShareUrl(query)
             }
         }
 
