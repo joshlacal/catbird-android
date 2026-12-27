@@ -6,6 +6,7 @@ import blue.catbird.data.feed.FeedInteractionEvent
 import blue.catbird.data.feed.FeedPageState
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
+import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.FeedAuthor
@@ -21,9 +22,12 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -192,5 +196,127 @@ class FeedPageViewModelTest {
             coVerify { postInteractionService.toggleLike(post) }
             coVerify { postInteractionService.toggleRepost(post) }
             verify(exactly = 0) { feedbackManager.sessionFor(any()) }
+        }
+
+    @Test
+    fun `showLess and showMore forward feedContext and reqId and showMore emits confirmation`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val feedbackSession =
+                mockk<FeedFeedbackSession>(relaxed = true) {
+                    every { enabled } returns true
+                }
+            every { pager.state } returns MutableStateFlow(FeedPageState(isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+            every { feedbackManager.sessionFor(any()) } returns feedbackSession
+
+            val vm =
+                FeedPageViewModel(
+                    pagerFactory = pagerFactory,
+                    feedbackManager = feedbackManager,
+                    postInteractionService = postInteractionService,
+                    preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
+                )
+            vm.initDescriptor(FeedDescriptor.Feedgen("at://did:plc:gen/app.bsky.feed.generator/discover"))
+            assertTrue(vm.feedbackEnabled.value)
+
+            val receivedMessages = mutableListOf<String>()
+            val collectJob =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    vm.feedbackMessages.collect { receivedMessages.add(it) }
+                }
+
+            vm.showLess(
+                postUri = "at://did:plc:alice/app.bsky.feed.post/10",
+                feedContext = "ctx-less",
+                reqId = "req-less",
+            )
+            vm.showMore(
+                postUri = "at://did:plc:alice/app.bsky.feed.post/11",
+                feedContext = "ctx-more",
+                reqId = "req-more",
+            )
+            advanceUntilIdle()
+
+            verify { pager.showLess("at://did:plc:alice/app.bsky.feed.post/10") }
+            verify {
+                feedbackSession.send(
+                    event = FeedInteractionEvent.REQUEST_LESS,
+                    postUri = "at://did:plc:alice/app.bsky.feed.post/10",
+                    feedContext = "ctx-less",
+                    reqId = "req-less",
+                )
+            }
+            verify {
+                feedbackSession.send(
+                    event = FeedInteractionEvent.REQUEST_MORE,
+                    postUri = "at://did:plc:alice/app.bsky.feed.post/11",
+                    feedContext = "ctx-more",
+                    reqId = "req-more",
+                )
+            }
+            assertEquals(
+                listOf(FeedPageViewModel.SHOW_MORE_CONFIRMATION_MESSAGE),
+                receivedMessages,
+            )
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `updateFeedbackSource updates feedbackEnabled and active session after initDescriptor`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val disabledSession =
+                mockk<FeedFeedbackSession>(relaxed = true) {
+                    every { enabled } returns false
+                }
+            val enabledSession =
+                mockk<FeedFeedbackSession>(relaxed = true) {
+                    every { enabled } returns true
+                }
+            val sourceInfo =
+                FeedSourceInfo(
+                    savedFeed = null,
+                    descriptor = FeedDescriptor.Feedgen("at://did:plc:gen/app.bsky.feed.generator/test"),
+                    uri = "at://did:plc:gen/app.bsky.feed.generator/test",
+                    displayName = "Test Feed",
+                    avatarUrl = null,
+                    creatorDid = "did:plc:creator",
+                    creatorHandle = "creator.bsky.social",
+                    likeCount = 42,
+                    acceptsInteractions = true,
+                    generatorDid = "did:plc:gen",
+                    contentMode = null,
+                )
+            every { pager.state } returns MutableStateFlow(FeedPageState(isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+            every { feedbackManager.sessionFor(null) } returns disabledSession
+            every { feedbackManager.sessionFor(sourceInfo) } returns enabledSession
+
+            val vm =
+                FeedPageViewModel(
+                    pagerFactory = pagerFactory,
+                    feedbackManager = feedbackManager,
+                    postInteractionService = postInteractionService,
+                    preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
+                )
+
+            vm.initDescriptor(FeedDescriptor.Feedgen(sourceInfo.uri))
+            assertFalse(vm.feedbackEnabled.value)
+
+            vm.updateFeedbackSource(sourceInfo)
+            assertTrue(vm.feedbackEnabled.value)
+
+            vm.showMore("at://did:plc:alice/app.bsky.feed.post/20", "ctx-20", "req-20")
+            verify {
+                enabledSession.send(
+                    event = FeedInteractionEvent.REQUEST_MORE,
+                    postUri = "at://did:plc:alice/app.bsky.feed.post/20",
+                    feedContext = "ctx-20",
+                    reqId = "req-20",
+                )
+            }
         }
 }

@@ -22,8 +22,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -55,6 +58,12 @@ class FeedPageViewModel
         private val _hasNew = MutableStateFlow(false)
         val hasNew: StateFlow<Boolean> = _hasNew.asStateFlow()
 
+        private val _feedbackEnabled = MutableStateFlow(false)
+        val feedbackEnabled: StateFlow<Boolean> = _feedbackEnabled.asStateFlow()
+
+        private val _feedbackMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+        val feedbackMessages: SharedFlow<String> = _feedbackMessages.asSharedFlow()
+
         private var isFocused = false
         private var pollJob: Job? = null
         private var lastFetchTime = 0L
@@ -65,7 +74,12 @@ class FeedPageViewModel
             userDid: String = "",
             followingFallbackToDiscover: Boolean = false,
         ) {
-            if (pager != null) return
+            if (pager != null) {
+                if (sourceInfo != null) {
+                    updateFeedbackSource(sourceInfo)
+                }
+                return
+            }
 
             val p =
                 pagerFactory.create(
@@ -75,7 +89,7 @@ class FeedPageViewModel
                     followingFallbackToDiscover = followingFallbackToDiscover,
                 )
             pager = p
-            feedbackSession = feedbackManager.sessionFor(sourceInfo)
+            updateFeedbackSource(sourceInfo)
             lastFetchTime = System.currentTimeMillis()
 
             viewModelScope.launch {
@@ -165,23 +179,38 @@ class FeedPageViewModel
             }
         }
 
-        fun showLess(postUri: String) {
+        fun updateFeedbackSource(sourceInfo: FeedSourceInfo?) {
+            val session = feedbackManager.sessionFor(sourceInfo)
+            feedbackSession = session
+            _feedbackEnabled.value = session.enabled
+        }
+
+        fun showLess(
+            postUri: String,
+            feedContext: String? = null,
+            reqId: String? = null,
+        ) {
             pager?.showLess(postUri)
             feedbackSession?.send(
                 event = FeedInteractionEvent.REQUEST_LESS,
                 postUri = postUri,
-                feedContext = null,
-                reqId = null,
+                feedContext = feedContext,
+                reqId = reqId,
             )
         }
 
-        fun showMore(postUri: String) {
+        fun showMore(
+            postUri: String,
+            feedContext: String? = null,
+            reqId: String? = null,
+        ) {
             feedbackSession?.send(
                 event = FeedInteractionEvent.REQUEST_MORE,
                 postUri = postUri,
-                feedContext = null,
-                reqId = null,
+                feedContext = feedContext,
+                reqId = reqId,
             )
+            _feedbackMessages.tryEmit(SHOW_MORE_CONFIRMATION_MESSAGE)
         }
 
         fun removeFeed(feedUri: String) {
@@ -219,5 +248,9 @@ class FeedPageViewModel
                     }
                 }
             }
+        }
+
+        companion object {
+            const val SHOW_MORE_CONFIRMATION_MESSAGE = "We'll show more posts like this."
         }
     }

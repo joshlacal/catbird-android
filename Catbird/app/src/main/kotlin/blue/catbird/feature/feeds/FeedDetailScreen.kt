@@ -38,7 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.data.feed.toFeedSourceInfo
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.home.FeedPageViewModel
@@ -68,6 +69,7 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.feed.FeedFeedbackSnackbarHost
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
 
@@ -87,6 +89,7 @@ fun FeedDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pageState by pageViewModel.state.collectAsStateWithLifecycle()
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
+    val feedbackEnabled by pageViewModel.feedbackEnabled.collectAsStateWithLifecycle()
     val listState = rememberSaveable(feedUri, saver = LazyListState.Saver) { LazyListState() }
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -100,11 +103,28 @@ fun FeedDetailScreen(
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
     }
 
+    LaunchedEffect(pageViewModel) {
+        pageViewModel.feedbackMessages.collect { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short,
+            )
+        }
+    }
+
     LaunchedEffect(feedUri) {
         pageViewModel.initDescriptor(
             descriptor = FeedDescriptor.Feedgen(feedUri),
+            sourceInfo = uiState.generator?.toFeedSourceInfo(),
         )
         pageViewModel.setPageFocused(true)
+    }
+
+    LaunchedEffect(uiState.generator) {
+        uiState.generator?.let { generator ->
+            pageViewModel.updateFeedbackSource(generator.toFeedSourceInfo())
+        }
     }
 
     val showPill by remember {
@@ -176,7 +196,7 @@ fun FeedDetailScreen(
                 },
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { FeedFeedbackSnackbarHost(hostState = snackbarHostState) },
     ) { padding ->
         Box(
             modifier =
@@ -349,8 +369,8 @@ fun FeedDetailScreen(
                     onQuotePostClick = onPostClick,
                     onRemoveFeedClick = { viewModel.removeFromSavedFeeds() },
                     onViewFullThread = { onPostClick(it) },
-                    onShowLess = { pageViewModel.showLess(it) },
-                    onShowMore = { pageViewModel.showMore(it) },
+                    onShowLess = if (feedbackEnabled) pageViewModel::showLess else null,
+                    onShowMore = if (feedbackEnabled) pageViewModel::showMore else null,
                     onItemVisible = { pageViewModel.onItemVisible(it) },
                     modifier = Modifier.weight(1f),
                 )

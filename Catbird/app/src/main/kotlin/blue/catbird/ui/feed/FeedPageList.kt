@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,6 +33,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,8 +85,8 @@ fun FeedPageList(
     onReportClick: (FeedPost) -> Unit = {},
     onQuotePostClick: (String) -> Unit = {},
     onViewFullThread: (String) -> Unit = {},
-    onShowLess: (String) -> Unit = {},
-    onShowMore: (String) -> Unit = {},
+    onShowLess: ((postUri: String, feedContext: String?, reqId: String?) -> Unit)? = null,
+    onShowMore: ((postUri: String, feedContext: String?, reqId: String?) -> Unit)? = null,
     onDiscoverClick: () -> Unit = {},
     onRemoveFeedClick: (String) -> Unit = {},
     onItemVisible: (FeedRow) -> Unit = {},
@@ -554,14 +559,16 @@ private fun FeedSliceRowItem(
     onReplyClick: (FeedPost) -> Unit,
     onReportClick: (FeedPost) -> Unit,
     onQuotePostClick: (String) -> Unit,
-    onShowLess: (String) -> Unit,
-    onShowMore: (String) -> Unit,
+    onShowLess: ((postUri: String, feedContext: String?, reqId: String?) -> Unit)?,
+    onShowMore: ((postUri: String, feedContext: String?, reqId: String?) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val itemPost = row.slice.items.getOrNull(row.indexInSlice) ?: row.slice.post
     val isTop = row.indexInSlice == 0
     val isBottom = row.indexInSlice == row.slice.items.size - 1
     val isConnected = row.slice.items.size > 1
+    val feedContext = itemPost.feedContext ?: row.slice.feedContext
+    val reqId = itemPost.reqId ?: row.slice.reqId
 
     val postClick = remember(itemPost, onPostClick) { { onPostClick(itemPost) } }
     val authorClick = remember(itemPost.author.did, onAuthorClick) { { onAuthorClick(itemPost.author.did) } }
@@ -571,8 +578,8 @@ private fun FeedSliceRowItem(
     val quoteClick = remember(itemPost, onQuoteClick) { { onQuoteClick(itemPost) } }
     val replyClick = remember(itemPost, onReplyClick) { { onReplyClick(itemPost) } }
     val reportClick = remember(itemPost, onReportClick) { { onReportClick(itemPost) } }
-    val showLessClick = remember(itemPost.uri, onShowLess) { { onShowLess(itemPost.uri) } }
-    val showMoreClick = remember(itemPost.uri, onShowMore) { { onShowMore(itemPost.uri) } }
+    val showLessClick = rememberFeedFeedbackClick(itemPost.uri, feedContext, reqId, onShowLess)
+    val showMoreClick = rememberFeedFeedbackClick(itemPost.uri, feedContext, reqId, onShowMore)
 
     val repost = if (isTop) (row.slice.reason as? FeedReason.Repost) ?: (itemPost.reason as? FeedReason.Repost) else null
     val parent = itemPost.reply?.parentAuthor?.takeIf { row.showReplyTo }
@@ -626,6 +633,54 @@ private fun FeedSliceRowItem(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                 thickness = PostSpacing.Divider,
             )
+        }
+    }
+}
+
+@Composable
+private fun rememberFeedFeedbackClick(
+    postUri: String,
+    feedContext: String?,
+    reqId: String?,
+    callback: ((postUri: String, feedContext: String?, reqId: String?) -> Unit)?,
+): (() -> Unit)? =
+    remember(postUri, feedContext, reqId, callback) {
+        callback?.let { handler -> { handler(postUri, feedContext, reqId) } }
+    }
+
+@Composable
+fun FeedFeedbackSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    thumbUpMessage: String = "We'll show more posts like this.",
+) {
+    SnackbarHost(
+        hostState = hostState,
+        modifier = modifier,
+    ) { data ->
+        Snackbar(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            shape = RoundedCornerShape(12.dp),
+            containerColor = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (data.visuals.message == thumbUpMessage) {
+                    Icon(
+                        imageVector = Icons.Outlined.ThumbUp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.inversePrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Text(
+                    text = data.visuals.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }
