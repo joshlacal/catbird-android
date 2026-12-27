@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="photo_description_title">%2$d枚中%1$d枚目の写真</string>
+    <string name="photo_description_heading">写真 %1$d／%2$d</string>
+    <string name="photo_description_preview">写真のプレビュー</string>
+    <string name="photo_description_missing">プレビューを表示できません</string>
+    <string name="photo_description_field">代替テキスト</string>
+    <string name="photo_description_cancel">キャンセル</string>
+    <string name="photo_description_save">保存</string>
+    <string name="photo_description_add">%2$d枚中%1$d枚目の写真に説明を追加</string>
+    <string name="photo_description_edit">%2$d枚中%1$d枚目の写真の説明を編集</string>
+</resources>

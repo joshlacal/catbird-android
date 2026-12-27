@@ -25,8 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
@@ -219,33 +217,40 @@ fun GroupDetailScreen(
                     ) {
                         // Group Avatar with Edit Badge Overlay
                         Box(
-                            contentAlignment = Alignment.BottomEnd,
-                            modifier = Modifier.size(88.dp),
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(96.dp),
                         ) {
-                            AvatarImage(
-                                avatarUrl = uiState.avatarUrl,
-                                displayName = uiState.conversationName,
-                                size = 88.dp,
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(88.dp),
+                            ) {
+                                AvatarImage(
+                                    avatarUrl = uiState.avatarUrl,
+                                    displayName = uiState.conversationName,
+                                    size = 88.dp,
+                                )
 
-                            if (uiState.isUploadingAvatar) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .matchParentSize()
-                                            .background(
-                                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f),
-                                                shape = CircleShape,
-                                            ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
+                                if (uiState.isUploadingAvatar) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .matchParentSize()
+                                                .background(
+                                                    MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f),
+                                                    shape = CircleShape,
+                                                ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(24.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                    }
                                 }
-                            } else if (uiState.isCurrentUserAdmin) {
+                            }
+
+                            if (!uiState.isUploadingAvatar && uiState.isCurrentUserAdmin) {
                                 IconButton(
                                     onClick = {
                                         photoPickerLauncher.launch(
@@ -254,16 +259,24 @@ fun GroupDetailScreen(
                                     },
                                     modifier =
                                         Modifier
-                                            .size(28.dp)
-                                            .background(MaterialTheme.colorScheme.primary, shape = CircleShape)
+                                            .align(Alignment.BottomEnd)
+                                            .size(48.dp)
                                             .semantics { contentDescription = "Change group photo" },
                                 ) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                    )
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(28.dp)
+                                                .background(MaterialTheme.colorScheme.primary, shape = CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -744,29 +757,6 @@ private fun MemberRow(
                     onDismissRequest = { showMenu = false },
                 ) {
                     if (canManage) {
-                        if (isAdmin) {
-                            DropdownMenuItem(
-                                text = { Text("Demote from admin") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.ArrowDownward, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    onDemote()
-                                },
-                            )
-                        } else {
-                            DropdownMenuItem(
-                                text = { Text("Promote to admin") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.ArrowUpward, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    onPromote()
-                                },
-                            )
-                        }
                         DropdownMenuItem(
                             text = {
                                 Text(

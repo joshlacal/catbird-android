@@ -73,6 +73,7 @@ import blue.catbird.domain.search.SavedSearch
 import blue.catbird.feature.search.FeedRowItem
 import blue.catbird.feature.search.SavedSearchesSection
 import blue.catbird.feature.video.VideoFeedUiState
+import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
 import blue.catbird.ui.components.AvatarImage
@@ -721,6 +722,7 @@ private fun InterestPill(
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLow
             },
+        animationSpec = CatbirdMotion.effectsFast(),
         label = "interest_pill_bg",
     )
     val contentColor by animateColorAsState(
@@ -730,6 +732,7 @@ private fun InterestPill(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
+        animationSpec = CatbirdMotion.effectsFast(),
         label = "interest_pill_fg",
     )
     Surface(

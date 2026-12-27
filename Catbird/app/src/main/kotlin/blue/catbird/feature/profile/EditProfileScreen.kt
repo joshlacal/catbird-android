@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.insets.nestedScaffoldImePadding
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,21 +77,23 @@ fun EditProfileScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
-    val avatarLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.onAvatarSelected(uri)
+    val avatarLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia(),
+        ) { uri ->
+            if (uri != null) {
+                viewModel.onAvatarSelected(uri)
+            }
         }
-    }
 
-    val bannerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.onBannerSelected(uri)
+    val bannerLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia(),
+        ) { uri ->
+            if (uri != null) {
+                viewModel.onBannerSelected(uri)
+            }
         }
-    }
 
     LaunchedEffect(state.error) {
         state.error?.let { msg ->
@@ -125,11 +129,12 @@ fun EditProfileScreen(
                 TextButton(onClick = { showDiscardDialog = false }) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
     Scaffold(
+        modifier = Modifier.nestedScaffoldImePadding(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -142,7 +147,7 @@ fun EditProfileScreen(
                             } else {
                                 onBack()
                             }
-                        }
+                        },
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
@@ -150,60 +155,69 @@ fun EditProfileScreen(
                 actions = {
                     if (state.isSaving) {
                         CircularProgressIndicator(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .size(24.dp),
-                            strokeWidth = 2.dp
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .size(24.dp),
+                            strokeWidth = 2.dp,
                         )
                     } else {
                         Button(
                             onClick = { viewModel.saveProfile() },
                             enabled = state.canSave,
                             shape = CircleShape,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .height(36.dp),
+                            contentPadding =
+                                androidx.compose.foundation.layout
+                                    .PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                            modifier =
+                                Modifier
+                                    .padding(end = 8.dp)
+                                    .height(36.dp),
                         ) {
                             Text("Save", fontWeight = FontWeight.SemiBold)
                         }
                     }
-                }
+                },
             )
-        }
+        },
     ) { padding ->
         if (state.isLoading) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
         } else {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .consumeWindowInsets(padding)
+                        .verticalScroll(rememberScrollState()),
             ) {
                 // Banner + Avatar container (matching ProfileScreen header style)
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp) // extra height to account for avatar overlap
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(220.dp), // extra height to account for avatar overlap
                 ) {
                     // Banner area
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp)
-                            .clickable {
-                                bannerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            }
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clickable {
+                                    bannerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    )
+                                },
                     ) {
                         val bannerModel = if (state.bannerCleared) null else (state.bannerUri ?: state.bannerUrl)
                         if (bannerModel != null) {
@@ -215,31 +229,34 @@ fun EditProfileScreen(
                             )
                         } else {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = listOf(
-                                                MaterialTheme.colorScheme.primaryContainer,
-                                                MaterialTheme.colorScheme.secondaryContainer,
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors =
+                                                    listOf(
+                                                        MaterialTheme.colorScheme.primaryContainer,
+                                                        MaterialTheme.colorScheme.secondaryContainer,
+                                                    ),
                                             ),
                                         ),
-                                    )
                             )
                         }
 
                         // Edit / Camera overlay on banner
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Edit banner",
                                 tint = Color.White,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(32.dp),
                             )
                         }
 
@@ -247,11 +264,12 @@ fun EditProfileScreen(
                         if (bannerModel != null) {
                             IconButton(
                                 onClick = { viewModel.clearBanner() },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp)
-                                    .background(Color.Black.copy(alpha = 0.5f), CircleShape),
-                                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp)
+                                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = "Clear banner")
                             }
@@ -260,22 +278,24 @@ fun EditProfileScreen(
 
                     // Avatar overlapping banner bottom
                     Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 16.dp)
-                            .offset(y = 8.dp)
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 16.dp)
+                                .offset(y = 8.dp),
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(88.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(3.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                                .clickable {
-                                    avatarLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }
+                            modifier =
+                                Modifier
+                                    .size(88.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .border(3.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                                    .clickable {
+                                        avatarLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        )
+                                    },
                         ) {
                             val avatarModel = if (state.avatarCleared) null else (state.avatarUri ?: state.avatarUrl)
                             if (avatarModel != null) {
@@ -287,31 +307,33 @@ fun EditProfileScreen(
                                 )
                             } else {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                                    contentAlignment = Alignment.Center
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = state.displayName.firstOrNull()?.uppercase() ?: "?",
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
                             }
 
                             // Edit overlay on avatar
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.3f)),
-                                contentAlignment = Alignment.Center
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.3f)),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
                                     contentDescription = "Edit avatar",
                                     tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                         }
@@ -321,16 +343,17 @@ fun EditProfileScreen(
                         if (avatarModel != null) {
                             IconButton(
                                 onClick = { viewModel.clearAvatar() },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(24.dp)
-                                    .background(Color.Black.copy(alpha = 0.6f), CircleShape),
-                                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(24.dp)
+                                        .background(Color.Black.copy(alpha = 0.6f), CircleShape),
+                                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
                             ) {
                                 Icon(
                                     Icons.Default.Close,
                                     contentDescription = "Clear avatar",
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(14.dp),
                                 )
                             }
                         }
@@ -341,19 +364,21 @@ fun EditProfileScreen(
 
                 // Text fields
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     if (state.showVerificationLossWarning) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            ),
+                            colors =
+                                CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                ),
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
@@ -387,9 +412,14 @@ fun EditProfileScreen(
                                 text = "${state.displayNameGraphemes}/64",
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.End,
-                                color = if (state.isDisplayNameOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color =
+                                    if (state.isDisplayNameOverLimit) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                             )
-                        }
+                        },
                     )
 
                     OutlinedTextField(
@@ -406,11 +436,18 @@ fun EditProfileScreen(
                                 text = "${state.descriptionGraphemes}/256",
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.End,
-                                color = if (state.isDescriptionOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color =
+                                    if (state.isDescriptionOverLimit) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                             )
-                        }
+                        },
                     )
                 }
+
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }

@@ -1,14 +1,35 @@
 package blue.catbird.theme
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.InfiniteRepeatableSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 
 /**
  * Five shared Catbird motion intent tokens (docs/brand/tokens/Motion.pkl v0.2.1).
@@ -113,10 +134,135 @@ object CatbirdMotion {
 }
 
 /**
+ * Expressive Material 3 transition builders that degrade spatial displacement/scale
+ * to calm crossfades when Reduce Motion is active.
+ */
+object CatbirdMotionTransitions {
+    /** Expressive fast fade-in honoring Reduce Motion. */
+    @Composable
+    fun fadeInFast(): EnterTransition = fadeIn(animationSpec = CatbirdMotion.effectsFast())
+
+    /** Expressive fast fade-out honoring Reduce Motion. */
+    @Composable
+    fun fadeOutFast(): ExitTransition = fadeOut(animationSpec = CatbirdMotion.effectsFast())
+
+    /** Expressive vertical expand + fade enter; degrades to pure fade under Reduce Motion. */
+    @Composable
+    fun expandVerticallyEnter(): EnterTransition =
+        if (LocalAccessibilityPreferences.current.reduceMotion) {
+            fadeInFast()
+        } else {
+            expandVertically(animationSpec = CatbirdMotion.spatialDefault()) + fadeInFast()
+        }
+
+    /** Expressive vertical shrink + fade exit; degrades to pure fade under Reduce Motion. */
+    @Composable
+    fun shrinkVerticallyExit(): ExitTransition =
+        if (LocalAccessibilityPreferences.current.reduceMotion) {
+            fadeOutFast()
+        } else {
+            shrinkVertically(animationSpec = CatbirdMotion.spatialDefault()) + fadeOutFast()
+        }
+
+    /** Expressive top floating-pill entrance; degrades to pure fade under Reduce Motion. */
+    @Composable
+    fun floatingPillEnter(withScale: Boolean = true): EnterTransition =
+        if (LocalAccessibilityPreferences.current.reduceMotion) {
+            fadeInFast()
+        } else {
+            val base = fadeInFast() + slideInVertically(animationSpec = CatbirdMotion.spatialDefault()) { -it - 24 }
+            if (withScale) {
+                base + scaleIn(initialScale = 0.85f, animationSpec = CatbirdMotion.spatialFast())
+            } else {
+                base
+            }
+        }
+
+    /** Expressive top floating-pill exit; degrades to pure fade under Reduce Motion. */
+    @Composable
+    fun floatingPillExit(withScale: Boolean = true): ExitTransition =
+        if (LocalAccessibilityPreferences.current.reduceMotion) {
+            fadeOutFast()
+        } else {
+            val base = fadeOutFast() + slideOutVertically(animationSpec = CatbirdMotion.spatialDefault()) { -it - 24 }
+            if (withScale) {
+                base + scaleOut(targetScale = 0.88f, animationSpec = CatbirdMotion.effectsFast())
+            } else {
+                base
+            }
+        }
+
+    /**
+     * Expressive [ContentTransform] for step/page transitions inside `AnimatedContent`.
+     * Uses spatial horizontal slide + fast effects fade normally, and pure crossfade under Reduce Motion.
+     */
+    @Composable
+    fun stepContentTransform(
+        forward: Boolean = true,
+        slideFraction: Float = 0.12f,
+    ): ContentTransform {
+        val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
+        val effects = CatbirdMotion.effectsFast<Float>()
+        if (reduceMotion) {
+            return ContentTransform(
+                targetContentEnter = fadeIn(animationSpec = effects),
+                initialContentExit = fadeOut(animationSpec = effects),
+                sizeTransform = null,
+            )
+        }
+        val spatialOffset = CatbirdMotion.spatialDefault<IntOffset>()
+        val spatialSize = CatbirdMotion.spatialDefault<IntSize>()
+        val sizeTransform = SizeTransform(clip = false) { _, _ -> spatialSize }
+        val direction = if (forward) 1 else -1
+        val enterSlide = slideInHorizontally(animationSpec = spatialOffset) { (it * slideFraction).toInt() * direction }
+        val exitSlide = slideOutHorizontally(animationSpec = spatialOffset) { -(it * slideFraction).toInt() * direction }
+        return ContentTransform(
+            targetContentEnter = fadeIn(animationSpec = effects) + enterSlide,
+            initialContentExit = fadeOut(animationSpec = effects) + exitSlide,
+            sizeTransform = sizeTransform,
+        )
+    }
+}
+
+/**
  * Reduce Motion aware intent resolver implementing the explicit fallbacks from
  * `docs/brand/tokens/Motion.pkl` v0.2.1 (`crossfade` 150ms, `linear` 200ms/180ms/200ms, `none` 0ms).
  */
 object CatbirdMotionSpecs {
+    /** Composable accessor for Material 3 Expressive slow effects spec. */
+    @Composable
+    fun <T> effectsSlow(): FiniteAnimationSpec<T> =
+        if (LocalAccessibilityPreferences.current.reduceMotion) {
+            specFor(CatbirdMotionIntent.ENTER, reduceMotion = true)
+        } else {
+            MaterialTheme.motionScheme.slowEffectsSpec()
+        }
+
+    /** Short impulse beat for companion squash/stretch/wiggle micro-choreography. */
+    fun <T> impulse(durationMillis: Int): TweenSpec<T> =
+        tween(
+            durationMillis = durationMillis,
+            easing = FastOutSlowInEasing,
+        )
+
+    /**
+     * Repeating ambient oscillation (typing indicator dots, companion breathing).
+     * Callers must bypass this transition and render a static state when Reduce Motion is active.
+     */
+    fun <T> ambientPulse(
+        durationMillis: Int,
+        delayMillis: Int = 0,
+    ): InfiniteRepeatableSpec<T> =
+        infiniteRepeatable(
+            animation =
+                tween(
+                    durationMillis = durationMillis,
+                    delayMillis = delayMillis,
+                    easing = FastOutSlowInEasing,
+                ),
+            repeatMode = RepeatMode.Reverse,
+        )
+
     fun <T> specFor(
         intent: CatbirdMotionIntent,
         reduceMotion: Boolean,
@@ -176,6 +322,8 @@ object CatbirdDurations {
     const val SHORT = INSTANT
     const val MEDIUM = EXIT
     const val LONG = 500
+    const val TYPING_PULSE = 600
+    const val TYPING_STAGGER = 200
     const val REDUCE_MOTION_INSTANT = 150
     const val REDUCE_MOTION_ENTER = 200
     const val REDUCE_MOTION_EXIT = 180

@@ -313,6 +313,7 @@ internal fun ConversationInboxContent(
                         text = "Chats",
                         style = expressiveTopAppBarTitleStyle(),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 colors =

@@ -1,10 +1,6 @@
 package blue.catbird.feature.notifications
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -67,21 +63,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationType
+import blue.catbird.theme.CatbirdMotionTransitions
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
+import blue.catbird.ui.feed.scrollToLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -157,6 +159,7 @@ internal fun NotificationsContent(
     val mentionsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val listState = if (uiState.filter == NotificationFilter.ALL) allListState else mentionsListState
     val snackbarHostState = remember { SnackbarHostState() }
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     val coroutineScope = rememberCoroutineScope()
 
     val isScrolledDown by remember(listState) {
@@ -224,7 +227,7 @@ internal fun NotificationsContent(
                                 strokeWidth = 2.dp,
                             )
                         }
-                        IconButton(onClick = onTogglePriority) {
+                        IconButton(onClick = onTogglePriority, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = if (uiState.isPriorityOnly) Icons.Filled.Person else Icons.Filled.FilterList,
                                 contentDescription =
@@ -241,7 +244,8 @@ internal fun NotificationsContent(
                                     },
                             )
                         }
-                        IconButton(onClick = onSettingsClick) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(onClick = onSettingsClick, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Filled.Settings,
                                 contentDescription = "Notification settings",
@@ -258,7 +262,7 @@ internal fun NotificationsContent(
                     onSelect = { tab ->
                         if (tab == uiState.filter) {
                             coroutineScope.launch {
-                                listState.animateScrollToItem(0)
+                                listState.scrollToLatest(reduceMotion)
                                 onLoadLatest()
                             }
                         } else {
@@ -270,6 +274,7 @@ internal fun NotificationsContent(
                         if (uiState.isPriorityOnly) {
                             {
                                 InputChip(
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                     selected = true,
                                     onClick = onTogglePriority,
                                     label = { Text("Following only") },
@@ -419,39 +424,7 @@ internal fun NotificationsContent(
 
                             if (visibleItems.isEmpty()) {
                                 item(key = "empty_state") {
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = 64.dp, start = 24.dp, end = 24.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        CatbirdEmptyState(
-                                            title = if (uiState.hasMore) "No matching notifications" else "No notifications yet!",
-                                            message =
-                                                if (uiState.hasMore) {
-                                                    null
-                                                } else {
-                                                    "Likes, reposts, replies, and mentions will appear here."
-                                                },
-                                            actionLabel =
-                                                if (uiState.hasMore &&
-                                                    !uiState.isLoadingMore
-                                                ) {
-                                                    "Load older notifications"
-                                                } else {
-                                                    null
-                                                },
-                                            onAction = if (uiState.hasMore && !uiState.isLoadingMore) onLoadMore else null,
-                                            companionSlot = {
-                                                CatbirdBirdCompanion(
-                                                    size = 64.dp,
-                                                    role = BirdRole.COMPANION,
-                                                    mood = BirdMood.NEUTRAL,
-                                                )
-                                            },
-                                        )
-                                    }
+                                    NotificationEmptyState(uiState, onLoadMore)
                                 }
                             } else {
                                 items(
@@ -499,8 +472,8 @@ internal fun NotificationsContent(
             val showPill = !uiState.isLoading && (isScrolledDown || hasNewNotifications)
             AnimatedVisibility(
                 visible = showPill,
-                enter = slideInVertically(initialOffsetY = { -it - 24 }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { -it - 24 }) + fadeOut(),
+                enter = CatbirdMotionTransitions.floatingPillEnter(withScale = false),
+                exit = CatbirdMotionTransitions.floatingPillExit(withScale = false),
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
@@ -526,7 +499,7 @@ internal fun NotificationsContent(
                             .background(pillBg)
                             .clickable {
                                 coroutineScope.launch {
-                                    listState.animateScrollToItem(0)
+                                    listState.scrollToLatest(reduceMotion)
                                     if (hasNewNotifications) {
                                         onLoadLatest()
                                     }
@@ -555,3 +528,49 @@ internal fun NotificationsContent(
         }
     }
 }
+
+@Composable
+private fun NotificationEmptyState(
+    state: NotificationsUiState,
+    onLoadMore: () -> Unit,
+) {
+    val mentions = state.filter == NotificationFilter.MENTIONS
+    val title =
+        when {
+            state.isLoadingMore -> R.string.notifications_empty_loading
+            state.hasMore -> R.string.notifications_empty_filtered
+            mentions -> R.string.notifications_empty_mentions
+            else -> R.string.notifications_empty_all
+        }
+    val canLoad = state.hasMore && !state.isLoadingMore
+    CatbirdEmptyState(
+        title = stringResource(title),
+        message = notificationEmptyHint(state),
+        actionLabel = if (canLoad) stringResource(R.string.notifications_empty_older) else null,
+        onAction = if (canLoad) onLoadMore else null,
+        textDirection = TextDirection.Content,
+        // Prioritize the paging action over artwork when older activity may exist.
+        companionSlot =
+            if (state.hasMore || state.isLoadingMore) {
+                null
+            } else {
+                {
+                    CatbirdBirdCompanion(
+                        size = 64.dp,
+                        role = BirdRole.COMPANION,
+                        mood = BirdMood.NEUTRAL,
+                    )
+                }
+            },
+    )
+}
+
+@Composable
+private fun notificationEmptyHint(state: NotificationsUiState): String? =
+    when {
+        state.isLoadingMore || state.hasMore -> null
+        state.filter == NotificationFilter.MENTIONS && state.mentionsListDisabled -> null
+        state.isPriorityOnly -> stringResource(R.string.notifications_empty_following)
+        state.filter == NotificationFilter.MENTIONS -> stringResource(R.string.notifications_empty_mentions_hint)
+        else -> stringResource(R.string.notifications_empty_all_hint)
+    }

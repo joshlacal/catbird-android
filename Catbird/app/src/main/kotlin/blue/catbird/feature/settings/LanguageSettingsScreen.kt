@@ -1,6 +1,5 @@
 package blue.catbird.feature.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,11 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -26,6 +26,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -33,12 +34,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,9 +83,10 @@ fun LanguageSettingsScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
         ) {
             item {
                 SettingsSectionHeader(
@@ -99,12 +100,13 @@ fun LanguageSettingsScreen(
             item {
                 val systemDefaultLabel = stringResource(R.string.languages_system_default)
                 val sanitizedAppLang = AppLocales.sanitizeAppLanguageTag(uiState.appLanguage)
-                val currentAppLangName = if (sanitizedAppLang.isEmpty()) {
-                    systemDefaultLabel
-                } else {
-                    AppLocales.APP_LANGUAGES.find { it.first == sanitizedAppLang }?.second
-                        ?: systemDefaultLabel
-                }
+                val currentAppLangName =
+                    if (sanitizedAppLang.isEmpty()) {
+                        systemDefaultLabel
+                    } else {
+                        AppLocales.APP_LANGUAGES.find { it.first == sanitizedAppLang }?.second
+                            ?: systemDefaultLabel
+                    }
 
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -120,9 +122,10 @@ fun LanguageSettingsScreen(
                             readOnly = true,
                             label = { Text(stringResource(R.string.languages_app_interface_label)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = appLangExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = appLangExpanded,
@@ -148,9 +151,10 @@ fun LanguageSettingsScreen(
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                        ),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                            ),
                     ) {
                         Row(
                             modifier = Modifier.padding(12.dp),
@@ -184,8 +188,9 @@ fun LanguageSettingsScreen(
 
             // Primary translation target language
             item {
-                val currentPrimaryLangName = AppLocales.ALL_LANGUAGES.find { it.first == uiState.primaryLanguage }?.second
-                    ?: uiState.primaryLanguage
+                val currentPrimaryLangName =
+                    AppLocales.ALL_LANGUAGES.find { it.first == uiState.primaryLanguage }?.second
+                        ?: uiState.primaryLanguage
 
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     ExposedDropdownMenuBox(
@@ -198,9 +203,10 @@ fun LanguageSettingsScreen(
                             readOnly = true,
                             label = { Text(stringResource(R.string.languages_primary_label)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = primaryLangExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         )
                         ExposedDropdownMenu(
                             expanded = primaryLangExpanded,
@@ -247,12 +253,14 @@ fun LanguageSettingsScreen(
             if (uiState.contentLanguages.isEmpty()) {
                 item {
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            ),
                     ) {
                         Text(
                             text = stringResource(R.string.languages_content_all_shown),
@@ -269,10 +277,15 @@ fun LanguageSettingsScreen(
                         trailingContent = {
                             Checkbox(
                                 checked = true,
-                                onCheckedChange = { viewModel.toggleContentLanguage(code) },
+                                onCheckedChange = null,
                             )
                         },
-                        modifier = Modifier.clickable { viewModel.toggleContentLanguage(code) },
+                        modifier =
+                            Modifier.toggleable(
+                                value = true,
+                                role = Role.Checkbox,
+                                onValueChange = { viewModel.toggleContentLanguage(code) },
+                            ),
                     )
                 }
             }
@@ -280,9 +293,10 @@ fun LanguageSettingsScreen(
             item {
                 OutlinedButton(
                     onClick = { showAddLanguageDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Spacer(modifier = Modifier.padding(4.dp))
@@ -294,49 +308,62 @@ fun LanguageSettingsScreen(
 
     if (showAddLanguageDialog) {
         var searchQuery by rememberSaveable { mutableStateOf("") }
-        val filteredLanguages = remember(searchQuery) {
-            if (searchQuery.isBlank()) {
-                AppLocales.ALL_LANGUAGES
-            } else {
-                AppLocales.ALL_LANGUAGES.filter {
-                    it.second.contains(searchQuery, ignoreCase = true) || it.first.contains(searchQuery, ignoreCase = true)
+        val filteredLanguages =
+            remember(searchQuery) {
+                if (searchQuery.isBlank()) {
+                    AppLocales.ALL_LANGUAGES
+                } else {
+                    AppLocales.ALL_LANGUAGES.filter {
+                        it.second.contains(searchQuery, ignoreCase = true) || it.first.contains(searchQuery, ignoreCase = true)
+                    }
                 }
             }
-        }
 
         AlertDialog(
             onDismissRequest = { showAddLanguageDialog = false },
             title = { Text(stringResource(R.string.languages_dialog_title)) },
             text = {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 400.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 400.dp),
                 ) {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         label = { Text(stringResource(R.string.languages_search_hint)) },
                         singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
                     )
                     LazyColumn {
                         items(filteredLanguages) { (code, name) ->
                             val isSelected = uiState.contentLanguages.contains(code)
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.toggleContentLanguage(code) }
-                                    .padding(vertical = 8.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .toggleable(
+                                            value = isSelected,
+                                            role = Role.Checkbox,
+                                            onValueChange = { viewModel.toggleContentLanguage(code) },
+                                        ).padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(name, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Checkbox(
                                     checked = isSelected,
-                                    onCheckedChange = { viewModel.toggleContentLanguage(code) },
+                                    onCheckedChange = null,
                                 )
                             }
                         }

@@ -38,7 +38,13 @@ dependencyResolutionManagement {
         google()
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         mavenCentral()
-        maven { url = uri("https://jitpack.io") }
+        maven {
+            url = uri("https://jitpack.io")
+            content {
+                includeGroup("com.github.yalantis")
+                includeGroup("com.github.hCaptcha.hcaptcha-android-sdk")
+            }
+        }
     }
 }
 fun resolveSiblingKotlinSdkDir(

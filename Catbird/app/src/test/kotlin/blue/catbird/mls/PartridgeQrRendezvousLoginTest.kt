@@ -394,12 +394,12 @@ class PartridgeQrRendezvousLoginTest {
         override suspend fun createChannel(
             relayBaseUrl: String,
             offerBytes: ByteArray,
-        ): RendezvousChannelCreated {
+        ): RelayRendezvousChannelCreated {
             counter += 1
             val id = "test-channel-$counter"
             val url = "${relayBaseUrl.trimEnd('/')}/rendezvous/$id"
             channels[url] = Entry(offerBytes.copyOf(), 1)
-            return RendezvousChannelCreated(id = id, channelUrl = url, etag = "\"1\"", expiresInSeconds = 180L)
+            return RelayRendezvousChannelCreated(id = id, channelUrl = url, etag = "\"1\"", expiresInSeconds = 180L)
         }
 
         override suspend fun getChannel(

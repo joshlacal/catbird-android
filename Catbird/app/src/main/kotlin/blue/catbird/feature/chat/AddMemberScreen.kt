@@ -3,6 +3,7 @@ package blue.catbird.feature.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import blue.catbird.feature.chat.components.ParticipantPickerError
 import blue.catbird.feature.chat.components.ParticipantSearchField
 import blue.catbird.feature.chat.components.ParticipantSearchResults
 import blue.catbird.feature.chat.components.SelectedParticipantChips
+import blue.catbird.ui.insets.nestedScaffoldImePadding
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -42,6 +44,7 @@ fun AddMemberScreen(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScaffoldImePadding(),
         topBar = {
             TopAppBar(
                 title = { Text("Add Member", style = MaterialTheme.typography.titleLarge) },
@@ -58,6 +61,7 @@ fun AddMemberScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .consumeWindowInsets(padding)
                     .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

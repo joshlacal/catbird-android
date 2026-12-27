@@ -1,6 +1,5 @@
 package blue.catbird.feature.composer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,9 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,8 +24,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -33,28 +34,26 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import blue.catbird.data.repository.ThreadgateAllowSetting
-import blue.catbird.ui.adaptive.AdaptiveDimensions
-import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPref
 import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPrefPostgateEmbeddingRulesUnion
 import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion
-import blue.catbird.petrel.generated.AppBskyFeedPostgateDisableRule
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateAllowUnion
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateFollowerRule
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateFollowingRule
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateListRule
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateMentionRule
+import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.adaptiveSheetWidth
 
 data class ListRef(
     val uri: String,
@@ -74,9 +73,10 @@ fun List<ThreadgateSetting>.toAllowUnion(): List<AppBskyFeedThreadgateAllowUnion
             is ThreadgateSetting.Mention -> AppBskyFeedThreadgateAllowUnion.MentionRule(AppBskyFeedThreadgateMentionRule())
             is ThreadgateSetting.Following -> AppBskyFeedThreadgateAllowUnion.FollowingRule(AppBskyFeedThreadgateFollowingRule())
             is ThreadgateSetting.Followers -> AppBskyFeedThreadgateAllowUnion.FollowerRule(AppBskyFeedThreadgateFollowerRule())
-            is ThreadgateSetting.ListRule -> AppBskyFeedThreadgateAllowUnion.ListRule(
-                AppBskyFeedThreadgateListRule(list = ATProtocolURI(setting.listUri))
-            )
+            is ThreadgateSetting.ListRule ->
+                AppBskyFeedThreadgateAllowUnion.ListRule(
+                    AppBskyFeedThreadgateListRule(list = ATProtocolURI(setting.listUri)),
+                )
             is ThreadgateSetting.Everybody, is ThreadgateSetting.Nobody -> null
         }
     }
@@ -91,18 +91,22 @@ fun List<ThreadgateSetting>.toActorDefsAllowUnion(): List<AppBskyActorDefsPostIn
     }
     return mapNotNull { setting ->
         when (setting) {
-            is ThreadgateSetting.Mention -> AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.MentionRule(
-                AppBskyFeedThreadgateMentionRule()
-            )
-            is ThreadgateSetting.Following -> AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.FollowingRule(
-                AppBskyFeedThreadgateFollowingRule()
-            )
-            is ThreadgateSetting.Followers -> AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.FollowerRule(
-                AppBskyFeedThreadgateFollowerRule()
-            )
-            is ThreadgateSetting.ListRule -> AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.ListRule(
-                AppBskyFeedThreadgateListRule(list = ATProtocolURI(setting.listUri))
-            )
+            is ThreadgateSetting.Mention ->
+                AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.MentionRule(
+                    AppBskyFeedThreadgateMentionRule(),
+                )
+            is ThreadgateSetting.Following ->
+                AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.FollowingRule(
+                    AppBskyFeedThreadgateFollowingRule(),
+                )
+            is ThreadgateSetting.Followers ->
+                AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.FollowerRule(
+                    AppBskyFeedThreadgateFollowerRule(),
+                )
+            is ThreadgateSetting.ListRule ->
+                AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.ListRule(
+                    AppBskyFeedThreadgateListRule(list = ATProtocolURI(setting.listUri)),
+                )
             is ThreadgateSetting.Everybody, is ThreadgateSetting.Nobody -> null
         }
     }
@@ -114,28 +118,35 @@ fun threadgateSettingsFromPref(pref: AppBskyActorDefsPostInteractionSettingsPref
     }
 
     val rules = pref.threadgateAllowRules
-    val settings = when {
-        rules == null -> listOf(ThreadgateSetting.Everybody)
-        rules.isEmpty() -> listOf(ThreadgateSetting.Nobody)
-        else -> {
-            val mapped = rules.mapNotNull { rule ->
-                when (rule) {
-                    is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.MentionRule -> ThreadgateSetting.Mention
-                    is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.FollowingRule -> ThreadgateSetting.Following
-                    is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.FollowerRule -> ThreadgateSetting.Followers
-                    is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.ListRule -> ThreadgateSetting.ListRule(
-                        rule.value.list.toString()
-                    )
-                    is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.Unexpected -> null
-                }
+    val settings =
+        when {
+            rules == null -> listOf(ThreadgateSetting.Everybody)
+            rules.isEmpty() -> listOf(ThreadgateSetting.Nobody)
+            else -> {
+                val mapped =
+                    rules.mapNotNull { rule ->
+                        when (rule) {
+                            is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.MentionRule ->
+                                ThreadgateSetting.Mention
+                            is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.FollowingRule ->
+                                ThreadgateSetting.Following
+                            is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.FollowerRule ->
+                                ThreadgateSetting.Followers
+                            is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.ListRule ->
+                                ThreadgateSetting.ListRule(
+                                    rule.value.list.toString(),
+                                )
+                            is AppBskyActorDefsPostInteractionSettingsPrefThreadgateAllowRulesUnion.Unexpected -> null
+                        }
+                    }
+                mapped.ifEmpty { listOf(ThreadgateSetting.Everybody) }
             }
-            mapped.ifEmpty { listOf(ThreadgateSetting.Everybody) }
         }
-    }
 
-    val quotesDisabled = pref.postgateEmbeddingRules?.any {
-        it is AppBskyActorDefsPostInteractionSettingsPrefPostgateEmbeddingRulesUnion.DisableRule
-    } == true
+    val quotesDisabled =
+        pref.postgateEmbeddingRules?.any {
+            it is AppBskyActorDefsPostInteractionSettingsPrefPostgateEmbeddingRulesUnion.DisableRule
+        } == true
 
     return Pair(settings, quotesDisabled)
 }
@@ -158,35 +169,47 @@ fun PostInteractionSettingsForm(
     val selectedListUris = settings.filterIsInstance<ThreadgateSetting.ListRule>().map { it.listUri }.toSet()
 
     fun updateReplyRules(toggle: ThreadgateSetting) {
-        val nextSettings = when (toggle) {
-            is ThreadgateSetting.Everybody -> listOf(ThreadgateSetting.Everybody)
-            is ThreadgateSetting.Nobody -> listOf(ThreadgateSetting.Nobody)
-            else -> {
-                val currentRules = settings.filterNot {
-                    it is ThreadgateSetting.Everybody || it is ThreadgateSetting.Nobody
-                }.toMutableList()
+        val nextSettings =
+            when (toggle) {
+                is ThreadgateSetting.Everybody -> listOf(ThreadgateSetting.Everybody)
+                is ThreadgateSetting.Nobody -> listOf(ThreadgateSetting.Nobody)
+                else -> {
+                    val currentRules =
+                        settings
+                            .filterNot {
+                                it is ThreadgateSetting.Everybody || it is ThreadgateSetting.Nobody
+                            }.toMutableList()
 
-                val exists = when (toggle) {
-                    is ThreadgateSetting.ListRule -> currentRules.any { it is ThreadgateSetting.ListRule && it.listUri == toggle.listUri }
-                    else -> currentRules.any { it::class == toggle::class }
-                }
+                    val exists =
+                        when (toggle) {
+                            is ThreadgateSetting.ListRule ->
+                                currentRules.any {
+                                    it is ThreadgateSetting.ListRule &&
+                                        it.listUri == toggle.listUri
+                                }
+                            else -> currentRules.any { it::class == toggle::class }
+                        }
 
-                if (exists) {
-                    when (toggle) {
-                        is ThreadgateSetting.ListRule -> currentRules.removeAll { it is ThreadgateSetting.ListRule && it.listUri == toggle.listUri }
-                        else -> currentRules.removeAll { it::class == toggle::class }
+                    if (exists) {
+                        when (toggle) {
+                            is ThreadgateSetting.ListRule ->
+                                currentRules.removeAll {
+                                    it is ThreadgateSetting.ListRule &&
+                                        it.listUri == toggle.listUri
+                                }
+                            else -> currentRules.removeAll { it::class == toggle::class }
+                        }
+                    } else {
+                        currentRules.add(toggle)
                     }
-                } else {
-                    currentRules.add(toggle)
-                }
 
-                if (currentRules.isEmpty()) {
-                    listOf(ThreadgateSetting.Everybody)
-                } else {
-                    currentRules
+                    if (currentRules.isEmpty()) {
+                        listOf(ThreadgateSetting.Everybody)
+                    } else {
+                        currentRules
+                    }
                 }
             }
-        }
         onChange(nextSettings, quotesDisabled)
     }
 
@@ -208,11 +231,16 @@ fun PostInteractionSettingsForm(
                 )
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onChange(settings, !quotesDisabled) }
-                        .padding(vertical = 4.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .toggleable(
+                                value = !quotesDisabled,
+                                role = Role.Switch,
+                                onValueChange = { onChange(settings, !it) },
+                            ).padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -228,9 +256,10 @@ fun PostInteractionSettingsForm(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Spacer(modifier = Modifier.width(12.dp))
                     Switch(
                         checked = !quotesDisabled,
-                        onCheckedChange = { onChange(settings, !it) },
+                        onCheckedChange = null,
                     )
                 }
             }
@@ -263,65 +292,89 @@ fun PostInteractionSettingsForm(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         FilterChip(
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isEverybody,
                             onClick = { updateReplyRules(ThreadgateSetting.Everybody) },
                             label = { Text("Everybody") },
                             shape = CircleShape,
-                            leadingIcon = if (isEverybody) {
-                                { Icon(Icons.Default.Check, contentDescription = null) }
-                            } else null,
+                            leadingIcon =
+                                if (isEverybody) {
+                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                },
                         )
 
                         FilterChip(
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isNobody,
                             onClick = { updateReplyRules(ThreadgateSetting.Nobody) },
                             label = { Text("Nobody") },
                             shape = CircleShape,
-                            leadingIcon = if (isNobody) {
-                                { Icon(Icons.Default.Check, contentDescription = null) }
-                            } else null,
+                            leadingIcon =
+                                if (isNobody) {
+                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                },
                         )
 
                         FilterChip(
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isMention,
                             onClick = { updateReplyRules(ThreadgateSetting.Mention) },
                             label = { Text("Mentioned users") },
                             shape = CircleShape,
-                            leadingIcon = if (isMention) {
-                                { Icon(Icons.Default.Check, contentDescription = null) }
-                            } else null,
+                            leadingIcon =
+                                if (isMention) {
+                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                },
                         )
 
                         FilterChip(
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isFollowing,
                             onClick = { updateReplyRules(ThreadgateSetting.Following) },
                             label = { Text("Users you follow") },
                             shape = CircleShape,
-                            leadingIcon = if (isFollowing) {
-                                { Icon(Icons.Default.Check, contentDescription = null) }
-                            } else null,
+                            leadingIcon =
+                                if (isFollowing) {
+                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                },
                         )
 
                         FilterChip(
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isFollowers,
                             onClick = { updateReplyRules(ThreadgateSetting.Followers) },
                             label = { Text("Your followers") },
                             shape = CircleShape,
-                            leadingIcon = if (isFollowers) {
-                                { Icon(Icons.Default.Check, contentDescription = null) }
-                            } else null,
+                            leadingIcon =
+                                if (isFollowers) {
+                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                },
                         )
 
                         myLists.forEach { list ->
                             val isSelected = selectedListUris.contains(list.uri)
                             FilterChip(
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                                 selected = isSelected,
                                 onClick = { updateReplyRules(ThreadgateSetting.ListRule(list.uri)) },
                                 label = { Text("List: ${list.name}") },
                                 shape = CircleShape,
-                                leadingIcon = if (isSelected) {
-                                    { Icon(Icons.Default.Check, contentDescription = null) }
-                                } else null,
+                                leadingIcon =
+                                    if (isSelected) {
+                                        { Icon(Icons.Default.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
                             )
                         }
                     }
@@ -356,10 +409,12 @@ fun PostInteractionSettingsSheet(
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier
-                .adaptiveSheetWidth()
-                .padding(horizontal = 24.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .adaptiveSheetWidth()
+                    .padding(horizontal = 24.dp)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding(),
         ) {
             Text(
                 text = "Post interaction settings",
@@ -381,20 +436,27 @@ fun PostInteractionSettingsSheet(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { setAsDefault = !setAsDefault },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .toggleable(
+                                value = setAsDefault,
+                                role = Role.Checkbox,
+                                onValueChange = { setAsDefault = it },
+                            ),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(
                             checked = setAsDefault,
-                            onCheckedChange = { setAsDefault = it },
+                            onCheckedChange = null,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -413,9 +475,10 @@ fun PostInteractionSettingsSheet(
                     onDismiss()
                 },
                 shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp),
             ) {
                 Text("Done")
             }
