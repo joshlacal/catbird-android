@@ -13,11 +13,14 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.cancel
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -52,6 +55,8 @@ class VideoMultipartUploadTest {
         private val size: Long,
     ) : InputStream() {
         var position = 0L
+
+        @Volatile
         var closed = false
 
         override fun read(): Int = if (position >= size) -1 else byteAt(position++)
@@ -356,16 +361,23 @@ class VideoMultipartUploadTest {
     fun `cancelling mid-part aborts the session and closes the stream`() =
         runBlocking {
             val inPart = CompletableDeferred<Unit>()
+            val writers = Collections.synchronizedList(mutableListOf<Job>())
             val service =
                 FakeService(partSize = 4L * 1024 * 1024).apply {
                     onPartBody = { _, body ->
                         // Read one chunk, then stall so the part is in flight when the caller cancels.
                         coroutineScope {
                             val channel = ByteChannel(autoFlush = true)
-                            launch(Dispatchers.IO) { body.writeTo(channel) }
-                            channel.readAvailable(ByteArray(8_192))
-                            inPart.complete(Unit)
-                            awaitCancellation()
+                            val writer = launch(Dispatchers.IO, start = CoroutineStart.LAZY) { body.writeTo(channel) }
+                            writers += writer
+                            writer.start()
+                            try {
+                                channel.readAvailable(ByteArray(8_192))
+                                inPart.complete(Unit)
+                                awaitCancellation()
+                            } finally {
+                                channel.cancel()
+                            }
                         }
                     }
                 }
@@ -374,6 +386,7 @@ class VideoMultipartUploadTest {
             upload.cancelAndJoin()
 
             assertEquals("""{"jobId":"job-1"}""", withTimeout(5_000) { service.abortSeen.await() })
+            withTimeout(5_000) { writers.toList().forEach { it.join() } }
             assertFalse(service.calls.contains("finishUpload"))
             assertTrue(streams.isNotEmpty())
             assertTrue("every opened part stream is closed", streams.all { it.closed })
