@@ -82,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -177,6 +178,7 @@ fun PostComposerScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showInteractionSettings by rememberSaveable { mutableStateOf(false) }
+    var showBluemoji by rememberSaveable { mutableStateOf(false) }
     var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
     var showSelfLabelSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -253,18 +255,30 @@ fun PostComposerScreen(
         }
     }
 
+    val hasContent = uiState.threadState.posts.any { !it.isEmpty }
+    val hasBluemoji = uiState.threadState.posts.any { it.hasBluemoji }
+    val requiresConfirmation = hasContent && (uiState.threadState.isDirty || hasBluemoji)
+    var pendingDraftAction by remember { mutableStateOf<BluemojiDraftAction?>(null) }
+
+    fun confirmDraftAction(
+        label: String,
+        action: () -> Unit,
+        switching: Boolean = false,
+    ) {
+        if (hasBluemoji) {
+            pendingDraftAction = BluemojiDraftAction(label, action, switching)
+        } else {
+            action()
+        }
+    }
+
     fun handleBackPress() {
-        val hasContent = uiState.threadState.posts.any { !it.isEmpty }
-        if (hasContent && uiState.threadState.isDirty) {
+        if (requiresConfirmation) {
             showCancelPrompt = true
         } else {
             onClose()
         }
     }
-
-    val hasContent = uiState.threadState.posts.any { !it.isEmpty }
-    val isDirty = uiState.threadState.isDirty
-    val requiresConfirmation = hasContent && isDirty
 
     val predictiveProgress = remember { Animatable(0f) }
 
@@ -327,7 +341,7 @@ fun PostComposerScreen(
                 canPost = uiState.canPost,
                 isPosting = uiState.isPosting,
                 draftSaveStatus = uiState.draftSaveStatus,
-                onRetrySaveDraft = viewModel::retrySaveDraft,
+                onRetrySaveDraft = { confirmDraftAction("Retry save", viewModel::retrySaveDraft) },
                 onClose = ::handleBackPress,
                 onDrafts = if (uiState.isReplying) null else viewModel::openDrafts,
                 onPost = viewModel::publish,
@@ -396,7 +410,7 @@ fun PostComposerScreen(
                             }
                             if (!uiState.isReplying && uiState.threadState.posts.any { !it.isEmpty }) {
                                 OutlinedButton(
-                                    onClick = viewModel::saveDraftFromError,
+                                    onClick = { confirmDraftAction("Save draft", viewModel::saveDraftFromError) },
                                     enabled = !uiState.isSavingDraft && !uiState.isPosting,
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -587,7 +601,8 @@ fun PostComposerScreen(
                         pendingCursorSelection = uiState.pendingCursorSelection?.takeIf { it.postId == post.id },
                         onConsumeCursorSelection = viewModel::consumeCursorSelection,
                         onFocus = { viewModel.dispatch(ComposerAction.FocusPost(post.id)) },
-                        onTextChange = { text, cursor -> viewModel.onTextChanged(post.id, text, cursor) },
+                        onTextChange = { text, start, end -> viewModel.onTextChanged(post.id, text, end, start) },
+                        onRemoveSticker = { viewModel.dispatch(ComposerAction.SetSticker(post.id, null)) },
                         onRemovePost = {
                             if (!post.isEmpty) {
                                 postToDeleteId = post.id
@@ -654,6 +669,7 @@ fun PostComposerScreen(
                     videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 },
                 onOpenGif = viewModel::openGifPicker,
+                onOpenBluemoji = { showBluemoji = true },
                 onOpenInteractionSettings = { showInteractionSettings = true },
                 onOpenLanguages = { showLanguageSheet = true },
                 onOpenLabels = { showSelfLabelSheet = true },
@@ -706,8 +722,32 @@ fun PostComposerScreen(
         )
     }
 
-    // Cancel prompt
-    if (showCancelPrompt) {
+    pendingDraftAction?.let { action ->
+        BluemojiDraftWarning(
+            label = action.label,
+            switching = action.switching,
+            onConfirm = {
+                pendingDraftAction = null
+                action.proceed()
+            },
+            onDismiss = { pendingDraftAction = null },
+        )
+    }
+
+    // Autosave can mark a draft clean while its Bluemoji selections still exist only here.
+    if (showCancelPrompt && hasBluemoji) {
+        val unsaved = uiState.threadState.isDirty
+        BluemojiDraftWarning(
+            label = if (unsaved) "Save draft" else "Close draft",
+            onConfirm = {
+                showCancelPrompt = false
+                if (unsaved) viewModel.saveDraft(closeOnSuccess = true) else onClose()
+            },
+            onDiscard = if (unsaved) onClose else null,
+            onDismiss = { showCancelPrompt = false },
+            saving = uiState.isSavingDraft,
+        )
+    } else if (showCancelPrompt) {
         AlertDialog(
             onDismissRequest = { if (!uiState.isSavingDraft) showCancelPrompt = false },
             title = { Text(if (uiState.threadState.draftId != null) "Save changes?" else "Save draft?") },
@@ -741,9 +781,24 @@ fun PostComposerScreen(
         DraftsSheet(
             state = uiState.draftsPanelState,
             onRetry = viewModel::loadDrafts,
-            onDraftSelected = viewModel::selectDraft,
+            onDraftSelected = { draft ->
+                viewModel.closeDrafts()
+                confirmDraftAction("Switch drafts", { viewModel.selectDraft(draft) }, switching = true)
+            },
             onDeleteDraft = viewModel::deleteDraft,
             onDismiss = viewModel::closeDrafts,
+        )
+    }
+
+    if (showBluemoji) {
+        BluemojiPickerSheet(
+            did = uiState.userDid,
+            allowSticker = uiState.activePost.canAddSticker && !(uiState.isQuoting && uiState.threadState.activePostIndex == 0),
+            onSelect = { item, sticker ->
+                viewModel.selectBluemoji(item, sticker)
+                showBluemoji = false
+            },
+            onDismiss = { showBluemoji = false },
         )
     }
 
@@ -937,7 +992,8 @@ private fun ComposerPostCard(
     isActive: Boolean,
     isThread: Boolean,
     onFocus: () -> Unit,
-    onTextChange: (String, Int) -> Unit,
+    onTextChange: (String, Int, Int) -> Unit,
+    onRemoveSticker: () -> Unit,
     onRemovePost: () -> Unit,
     onRemoveImage: (String) -> Unit,
     onEditAlt: (String, String) -> Unit,
@@ -1023,7 +1079,7 @@ private fun ComposerPostCard(
                     value = textFieldValue,
                     onValueChange = { newTfv ->
                         textFieldValue = newTfv
-                        onTextChange(newTfv.text, newTfv.selection.end)
+                        onTextChange(newTfv.text, newTfv.selection.start, newTfv.selection.end)
                     },
                     textStyle = MaterialTheme.typography.bodyLarge,
                     placeholder = {
@@ -1045,6 +1101,7 @@ private fun ComposerPostCard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { if (it.isFocused && !isActive) onFocus() }
                             .testTag("composer_input"),
                 )
             }
@@ -1054,6 +1111,10 @@ private fun ComposerPostCard(
                     Icon(Icons.Default.Close, contentDescription = "Remove post")
                 }
             }
+        }
+
+        if (post.hasBluemoji) {
+            BluemojiDraftPreview(post, onRemoveSticker)
         }
 
         // Images preview

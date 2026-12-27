@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Language
@@ -79,6 +80,7 @@ fun ComposerFooter(
     canPost: Boolean = false,
     isPosting: Boolean = false,
     postButtonText: String = "Post",
+    onOpenBluemoji: (() -> Unit)? = null,
 ) {
     val isCompact = isLandscape
     val charCount = FacetDetector.shortenedGraphemeLength(activePost.text)
@@ -106,7 +108,11 @@ fun ComposerFooter(
                 val hasMedia = activePost.hasMedia
                 IconButton(
                     onClick = onOpenPhotos,
-                    enabled = activePost.video == null && activePost.gif == null && activePost.images.size < MAX_GALLERY_IMAGES,
+                    enabled =
+                        activePost.bluemojiSticker == null &&
+                            activePost.video == null &&
+                            activePost.gif == null &&
+                            activePost.images.size < MAX_GALLERY_IMAGES,
                     modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
@@ -119,7 +125,7 @@ fun ComposerFooter(
 
                 IconButton(
                     onClick = onOpenVideo,
-                    enabled = activePost.images.isEmpty() && activePost.video == null && activePost.gif == null,
+                    enabled = !hasMedia,
                     modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
@@ -142,6 +148,8 @@ fun ComposerFooter(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+
+                onOpenBluemoji?.let { BluemojiButton(it, enabled = !isPosting) }
 
                 if (activePost.hasMediaOrLink) {
                     IconButton(
@@ -376,7 +384,12 @@ fun ComposerFooter(
                         val hasMedia = activePost.hasMedia
                         IconButton(
                             onClick = onOpenPhotos,
-                            enabled = activePost.video == null && activePost.gif == null && activePost.images.size < MAX_GALLERY_IMAGES,
+                            modifier = Modifier.size(48.dp),
+                            enabled =
+                                activePost.bluemojiSticker == null &&
+                                    activePost.video == null &&
+                                    activePost.gif == null &&
+                                    activePost.images.size < MAX_GALLERY_IMAGES,
                         ) {
                             Icon(
                                 Icons.Default.Image,
@@ -387,7 +400,8 @@ fun ComposerFooter(
 
                         IconButton(
                             onClick = onOpenVideo,
-                            enabled = activePost.images.isEmpty() && activePost.video == null && activePost.gif == null,
+                            modifier = Modifier.size(48.dp),
+                            enabled = !hasMedia,
                         ) {
                             Icon(
                                 Icons.Default.Videocam,
@@ -398,6 +412,7 @@ fun ComposerFooter(
 
                         IconButton(
                             onClick = onOpenGif,
+                            modifier = Modifier.size(48.dp),
                             enabled = !hasMedia,
                         ) {
                             Icon(
@@ -407,8 +422,10 @@ fun ComposerFooter(
                             )
                         }
 
+                        onOpenBluemoji?.let { BluemojiButton(it, enabled = !isPosting) }
+
                         if (activePost.hasMediaOrLink) {
-                            IconButton(onClick = onOpenLabels) {
+                            IconButton(onClick = onOpenLabels, modifier = Modifier.size(48.dp)) {
                                 Icon(
                                     Icons.Default.Warning,
                                     contentDescription = "Content warnings",
@@ -434,6 +451,7 @@ fun ComposerFooter(
                         if (canAddPost) {
                             FilledTonalButton(
                                 onClick = onAddPost,
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             ) {
@@ -501,5 +519,19 @@ private fun CharacterProgressBadge(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun BluemojiButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
+        Icon(
+            Icons.Default.EmojiEmotions,
+            contentDescription = "Add Bluemoji",
+            tint = MaterialTheme.colorScheme.primary,
+        )
     }
 }

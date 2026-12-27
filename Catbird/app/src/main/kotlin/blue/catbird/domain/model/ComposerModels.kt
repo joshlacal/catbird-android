@@ -1,6 +1,8 @@
 package blue.catbird.domain.model
 
 import android.net.Uri
+import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiPlacement
 
 /**
  * Draft post being composed. Represents the full state of a post
@@ -17,9 +19,18 @@ data class DraftPost(
     val languages: List<String> = emptyList(),
     val labels: List<String> = emptyList(),
     val threadgate: List<String>? = null,
+    val bluemojiSticker: BluemojiItem? = null,
+    val bluemojiPlacements: List<BluemojiPlacement> = emptyList(),
 ) {
     val isEmpty: Boolean
-        get() = text.isBlank() && images.isEmpty() && video == null && gif == null && externalLink == null && quoteTo == null
+        get() =
+            text.isBlank() &&
+                images.isEmpty() &&
+                video == null &&
+                gif == null &&
+                externalLink == null &&
+                quoteTo == null &&
+                bluemojiSticker == null
     val hasImages: Boolean
         get() = images.isNotEmpty()
 
@@ -27,10 +38,10 @@ data class DraftPost(
         get() = video != null
 
     val canAddImage: Boolean
-        get() = images.size < MAX_IMAGES && video == null && gif == null
+        get() = images.size < MAX_IMAGES && video == null && gif == null && bluemojiSticker == null
 
     val canAddVideo: Boolean
-        get() = images.isEmpty() && video == null && gif == null
+        get() = images.isEmpty() && video == null && gif == null && bluemojiSticker == null
 
     companion object {
         const val MAX_IMAGES = 10

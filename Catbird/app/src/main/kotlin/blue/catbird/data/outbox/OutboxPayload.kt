@@ -1,7 +1,14 @@
 package blue.catbird.data.outbox
 
 import androidx.core.net.toUri
-import blue.catbird.domain.model.*
+import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiPlacement
+import blue.catbird.domain.model.AspectRatio
+import blue.catbird.domain.model.DraftPost
+import blue.catbird.domain.model.PostImage
+import blue.catbird.domain.model.PostVideo
+import blue.catbird.domain.model.QuoteRef
+import blue.catbird.domain.model.ReplyRef
 import kotlinx.serialization.Serializable
 
 /**
@@ -37,6 +44,8 @@ data class PostOutboxPayload(
      * queued by older versions.
      */
     val recordRkey: String? = null,
+    val bluemojiSticker: BluemojiItem? = null,
+    val bluemojiPlacements: List<BluemojiPlacement> = emptyList(),
 ) {
     /** True when this is a reply whose root must be re-resolved before publishing. */
     val needsReplyRootHealing: Boolean
@@ -99,6 +108,8 @@ data class PostOutboxPayload(
             quoteTo = quoteRef,
             languages = languages,
             labels = labels,
+            bluemojiSticker = bluemojiSticker,
+            bluemojiPlacements = bluemojiPlacements,
         )
     }
 
@@ -120,6 +131,8 @@ data class PostOutboxPayload(
                 quoteCid = draft.quoteTo?.cid,
                 languages = draft.languages,
                 labels = draft.labels,
+                bluemojiSticker = draft.bluemojiSticker,
+                bluemojiPlacements = draft.bluemojiPlacements,
                 replyRootResolved = draft.replyTo != null,
             )
         }
