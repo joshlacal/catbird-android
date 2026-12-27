@@ -3,6 +3,7 @@ package blue.catbird.feature.profile
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,8 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import blue.catbird.domain.model.FeedPost
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.insets.nestedScaffoldImePadding
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +62,10 @@ fun ProfileSearchScreen(
     val shouldLoadMore by remember {
         derivedStateOf {
             val totalItems = listState.layoutInfo.totalItemsCount
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val lastVisible =
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             totalItems > 0 && lastVisible >= totalItems - 5
         }
     }
@@ -72,11 +76,13 @@ fun ProfileSearchScreen(
         }
     }
 
-    val placeholderText = state.profile?.let {
-        "Search @${it.handle}'s posts"
-    } ?: "Search posts"
+    val placeholderText =
+        state.profile?.let {
+            "Search @${it.handle}'s posts"
+        } ?: "Search posts"
 
     Scaffold(
+        modifier = Modifier.nestedScaffoldImePadding(),
         topBar = {
             TopAppBar(
                 title = {
@@ -96,15 +102,17 @@ fun ProfileSearchScreen(
                                 }
                             }
                         },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(end = 8.dp),
+                        colors =
+                            OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(end = 8.dp),
                     )
                 },
                 navigationIcon = {
@@ -116,9 +124,11 @@ fun ProfileSearchScreen(
         },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             when {
                 state.isInitial -> {
@@ -129,9 +139,10 @@ fun ProfileSearchScreen(
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .padding(horizontal = 32.dp)
-                                .fillMaxWidth(),
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = 32.dp)
+                                    .fillMaxWidth(),
                         ) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
@@ -179,9 +190,10 @@ fun ProfileSearchScreen(
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .padding(horizontal = 32.dp)
-                                .fillMaxWidth(),
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = 32.dp)
+                                    .fillMaxWidth(),
                         ) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
@@ -234,9 +246,10 @@ fun ProfileSearchScreen(
                         if (state.isLoading && state.results.isNotEmpty()) {
                             item {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CircularProgressIndicator()

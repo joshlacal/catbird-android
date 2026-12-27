@@ -1,15 +1,11 @@
 package blue.catbird.feature.chat.components
 
 import android.view.View
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,11 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.os.bundleOf
 import androidx.hilt.lifecycle.viewmodel.HiltViewModelFactory
@@ -40,7 +32,7 @@ import blue.catbird.ui.delight.CatbirdFeedback
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlin.math.roundToInt
+import blue.catbird.ui.insets.nestedScaffoldImePadding as applyNestedScaffoldImePadding
 
 /**
  * Resolves a Hilt-backed conversation [ViewModel] scoped by [keyPrefix] + [conversationId]
@@ -201,19 +193,8 @@ internal fun ReverseListPaginationEffect(
 
 /**
  * Measures bottom space already reserved below a nested scaffold (e.g. an outer tab bar plus
- * system navigation bar) and consumes it before applying [imePadding], so the IME only adds
- * its actual overlap above the screen.
+ * system navigation bar) and unions it into consumed insets before applying `imePadding`, so the
+ * IME only adds its actual overlap above the screen without double-subtracting `navigationBars`.
  */
 @Composable
-internal fun Modifier.nestedScaffoldImePadding(): Modifier {
-    val density = LocalDensity.current
-    var consumedBottomPx by remember { mutableIntStateOf(0) }
-
-    return this
-        .onGloballyPositioned { coordinates ->
-            val rootHeight = coordinates.findRootCoordinates().size.height
-            val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
-            consumedBottomPx = (rootHeight - screenBottom).roundToInt().coerceAtLeast(0)
-        }.consumeWindowInsets(PaddingValues(bottom = with(density) { consumedBottomPx.toDp() }))
-        .imePadding()
-}
+internal fun Modifier.nestedScaffoldImePadding(): Modifier = this.applyNestedScaffoldImePadding()
