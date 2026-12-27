@@ -7,18 +7,23 @@ import blue.catbird.domain.model.ThreadSliceKind
 
 typealias FeedTunerFn = (FeedTuner, List<FeedSlice>, Boolean) -> List<FeedSlice>
 
-class FeedTuner(private val tunerFns: List<FeedTunerFn> = emptyList()) {
-
+class FeedTuner(
+    private val tunerFns: List<FeedTunerFn> = emptyList(),
+) {
     private val seenKeys = mutableSetOf<String>()
     private val seenUris = mutableSetOf<String>()
     private val seenRootUris = mutableSetOf<String>()
     internal var hasMatchedPreferredLang: Boolean = false
         private set
 
-    fun tune(page: List<FeedPost>, dryRun: Boolean = false): List<FeedSlice> {
-        val initialSlices = page.map { post ->
-            createSlice(post)
-        }
+    fun tune(
+        page: List<FeedPost>,
+        dryRun: Boolean = false,
+    ): List<FeedSlice> {
+        val initialSlices =
+            page.map { post ->
+                createSlice(post)
+            }
 
         // Deduplication phase
         val dedupedSlices = mutableListOf<FeedSlice>()
@@ -59,14 +64,15 @@ class FeedTuner(private val tunerFns: List<FeedTunerFn> = emptyList()) {
                 continue
             }
 
-            val adjustedSlice = if (remainingItems.size != slice.items.size) {
-                slice.copy(
-                    items = remainingItems,
-                    isIncompleteThread = true,
-                )
-            } else {
-                slice
-            }
+            val adjustedSlice =
+                if (remainingItems.size != slice.items.size) {
+                    slice.copy(
+                        items = remainingItems,
+                        isIncompleteThread = true,
+                    )
+                } else {
+                    slice
+                }
 
             if (!dryRun) {
                 seenKeys.add(slice.key)
@@ -115,7 +121,9 @@ class FeedTuner(private val tunerFns: List<FeedTunerFn> = emptyList()) {
         }
 
         val items = mutableListOf<FeedPost>()
-        if (post.rootPost != null && (post.sliceKind == ThreadSliceKind.ROOT_PARENT_REPLY || post.sliceKind == ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY)) {
+        if (post.rootPost != null &&
+            (post.sliceKind == ThreadSliceKind.ROOT_PARENT_REPLY || post.sliceKind == ThreadSliceKind.ROOT_TRUNCATED_PARENT_REPLY)
+        ) {
             items.add(post.rootPost.toFeedPost())
         }
         if (post.parentPost != null && post.sliceKind != ThreadSliceKind.SINGLE) {
@@ -176,35 +184,58 @@ class FeedTuner(private val tunerFns: List<FeedTunerFn> = emptyList()) {
             }
         }
 
-        fun followedRepliesOnly(userDid: String): FeedTunerFn = { _, slices, _ ->
-            slices.filterNot { s ->
-                s.isReply && !s.isRepost && !shouldShowReplyInFollowing(s, userDid)
-            }
-        }
-
-        fun preferredLangOnly(langs: List<String>): FeedTunerFn = { tuner, slices, dryRun ->
-            if (langs.isEmpty()) {
-                slices
-            } else {
-                val filtered = slices.filter { slice ->
-                    val postLangs = slice.post.langs
-                    postLangs.isEmpty() || postLangs.any { it in langs }
+        fun followedRepliesOnly(userDid: String): FeedTunerFn =
+            { _, slices, _ ->
+                slices.filterNot { s ->
+                    s.isReply && !s.isRepost && !shouldShowReplyInFollowing(s, userDid)
                 }
-                if (filtered.isNotEmpty()) {
-                    if (!dryRun) {
-                        tuner.hasMatchedPreferredLang = true
-                    }
-                    filtered
-                } else if (slices.isNotEmpty() && !tuner.hasMatchedPreferredLang) {
-                    // Return original slices only when no prior page has matched preferred languages
+            }
+
+        fun repliesByLikeCount(
+            minLikes: Long,
+            userDid: String,
+        ): FeedTunerFn =
+            { _, slices, _ ->
+                if (minLikes <= 0L) {
                     slices
                 } else {
-                    emptyList()
+                    slices.filterNot { s ->
+                        s.isReply &&
+                            !s.isRepost &&
+                            s.post.author.did != userDid &&
+                            s.post.likeCount.toLong() < minLikes
+                    }
                 }
             }
-        }
 
-        private fun shouldShowReplyInFollowing(slice: FeedSlice, userDid: String): Boolean {
+        fun preferredLangOnly(langs: List<String>): FeedTunerFn =
+            { tuner, slices, dryRun ->
+                if (langs.isEmpty()) {
+                    slices
+                } else {
+                    val filtered =
+                        slices.filter { slice ->
+                            val postLangs = slice.post.langs
+                            postLangs.isEmpty() || postLangs.any { it in langs }
+                        }
+                    if (filtered.isNotEmpty()) {
+                        if (!dryRun) {
+                            tuner.hasMatchedPreferredLang = true
+                        }
+                        filtered
+                    } else if (slices.isNotEmpty() && !tuner.hasMatchedPreferredLang) {
+                        // Return original slices only when no prior page has matched preferred languages
+                        slices
+                    } else {
+                        emptyList()
+                    }
+                }
+            }
+
+        private fun shouldShowReplyInFollowing(
+            slice: FeedSlice,
+            userDid: String,
+        ): Boolean {
             val author = slice.post.author
             // If the user authored the reply, always show it
             if (author.did == userDid) return true
@@ -224,29 +255,30 @@ class FeedTuner(private val tunerFns: List<FeedTunerFn> = emptyList()) {
     }
 }
 
-private fun blue.catbird.domain.model.ThreadContextPost.toFeedPost(): FeedPost = FeedPost(
-    uri = uri,
-    cid = cid,
-    author = author,
-    text = text,
-    indexedAt = indexedAt,
-    facets = facets,
-    viewerReplyDisabled = viewerReplyDisabled,
-    viewerEmbeddingDisabled = viewerEmbeddingDisabled,
-    replyCount = 0,
-    repostCount = 0,
-    likeCount = 0,
-    quoteCount = 0,
-    isLiked = false,
-    isReposted = false,
-    isBookmarked = false,
-    likeUri = null,
-    repostUri = null,
-    embed = null,
-    labels = moderation.labels,
-    authorModeration = moderation.author,
-    recordTags = moderation.recordTags,
-    contextAltTexts = moderation.altTexts,
-    reason = null,
-    reply = null,
-)
+private fun blue.catbird.domain.model.ThreadContextPost.toFeedPost(): FeedPost =
+    FeedPost(
+        uri = uri,
+        cid = cid,
+        author = author,
+        text = text,
+        indexedAt = indexedAt,
+        facets = facets,
+        viewerReplyDisabled = viewerReplyDisabled,
+        viewerEmbeddingDisabled = viewerEmbeddingDisabled,
+        replyCount = 0,
+        repostCount = 0,
+        likeCount = 0,
+        quoteCount = 0,
+        isLiked = false,
+        isReposted = false,
+        isBookmarked = false,
+        likeUri = null,
+        repostUri = null,
+        embed = null,
+        labels = moderation.labels,
+        authorModeration = moderation.author,
+        recordTags = moderation.recordTags,
+        contextAltTexts = moderation.altTexts,
+        reason = null,
+        reply = null,
+    )
