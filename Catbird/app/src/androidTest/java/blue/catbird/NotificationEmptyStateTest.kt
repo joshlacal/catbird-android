@@ -140,7 +140,11 @@ class NotificationEmptyStateTest {
         captureExpressiveScreen("$name-mentions", screen)
         ui.onNodeWithContentDescription("Filter by followed users only").performClick()
         checkText(resources.getString(R.string.notifications_empty_following))
-        ui.onNodeWithText("Following only").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        ui
+            .onNodeWithText("Following only")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         ui.runOnIdle { state = state.copy(hasMore = true) }
         checkOlder(resources.getString(R.string.notifications_empty_older), name)
         checkText(resources.getString(R.string.notifications_empty_loading))
