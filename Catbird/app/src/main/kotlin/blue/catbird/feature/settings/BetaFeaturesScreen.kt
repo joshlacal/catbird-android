@@ -22,22 +22,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -83,17 +77,11 @@ fun BetaFeaturesScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text("Enable beta features") },
-                        supportingContent = { Text("Get early access to experimental features we're testing.") },
-                        trailingContent = {
-                            Switch(
-                                checked = uiState.enabled,
-                                onCheckedChange = { viewModel.setBetaEnabled(it) },
-                                modifier = Modifier.semantics { role = Role.Switch },
-                            )
-                        },
+                    SettingsSwitchRow(
+                        title = "Enable beta features",
+                        description = "Get early access to experimental features we're testing.",
+                        checked = uiState.enabled,
+                        onCheckedChange = { viewModel.setBetaEnabled(it) },
                     )
                 }
             }

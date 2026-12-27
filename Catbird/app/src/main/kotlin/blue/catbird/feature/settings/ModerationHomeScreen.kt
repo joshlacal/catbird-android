@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -77,6 +80,7 @@ fun ModerationHomeScreen(
     onNavigateToBlockedAccounts: () -> Unit = {},
     onNavigateToVerificationSettings: () -> Unit = {},
     onNavigateToLabeler: (String) -> Unit = {},
+    moderationInboxTitle: @Composable () -> String = { moderationInboxEntryTitle() },
     viewModel: ModerationHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -131,7 +135,7 @@ fun ModerationHomeScreen(
                     Column {
                         NavigationToolRow(
                             icon = Icons.Default.Inbox,
-                            title = moderationInboxEntryTitle(),
+                            title = moderationInboxTitle(),
                             onClick = onNavigateToModerationInbox,
                         )
                         HorizontalDivider(
@@ -213,7 +217,15 @@ fun ModerationHomeScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .toggleable(
+                                        value = uiState.adultContentEnabled,
+                                        role = Role.Switch,
+                                        onValueChange = { viewModel.setAdultContentEnabled(it) },
+                                    ),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -232,7 +244,7 @@ fun ModerationHomeScreen(
                             Spacer(modifier = Modifier.width(16.dp))
                             Switch(
                                 checked = uiState.adultContentEnabled,
-                                onCheckedChange = { viewModel.setAdultContentEnabled(it) },
+                                onCheckedChange = null,
                             )
                         }
 

@@ -4,6 +4,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -49,8 +50,12 @@ class AccessibilitySettingsJourneyTest {
         above: String,
         below: String,
     ) {
-        val first = compose.onNodeWithText(above).fetchSemanticsNode()
-        val second = compose.onNodeWithText(below).fetchSemanticsNode()
+        // A narrow viewport can recycle the first switch before the last one appears.
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText(above))
+        list.performScrollToNode(hasText(below))
+        val first = compose.onNodeWithText(above).assertIsDisplayed().fetchSemanticsNode()
+        val second = compose.onNodeWithText(below).assertIsDisplayed().fetchSemanticsNode()
         compose.runOnIdle {
             val gapPx = second.touchBoundsInRoot.top - first.touchBoundsInRoot.bottom
             val minimumPx = with(first.layoutInfo.density) { 8.dp.roundToPx() }
@@ -89,8 +94,9 @@ class AccessibilitySettingsJourneyTest {
             val contrast = compose.onNodeWithText("Increase contrast")
             motion.assertIsOff().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             contrast.assertIsOff().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-            assertGutter("Reduce motion", "Increase contrast")
             assertGutter("Require alt text before posting", "Display larger alt text badges")
+            captureExpressiveScreen("accessibility-alt-text", compose.onRoot())
+            assertGutter("Reduce motion", "Increase contrast")
             captureExpressiveScreen("accessibility-light", compose.onRoot())
             motion.performClick()
             motion.assertIsOn()

@@ -16,7 +16,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -24,13 +23,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.settings.SettingsSectionHeader
+import blue.catbird.feature.settings.SettingsSwitchRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,9 +60,10 @@ fun ThreadPrefsScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
         ) {
             item {
                 SettingsSectionHeader(
@@ -130,16 +128,11 @@ fun ThreadPrefsScreen(
             }
 
             item {
-                ListItem(
-                    headlineContent = { Text("Tree view") },
-                    supportingContent = { Text("Show replies in an indented, collapsible conversation tree") },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.treeView,
-                            onCheckedChange = { viewModel.setTreeView(it) },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
+                SettingsSwitchRow(
+                    title = "Tree view",
+                    description = "Show replies in an indented, collapsible conversation tree",
+                    checked = uiState.treeView,
+                    onCheckedChange = { viewModel.setTreeView(it) },
                 )
             }
         }
