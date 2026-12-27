@@ -115,6 +115,20 @@ data class ThreadPublishRequest(
 )
 
 /**
+ * Only a selected, unchanged shortcode separates neighboring links and tags.
+ * Reuse the writer's accepted ranges. One space per UTF-8 byte keeps all later
+ * offsets valid in the original post, including after non-ASCII aliases.
+ */
+private fun DraftPost.textForAutomaticFacets(): String {
+    if (bluemojiPlacements.isEmpty()) return text
+    val bytes = text.encodeToByteArray()
+    for (facet in appendBluemojiFacets(text, bluemojiPlacements, emptyList())) {
+        bytes.fill(0x20, facet.index.byteStart.toInt(), facet.index.byteEnd.toInt())
+    }
+    return bytes.decodeToString()
+}
+
+/**
  * Handles posting to Bluesky via the AT Protocol.
  * Manages image uploads, facet construction, record creation, and thread publishing.
  */
@@ -233,7 +247,7 @@ class PostingService
                     coroutineScope {
                         val facetsDeferred =
                             async {
-                                facets.ifEmpty { facetDetector.detectFacets(draft.text) }
+                                facets.ifEmpty { facetDetector.detectFacets(draft.textForAutomaticFacets()) }
                             }
                         val mediaDeferred =
                             async {
@@ -469,15 +483,15 @@ class PostingService
                                 if (indicesNeedingFacets.isEmpty()) {
                                     emptyMap<Int, List<RichTextFacet>>()
                                 } else {
-                                    val texts = indicesNeedingFacets.map { posts[it].first.text }
+                                    val texts = indicesNeedingFacets.map { posts[it].first.textForAutomaticFacets() }
                                     val batch = facetDetector.detectFacetsBatch(texts)
                                     if (batch.size == indicesNeedingFacets.size) {
                                         indicesNeedingFacets.indices.associate { pos -> indicesNeedingFacets[pos] to batch[pos] }
                                     } else {
                                         // Compatibility fallback when a test mocks only detectFacets() on a relaxed mock
                                         indicesNeedingFacets
-                                            .map { idx ->
-                                                async { idx to facetDetector.detectFacets(posts[idx].first.text) }
+                                            .mapIndexed { pos, idx ->
+                                                async { idx to facetDetector.detectFacets(texts[pos]) }
                                             }.awaitAll()
                                             .toMap()
                                     }

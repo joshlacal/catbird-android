@@ -91,6 +91,32 @@ class BluemojiPostMappingTest {
     }
 
     @Test
+    fun projectedDidCannotReplaceMissingRecordInFeedAndQuotedStickers() {
+        val view =
+            """{"$type":"blue.moji.embed.sticker#view","sticker":{"name":":bird:","fullsize":"https://t.invalid","did":"$did"}}"""
+        val projected = Json.decodeFromString<AppBskyFeedDefsPostView>("""{$metadata,"record":$record,"embed":$view}""")
+        val fallback = FeedEmbed.Sticker(":bird:", null)
+        assertEquals(fallback, projected.postEmbed())
+        val quote =
+            """
+            {"$type":"app.bsky.embed.record#view",
+             "record":{"$type":"app.bsky.embed.record#viewRecord",$metadata,"value":$record,"embeds":[$view]}}
+            """.trimIndent()
+        val embed = Json.decodeFromString<AppBskyFeedDefsPostViewEmbedUnion>(quote).toDomainModel() as FeedEmbed.Record
+        assertEquals(fallback, embed.post.embed)
+        assertEquals(embed, AppDatabaseConverters.decodeFeedEmbed(AppDatabaseConverters.encodeFeedEmbed(embed)))
+    }
+
+    @Test
+    fun rawStickerAndInlineFacetStillResolveByDidAndNameWithoutARecord() {
+        val legacy = record.replace(""","record":$ref""", "")
+        val projected = Json.decodeFromString<AppBskyFeedDefsPostView>("""{$metadata,"record":$legacy}""")
+        val alias = claim.copy(uri = null, cid = null)
+        assertEquals(FeedEmbed.Sticker(":bird:", alias), projected.postEmbed())
+        assertEquals(FacetFeature.Bluemoji(alias), projected.postFacets().single().feature)
+    }
+
+    @Test
     fun blockedAndMutedAuthorsDoNotSupplyImageRequests() {
         for (viewer in listOf(AppBskyActorDefsViewerState(blockedBy = true), AppBskyActorDefsViewerState(muted = true))) {
             val hidden = post.copy(author = post.author.copy(viewer = viewer))
