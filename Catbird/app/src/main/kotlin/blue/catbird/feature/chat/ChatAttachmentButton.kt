@@ -36,7 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
 import blue.catbird.feature.composer.BluemojiPickerContent
@@ -62,7 +64,7 @@ internal fun ChatAttachmentButton(
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
-                text = { Text("Photo") },
+                text = { Text(stringResource(R.string.chat_photo)) },
                 leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null) },
                 modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
@@ -72,7 +74,7 @@ internal fun ChatAttachmentButton(
             )
             Spacer(Modifier.height(8.dp))
             DropdownMenuItem(
-                text = { Text("Bluemoji") },
+                text = { Text(stringResource(R.string.chat_bluemoji)) },
                 leadingIcon = { Icon(Icons.Outlined.Mood, contentDescription = null) },
                 modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
@@ -124,7 +126,7 @@ internal fun ChatBluemojiSheet(
         if (item == null) {
             if (failed) {
                 Text(
-                    "Couldn’t load that Bluemoji. Try again or choose another.",
+                    stringResource(R.string.chat_couldn_t_load_that_bluemoji_try),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -146,9 +148,9 @@ internal fun ChatBluemojiSheet(
             }
         } else {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Preparing Bluemoji…")
+                Text(stringResource(R.string.chat_preparing_bluemoji))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.common_cancel)) }
             }
         }
     }

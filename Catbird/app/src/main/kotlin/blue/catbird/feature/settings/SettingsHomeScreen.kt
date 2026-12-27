@@ -174,7 +174,9 @@ internal fun SettingsHomeContent(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = profile?.displayName?.takeIf { it.isNotBlank() } ?: profile?.handle ?: "Account",
+                                text =
+                                    profile?.displayName?.takeIf { it.isNotBlank() } ?: profile?.handle
+                                        ?: stringResource(R.string.settings_row_account),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
@@ -421,7 +423,7 @@ internal fun SettingsHomeContent(
             onDismissRequest = {
                 if (!uiState.isSigningOut) showSignOutAllDialog = false
             },
-            title = { Text("Sign out of all accounts") },
+            title = { Text(stringResource(R.string.settings_sign_out_all)) },
             text = {
                 if (uiState.isSigningOut) {
                     Row(
@@ -430,12 +432,12 @@ internal fun SettingsHomeContent(
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp))
                         Text(
-                            text = "Signing out...",
+                            text = stringResource(R.string.settings_detail_signing_out),
                             modifier = Modifier.padding(start = 16.dp),
                         )
                     }
                 } else {
-                    Text("You will be signed out of all your accounts on this device.")
+                    Text(stringResource(R.string.settings_detail_you_will_be_signed_out_of))
                 }
             },
             confirmButton = {
@@ -448,7 +450,7 @@ internal fun SettingsHomeContent(
                     },
                     enabled = !uiState.isSigningOut,
                 ) {
-                    Text("Sign out all", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.settings_detail_sign_out_all), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -456,7 +458,7 @@ internal fun SettingsHomeContent(
                     onClick = { showSignOutAllDialog = false },
                     enabled = !uiState.isSigningOut,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )

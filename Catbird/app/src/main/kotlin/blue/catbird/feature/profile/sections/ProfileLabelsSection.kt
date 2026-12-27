@@ -23,8 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.domain.model.LabelerDetails
 import blue.catbird.services.moderation.InterpretedLabelDefinition
@@ -44,9 +46,10 @@ fun ProfileLabelsSection(
 ) {
     if (isLoading && labelerDetails == null) {
         Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(32.dp),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(32.dp),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()
@@ -56,27 +59,29 @@ fun ProfileLabelsSection(
 
     if (error != null && labelerDetails == null) {
         Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    text = "There was a problem communicating with the labeling service.",
+                    text = stringResource(R.string.profile_there_was_a_problem_communicating_with),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.error,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(onClick = onSubscribeClick, shape = CircleShape) {
-                    Text("Retry", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.common_retry), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -86,28 +91,30 @@ fun ProfileLabelsSection(
     val definitions = labelerDetails?.labelValues.orEmpty()
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ),
+            colors =
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ),
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Labels are annotations on users and content. They can be used to hide, warn, and categorize the network.",
+                    text = stringResource(R.string.profile_labels_are_annotations_on_users_and),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (!isSubscribed) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Subscribe to @$labelerHandle to use these labels.",
+                        text = stringResource(R.string.profile_subscribe_to_to_use_these_labels, labelerHandle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
@@ -144,14 +151,16 @@ private fun LabelPreferenceCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
         ) {
             Text(
                 text = definition.localizedName ?: definition.identifier,
@@ -170,11 +179,12 @@ private fun LabelPreferenceCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            val options = listOf(
-                LabelPreference.IGNORE to "Off",
-                LabelPreference.WARN to "Warn",
-                LabelPreference.HIDE to "Hide",
-            )
+            val options =
+                listOf(
+                    LabelPreference.IGNORE to "Off",
+                    LabelPreference.WARN to "Warn",
+                    LabelPreference.HIDE to "Hide",
+                )
 
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier.fillMaxWidth(),

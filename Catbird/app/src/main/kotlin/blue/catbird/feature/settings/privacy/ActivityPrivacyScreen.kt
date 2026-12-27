@@ -25,10 +25,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,7 +44,7 @@ fun ActivityPrivacyScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Activity Privacy") },
+                title = { Text(stringResource(R.string.settings_detail_activity_privacy)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -63,7 +65,7 @@ fun ActivityPrivacyScreen(
         ) {
             item {
                 Text(
-                    text = "Control who can receive push notifications when you post.",
+                    text = stringResource(R.string.settings_detail_control_who_can_receive_push_notifications),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),

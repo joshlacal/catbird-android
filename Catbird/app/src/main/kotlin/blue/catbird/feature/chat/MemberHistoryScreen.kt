@@ -22,12 +22,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.local.db.entity.MembershipEventEntity
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,7 +43,7 @@ fun MemberHistoryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Member history", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(stringResource(R.string.chat_member_history), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -69,7 +71,7 @@ fun MemberHistoryScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                         )
                         Text(
-                            "No membership changes yet",
+                            stringResource(R.string.chat_no_membership_changes_yet),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -92,9 +94,10 @@ fun MemberHistoryScreen(
 @Composable
 private fun EventRow(event: MembershipEventItem) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -118,14 +121,15 @@ private fun EventRow(event: MembershipEventItem) {
     }
 }
 
-private fun describe(event: MembershipEventItem): String = when (event.eventType) {
-    MembershipEventEntity.EVENT_JOINED -> "${event.memberDisplay} joined"
-    MembershipEventEntity.EVENT_LEFT -> "${event.memberDisplay} left or was removed"
-    MembershipEventEntity.EVENT_REMOVED -> "${event.memberDisplay} was removed"
-    MembershipEventEntity.EVENT_PROMOTED -> "${event.memberDisplay} was promoted to admin"
-    MembershipEventEntity.EVENT_DEMOTED -> "${event.memberDisplay} was demoted from admin"
-    else -> "${event.memberDisplay}: ${event.eventType}"
-}
+private fun describe(event: MembershipEventItem): String =
+    when (event.eventType) {
+        MembershipEventEntity.EVENT_JOINED -> "${event.memberDisplay} joined"
+        MembershipEventEntity.EVENT_LEFT -> "${event.memberDisplay} left or was removed"
+        MembershipEventEntity.EVENT_REMOVED -> "${event.memberDisplay} was removed"
+        MembershipEventEntity.EVENT_PROMOTED -> "${event.memberDisplay} was promoted to admin"
+        MembershipEventEntity.EVENT_DEMOTED -> "${event.memberDisplay} was demoted from admin"
+        else -> "${event.memberDisplay}: ${event.eventType}"
+    }
 
 private fun formatRelative(epochMs: Long): String {
     val diff = System.currentTimeMillis() - epochMs

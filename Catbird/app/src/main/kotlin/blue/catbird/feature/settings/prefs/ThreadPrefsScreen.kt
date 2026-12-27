@@ -23,9 +23,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.feature.settings.SettingsSectionHeader
 import blue.catbird.feature.settings.SettingsSwitchRow
 
@@ -47,7 +49,7 @@ fun ThreadPrefsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Thread Preferences") },
+                title = { Text(stringResource(R.string.settings_detail_thread_preferences_2)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(

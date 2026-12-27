@@ -31,12 +31,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.R
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.di.IoDispatcher
 import blue.catbird.util.InAppBrowser
@@ -832,7 +834,7 @@ fun SpacesRequiredBanner(
                                 .heightIn(min = 48.dp)
                                 .testTag("spaces_banner_grant_permissions"),
                     ) {
-                        Text("Grant Permissions")
+                        Text(stringResource(R.string.chat_grant_permissions))
                     }
                 }
                 OutlinedButton(
@@ -840,7 +842,7 @@ fun SpacesRequiredBanner(
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text("Encrypted Chat Settings")
+                    Text(stringResource(R.string.chat_encrypted_chat_settings))
                 }
                 if (onDismiss != null) {
                     TextButton(
@@ -851,7 +853,7 @@ fun SpacesRequiredBanner(
                                 .heightIn(min = 48.dp)
                                 .testTag("dismiss_spaces_banner"),
                     ) {
-                        Text("Dismiss")
+                        Text(stringResource(R.string.entry_dismiss_notice))
                     }
                 }
             }
@@ -989,7 +991,7 @@ fun OwnDeviceSecurityBanner(
                             .heightIn(min = 48.dp)
                             .testTag("review_and_revoke_devices_button"),
                 ) {
-                    Text("Review & Revoke")
+                    Text(stringResource(R.string.chat_review_revoke))
                 }
             }
         }
@@ -1017,18 +1019,18 @@ internal fun LabyrinthRecoveryAttentionCard(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Save Your New Recovery Code",
+                stringResource(R.string.chat_save_your_new_recovery_code),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Text(
                 when {
                     notice?.canAcknowledge == true ->
-                        "Your previous recovery code no longer works. Save this replacement before continuing."
+                        stringResource(R.string.chat_your_previous_recovery_code_no_longer)
                     replacementCode != null ->
-                        "The replacement code could not be saved safely. Generate a new one before continuing."
+                        stringResource(R.string.chat_the_replacement_code_could_not_be)
                     else ->
-                        "The one-time replacement code was not saved. Generate and save a new recovery code before continuing."
+                        stringResource(R.string.chat_the_one_time_replacement_code_was)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -1045,7 +1047,7 @@ internal fun LabyrinthRecoveryAttentionCard(
             }
             if ((notice?.rekeyedPasskeyCount ?: 0) > 0) {
                 Text(
-                    "${notice!!.rekeyedPasskeyCount} passkey backup(s) were rotated. Review your current recovery methods before adding another passkey.",
+                    stringResource(R.string.chat_passkey_backup_s_were_rotated_review, notice!!.rekeyedPasskeyCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
@@ -1057,7 +1059,7 @@ internal fun LabyrinthRecoveryAttentionCard(
                     modifier = Modifier.testTag("generate_replacement_recovery_code"),
                     shape = CircleShape,
                 ) {
-                    Text("Generate Replacement Code")
+                    Text(stringResource(R.string.chat_generate_replacement_code))
                 }
             }
             Button(
@@ -1066,7 +1068,7 @@ internal fun LabyrinthRecoveryAttentionCard(
                 modifier = Modifier.testTag("acknowledge_recovery_attention"),
                 shape = CircleShape,
             ) {
-                Text("I Saved This Code")
+                Text(stringResource(R.string.chat_i_saved_this_code))
             }
         }
     }
@@ -1088,7 +1090,7 @@ internal fun LabyrinthEligibilityCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Server Support", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.chat_server_support), style = MaterialTheme.typography.titleMedium)
             Text(
                 text = EncryptedChatCopy.eligibilityHeadline(status),
                 style = MaterialTheme.typography.labelLarge,
@@ -1098,11 +1100,11 @@ internal fun LabyrinthEligibilityCard(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (missingScopes && onGrantPermissions != null) {
                         Button(onClick = onGrantPermissions, shape = CircleShape) {
-                            Text("Grant Permissions")
+                            Text(stringResource(R.string.chat_grant_permissions))
                         }
                     }
                     OutlinedButton(onClick = onRetry, shape = CircleShape) {
-                        Text("Check Again")
+                        Text(stringResource(R.string.chat_check_again))
                     }
                 }
             }
@@ -1123,29 +1125,37 @@ internal fun LabyrinthBackupStatusCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Encrypted Message Backup", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.chat_encrypted_message_backup), style = MaterialTheme.typography.titleMedium)
             Text(
                 when {
-                    status.archiveEstablished -> "Status: Enabled"
-                    status.backupEnabled -> "Status: Awaiting backup setup or recovery"
-                    else -> "Status: Off"
+                    status.archiveEstablished -> stringResource(R.string.chat_status_enabled)
+                    status.backupEnabled -> stringResource(R.string.chat_status_awaiting_backup_setup_or_recovery)
+                    else -> stringResource(R.string.chat_status_off)
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
+            val recoveryLabel =
+                when {
+                    status.recoveryNeedsAttention -> stringResource(R.string.chat_recovery_needs_replacement)
+                    status.hasRecoveryCode && status.hasPasskeyPrf -> stringResource(R.string.chat_recovery_ready_code_passkey)
+                    status.hasRecoveryCode -> stringResource(R.string.chat_recovery_ready_code)
+                    status.hasPasskeyPrf -> stringResource(R.string.chat_recovery_ready_passkey)
+                    else -> stringResource(R.string.chat_recovery_not_set_up)
+                }
             Text(
-                "Recovery: ${
-                    when {
-                        status.recoveryNeedsAttention -> "Needs replacement code"
-                        status.hasRecoveryCode && status.hasPasskeyPrf -> "Ready · Code and passkey"
-                        status.hasRecoveryCode -> "Ready · Recovery code"
-                        status.hasPasskeyPrf -> "Ready · Passkey"
-                        else -> "Not set up"
-                    }
-                }",
+                stringResource(R.string.chat_recovery_status_format, recoveryLabel),
                 style = MaterialTheme.typography.bodySmall,
             )
             Button(onClick = onEnable, enabled = enabled && !status.archiveEstablished, shape = CircleShape) {
-                Text(if (status.archiveEstablished) "Backup Active" else "Enable Message Backup")
+                Text(
+                    if (status.archiveEstablished) {
+                        stringResource(
+                            R.string.chat_backup_active,
+                        )
+                    } else {
+                        stringResource(R.string.chat_enable_message_backup)
+                    },
+                )
             }
         }
     }
@@ -1168,13 +1178,13 @@ internal fun LabyrinthRecoveryCodeCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Recovery Code", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.chat_recovery_code), style = MaterialTheme.typography.titleMedium)
             Text(
-                "Create a backup code you can store safely to restore your encrypted messages on a new device.",
+                stringResource(R.string.chat_create_a_backup_code_you_can),
                 style = MaterialTheme.typography.bodySmall,
             )
             Button(onClick = onGenerate, enabled = canGenerate, shape = CircleShape) {
-                Text("Generate Recovery Code")
+                Text(stringResource(R.string.chat_generate_recovery_code))
             }
             generatedCode?.let { code ->
                 SelectionContainer {
@@ -1184,12 +1194,12 @@ internal fun LabyrinthRecoveryCodeCard(
             OutlinedTextField(
                 value = recoveryCode,
                 onValueChange = onRecoveryCodeChange,
-                label = { Text("Enter Recovery Code") },
+                label = { Text(stringResource(R.string.chat_enter_recovery_code)) },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedButton(onClick = onRestore, enabled = canRestore, shape = CircleShape) {
-                Text("Restore History from Code")
+                Text(stringResource(R.string.chat_restore_history_from_code))
             }
         }
     }

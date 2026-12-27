@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,9 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.util.AppIconVariant
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,7 +61,7 @@ fun AppIconSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("App Icon") },
+                title = { Text(stringResource(R.string.settings_detail_app_icon)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -73,13 +74,14 @@ fun AppIconSettingsScreen(
         },
     ) { paddingValues ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .padding(16.dp),
         ) {
             Text(
-                text = "Choose an app icon for your home screen.",
+                text = stringResource(R.string.settings_detail_choose_an_app_icon_for_your),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -94,29 +96,40 @@ fun AppIconSettingsScreen(
                     val isSelected = uiState.currentVariant == variant
 
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(
-                                width = if (isSelected) 2.dp else 0.dp,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
-                                shape = RoundedCornerShape(16.dp),
-                            )
-                            .clickable {
-                                if (!isSelected) {
-                                    selectedToConfirm = variant
-                                }
-                            },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(
+                                    width = if (isSelected) 2.dp else 0.dp,
+                                    color =
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            androidx.compose.ui.graphics.Color.Transparent
+                                        },
+                                    shape = RoundedCornerShape(16.dp),
+                                ).clickable {
+                                    if (!isSelected) {
+                                        selectedToConfirm = variant
+                                    }
+                                },
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                            else MaterialTheme.colorScheme.surfaceVariant,
-                        ),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor =
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                            ),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(
@@ -126,17 +139,19 @@ fun AppIconSettingsScreen(
                                 Image(
                                     painter = painterResource(id = variant.iconRes),
                                     contentDescription = variant.label,
-                                    modifier = Modifier
-                                        .size(72.dp)
-                                        .clip(RoundedCornerShape(16.dp)),
+                                    modifier =
+                                        Modifier
+                                            .size(72.dp)
+                                            .clip(RoundedCornerShape(16.dp)),
                                 )
 
                                 if (isSelected) {
                                     Box(
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
+                                        modifier =
+                                            Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
@@ -165,9 +180,9 @@ fun AppIconSettingsScreen(
     selectedToConfirm?.let { variant ->
         AlertDialog(
             onDismissRequest = { selectedToConfirm = null },
-            title = { Text("Change app icon to \"${variant.label}\"") },
+            title = { Text(stringResource(R.string.settings_detail_change_app_icon_to, variant.label)) },
             text = {
-                Text("Changing the app icon may cause the app to close and reopen.")
+                Text(stringResource(R.string.settings_detail_changing_the_app_icon_may_cause))
             },
             confirmButton = {
                 Button(
@@ -176,12 +191,12 @@ fun AppIconSettingsScreen(
                         selectedToConfirm = null
                     },
                 ) {
-                    Text("Change")
+                    Text(stringResource(R.string.settings_detail_change))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { selectedToConfirm = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )

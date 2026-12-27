@@ -57,11 +57,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.feature.moderation.inbox.moderationInboxEntryTitle
 import blue.catbird.services.moderation.LabelerView
@@ -89,7 +91,7 @@ fun ModerationHomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Moderation", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_row_moderation), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -122,7 +124,7 @@ fun ModerationHomeScreen(
             // ── Section 1: Moderation Tools ──────────────────────────
             item {
                 Text(
-                    text = "Moderation tools",
+                    text = stringResource(R.string.settings_detail_moderation_tools),
                     style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
@@ -205,7 +207,7 @@ fun ModerationHomeScreen(
             // ── Section 2: Content Filters ───────────────────────────
             item {
                 Text(
-                    text = "Content filters",
+                    text = stringResource(R.string.settings_detail_content_filters),
                     style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
@@ -231,12 +233,12 @@ fun ModerationHomeScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Enable adult content",
+                                    text = stringResource(R.string.settings_detail_enable_adult_content),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "Allow mature or sensitive content to appear on Bluesky.",
+                                    text = stringResource(R.string.settings_detail_allow_mature_or_sensitive_content_to),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -271,7 +273,7 @@ fun ModerationHomeScreen(
             // ── Section 3: Advanced (Labelers) ───────────────────────
             item {
                 Text(
-                    text = "Advanced",
+                    text = stringResource(R.string.settings_detail_advanced),
                     style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
@@ -295,13 +297,17 @@ fun ModerationHomeScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Unavailable labelers",
+                                    text = stringResource(R.string.settings_detail_unavailable_labelers),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                                 Text(
-                                    text = "${uiState.unavailableLabelerDids.size} labeler(s) you subscribe to are no longer active.",
+                                    text =
+                                        stringResource(
+                                            R.string.settings_detail_labeler_s_you_subscribe_to_are,
+                                            uiState.unavailableLabelerDids.size,
+                                        ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
@@ -312,7 +318,7 @@ fun ModerationHomeScreen(
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                             ) {
-                                Text("Remove")
+                                Text(stringResource(R.string.common_remove))
                             }
                         }
                     }
@@ -493,7 +499,7 @@ private fun LabelerItemCard(
                 )
                 if (labeler.isRegionallyMandated) {
                     Text(
-                        text = "Required in your region",
+                        text = stringResource(R.string.settings_detail_required_in_your_region),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 2.dp),

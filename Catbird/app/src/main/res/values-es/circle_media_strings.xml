@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="circle_photo">Foto del círculo</string>
+    <string name="circle_photo_unavailable">Esta foto del círculo no está disponible.</string>
+    <string name="circle_images_disabled_plaintext_note">Las publicaciones de texto están activas. Los archivos adjuntos de fotos están desactivados actualmente por este servicio de Círculos.</string>
+    <string name="circle_add_photos">Añadir fotos (%1$d/%2$d)</string>
+    <string name="circle_remove_photo">Eliminar foto</string>
+    <string name="circle_photo_alt_label">Texto alternativo (opcional)</string>
+    <plurals name="circle_photo_limit_note">
+        <item quantity="one">Hasta %1$d foto por publicación. Los datos de ubicación y cámara se eliminan antes de subirla.</item>
+        <item quantity="many">Hasta %1$d fotos por publicación. Los datos de ubicación y cámara se eliminan antes de subirlas.</item>
+        <item quantity="other">Hasta %1$d fotos por publicación. Los datos de ubicación y cámara se eliminan antes de subirlas.</item>
+    </plurals>
+    <string name="circle_roster_confirm_title">Confirmar miembros del círculo</string>
+    <string name="circle_roster_confirm_body">Este círculo aún no tiene una lista de miembros confirmada en este dispositivo. Confirma quién debe recibir las futuras claves de cifrado antes de añadir o rotar miembros.</string>
+    <string name="circle_roster_confirm_action">Confirmar lista de miembros</string>
+    <plurals name="circle_roster_unexpected_warning">
+        <item quantity="one">%1$d cuenta listada por tu servidor no fue aprobada en este dispositivo y no recibirá nuevas claves.</item>
+        <item quantity="many">%1$d cuentas listadas por tu servidor no fueron aprobadas en este dispositivo y no recibirán nuevas claves.</item>
+        <item quantity="other">%1$d cuentas listadas por tu servidor no fueron aprobadas en este dispositivo y no recibirán nuevas claves.</item>
+    </plurals>
+    <string name="circle_roster_unexpected_badge">No aprobado en este dispositivo</string>
+    <string name="circle_unencrypted_confirm_title">¿Crear círculo sin cifrar?</string>
+    <string name="circle_unencrypted_confirm_body">Las publicaciones en este círculo podrán ser leídas por el servidor de tu cuenta y el servicio de Círculos. Configura Chat cifrado y copia de seguridad para crear un círculo cifrado de extremo a extremo.</string>
+    <string name="circle_unencrypted_confirm_action">Crear sin cifrar</string>
+</resources>

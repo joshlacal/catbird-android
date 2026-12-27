@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
+import blue.catbird.R
 import blue.catbird.ui.adaptive.ConfigureDialogWindowForEdgeToEdge
 import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
@@ -321,7 +323,7 @@ fun TabletopVideoControls(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Now Playing",
+                        text = stringResource(R.string.misc_now_playing),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )

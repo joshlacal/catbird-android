@@ -28,8 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.feature.chat.bluesky.BskyConversationScreen
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
@@ -37,10 +39,14 @@ import kotlinx.parcelize.Parcelize
 @Parcelize
 sealed interface SelectedConversation : Parcelable {
     @Parcelize
-    data class Mls(val conversationId: String) : SelectedConversation
+    data class Mls(
+        val conversationId: String,
+    ) : SelectedConversation
 
     @Parcelize
-    data class Bluesky(val convoId: String) : SelectedConversation
+    data class Bluesky(
+        val convoId: String,
+    ) : SelectedConversation
 }
 
 /**
@@ -182,7 +188,7 @@ fun ConversationAdaptiveScaffold(
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = "Select a conversation to start chatting",
+                                    text = stringResource(R.string.chat_select_a_conversation_to_start_chatting),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

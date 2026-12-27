@@ -20,9 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.feature.chat.components.ParticipantPickerActionButton
 import blue.catbird.feature.chat.components.ParticipantPickerError
 import blue.catbird.feature.chat.components.ParticipantSearchField
@@ -47,7 +49,7 @@ fun AddMemberScreen(
         modifier = Modifier.nestedScaffoldImePadding(),
         topBar = {
             TopAppBar(
-                title = { Text("Add Member", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(stringResource(R.string.chat_add_member), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

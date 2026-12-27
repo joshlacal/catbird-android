@@ -86,9 +86,9 @@ internal fun EnableCirclesConsentCard(
                 Text(
                     text =
                         when {
-                            isRemoved -> "Circle Access Removed"
-                            isReauth -> "Re-authorize Private Circles"
-                            else -> "Private End-to-End Encrypted Circles"
+                            isRemoved -> stringResource(R.string.misc_circle_access_removed)
+                            isReauth -> stringResource(R.string.misc_re_authorize_private_circles)
+                            else -> stringResource(R.string.misc_private_end_to_end_encrypted_circles)
                         },
                     style = MaterialTheme.typography.titleMedium,
                 )
@@ -99,8 +99,7 @@ internal fun EnableCirclesConsentCard(
                         isRemoved -> stringResource(R.string.circle_removed)
                         isReauth -> stringResource(R.string.circle_session_expired)
                         else ->
-                            "Circles let you share encrypted posts with a chosen group of friends. " +
-                                "Approving Circle permissions updates your account session without signing out."
+                            stringResource(R.string.misc_circles_let_you_share_encrypted_posts)
                     },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -169,7 +168,7 @@ internal fun CreateCircleSheet(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Circle Name (${trimmedName.length}/64)") },
+                    label = { Text(stringResource(R.string.misc_circle_name_64, trimmedName.length)) },
                     singleLine = true,
                     shape = CatbirdCornerShapes.lg,
                     modifier = Modifier.fillMaxWidth().testTag("create_circle_name"),
@@ -178,7 +177,7 @@ internal fun CreateCircleSheet(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Description (optional)") },
+                    label = { Text(stringResource(R.string.misc_description_optional)) },
                     minLines = 2,
                     maxLines = 4,
                     shape = CatbirdCornerShapes.lg,
@@ -187,7 +186,7 @@ internal fun CreateCircleSheet(
             }
             if (selected.isNotEmpty()) {
                 item {
-                    Text("Selected Members (${selected.size}/150)", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.misc_selected_members_150, selected.size), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         selected.forEach { member ->
                             AssistChip(
@@ -213,7 +212,7 @@ internal fun CreateCircleSheet(
                         query = it
                         onSearchCandidates(it)
                     },
-                    label = { Text("Search people to add") },
+                    label = { Text(stringResource(R.string.misc_search_people_to_add)) },
                     singleLine = true,
                     shape = CatbirdCornerShapes.lg,
                     modifier = Modifier.fillMaxWidth().testTag("create_circle_member_search"),
@@ -248,7 +247,7 @@ internal fun CreateCircleSheet(
                         shape = CatbirdCornerShapes.pill,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.common_cancel))
                     }
                     Button(
                         onClick = {
@@ -267,7 +266,7 @@ internal fun CreateCircleSheet(
                         shape = CatbirdCornerShapes.pill,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("create_circle_submit"),
                     ) {
-                        Text(if (state.busyAction) "Creating…" else "Create Circle")
+                        Text(if (state.busyAction) stringResource(R.string.misc_creating) else stringResource(R.string.misc_create_circle))
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -300,7 +299,7 @@ private fun CreateCircleHeader(
 ) {
     val semantic = LocalCatbirdSemanticColors.current
     Text(
-        if (willEncrypt) "New Private Circle" else "New Unencrypted Circle",
+        if (willEncrypt) stringResource(R.string.misc_new_private_circle) else stringResource(R.string.misc_new_unencrypted_circle),
         style = MaterialTheme.typography.headlineSmall,
     )
     Spacer(Modifier.height(4.dp))
@@ -322,9 +321,9 @@ private fun CreateCircleHeader(
             Text(
                 text =
                     when {
-                        willEncrypt -> "End-to-end encrypted Circle"
-                        !supportsEncryptedPosts -> "Unencrypted Circle — encryption unavailable on this service"
-                        else -> "Unencrypted Circle — enable Encrypted Chat & Backup to encrypt"
+                        willEncrypt -> stringResource(R.string.misc_end_to_end_encrypted_circle)
+                        !supportsEncryptedPosts -> stringResource(R.string.misc_unencrypted_circle_encryption_unavailable_on_this)
+                        else -> stringResource(R.string.misc_unencrypted_circle_enable_encrypted_chat_backup)
                     },
                 style = MaterialTheme.typography.labelMedium,
                 color = if (willEncrypt) semantic.encryptionText else semantic.warning,
@@ -338,7 +337,7 @@ private fun CreateCircleHeader(
             shape = CatbirdCornerShapes.pill,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Set Up Encrypted Backup")
+            Text(stringResource(R.string.misc_set_up_encrypted_backup))
         }
     }
 }
@@ -360,7 +359,7 @@ private fun UnencryptedCircleConfirmDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         },
     )
@@ -410,7 +409,7 @@ internal fun CircleManagementSheet(
                             query = it
                             onSearchCandidates(it, existingDids)
                         },
-                        label = { Text("Invite members by handle or name") },
+                        label = { Text(stringResource(R.string.misc_invite_members_by_handle_or_name)) },
                         singleLine = true,
                         shape = CatbirdCornerShapes.lg,
                         modifier = Modifier.fillMaxWidth(),
@@ -441,14 +440,14 @@ internal fun CircleManagementSheet(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null)
-                            Text("  Wrap Key & Invite (${pendingInvites.size})")
+                            Text(stringResource(R.string.misc_wrap_key_invite, pendingInvites.size))
                         }
                     }
                 }
             }
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                Text("Current Members (${state.members.size})", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.misc_current_members, state.members.size), style = MaterialTheme.typography.titleSmall)
             }
             items(state.members, key = { "mem_${it.did}" }) { member ->
                 Row(
@@ -463,7 +462,7 @@ internal fun CircleManagementSheet(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            text = if (member.isOwner) "@${member.handle} · Owner" else "@${member.handle}",
+                            text = if (member.isOwner) stringResource(R.string.misc_owner, member.handle) else "@${member.handle}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -498,15 +497,15 @@ internal fun CircleManagementSheet(
 @Composable
 private fun CircleManagementHeader(circle: CircleInfo?) {
     Text(
-        text = circle?.name?.let { "Manage \"$it\"" } ?: stringResource(R.string.circle_manage_members),
+        text = circle?.name?.let { stringResource(R.string.misc_manage, it) } ?: stringResource(R.string.circle_manage_members),
         style = MaterialTheme.typography.headlineSmall,
     )
     Text(
         text =
             if (circle?.encrypted != false) {
-                "Removing a member rotates the Circle encryption key so new posts remain private."
+                stringResource(R.string.misc_removing_a_member_rotates_the_circle)
             } else {
-                "Manage members who can read and post in this Circle."
+                stringResource(R.string.misc_manage_members_who_can_read_and)
             },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -608,7 +607,11 @@ private fun CandidateMemberRow(
                 if (candidate.eligibilityNote != null) {
                     Text(candidate.eligibilityNote, style = MaterialTheme.typography.labelSmall, color = semantic.warning)
                 } else {
-                    Text("Encrypted keys verified", style = MaterialTheme.typography.labelSmall, color = semantic.encryptionText)
+                    Text(
+                        stringResource(R.string.misc_encrypted_keys_verified),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = semantic.encryptionText,
+                    )
                 }
             }
             Icon(

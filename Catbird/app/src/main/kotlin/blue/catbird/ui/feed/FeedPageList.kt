@@ -45,10 +45,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.feed.FeedPageState
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.feed.FeedError
@@ -197,24 +199,30 @@ fun FeedPageList(
 
                             is FeedRow.CollapsedByFilter -> {
                                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                    Text("Collapsed by Smart Filters", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        stringResource(R.string.feed_collapsed_by_smart_filters),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
                                     Text(row.rule.kindLabel, style = MaterialTheme.typography.bodyMedium)
                                     TextButton(
                                         onClick = { onRevealFilter(row) },
                                         modifier = Modifier.heightIn(min = 48.dp),
-                                    ) { Text("Show post") }
+                                    ) { Text(stringResource(R.string.feed_show_post)) }
                                 }
                                 HorizontalDivider()
                             }
 
                             FeedRow.AllFiltered -> {
                                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                    Text("Smart Filters hid these posts.", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        stringResource(R.string.feed_smart_filters_hid_these_posts),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
                                     if (state.hasMore && !state.isLoadingMore && !state.loadMoreError) {
                                         TextButton(
                                             onClick = onLoadMore,
                                             modifier = Modifier.heightIn(min = 48.dp),
-                                        ) { Text("Load older posts") }
+                                        ) { Text(stringResource(R.string.feed_load_older_posts)) }
                                     }
                                 }
                             }
@@ -233,7 +241,7 @@ fun FeedPageList(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "⋯ View full thread",
+                                            text = stringResource(R.string.feed_view_full_thread),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.SemiBold,
@@ -264,7 +272,7 @@ fun FeedPageList(
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Text(
-                                            text = "We'll show fewer posts like this.",
+                                            text = stringResource(R.string.feed_we_ll_show_fewer_posts_like),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -298,7 +306,7 @@ fun FeedPageList(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Failed to load more posts. Tap to retry.",
+                                            text = stringResource(R.string.feed_failed_to_load_more_posts_tap),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onErrorContainer,
                                             fontWeight = FontWeight.Medium,
@@ -326,7 +334,7 @@ fun FeedPageList(
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Text(
-                                            text = "This feed has been shut down by its author.",
+                                            text = stringResource(R.string.feed_this_feed_has_been_shut_down),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onErrorContainer,
                                         )
@@ -379,20 +387,20 @@ fun DiscoverFallbackHeader(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "You're all caught up!",
+                text = stringResource(R.string.feed_you_re_all_caught_up),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Here's what's trending on Discover right now.",
+                text = stringResource(R.string.feed_here_s_what_s_trending_on),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Spacer(modifier = Modifier.height(8.dp))
             TextButton(onClick = onDiscoverClick) {
-                Text("Explore more feeds")
+                Text(stringResource(R.string.feed_explore_more_feeds))
             }
         }
     }
@@ -411,21 +419,21 @@ fun FollowingEndOfFeed(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "You've reached the end of your feed",
+            text = stringResource(R.string.feed_you_ve_reached_the_end_of),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Follow more accounts or explore community feeds to see more posts.",
+            text = stringResource(R.string.feed_follow_more_accounts_or_explore_community),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(16.dp))
         Button(onClick = onDiscoverClick) {
-            Text("Discover feeds")
+            Text(stringResource(R.string.feed_discover_feeds))
         }
     }
 }
@@ -447,7 +455,14 @@ private fun FeedEmptyDisplay(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = if (descriptor is FeedDescriptor.Following) "Your timeline is quiet" else "This feed is empty",
+                text =
+                    if (descriptor is FeedDescriptor.Following) {
+                        stringResource(
+                            R.string.feed_your_timeline_is_quiet,
+                        )
+                    } else {
+                        stringResource(R.string.feed_this_feed_is_empty)
+                    },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -456,9 +471,9 @@ private fun FeedEmptyDisplay(
             Text(
                 text =
                     if (descriptor is FeedDescriptor.Following) {
-                        "Follow interesting people and feeds to see posts here."
+                        stringResource(R.string.feed_follow_interesting_people_and_feeds_to)
                     } else {
-                        "No posts have been published to this feed yet."
+                        stringResource(R.string.feed_no_posts_have_been_published_to)
                     },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -467,7 +482,7 @@ private fun FeedEmptyDisplay(
             if (descriptor is FeedDescriptor.Following) {
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(onClick = onDiscoverClick) {
-                    Text("Discover feeds & people")
+                    Text(stringResource(R.string.feed_discover_feeds_people))
                 }
             }
         }
@@ -493,7 +508,7 @@ private fun FeedErrorDisplay(
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = "Could not load feed",
+                text = stringResource(R.string.feed_could_not_load_feed),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -509,12 +524,12 @@ private fun FeedErrorDisplay(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onRetry) {
-                    Text("Retry")
+                    Text(stringResource(R.string.common_retry))
                 }
 
                 if (error is FeedError.FeedgenDown) {
                     OutlinedButton(onClick = { onAuthorClick(error.ownerDid) }) {
-                        Text("View author")
+                        Text(stringResource(R.string.feed_view_author))
                     }
                 }
             }
@@ -522,7 +537,7 @@ private fun FeedErrorDisplay(
             if (error is FeedError.FeedgenDown) {
                 Spacer(modifier = Modifier.height(8.dp))
                 TextButton(onClick = { onRemoveFeed(error.feedUri) }) {
-                    Text("Remove feed", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.feed_remove_feed), color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -580,7 +595,7 @@ private fun FeedSliceRowItem(
         repost?.let { RepostHeader(it) }
         if (parent != null) {
             Text(
-                text = "Replying to @${parent.handle}",
+                text = stringResource(R.string.feed_replying_to, parent.handle),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier =

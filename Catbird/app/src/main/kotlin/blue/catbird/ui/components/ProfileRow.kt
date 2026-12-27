@@ -26,12 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
@@ -98,7 +100,7 @@ private fun ProfileIdentity(
                         modifier = Modifier.align(Alignment.CenterVertically),
                     ) {
                         Text(
-                            text = "Follows you",
+                            text = stringResource(R.string.feed_follows_you),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -151,7 +153,7 @@ private fun ProfileFollowAction(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         ) {
             Text(
-                text = "Following",
+                text = stringResource(R.string.common_following),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -171,7 +173,14 @@ private fun ProfileFollowAction(
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
         ) {
             Text(
-                text = if (profile.followedBy != null || profile.isFollowedBy) "Follow back" else "Follow",
+                text =
+                    if (profile.followedBy != null ||
+                        profile.isFollowedBy
+                    ) {
+                        stringResource(R.string.feed_follow_back)
+                    } else {
+                        stringResource(R.string.common_follow)
+                    },
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
             )

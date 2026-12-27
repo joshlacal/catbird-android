@@ -59,10 +59,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.repository.badgeState
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
@@ -360,7 +362,7 @@ fun ProfileHeader(
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text(
-                                "Edit Profile",
+                                stringResource(R.string.profile_edit_profile),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -390,7 +392,7 @@ fun ProfileHeader(
                                 shape = CircleShape,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("Unblock")
+                                Text(stringResource(R.string.lists_unblock))
                             }
                         }
                     }
@@ -407,7 +409,7 @@ fun ProfileHeader(
                                 shape = CircleShape,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("Subscribed", style = MaterialTheme.typography.labelLarge)
+                                Text(stringResource(R.string.profile_subscribed), style = MaterialTheme.typography.labelLarge)
                             }
                         } else {
                             Button(
@@ -416,7 +418,7 @@ fun ProfileHeader(
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             ) {
-                                Text("Subscribe", style = MaterialTheme.typography.labelLarge)
+                                Text(stringResource(R.string.lists_subscribe), style = MaterialTheme.typography.labelLarge)
                             }
                         }
 
@@ -478,7 +480,7 @@ fun ProfileHeader(
                                     ),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("Following", style = MaterialTheme.typography.labelLarge)
+                                Text(stringResource(R.string.common_following), style = MaterialTheme.typography.labelLarge)
                             }
                         } else {
                             Button(
@@ -488,7 +490,14 @@ fun ProfileHeader(
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             ) {
                                 Text(
-                                    text = if (isFollowedBy) "Follow back" else "+ Follow",
+                                    text =
+                                        if (isFollowedBy) {
+                                            stringResource(
+                                                R.string.profile_follow_back,
+                                            )
+                                        } else {
+                                            stringResource(R.string.profile_follow)
+                                        },
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             }
@@ -537,7 +546,7 @@ fun ProfileHeader(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Text(
-                            text = "Follows you",
+                            text = stringResource(R.string.profile_follows_you),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -563,7 +572,7 @@ fun ProfileHeader(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Invalid Handle",
+                                text = stringResource(R.string.profile_invalid_handle),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
@@ -605,7 +614,7 @@ fun ProfileHeader(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "followers",
+                                text = stringResource(R.string.profile_followers),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -629,7 +638,7 @@ fun ProfileHeader(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "following",
+                                text = stringResource(R.string.profile_following),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -652,7 +661,7 @@ fun ProfileHeader(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "posts",
+                                text = stringResource(R.string.profile_posts),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

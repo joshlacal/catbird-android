@@ -30,8 +30,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.feature.thread.ThreadScreen
 import kotlinx.coroutines.launch
 
@@ -41,9 +43,7 @@ import kotlinx.coroutines.launch
  * When null, seeds with only the List destination.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
-fun calculateNotificationsInitialHistory(
-    initialPostUri: String?,
-): List<ThreePaneScaffoldDestinationItem<String>> =
+fun calculateNotificationsInitialHistory(initialPostUri: String?): List<ThreePaneScaffoldDestinationItem<String>> =
     if (initialPostUri != null) {
         listOf(
             ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List),
@@ -79,10 +79,11 @@ fun NotificationsAdaptiveScaffold(
 ) {
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
-    val navigator = rememberListDetailPaneScaffoldNavigator<String>(
-        scaffoldDirective = directive,
-        initialDestinationHistory = calculateNotificationsInitialHistory(initialPostUri),
-    )
+    val navigator =
+        rememberListDetailPaneScaffoldNavigator<String>(
+            scaffoldDirective = directive,
+            initialDestinationHistory = calculateNotificationsInitialHistory(initialPostUri),
+        )
     val coroutineScope = rememberCoroutineScope()
     val isSinglePane = navigator.scaffoldDirective.maxHorizontalPartitions == 1
 
@@ -95,9 +96,10 @@ fun NotificationsAdaptiveScaffold(
     NavigableListDetailPaneScaffold(
         navigator = navigator,
         defaultBackBehavior = BackNavigationBehavior.PopUntilContentChange,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("notifications_adaptive_scaffold"),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .testTag("notifications_adaptive_scaffold"),
         listPane = {
             AnimatedPane(modifier = Modifier.fillMaxSize()) {
                 NotificationsScreen(
@@ -156,18 +158,19 @@ fun NotificationsAdaptiveScaffold(
  * Placeholder displayed in the detail pane on wide screens when no notification item has been selected.
  */
 @Composable
-fun NotificationsDetailPlaceholder(
-    modifier: Modifier = Modifier,
-) {
+fun NotificationsDetailPlaceholder(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .testTag("notifications_detail_placeholder"),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .testTag("notifications_detail_placeholder"),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            shape =
+                androidx.compose.foundation.shape
+                    .RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.padding(32.dp),
         ) {
@@ -184,13 +187,13 @@ fun NotificationsDetailPlaceholder(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Select a notification",
+                    text = stringResource(R.string.misc_select_a_notification),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Choose a notification from the list to view its conversation thread here.",
+                    text = stringResource(R.string.misc_choose_a_notification_from_the_list),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

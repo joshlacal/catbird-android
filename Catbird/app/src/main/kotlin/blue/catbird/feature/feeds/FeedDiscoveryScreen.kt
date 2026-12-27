@@ -102,7 +102,7 @@ fun FeedDiscoveryScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Feeds",
+                        text = stringResource(R.string.feed_feeds),
                         style = expressiveTopAppBarTitleStyle(),
                     )
                 },
@@ -136,7 +136,7 @@ fun FeedDiscoveryScreen(
                     OutlinedTextField(
                         value = uiState.searchQuery,
                         onValueChange = { viewModel.onSearchQueryChanged(it) },
-                        placeholder = { Text("Search feeds...") },
+                        placeholder = { Text(stringResource(R.string.feed_search_feeds)) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = {
                             if (uiState.searchQuery.isNotBlank()) {
@@ -227,12 +227,12 @@ fun FeedDiscoveryScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "My Feeds",
+                                    text = stringResource(R.string.feed_my_feeds),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 TextButton(onClick = onEditFeedsClick) {
-                                    Text("Edit")
+                                    Text(stringResource(R.string.common_edit))
                                 }
                             }
                         }
@@ -263,7 +263,7 @@ fun FeedDiscoveryScreen(
                     // "Discover New Feeds" section
                     item(key = "header-discover") {
                         Text(
-                            text = "Discover New Feeds",
+                            text = stringResource(R.string.feed_discover_new_feeds),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
@@ -419,7 +419,7 @@ fun FeedGeneratorRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "by @${generator.creator.handle}",
+                            text = stringResource(R.string.feed_by, generator.creator.handle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -473,7 +473,7 @@ fun FeedGeneratorRow(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${generator.likeCount ?: 0} likes",
+                            text = stringResource(R.string.feed_likes, generator.likeCount ?: 0),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

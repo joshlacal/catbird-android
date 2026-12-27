@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +87,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import blue.catbird.R
 import blue.catbird.data.settings.AppFontFamily
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.theme.DarkThemeMode
@@ -130,7 +132,7 @@ fun VideoFeedScreen(
                 onRetry = { viewModel.retry() },
                 secondaryActions = {
                     OutlinedButton(onClick = onBack, shape = CircleShape, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Go back")
+                        Text(stringResource(R.string.misc_go_back))
                     }
                 },
             )

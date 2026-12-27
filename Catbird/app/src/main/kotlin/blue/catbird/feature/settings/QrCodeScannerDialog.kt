@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -65,6 +66,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import blue.catbird.R
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -209,7 +211,7 @@ fun QrCodeScannerDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = "Allow camera access to scan a QR code directly.",
+                                text = stringResource(R.string.settings_detail_allow_camera_access_to_scan_a),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -218,7 +220,7 @@ fun QrCodeScannerDialog(
                                 shape = CircleShape,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("Enable Camera")
+                                Text(stringResource(R.string.settings_detail_enable_camera))
                             }
                         }
                     }
@@ -247,13 +249,13 @@ fun QrCodeScannerDialog(
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Scan QR from Photo")
+                    Text(stringResource(R.string.settings_detail_scan_qr_from_photo))
                 }
 
                 OutlinedTextField(
                     value = manualInput,
                     onValueChange = { manualInput = it },
-                    label = { Text("Or paste pairing link") },
+                    label = { Text(stringResource(R.string.settings_detail_or_paste_pairing_link)) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     modifier =
@@ -272,7 +274,7 @@ fun QrCodeScannerDialog(
                         shape = CircleShape,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.common_cancel))
                     }
                     Spacer(Modifier.width(8.dp))
                     Button(
@@ -284,7 +286,7 @@ fun QrCodeScannerDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("qr_scanner_submit_manual_button"),
                     ) {
-                        Text("Continue")
+                        Text(stringResource(R.string.onboarding_continue))
                     }
                 }
             }

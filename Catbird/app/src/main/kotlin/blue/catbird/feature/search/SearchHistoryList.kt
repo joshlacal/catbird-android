@@ -84,7 +84,7 @@ fun SearchHistoryList(
         if (profiles.isNotEmpty()) {
             item {
                 Text(
-                    text = "Recent profiles",
+                    text = stringResource(R.string.search_recent_profiles),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

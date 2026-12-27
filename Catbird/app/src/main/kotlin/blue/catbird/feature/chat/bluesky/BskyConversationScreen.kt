@@ -79,11 +79,13 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.chat.BskyConvoSession
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.feature.chat.ChatBubbleText
@@ -228,7 +230,7 @@ fun BskyConversationScreen(
                         )
                         if (uiState.isGroup && uiState.memberCount > 0) {
                             Text(
-                                text = "${uiState.memberCount} members",
+                                text = stringResource(R.string.chat_members, uiState.memberCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -255,7 +257,7 @@ fun BskyConversationScreen(
                         ) {
                             if (uiState.isGroup) {
                                 DropdownMenuItem(
-                                    text = { Text("Members") },
+                                    text = { Text(stringResource(R.string.communities_members)) },
                                     leadingIcon = { Icon(Icons.Default.People, contentDescription = null) },
                                     onClick = {
                                         showOverflow = false
@@ -265,7 +267,7 @@ fun BskyConversationScreen(
                             }
                             if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Go to profile") },
+                                    text = { Text(stringResource(R.string.chat_go_to_profile)) },
                                     onClick = {
                                         showOverflow = false
                                         onNavigateToProfile(uiState.otherMemberDid!!)
@@ -273,7 +275,11 @@ fun BskyConversationScreen(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text(if (uiState.isMuted) "Unmute" else "Mute") },
+                                text = {
+                                    Text(
+                                        if (uiState.isMuted) stringResource(R.string.lists_unmute) else stringResource(R.string.lists_mute),
+                                    )
+                                },
                                 leadingIcon = {
                                     Icon(
                                         if (uiState.isMuted) {
@@ -290,7 +296,7 @@ fun BskyConversationScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Report conversation") },
+                                text = { Text(stringResource(R.string.chat_report_conversation)) },
                                 leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
                                 onClick = {
                                     showOverflow = false
@@ -301,9 +307,9 @@ fun BskyConversationScreen(
                                 text = {
                                     Text(
                                         if (uiState.isGroup) {
-                                            "Leave group"
+                                            stringResource(R.string.chat_leave_group)
                                         } else {
-                                            "Leave conversation"
+                                            stringResource(R.string.chat_leave_conversation)
                                         },
                                         color = MaterialTheme.colorScheme.error,
                                     )
@@ -574,10 +580,18 @@ fun BskyConversationScreen(
         AlertDialog(
             onDismissRequest = { showLeaveDialog = false },
             title = {
-                Text(if (uiState.isGroup) "Leave Group?" else "Leave Conversation?")
+                Text(
+                    if (uiState.isGroup) {
+                        stringResource(
+                            R.string.chat_leave_group_2,
+                        )
+                    } else {
+                        stringResource(R.string.chat_leave_conversation_2)
+                    },
+                )
             },
             text = {
-                Text("Your messages will be deleted for you, but not for the other participant.")
+                Text(stringResource(R.string.chat_your_messages_will_be_deleted_for))
             },
             confirmButton = {
                 TextButton(
@@ -586,12 +600,12 @@ fun BskyConversationScreen(
                         viewModel.leaveConversation()
                     },
                 ) {
-                    Text("Leave", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.chat_leave), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLeaveDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -610,7 +624,7 @@ fun BskyConversationScreen(
                         .padding(bottom = 24.dp),
             ) {
                 Text(
-                    text = "Group Members",
+                    text = stringResource(R.string.chat_group_members),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                 )
@@ -708,7 +722,7 @@ private fun RequestFooter(
             onClick = onAccept,
             modifier = Modifier.weight(1f),
         ) {
-            Text("Accept")
+            Text(stringResource(R.string.chat_accept))
         }
 
         Box(modifier = Modifier.weight(1f)) {
@@ -716,7 +730,7 @@ private fun RequestFooter(
                 onClick = { showRejectMenu = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Reject")
+                Text(stringResource(R.string.chat_reject))
             }
 
             DropdownMenu(
@@ -724,21 +738,21 @@ private fun RequestFooter(
                 onDismissRequest = { showRejectMenu = false },
             ) {
                 DropdownMenuItem(
-                    text = { Text("Delete for me") },
+                    text = { Text(stringResource(R.string.chat_delete_for_me)) },
                     onClick = {
                         showRejectMenu = false
                         onReject()
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Block account", color = MaterialTheme.colorScheme.error) },
+                    text = { Text(stringResource(R.string.chat_block_account), color = MaterialTheme.colorScheme.error) },
                     onClick = {
                         showRejectMenu = false
                         onBlock()
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Report") },
+                    text = { Text(stringResource(R.string.chat_report)) },
                     onClick = {
                         showRejectMenu = false
                         onReport()
@@ -765,7 +779,7 @@ private fun BlockedFooter(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "You can read chat history but can't send new messages.",
+            text = stringResource(R.string.chat_you_can_read_chat_history_but),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -774,11 +788,11 @@ private fun BlockedFooter(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (blockedByMe) {
                 Button(onClick = onUnblock) {
-                    Text("Unblock")
+                    Text(stringResource(R.string.lists_unblock))
                 }
             }
             OutlinedButton(onClick = onLeave) {
-                Text("Leave Chat")
+                Text(stringResource(R.string.chat_leave_chat))
             }
         }
     }
@@ -1011,7 +1025,7 @@ internal fun MessageInputBar(
                 onValueChange = onValueChange,
                 placeholder = {
                     Text(
-                        text = "Message…",
+                        text = stringResource(R.string.chat_message_2),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
@@ -1041,7 +1055,7 @@ internal fun MessageInputBar(
                 Text(
                     text =
                         if (message.exceedsByteLimit) {
-                            "Message exceeds the 10,000-byte limit"
+                            stringResource(R.string.chat_message_exceeds_the_10_000_byte)
                         } else {
                             "${message.graphemes}/${BlueskyMessageText.MAX_GRAPHEMES}"
                         },

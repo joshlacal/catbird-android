@@ -38,10 +38,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,7 +64,7 @@ fun AutomationLabelScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Automation Label") },
+                title = { Text(stringResource(R.string.settings_detail_automation_label)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -132,7 +134,9 @@ fun AutomationLabelScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = uiState.profile?.displayName?.ifBlank { null } ?: uiState.profile?.handle ?: "Account",
+                                    text =
+                                        uiState.profile?.displayName?.ifBlank { null } ?: uiState.profile?.handle
+                                            ?: stringResource(R.string.settings_row_account),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -154,7 +158,7 @@ fun AutomationLabelScreen(
                                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         )
                                         Text(
-                                            text = "BOT",
+                                            text = stringResource(R.string.settings_detail_bot),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         )
@@ -174,15 +178,14 @@ fun AutomationLabelScreen(
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(
-                        text = "Add automation label to account",
+                        text = stringResource(R.string.settings_detail_add_automation_label_to_account),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text =
-                            "This label lets the world know that this account is automated. If turned on, this label " +
-                                "appears next to the account's name on their profile and posts. It can be turned on or off at any time.",
+                            stringResource(R.string.settings_detail_this_label_lets_the_world_know),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

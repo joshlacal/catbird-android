@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import blue.catbird.R
 import blue.catbird.data.bluemoji.BLUEMOJI_CREATE_SCOPE
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
@@ -198,7 +200,7 @@ internal fun BluemojiPickerContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Bluemoji", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.composer_bluemoji), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (onAdd != null) {
                 IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Add, "Publish new Bluemoji")
@@ -211,8 +213,8 @@ internal fun BluemojiPickerContent(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it.take(100) },
-            label = { Text("Search Bluemoji") },
-            supportingText = { Text("Searches and image requests go to moji.blue.") },
+            label = { Text(stringResource(R.string.composer_search_bluemoji)) },
+            supportingText = { Text(stringResource(R.string.composer_searches_and_image_requests_go_to)) },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -285,9 +287,9 @@ private fun ColumnScope.BluemojiResults(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 when {
-                    query.isNotBlank() -> "Search results"
-                    repo != null -> "My collection"
-                    else -> "Trending"
+                    query.isNotBlank() -> stringResource(R.string.composer_search_results)
+                    repo != null -> stringResource(R.string.composer_my_collection)
+                    else -> stringResource(R.string.composer_trending)
                 },
                 style = MaterialTheme.typography.titleMedium,
             )
@@ -356,17 +358,23 @@ private fun BluemojiPagingFooter(
     ) {
         when {
             loading -> CircularProgressIndicator()
-            failed -> Text("Couldn’t load Bluemoji. Check your connection.")
+            failed -> Text(stringResource(R.string.composer_couldn_t_load_bluemoji_check_your))
             empty && !hasMore ->
                 Text(
-                    if (stickers) "No stickers here. Try another search." else "No Bluemoji found.",
+                    if (stickers) {
+                        stringResource(
+                            R.string.composer_no_stickers_here_try_another_search,
+                        )
+                    } else {
+                        stringResource(R.string.composer_no_bluemoji_found)
+                    },
                 )
         }
         if (!loading && (failed || hasMore)) {
             TextButton(
                 onClick = onRequest,
                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-            ) { Text(if (failed) "Retry" else "Load more") }
+            ) { Text(if (failed) stringResource(R.string.common_retry) else stringResource(R.string.bookmarks_more)) }
         }
     }
 }

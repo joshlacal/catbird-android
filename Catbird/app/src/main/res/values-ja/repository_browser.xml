@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
+    <string name="archive_browser_title">リポジトリブラウザ</string>
+    <string name="archive_browser_open">バックアップを開く</string>
+    <string name="archive_browser_help">デバイスから AT Protocol リポジトリのバックアップ（.car）を選択してください。アカウント設定からダウンロードできます。</string>
+    <string name="archive_browser_error">このバックアップを読み取れませんでした。このデバイスでは最大 %1$d MiB までの完全な CAR ファイルを選択してください。</string>
+    <string name="archive_browser_search">レコードを検索</string>
+    <string name="archive_browser_all">すべてのレコード</string>
+    <string name="archive_browser_posts">タイムライン</string>
+    <string name="archive_browser_connections">つながり</string>
+    <string name="archive_browser_media">メディアレコード</string>
+    <string name="archive_browser_newest">新しい順</string>
+    <string name="archive_browser_oldest">古い順</string>
+    <string name="archive_browser_empty">一致するレコードはありません</string>
+    <string name="archive_browser_summary">%2$d コレクションに %1$d 件のレコード</string>
+    <string name="archive_browser_diagnostics">アーカイブの詳細</string>
+    <string name="archive_browser_diagnostic_data">リビジョン %1$s\nルート %2$s\n%3$d ブロックフレーム</string>
+    <string name="archive_browser_export">バックアップレコードをエクスポート</string>
+    <string name="archive_browser_export_format">エクスポート形式</string>
+    <string name="archive_browser_exported">レコードをエクスポートしました</string>
+    <string name="archive_browser_export_error">エクスポートの書き込みを完了できませんでした。</string>
+    <string name="archive_browser_preview_limit">先頭 12,000 文字を表示しています。JSON エクスポートには完全なレコードが含まれます。</string>
+    <string name="archive_browser_close">閉じる</string>
+    <string name="archive_browser_profiles">プロフィール</string>
+    <string name="archive_browser_dates">日付範囲</string>
+    <string name="archive_browser_clear_dates">日付をクリア</string>
+    <string name="archive_browser_date_selection">%1$s – %2$s</string>
+</resources>

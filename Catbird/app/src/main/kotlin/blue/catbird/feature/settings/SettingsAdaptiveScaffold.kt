@@ -30,8 +30,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.feature.composer.interactionsettings.PostInteractionDefaultsScreen
 import blue.catbird.feature.moderation.ModerationListsScreen
 import blue.catbird.feature.moderation.VerificationSettingsScreen
@@ -575,14 +577,14 @@ fun SettingsDetailEmptyPlaceholder(modifier: Modifier = Modifier) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Select a setting",
+                text = stringResource(R.string.settings_detail_select_a_setting),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Choose a preference category from the list to view settings",
+                text = stringResource(R.string.settings_detail_choose_a_preference_category_from_the),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

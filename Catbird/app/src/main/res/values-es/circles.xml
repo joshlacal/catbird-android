@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="circle_list_title">Círculos</string>
+    <string name="circle_feed_title">Feed del círculo</string>
+    <string name="circle_thread_title">Hilo del círculo</string>
+    <string name="circle_encrypted">Cifrado de extremo a extremo</string>
+    <string name="circle_members_only">Solo miembros</string>
+    <string name="circle_back">Atrás</string>
+    <string name="circle_refresh">Actualizar</string>
+    <string name="circle_retry">Reintentar</string>
+    <string name="circle_load_more">Cargar más</string>
+    <string name="circle_failed">No se pudieron cargar los Círculos de esta cuenta. Comprueba tu conexión y acceso, e inténtalo de nuevo.</string>
+    <string name="circle_unsupported">El servidor de tu cuenta no admite esta versión de Círculos.</string>
+    <string name="circle_access_required">Activa los permisos de Círculos para tu cuenta para ver y publicar en círculos privados.</string>
+    <string name="circle_session_expired">Tu autorización de Círculos ha caducado. Vuelve a autorizar para continuar.</string>
+    <string name="circle_removed">Ya no tienes acceso a este círculo.</string>
+    <string name="circle_disabled">Círculos no está disponible para esta cuenta.</string>
+    <string name="circle_list_empty">Todavía no te has unido ni has creado ningún círculo.</string>
+    <string name="circle_feed_empty">Todavía no hay publicaciones en este círculo.</string>
+    <string name="circle_post_unavailable">Esta publicación no está disponible.</string>
+    <string name="circle_open_thread">Abrir hilo del círculo</string>
+    <string name="circle_like">Me gusta · %1$d</string>
+    <string name="circle_unlike">Ya no me gusta · %1$d</string>
+    <string name="circle_like_failed">No se pudo actualizar tu Me gusta. Toca para reintentar.</string>
+    <string name="circle_enable_button">Activar Círculos</string>
+    <string name="circle_reauth_button">Volver a autorizar Círculos</string>
+    <string name="circle_new_button">Nuevo círculo</string>
+    <string name="circle_compose_button">Publicar en el círculo</string>
+    <string name="circle_reply_button">Responder</string>
+    <string name="circle_manage_members">Gestionar miembros del círculo</string>
+    <string name="circle_images_disabled_note">Las publicaciones de texto cifradas están activas. Los archivos adjuntos de fotos están desactivados actualmente por este servicio de Círculos.</string>
+    <string name="circle_report_disclosure">Catbird solo recibe los identificadores de cuenta/publicación y la categoría seleccionada — nunca el texto cifrado, los archivos multimedia ni las claves.</string>
+</resources>

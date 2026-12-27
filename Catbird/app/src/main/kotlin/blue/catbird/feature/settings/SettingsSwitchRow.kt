@@ -27,9 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 
 private val STACKED_SWITCH_ROW_MAX_WIDTH = 360.dp
 private const val STACKED_SWITCH_ROW_MIN_FONT_SCALE = 1.5f
@@ -219,9 +221,9 @@ internal fun EncryptedChatOptInCard(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Encrypted Chat", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.settings_detail_encrypted_chat_2), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Off by default. Standard Bluesky DMs always remain active.",
+                    stringResource(R.string.settings_detail_off_by_default_standard_bluesky_dms),
                     style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                 )
             }

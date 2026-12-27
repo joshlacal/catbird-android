@@ -40,7 +40,7 @@
     <string name="languages_section_app">アプリの言語</string>
     <string name="languages_app_interface_label">アプリの表示言語</string>
     <string name="languages_system_default">システムのデフォルト</string>
-    <string name="languages_rollout_notice">その他の表示言語も順次対応予定です。翻訳とコンテンツ言語フィルターは現在すべての言語に対応しています。</string>
+    <string name="languages_rollout_notice">英語、スペイン語、日本語はアプリ全体の表示言語に対応しています。翻訳とコンテンツ言語フィルターはすべての言語に対応しています。</string>
     <string name="languages_section_translation">翻訳</string>
     <string name="languages_primary_label">メイン言語（翻訳先）</string>
     <string name="languages_section_content">コンテンツ言語</string>

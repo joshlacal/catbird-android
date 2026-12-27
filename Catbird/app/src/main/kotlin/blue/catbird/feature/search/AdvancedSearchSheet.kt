@@ -52,9 +52,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
 
@@ -95,7 +97,7 @@ fun AdvancedSearchSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "Advanced Search",
+                    text = stringResource(R.string.search_advanced_search),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
@@ -108,7 +110,7 @@ fun AdvancedSearchSheet(
                         onClick = { state = AdvancedSearchState() },
                         shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
-                        Text("Reset")
+                        Text(stringResource(R.string.search_reset))
                     }
                     Button(
                         modifier = Modifier.heightIn(min = 48.dp),
@@ -119,7 +121,7 @@ fun AdvancedSearchSheet(
                         enabled = state.dateRangeError == null,
                         shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
-                        Text("Apply")
+                        Text(stringResource(R.string.search_apply))
                     }
                 }
             }
@@ -127,13 +129,13 @@ fun AdvancedSearchSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Words
-            Text("Words", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.search_words), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = state.query,
                 onValueChange = { state = state.copy(query = it) },
-                label = { Text("All of these words") },
+                label = { Text(stringResource(R.string.search_all_of_these_words)) },
                 shape =
                     androidx.compose.foundation.shape
                         .RoundedCornerShape(16.dp),
@@ -145,7 +147,7 @@ fun AdvancedSearchSheet(
             OutlinedTextField(
                 value = state.exactPhrase,
                 onValueChange = { state = state.copy(exactPhrase = it) },
-                label = { Text("This exact phrase") },
+                label = { Text(stringResource(R.string.search_this_exact_phrase)) },
                 shape =
                     androidx.compose.foundation.shape
                         .RoundedCornerShape(16.dp),
@@ -157,7 +159,7 @@ fun AdvancedSearchSheet(
             OutlinedTextField(
                 value = state.negatedWords,
                 onValueChange = { state = state.copy(negatedWords = it) },
-                label = { Text("None of these words") },
+                label = { Text(stringResource(R.string.search_none_of_these_words)) },
                 shape =
                     androidx.compose.foundation.shape
                         .RoundedCornerShape(16.dp),
@@ -168,7 +170,7 @@ fun AdvancedSearchSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Replies
-            Text("Replies", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.search_replies), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -180,28 +182,28 @@ fun AdvancedSearchSheet(
                     selected = state.replies == RepliesFilter.ALL,
                     onClick = { state = state.copy(replies = RepliesFilter.ALL) },
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("All") },
+                    label = { Text(stringResource(R.string.search_all)) },
                 )
                 FilterChip(
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.replies == RepliesFilter.NONE,
                     onClick = { state = state.copy(replies = RepliesFilter.NONE) },
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("No replies") },
+                    label = { Text(stringResource(R.string.search_no_replies)) },
                 )
                 FilterChip(
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.replies == RepliesFilter.ONLY,
                     onClick = { state = state.copy(replies = RepliesFilter.ONLY) },
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Replies only") },
+                    label = { Text(stringResource(R.string.search_replies_only)) },
                 )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             // Media
-            Text("Media", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.search_media), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -213,28 +215,28 @@ fun AdvancedSearchSheet(
                     selected = state.media == MediaFilter.ALL,
                     onClick = { state = state.copy(media = MediaFilter.ALL) },
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("All posts") },
+                    label = { Text(stringResource(R.string.search_all_posts)) },
                 )
                 FilterChip(
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.media == MediaFilter.MEDIA,
                     onClick = { state = state.copy(media = MediaFilter.MEDIA) },
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Has media") },
+                    label = { Text(stringResource(R.string.search_has_media)) },
                 )
                 FilterChip(
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.media == MediaFilter.VIDEO,
                     onClick = { state = state.copy(media = MediaFilter.VIDEO) },
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Has video") },
+                    label = { Text(stringResource(R.string.search_has_video)) },
                 )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             // From
-            Text("From", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.search_from), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -246,28 +248,28 @@ fun AdvancedSearchSheet(
                     selected = state.from == FromFilter.ANYONE,
                     onClick = { state = state.copy(from = FromFilter.ANYONE) },
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Anyone") },
+                    label = { Text(stringResource(R.string.search_anyone)) },
                 )
                 FilterChip(
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.from == FromFilter.FOLLOWING,
                     onClick = { state = state.copy(from = FromFilter.FOLLOWING) },
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Following") },
+                    label = { Text(stringResource(R.string.common_following)) },
                 )
                 FilterChip(
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.from == FromFilter.ME,
                     onClick = { state = state.copy(from = FromFilter.ME) },
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Me") },
+                    label = { Text(stringResource(R.string.search_me)) },
                 )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             // Dates
-            Text("Dates", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.search_dates), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -295,9 +297,9 @@ fun AdvancedSearchSheet(
                 Text(
                     text =
                         when (error) {
-                            DateRangeError.INVALID_SINCE -> "Since must be a date like 2024-01-31"
-                            DateRangeError.INVALID_UNTIL -> "Until must be a date like 2024-01-31"
-                            DateRangeError.SINCE_AFTER_UNTIL -> "Since must be on or before until"
+                            DateRangeError.INVALID_SINCE -> stringResource(R.string.search_since_must_be_a_date_like)
+                            DateRangeError.INVALID_UNTIL -> stringResource(R.string.search_until_must_be_a_date_like)
+                            DateRangeError.SINCE_AFTER_UNTIL -> stringResource(R.string.search_since_must_be_on_or_before)
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
@@ -308,12 +310,12 @@ fun AdvancedSearchSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Language
-            Text("Language code", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.search_language_code), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
                 value = state.language.orEmpty(),
                 onValueChange = { state = state.copy(language = it.trim().ifBlank { null }) },
-                label = { Text("e.g. en, ja, es") },
+                label = { Text(stringResource(R.string.search_e_g_en_ja_es)) },
                 shape =
                     androidx.compose.foundation.shape
                         .RoundedCornerShape(16.dp),
@@ -324,7 +326,7 @@ fun AdvancedSearchSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Additional Filter Rows
-            Text("Additional Filters", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.search_additional_filters), style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
 
             state.filterRows.forEachIndexed { index, row ->
@@ -363,7 +365,7 @@ fun AdvancedSearchSheet(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Add filter row")
+                Text(stringResource(R.string.search_add_filter_row))
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -393,10 +395,10 @@ private fun DateInputField(
                         showPicker = false
                     },
                     enabled = pickerState.selectedDateMillis != null,
-                ) { Text("OK") }
+                ) { Text(stringResource(R.string.search_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.common_cancel)) }
             },
         ) {
             DatePicker(state = pickerState)
@@ -490,7 +492,17 @@ private fun FilterRowItem(
                     onUpdate(row.copy(mode = nextMode))
                 },
                 shape = androidx.compose.foundation.shape.CircleShape,
-                label = { Text(if (row.mode == FilterMode.INCLUDE) "Include" else "Exclude") },
+                label = {
+                    Text(
+                        if (row.mode ==
+                            FilterMode.INCLUDE
+                        ) {
+                            stringResource(R.string.search_include)
+                        } else {
+                            stringResource(R.string.search_exclude)
+                        },
+                    )
+                },
             )
         }
 
@@ -516,7 +528,11 @@ private fun FilterRowItem(
                     shape =
                         androidx.compose.foundation.shape
                             .RoundedCornerShape(16.dp),
-                    placeholder = { Text(if (isHandleField) "handle" else "value") },
+                    placeholder = {
+                        Text(
+                            if (isHandleField) stringResource(R.string.search_handle) else stringResource(R.string.search_value),
+                        )
+                    },
                 )
                 DropdownMenu(
                     expanded = isHandleField && valueFocused && suggestions.isNotEmpty(),

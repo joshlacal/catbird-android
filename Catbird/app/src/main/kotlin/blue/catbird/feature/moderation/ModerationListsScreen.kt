@@ -50,11 +50,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.feature.lists.CreateEditListSheet
@@ -73,7 +75,7 @@ fun ModerationListsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Moderation Lists") },
+                title = { Text(stringResource(R.string.thread_mod_moderation_lists)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -83,9 +85,9 @@ fun ModerationListsScreen(
                     TextButton(onClick = { showCreateSheet = true }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("New")
+                        Text(stringResource(R.string.lists_new))
                     }
-                }
+                },
             )
         },
         floatingActionButton = {
@@ -95,38 +97,40 @@ fun ModerationListsScreen(
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Create Moderation List")
             }
-        }
+        },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             when (val state = uiState) {
                 is ModerationListsUiState.Loading -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator()
                     }
                 }
                 is ModerationListsUiState.Error -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
                         verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
                             text = state.message,
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge
+                            style = MaterialTheme.typography.bodyLarge,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         TextButton(onClick = { viewModel.loadLists() }) {
-                            Text("Retry")
+                            Text(stringResource(R.string.common_retry))
                         }
                     }
                 }
@@ -136,39 +140,39 @@ fun ModerationListsScreen(
                     PullToRefreshBox(
                         isRefreshing = state.isRefreshing,
                         onRefresh = { viewModel.refresh() },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         if (isEmpty) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier.padding(32.dp)
+                                    modifier = Modifier.padding(32.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Shield,
                                         contentDescription = null,
                                         modifier = Modifier.size(64.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
-                                        text = "No moderation lists",
+                                        text = stringResource(R.string.thread_mod_no_moderation_lists),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
-                                        text = "Moderation lists let you mute or block groups of users automatically.",
+                                        text = stringResource(R.string.thread_mod_moderation_lists_let_you_mute_or),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     TextButton(onClick = { showCreateSheet = true }) {
-                                        Text("Create a moderation list")
+                                        Text(stringResource(R.string.thread_mod_create_a_moderation_list))
                                     }
                                 }
                             }
@@ -176,15 +180,15 @@ fun ModerationListsScreen(
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 if (state.ownModLists.isNotEmpty()) {
                                     item(key = "header_own") {
                                         Text(
-                                            text = "My Moderation Lists",
+                                            text = stringResource(R.string.thread_mod_my_moderation_lists),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(vertical = 4.dp)
+                                            modifier = Modifier.padding(vertical = 4.dp),
                                         )
                                     }
                                     items(state.ownModLists, key = { "own_${it.uri}" }) { list ->
@@ -193,13 +197,19 @@ fun ModerationListsScreen(
                                             isOwn = true,
                                             onClick = { onNavigateToList(list.uri) },
                                             onMuteToggle = {
-                                                if (list.isMuted) viewModel.unmuteList(list.uri)
-                                                else viewModel.muteList(list.uri)
+                                                if (list.isMuted) {
+                                                    viewModel.unmuteList(list.uri)
+                                                } else {
+                                                    viewModel.muteList(list.uri)
+                                                }
                                             },
                                             onBlockToggle = {
-                                                if (list.blockedUri != null) viewModel.unblockList(list.blockedUri)
-                                                else viewModel.blockList(list.uri)
-                                            }
+                                                if (list.blockedUri != null) {
+                                                    viewModel.unblockList(list.blockedUri)
+                                                } else {
+                                                    viewModel.blockList(list.uri)
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -207,10 +217,10 @@ fun ModerationListsScreen(
                                 if (state.subscribedModLists.isNotEmpty()) {
                                     item(key = "header_subscribed") {
                                         Text(
-                                            text = "Subscribed Moderation Lists",
+                                            text = stringResource(R.string.thread_mod_subscribed_moderation_lists),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
+                                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
                                         )
                                     }
                                     items(state.subscribedModLists, key = { "sub_${it.uri}" }) { list ->
@@ -219,13 +229,19 @@ fun ModerationListsScreen(
                                             isOwn = false,
                                             onClick = { onNavigateToList(list.uri) },
                                             onMuteToggle = {
-                                                if (list.isMuted) viewModel.unmuteList(list.uri)
-                                                else viewModel.muteList(list.uri)
+                                                if (list.isMuted) {
+                                                    viewModel.unmuteList(list.uri)
+                                                } else {
+                                                    viewModel.muteList(list.uri)
+                                                }
                                             },
                                             onBlockToggle = {
-                                                if (list.blockedUri != null) viewModel.unblockList(list.blockedUri)
-                                                else viewModel.blockList(list.uri)
-                                            }
+                                                if (list.blockedUri != null) {
+                                                    viewModel.unblockList(list.blockedUri)
+                                                } else {
+                                                    viewModel.blockList(list.uri)
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -252,9 +268,9 @@ fun ModerationListsScreen(
                     },
                     onFailure = {
                         showCreateSheet = false
-                    }
+                    },
                 )
-            }
+            },
         )
     }
 }
@@ -271,40 +287,44 @@ private fun ModListCard(
     var showMenu by remember { mutableStateOf(false) }
 
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             if (list.avatarUrl != null) {
                 AsyncImage(
                     model = list.avatarUrl,
                     contentDescription = list.name,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(8.dp)),
-                    contentScale = ContentScale.Crop
+                    modifier =
+                        Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                    contentScale = ContentScale.Crop,
                 )
             } else {
                 Surface(
                     modifier = Modifier.size(48.dp),
                     shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.errorContainer
+                    color = MaterialTheme.colorScheme.errorContainer,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Shield,
                         contentDescription = null,
                         modifier = Modifier.padding(12.dp),
-                        tint = MaterialTheme.colorScheme.onErrorContainer
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
                     )
                 }
             }
@@ -312,21 +332,21 @@ private fun ModListCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             ) {
                 Text(
                     text = list.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "by @${list.creator.handle}",
+                    text = stringResource(R.string.thread_mod_by, list.creator.handle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (!list.description.isNullOrBlank()) {
                     Text(
@@ -334,31 +354,31 @@ private fun ModListCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "${list.memberCount} ${if (list.memberCount == 1) "account" else "accounts"}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
                     )
                     if (list.isMuted) {
                         Text(
-                            text = "• Muting",
+                            text = stringResource(R.string.thread_mod_muting),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                     if (list.blockedUri != null) {
                         Text(
-                            text = "• Blocking",
+                            text = stringResource(R.string.thread_mod_blocking),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
@@ -368,40 +388,60 @@ private fun ModListCard(
                 IconButton(onClick = { showMenu = true }) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Options"
+                        contentDescription = "Options",
                     )
                 }
 
                 DropdownMenu(
                     expanded = showMenu,
-                    onDismissRequest = { showMenu = false }
+                    onDismissRequest = { showMenu = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text(if (list.isMuted) "Unmute list" else "Mute accounts") },
+                        text = {
+                            Text(
+                                if (list.isMuted) {
+                                    stringResource(
+                                        R.string.thread_mod_unmute_list,
+                                    )
+                                } else {
+                                    stringResource(R.string.lists_mute_accounts)
+                                },
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 if (list.isMuted) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                                contentDescription = null
+                                contentDescription = null,
                             )
                         },
                         onClick = {
                             showMenu = false
                             onMuteToggle()
-                        }
+                        },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (list.blockedUri != null) "Unblock list" else "Block accounts") },
+                        text = {
+                            Text(
+                                if (list.blockedUri !=
+                                    null
+                                ) {
+                                    stringResource(R.string.thread_mod_unblock_list)
+                                } else {
+                                    stringResource(R.string.lists_block_accounts)
+                                },
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 Icons.Default.Block,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
+                                tint = MaterialTheme.colorScheme.error,
                             )
                         },
                         onClick = {
                             showMenu = false
                             onBlockToggle()
-                        }
+                        },
                     )
                 }
             }

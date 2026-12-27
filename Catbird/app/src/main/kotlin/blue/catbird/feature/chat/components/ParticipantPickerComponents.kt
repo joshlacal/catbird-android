@@ -26,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.ui.components.AvatarImage
 
@@ -81,7 +83,7 @@ internal fun ParticipantSearchField(
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        label = { Text("Search people") },
+        label = { Text(stringResource(R.string.chat_search_people)) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         shape = RoundedCornerShape(16.dp),

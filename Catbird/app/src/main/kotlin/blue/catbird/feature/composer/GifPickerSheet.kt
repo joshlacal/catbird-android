@@ -42,8 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.feature.composer.state.ComposerGif
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -77,7 +79,10 @@ fun GifPickerSheet(
     val shouldLoadMore by remember(state.isLoading, state.isPaging, state.nextCursor) {
         derivedStateOf {
             val totalItems = gridState.layoutInfo.totalItemsCount
-            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val lastVisible =
+                gridState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             totalItems > 0 &&
                 lastVisible >= totalItems - 6 &&
                 !state.isLoading &&
@@ -101,12 +106,13 @@ fun GifPickerSheet(
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
         ) {
             Text(
-                text = "Choose a GIF",
+                text = stringResource(R.string.composer_choose_a_gif),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 12.dp),
@@ -115,7 +121,7 @@ fun GifPickerSheet(
             OutlinedTextField(
                 value = state.query,
                 onValueChange = onQueryChange,
-                placeholder = { Text("Search GIFs") },
+                placeholder = { Text(stringResource(R.string.composer_search_gifs)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
@@ -134,9 +140,10 @@ fun GifPickerSheet(
             when {
                 state.isLoading && state.gifs.isEmpty() -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(280.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator()
@@ -145,9 +152,10 @@ fun GifPickerSheet(
 
                 state.errorMessage != null && state.gifs.isEmpty() -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(280.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -158,19 +166,20 @@ fun GifPickerSheet(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(onClick = onRetry, shape = CircleShape) {
-                            Text("Try Again")
+                            Text(stringResource(R.string.composer_try_again))
                         }
                     }
                 }
 
                 state.gifs.isEmpty() -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(280.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("No results found")
+                        Text(stringResource(R.string.composer_no_results_found))
                     }
                 }
 
@@ -181,36 +190,41 @@ fun GifPickerSheet(
                         contentPadding = PaddingValues(bottom = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalItemSpacing = 8.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(400.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(400.dp),
                     ) {
                         items(state.gifs, key = { it.url }) { gif ->
-                            val ratio = if (gif.width > 0 && gif.height > 0) {
-                                gif.width.toFloat() / gif.height.toFloat()
-                            } else {
-                                1.5f
-                            }
+                            val ratio =
+                                if (gif.width > 0 && gif.height > 0) {
+                                    gif.width.toFloat() / gif.height.toFloat()
+                                } else {
+                                    1.5f
+                                }
 
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(ratio.coerceIn(0.5f, 2.5f))
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                    .clickable {
-                                        onGifSelected(gif)
-                                        scope.launch {
-                                            sheetState.hide()
-                                            onDismiss()
-                                        }
-                                    },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(ratio.coerceIn(0.5f, 2.5f))
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .clickable {
+                                            onGifSelected(gif)
+                                            scope.launch {
+                                                sheetState.hide()
+                                                onDismiss()
+                                            }
+                                        },
                             ) {
                                 AsyncImage(
-                                    model = ImageRequest.Builder(LocalContext.current)
-                                        .data(gif.previewUrl)
-                                        .crossfade(true)
-                                        .build(),
+                                    model =
+                                        ImageRequest
+                                            .Builder(LocalContext.current)
+                                            .data(gif.previewUrl)
+                                            .crossfade(true)
+                                            .build(),
                                     contentDescription = "GIF: ${gif.title}",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
@@ -221,9 +235,10 @@ fun GifPickerSheet(
                         if (state.isPaging) {
                             item {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CircularProgressIndicator()

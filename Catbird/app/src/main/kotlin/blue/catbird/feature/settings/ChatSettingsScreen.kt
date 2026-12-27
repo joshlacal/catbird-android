@@ -38,11 +38,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.repository.AllowIncoming
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 
@@ -67,7 +69,7 @@ fun ChatSettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Chat Settings", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_detail_chat_settings), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -97,15 +99,14 @@ fun ChatSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
-                    text = "Bluesky direct messages",
+                    text = stringResource(R.string.settings_detail_bluesky_direct_messages),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
 
                 Text(
                     text =
-                        "Allow new Bluesky direct messages from. This applies to Bluesky DMs only; " +
-                            "ongoing conversations continue regardless of your choice.",
+                        stringResource(R.string.settings_detail_allow_new_bluesky_direct_messages_from),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -150,7 +151,7 @@ fun ChatSettingsScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Encrypted chat",
+                    text = stringResource(R.string.settings_detail_encrypted_chat),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -158,15 +159,15 @@ fun ChatSettingsScreen(
                 Text(
                     text =
                         if (uiState.hasEncryptedDeclaration) {
-                            "Allow new encrypted chat requests and group invites from."
+                            stringResource(R.string.settings_detail_allow_new_encrypted_chat_requests_and)
                         } else {
                             val recommendedLabel =
                                 if (uiState.recommendedEncryptedDefault == AllowIncoming.NONE) {
-                                    "No one"
+                                    stringResource(R.string.settings_detail_no_one)
                                 } else {
-                                    "People I follow"
+                                    stringResource(R.string.settings_detail_people_i_follow)
                                 }
-                            "Encrypted chat is not set up on this account yet. Recommended default: $recommendedLabel."
+                            stringResource(R.string.settings_detail_encrypted_chat_is_not_set_up, recommendedLabel)
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -224,7 +225,7 @@ fun ChatSettingsScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Notifications",
+                    text = stringResource(R.string.settings_row_notifications),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -266,7 +267,7 @@ fun ChatSettingsScreen(
                 onOpenLabyrinthSettings?.let { openLabyrinth ->
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Encrypted Chat & Backup",
+                        text = stringResource(R.string.settings_detail_encrypted_chat_backup),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -278,12 +279,12 @@ fun ChatSettingsScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "Encrypted Chat & Backup",
+                                text = stringResource(R.string.settings_detail_encrypted_chat_backup),
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Turn on encrypted chat, manage message backups, recovery codes, and linked devices.",
+                                text = stringResource(R.string.settings_detail_turn_on_encrypted_chat_manage_message),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

@@ -169,7 +169,7 @@ fun GifBadge(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "GIF",
+            text = stringResource(R.string.feed_gif),
             color = Color.White,
             fontSize = if (large) 12.sp else 9.sp,
             style = MaterialTheme.typography.labelSmall,

@@ -41,9 +41,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
@@ -100,7 +102,7 @@ private fun LazyListScope.searchPageFooter(
                         color = MaterialTheme.colorScheme.error,
                     )
                     Button(onClick = if (page.failedCursor != null) onLoadMore else onRefresh) {
-                        Text("Retry")
+                        Text(stringResource(R.string.common_retry))
                     }
                 }
             }
@@ -283,14 +285,14 @@ private fun PersonRowItem(
                 onClick = onFollowClick,
                 shape = androidx.compose.foundation.shape.CircleShape,
             ) {
-                Text("Following")
+                Text(stringResource(R.string.common_following))
             }
         } else {
             Button(
                 onClick = onFollowClick,
                 shape = androidx.compose.foundation.shape.CircleShape,
             ) {
-                Text("Follow")
+                Text(stringResource(R.string.common_follow))
             }
         }
     }
@@ -406,7 +408,7 @@ fun FeedRowItem(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "by @${feed.creator.handle}",
+                        text = stringResource(R.string.search_by, feed.creator.handle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

@@ -39,9 +39,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import kotlinx.coroutines.launch
@@ -71,11 +73,11 @@ fun ChangeHandleDialog(
             Text(
                 text =
                     if (uiState.success) {
-                        "Handle Updated"
+                        stringResource(R.string.settings_detail_handle_updated)
                     } else if (uiState.page == HandlePage.PROVIDED) {
-                        "Change Handle"
+                        stringResource(R.string.settings_detail_change_handle)
                     } else {
-                        "Use Custom Domain"
+                        stringResource(R.string.settings_detail_use_custom_domain)
                     },
                 fontWeight = FontWeight.Bold,
             )
@@ -98,7 +100,7 @@ fun ChangeHandleDialog(
                 }
 
                 if (uiState.success) {
-                    Text("Your handle has been updated successfully!")
+                    Text(stringResource(R.string.settings_detail_your_handle_has_been_updated_successfully))
                 } else {
                     val forwardTransform = CatbirdMotionTransitions.stepContentTransform(forward = true)
                     val backwardTransform = CatbirdMotionTransitions.stepContentTransform(forward = false)
@@ -116,7 +118,7 @@ fun ChangeHandleDialog(
                                     OutlinedTextField(
                                         value = uiState.subdomain,
                                         onValueChange = onSubdomainChanged,
-                                        label = { Text("Handle") },
+                                        label = { Text(stringResource(R.string.settings_detail_handle)) },
                                         suffix = { Text(".$host") },
                                         singleLine = true,
                                         enabled = !uiState.isPending,
@@ -126,7 +128,12 @@ fun ChangeHandleDialog(
 
                                     if (uiState.subdomain.isNotBlank()) {
                                         Text(
-                                            text = "Your full handle will be @${uiState.subdomain.trim()}.$host",
+                                            text =
+                                                stringResource(
+                                                    R.string.settings_detail_your_full_handle_will_be,
+                                                    uiState.subdomain.trim(),
+                                                    host,
+                                                ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -137,7 +144,7 @@ fun ChangeHandleDialog(
                                         shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Text("I have my own domain")
+                                        Text(stringResource(R.string.settings_detail_i_have_my_own_domain))
                                     }
                                 }
                             }
@@ -146,7 +153,7 @@ fun ChangeHandleDialog(
                                     OutlinedTextField(
                                         value = uiState.ownDomain,
                                         onValueChange = onDomainChanged,
-                                        label = { Text("Domain (e.g. example.com)") },
+                                        label = { Text(stringResource(R.string.settings_detail_domain_e_g_example_com)) },
                                         singleLine = true,
                                         enabled = !uiState.isPending,
                                         shape = RoundedCornerShape(16.dp),
@@ -157,12 +164,12 @@ fun ChangeHandleDialog(
                                         Tab(
                                             selected = ownDomainTab == 0,
                                             onClick = { ownDomainTab = 0 },
-                                            text = { Text("DNS Panel") },
+                                            text = { Text(stringResource(R.string.settings_detail_dns_panel)) },
                                         )
                                         Tab(
                                             selected = ownDomainTab == 1,
                                             onClick = { ownDomainTab = 1 },
-                                            text = { Text("No DNS Panel") },
+                                            text = { Text(stringResource(R.string.settings_detail_no_dns_panel)) },
                                         )
                                     }
 
@@ -180,14 +187,17 @@ fun ChangeHandleDialog(
                                                     ).padding(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
-                                            Text("Add a TXT record to your DNS:", style = MaterialTheme.typography.labelSmall)
+                                            Text(
+                                                stringResource(R.string.settings_detail_add_a_txt_record_to_your),
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
-                                                    "Host: _atproto.$domain\nValue: did=$did",
+                                                    stringResource(R.string.settings_detail_host_atproto_value_did, domain, did),
                                                     fontFamily = FontFamily.Monospace,
                                                     style = MaterialTheme.typography.bodySmall,
                                                 )
@@ -214,13 +224,19 @@ fun ChangeHandleDialog(
                                                     ).padding(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
-                                            Text("Upload a text file at:", style = MaterialTheme.typography.labelSmall)
                                             Text(
-                                                "https://$domain/.well-known/atproto-did",
+                                                stringResource(R.string.settings_detail_upload_a_text_file_at),
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                            Text(
+                                                stringResource(R.string.settings_detail_https_well_known_atproto_did, domain),
                                                 fontFamily = FontFamily.Monospace,
                                                 style = MaterialTheme.typography.bodySmall,
                                             )
-                                            Text("File content:", style = MaterialTheme.typography.labelSmall)
+                                            Text(
+                                                stringResource(R.string.settings_detail_file_content),
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -248,7 +264,7 @@ fun ChangeHandleDialog(
                                         shape = androidx.compose.foundation.shape.CircleShape,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Text("Use provided handle instead")
+                                        Text(stringResource(R.string.settings_detail_use_provided_handle_instead))
                                     }
                                 }
                             }
@@ -262,7 +278,7 @@ fun ChangeHandleDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Text("Processing...")
+                        Text(stringResource(R.string.settings_detail_processing))
                     }
                 }
             }
@@ -273,7 +289,7 @@ fun ChangeHandleDialog(
                     onClick = onDismiss,
                     shape = androidx.compose.foundation.shape.CircleShape,
                 ) {
-                    Text("Done")
+                    Text(stringResource(R.string.common_done))
                 }
             } else if (uiState.page == HandlePage.PROVIDED) {
                 Button(
@@ -281,7 +297,7 @@ fun ChangeHandleDialog(
                     enabled = !uiState.isPending && (uiState.validation?.overall == true),
                     shape = androidx.compose.foundation.shape.CircleShape,
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.common_save))
                 }
             } else {
                 if (uiState.domainVerified) {
@@ -290,7 +306,7 @@ fun ChangeHandleDialog(
                         enabled = !uiState.isPending,
                         shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
-                        Text("Update to ${uiState.ownDomain.trim()}")
+                        Text(stringResource(R.string.settings_detail_update_to, uiState.ownDomain.trim()))
                     }
                 } else {
                     Button(
@@ -298,7 +314,7 @@ fun ChangeHandleDialog(
                         enabled = !uiState.isPending && uiState.ownDomain.isNotBlank(),
                         shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
-                        Text("Verify DNS Record")
+                        Text(stringResource(R.string.settings_detail_verify_dns_record))
                     }
                 }
             }
@@ -309,7 +325,7 @@ fun ChangeHandleDialog(
                     onClick = onDismiss,
                     shape = androidx.compose.foundation.shape.CircleShape,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         },

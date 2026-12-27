@@ -671,7 +671,7 @@ private fun FeedPickerCard(
                 Text(
                     text =
                         stringResource(R.string.common_by_handle, feed.creatorHandle) +
-                            if (feed.likeCount > 0) " • \u2764\uFE0F ${feed.likeCount}" else "",
+                            if (feed.likeCount > 0) stringResource(R.string.lists_text, feed.likeCount) else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

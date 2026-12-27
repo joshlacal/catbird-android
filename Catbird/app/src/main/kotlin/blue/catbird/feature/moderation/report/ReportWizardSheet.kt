@@ -49,11 +49,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.petrel.generated.ComAtprotoModerationDefsReasonType
 import blue.catbird.services.moderation.LabelerView
@@ -108,7 +110,14 @@ fun ReportWizardSheet(
                 }
 
                 Text(
-                    text = if (state.done) "Report Sent" else "Report Content",
+                    text =
+                        if (state.done) {
+                            stringResource(
+                                R.string.thread_mod_report_sent,
+                            )
+                        } else {
+                            stringResource(R.string.thread_mod_report_content)
+                        },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -139,7 +148,7 @@ fun ReportWizardSheet(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Thank you. Your report has been sent.",
+                            text = stringResource(R.string.thread_mod_thank_you_your_report_has_been),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -148,7 +157,7 @@ fun ReportWizardSheet(
                             onClick = onDismiss,
                             shape = CircleShape,
                         ) {
-                            Text("Done")
+                            Text(stringResource(R.string.common_done))
                         }
                     }
                 }
@@ -159,7 +168,7 @@ fun ReportWizardSheet(
                 1 -> {
                     // Step 1: Categories
                     Text(
-                        text = "Why are you reporting this?",
+                        text = stringResource(R.string.thread_mod_why_are_you_reporting_this),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(bottom = 12.dp),
@@ -186,13 +195,13 @@ fun ReportWizardSheet(
                         if (selectedOpt?.reason == ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONSEXUALNCII) {
                             // NCII branch
                             Text(
-                                text = "Non-consensual intimate imagery",
+                                text = stringResource(R.string.thread_mod_non_consensual_intimate_imagery),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Are you the person depicted, or their authorized representative?",
+                                text = stringResource(R.string.thread_mod_are_you_the_person_depicted_or),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -214,14 +223,14 @@ fun ReportWizardSheet(
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Yes")
+                                    Text(stringResource(R.string.thread_mod_yes))
                                 }
                                 OutlinedButton(
                                     onClick = { viewModel.setNciiIsDepicted(false) },
                                     shape = CircleShape,
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("No")
+                                    Text(stringResource(R.string.thread_mod_no))
                                 }
                             }
                         } else {
@@ -250,12 +259,12 @@ fun ReportWizardSheet(
                 3 -> {
                     // Step 3: Select Labeler
                     Text(
-                        text = "Choose moderation service",
+                        text = stringResource(R.string.thread_mod_choose_moderation_service),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Select which moderation service should review this report.",
+                        text = stringResource(R.string.thread_mod_select_which_moderation_service_should_review),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
@@ -281,21 +290,21 @@ fun ReportWizardSheet(
                     val option = state.option
 
                     Text(
-                        text = "Report details",
+                        text = stringResource(R.string.inbox_report_detail),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     if (option != null) {
                         Text(
-                            text = "Reason: ${option.title}",
+                            text = stringResource(R.string.thread_mod_reason, option.title),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (labeler != null) {
                         Text(
-                            text = "Reviewer: ${labeler.displayName ?: "@${labeler.handle}"}",
+                            text = stringResource(R.string.thread_mod_reviewer, labeler.displayName ?: "@${labeler.handle}"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -306,8 +315,8 @@ fun ReportWizardSheet(
                     OutlinedTextField(
                         value = state.details,
                         onValueChange = { if (it.length <= 300) viewModel.setDetails(it) },
-                        label = { Text("Additional details (optional)") },
-                        placeholder = { Text("Provide any extra context...") },
+                        label = { Text(stringResource(R.string.thread_mod_additional_details_optional)) },
+                        placeholder = { Text(stringResource(R.string.thread_mod_provide_any_extra_context)) },
                         shape = RoundedCornerShape(16.dp),
                         supportingText = { Text("${state.details.length} / 300") },
                         minLines = 3,
@@ -336,7 +345,11 @@ fun ReportWizardSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Include how far you watched the video (${state.videoTimestampSeconds}s)",
+                                text =
+                                    stringResource(
+                                        R.string.thread_mod_include_how_far_you_watched_the,
+                                        state.videoTimestampSeconds ?: 0,
+                                    ),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -365,7 +378,7 @@ fun ReportWizardSheet(
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
                         } else {
-                            Text("Submit Report")
+                            Text(stringResource(R.string.thread_mod_submit_report))
                         }
                     }
                 }

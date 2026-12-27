@@ -39,10 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.domain.model.UnifiedConversation
@@ -65,18 +67,20 @@ fun PostShareMenu(
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val url = remember(authorHandleOrDid, postUri) {
-        postShareService.postShareUrl(authorHandleOrDid, postUri)
-    }
+    val url =
+        remember(authorHandleOrDid, postUri) {
+            postShareService.postShareUrl(authorHandleOrDid, postUri)
+        }
 
     val currentDid = sessionManager?.getSession()?.did
-    val conversationsFlow = remember(currentDid, unifiedChatRepository) {
-        if (currentDid != null && unifiedChatRepository != null) {
-            unifiedChatRepository.conversations(currentDid)
-        } else {
-            flowOf(emptyList())
+    val conversationsFlow =
+        remember(currentDid, unifiedChatRepository) {
+            if (currentDid != null && unifiedChatRepository != null) {
+                unifiedChatRepository.conversations(currentDid)
+            } else {
+                flowOf(emptyList())
+            }
         }
-    }
     val conversations by conversationsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val recentChats = remember(conversations) { conversations.take(5) }
     val isNoUnauthenticated = labels.contains("!no-unauthenticated")
@@ -87,13 +91,14 @@ fun PostShareMenu(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Share Post",
+                text = stringResource(R.string.feed_share_post),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -116,7 +121,7 @@ fun PostShareMenu(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "This post is only visible to logged-in users.",
+                            text = stringResource(R.string.feed_this_post_is_only_visible_to),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -133,7 +138,7 @@ fun PostShareMenu(
                 ) {
                     Column(modifier = Modifier.padding(vertical = 8.dp)) {
                         Text(
-                            text = "Send via chat",
+                            text = stringResource(R.string.feed_send_via_chat),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -147,30 +152,33 @@ fun PostShareMenu(
                             ) {
                                 items(recentChats) { convo ->
                                     val isMls = convo is UnifiedConversation.Mls
-                                    val convoId = when (convo) {
-                                        is UnifiedConversation.Mls -> convo.id
-                                        is UnifiedConversation.Bluesky -> convo.id
-                                    }
-                                    val title = when (convo) {
-                                        is UnifiedConversation.Mls -> convo.title
-                                        is UnifiedConversation.Bluesky -> convo.title
-                                    }
-                                    val avatarUrl = when (convo) {
-                                        is UnifiedConversation.Mls -> null
-                                        is UnifiedConversation.Bluesky -> convo.avatarUrl
-                                    }
+                                    val convoId =
+                                        when (convo) {
+                                            is UnifiedConversation.Mls -> convo.id
+                                            is UnifiedConversation.Bluesky -> convo.id
+                                        }
+                                    val title =
+                                        when (convo) {
+                                            is UnifiedConversation.Mls -> convo.title
+                                            is UnifiedConversation.Bluesky -> convo.title
+                                        }
+                                    val avatarUrl =
+                                        when (convo) {
+                                            is UnifiedConversation.Mls -> null
+                                            is UnifiedConversation.Bluesky -> convo.avatarUrl
+                                        }
 
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .width(68.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable {
-                                                onSendInChat(convoId, isMls, url)
-                                                onShared?.invoke()
-                                                onDismiss()
-                                            }
-                                            .padding(vertical = 4.dp),
+                                        modifier =
+                                            Modifier
+                                                .width(68.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    onSendInChat(convoId, isMls, url)
+                                                    onShared?.invoke()
+                                                    onDismiss()
+                                                }.padding(vertical = 4.dp),
                                     ) {
                                         AvatarImage(
                                             avatarUrl = avatarUrl,
@@ -248,17 +256,19 @@ private fun ShareActionRow(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier =
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

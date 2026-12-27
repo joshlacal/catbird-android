@@ -45,10 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.repository.AllowSubscriptions
 import blue.catbird.data.repository.NotificationPref
 import blue.catbird.domain.model.ProfileSummary
@@ -68,7 +70,7 @@ fun ActivityNotificationSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Activity notifications") },
+                title = { Text(stringResource(R.string.settings_detail_activity_notifications)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -110,7 +112,7 @@ fun ActivityNotificationSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
-                            text = "Get notified about new posts and replies from specific accounts you choose.",
+                            text = stringResource(R.string.settings_detail_get_notified_about_new_posts_and),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -127,7 +129,7 @@ fun ActivityNotificationSettingsScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Text(
-                        text = "Notification channels",
+                        text = stringResource(R.string.settings_detail_notification_channels),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -148,9 +150,12 @@ fun ActivityNotificationSettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "Push notifications", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                text = "Receive push alerts on this device",
+                                text = stringResource(R.string.settings_detail_push_notifications),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_detail_receive_push_alerts_on_this_device),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -178,9 +183,12 @@ fun ActivityNotificationSettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "In-app notifications", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                text = "Show in your notifications feed",
+                                text = stringResource(R.string.settings_detail_in_app_notifications),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_detail_show_in_your_notifications_feed),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -197,7 +205,7 @@ fun ActivityNotificationSettingsScreen(
             // Subscribed Accounts header
             item {
                 Text(
-                    text = "Subscribed accounts",
+                    text = stringResource(R.string.settings_detail_subscribed_accounts),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -240,8 +248,7 @@ fun ActivityNotificationSettingsScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text =
-                                    "You haven't subscribed to any accounts yet. " +
-                                        "Tap the bell icon on any user's profile to get notified when they post.",
+                                    stringResource(R.string.settings_detail_you_haven_t_subscribed_to_any),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -274,7 +281,7 @@ fun ActivityNotificationSettingsScreen(
                         },
                         trailingContent = {
                             OutlinedButton(onClick = { editingProfile = profile }) {
-                                Text("Edit")
+                                Text(stringResource(R.string.common_edit))
                             }
                         },
                         modifier = Modifier.clickable { onProfileClick(profile.did) },
@@ -306,11 +313,11 @@ fun ActivityNotificationSettingsScreen(
                             .padding(horizontal = 16.dp),
                 ) {
                     Text(
-                        text = "Who can subscribe to your activity",
+                        text = stringResource(R.string.settings_detail_who_can_subscribe_to_your_activity),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        text = "Controls who is allowed to receive activity notifications for your posts.",
+                        text = stringResource(R.string.settings_detail_controls_who_is_allowed_to_receive),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),

@@ -51,12 +51,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.feature.settings.EmailFlowState
 import blue.catbird.feature.settings.SettingsSectionHeader
 import blue.catbird.feature.settings.SettingsSwitchRow
@@ -91,7 +93,7 @@ fun PrivacySecurityScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Privacy and Security", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_detail_privacy_and_security), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -207,7 +209,7 @@ fun PrivacySecurityScreen(
                     Column {
                         ListItem(
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text("Allow others to be notified of your posts") },
+                            headlineContent = { Text(stringResource(R.string.settings_detail_allow_others_to_be_notified_of)) },
                             supportingContent = { Text(subscriptionSubtitle) },
                             leadingContent = {
                                 PrivacyIconBadge(
@@ -273,7 +275,7 @@ fun PrivacySecurityScreen(
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Text(
-                            "AT Protocol is an open and public network. Most settings here are client requests, but public posts, profiles, and blocks remain publicly inspectable on the network.",
+                            stringResource(R.string.settings_detail_at_protocol_is_an_open_and),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -294,7 +296,7 @@ fun PrivacySecurityScreen(
                 }
             },
             modifier = Modifier.adaptiveDialogWidth(),
-            title = { Text("Disable Email 2FA") },
+            title = { Text(stringResource(R.string.settings_detail_disable_email_2fa)) },
             text = {
                 Column(
                     modifier =
@@ -304,11 +306,11 @@ fun PrivacySecurityScreen(
                             .imePadding(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Enter the security code sent to your email to disable Two-Factor Authentication:")
+                    Text(stringResource(R.string.settings_detail_enter_the_security_code_sent_to))
                     OutlinedTextField(
                         value = token,
                         onValueChange = { token = it },
-                        label = { Text("Security Code") },
+                        label = { Text(stringResource(R.string.settings_detail_security_code)) },
                         singleLine = true,
                         enabled = !isSending,
                         modifier = Modifier.fillMaxWidth(),
@@ -332,7 +334,7 @@ fun PrivacySecurityScreen(
                     },
                     enabled = token.isNotBlank() && !isSending,
                 ) {
-                    Text("Confirm")
+                    Text(stringResource(R.string.settings_detail_confirm))
                 }
             },
             dismissButton = {
@@ -343,7 +345,7 @@ fun PrivacySecurityScreen(
                     },
                     enabled = !isSending,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )

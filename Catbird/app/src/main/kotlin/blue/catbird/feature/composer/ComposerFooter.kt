@@ -211,7 +211,7 @@ fun ComposerFooter(
                             .ifBlank { suggestion.languageCode }
                     AssistChip(
                         onClick = { onAcceptLanguage(suggestion.languageCode) },
-                        label = { Text("Write in $langName?", style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(stringResource(R.string.composer_write_in, langName), style = MaterialTheme.typography.labelSmall) },
                     )
                     IconButton(onClick = onDismissLanguage) {
                         Icon(Icons.Default.Close, contentDescription = "Dismiss")
@@ -229,7 +229,11 @@ fun ComposerFooter(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add post", modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.common_add),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
             }
@@ -270,17 +274,17 @@ fun ComposerFooter(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Are you writing in $langName?",
+                            text = stringResource(R.string.composer_are_you_writing_in, langName),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Row {
                             TextButton(onClick = { onAcceptLanguage(suggestion.languageCode) }) {
-                                Text("Yes", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.composer_yes), fontWeight = FontWeight.Bold)
                             }
                             TextButton(onClick = onDismissLanguage) {
-                                Text("Dismiss")
+                                Text(stringResource(R.string.entry_dismiss_notice))
                             }
                         }
                     }
@@ -325,7 +329,14 @@ fun ComposerFooter(
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
-                            text = if (isLimited) "Replies limited" else "Anybody can reply",
+                            text =
+                                if (isLimited) {
+                                    stringResource(
+                                        R.string.composer_replies_limited,
+                                    )
+                                } else {
+                                    stringResource(R.string.composer_anybody_can_reply)
+                                },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color =
@@ -465,7 +476,7 @@ fun ComposerFooter(
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = "Add post", modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Add", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.common_add), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

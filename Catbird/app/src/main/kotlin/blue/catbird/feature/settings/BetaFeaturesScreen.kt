@@ -32,10 +32,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,7 +52,7 @@ fun BetaFeaturesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Beta Features", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_detail_beta_features), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -108,7 +110,7 @@ fun BetaFeaturesScreen(
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Text(
-                            "Beta features may be unstable. Some changes may require restarting the app.",
+                            stringResource(R.string.settings_detail_beta_features_may_be_unstable_some),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -133,11 +135,11 @@ fun BetaFeaturesScreen(
                             modifier = Modifier.size(48.dp),
                         )
                         Text(
-                            text = "No beta features at the moment.",
+                            text = stringResource(R.string.settings_detail_no_beta_features_at_the_moment),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            text = "Check back later!",
+                            text = stringResource(R.string.settings_detail_check_back_later),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -164,7 +166,7 @@ fun BetaFeaturesScreen(
                             .fillMaxWidth()
                             .padding(16.dp),
                 ) {
-                    Text("Share feedback")
+                    Text(stringResource(R.string.settings_detail_share_feedback))
                 }
             }
         }

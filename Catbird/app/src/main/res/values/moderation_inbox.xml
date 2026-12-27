@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation,PluralsCandidate">
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
     <string name="inbox_title">Moderation inbox</string>
     <string name="inbox_title_unread">Moderation inbox (%1$d unread)</string>
     <string name="inbox_activity">Activity</string>

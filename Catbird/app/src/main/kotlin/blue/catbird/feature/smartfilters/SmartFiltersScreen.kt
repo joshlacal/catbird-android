@@ -38,10 +38,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.feed.SmartFilterAction
 import blue.catbird.domain.feed.SmartFilterRule
 import blue.catbird.domain.feed.SmartPostKind
@@ -75,15 +77,22 @@ internal fun SmartFiltersContent(
     val owner = state.ownerDid
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("Smart Filters", style = expressiveTopAppBarTitleStyle()) },
+            title = { Text(stringResource(R.string.thread_mod_smart_filters), style = expressiveTopAppBarTitleStyle()) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         )
     }) { insets ->
         LazyColumn(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                Text("Choose which posts appear in your Following feed.", style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.thread_mod_choose_which_posts_appear_in_your), style = MaterialTheme.typography.bodyLarge)
             }
-            if (state.loadError) item { Text("Could not read your filters.", color = MaterialTheme.colorScheme.error) }
+            if (state.loadError) {
+                item {
+                    Text(
+                        stringResource(R.string.thread_mod_could_not_read_your_filters),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
             if (error != null && editor == null) item { Text(error, color = MaterialTheme.colorScheme.error) }
             item {
                 Button(
@@ -93,7 +102,7 @@ internal fun SmartFiltersContent(
                     },
                     enabled = owner != null && !busy && !state.loadError,
                     modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text("Add filter") }
+                ) { Text(stringResource(R.string.thread_mod_add_filter)) }
             }
             items(state.rules, key = { it.id }) { rule ->
                 Column {
@@ -112,7 +121,8 @@ internal fun SmartFiltersContent(
                         Column(Modifier.weight(1f)) {
                             Text(rule.kindLabel, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                rule.action.label + " · " + (rule.targetHandle?.let { "@$it" } ?: "Everyone on Following"),
+                                rule.action.label + " · " +
+                                    (rule.targetHandle?.let { "@$it" } ?: stringResource(R.string.thread_mod_everyone_on_following)),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -122,8 +132,14 @@ internal fun SmartFiltersContent(
                         TextButton(onClick = {
                             clearError()
                             editor = rule.id
-                        }, enabled = !busy) { Text("Edit") }
-                        TextButton(onClick = { if (owner != null) onRemove(owner, rule.id) }, enabled = !busy) { Text("Delete") }
+                        }, enabled = !busy) { Text(stringResource(R.string.common_edit)) }
+                        TextButton(onClick = {
+                            if (owner !=
+                                null
+                            ) {
+                                onRemove(owner, rule.id)
+                            }
+                        }, enabled = !busy) { Text(stringResource(R.string.common_delete)) }
                     }
                     HorizontalDivider()
                 }
@@ -164,7 +180,17 @@ private fun SmartFilterEditor(
     var actor by rememberSaveable { mutableStateOf(existing?.targetHandle ?: existing?.targetDid ?: "") }
     AlertDialog(
         onDismissRequest = { if (!busy) dismiss() },
-        title = { Text(if (existing == null) "Add filter" else "Edit filter") },
+        title = {
+            Text(
+                if (existing ==
+                    null
+                ) {
+                    stringResource(R.string.thread_mod_add_filter)
+                } else {
+                    stringResource(R.string.thread_mod_edit_filter)
+                },
+            )
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SmartPostKind.entries.forEach { kind ->
@@ -196,8 +222,8 @@ private fun SmartFilterEditor(
                 OutlinedTextField(
                     value = actor,
                     onValueChange = { actor = it },
-                    label = { Text("Account (optional)") },
-                    supportingText = { Text("For reposts, this is the account sharing the post.") },
+                    label = { Text(stringResource(R.string.thread_mod_account_optional)) },
+                    supportingText = { Text(stringResource(R.string.thread_mod_for_reposts_this_is_the_account)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -210,9 +236,9 @@ private fun SmartFilterEditor(
                 enabled =
                     !busy && selected.isNotEmpty(),
             ) {
-                Text("Save")
+                Text(stringResource(R.string.common_save))
             }
         },
-        dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text(stringResource(R.string.common_cancel)) } },
     )
 }

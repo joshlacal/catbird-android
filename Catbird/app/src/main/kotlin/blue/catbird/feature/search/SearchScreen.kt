@@ -49,11 +49,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.search.explore.ExploreContent
 import blue.catbird.feature.search.explore.ExploreViewModel
@@ -130,7 +132,14 @@ fun SearchScreen(
                     TopAppBar(
                         title = {
                             Text(
-                                text = if (uiState.showResults) "Search" else "Explore",
+                                text =
+                                    if (uiState.showResults) {
+                                        stringResource(
+                                            R.string.nav_search,
+                                        )
+                                    } else {
+                                        stringResource(R.string.search_explore)
+                                    },
                                 style =
                                     if (uiState.showResults) {
                                         topBarInlineTitleStyle()
@@ -302,7 +311,7 @@ fun SearchScreen(
                                     )
                                     Spacer(modifier = Modifier.width(16.dp))
                                     Text(
-                                        text = "Search for “${uiState.inputText}”",
+                                        text = stringResource(R.string.search_search_for, uiState.inputText),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary,

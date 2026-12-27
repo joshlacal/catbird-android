@@ -25,9 +25,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
@@ -49,7 +51,7 @@ fun DeleteAccountDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                "Delete Account",
+                stringResource(R.string.settings_detail_delete_account_2),
                 fontWeight = FontWeight.Bold,
             )
         },
@@ -73,22 +75,23 @@ fun DeleteAccountDialog(
                 when (uiState.deleteStep) {
                     DeleteStep.SEND_CODE -> {
                         Text(
-                            "Deleting your account will permanently erase your encrypted MLS chat history, " +
-                                "device keys, and Partridge encrypted backups first, then delete your AT Protocol " +
-                                "profile, posts, and repository data. This action cannot be undone.",
+                            stringResource(R.string.settings_detail_deleting_your_account_will_permanently_erase),
                         )
                         Text(
-                            "We will email a verification code to ${uiState.email ?: "your account email"} to confirm.",
+                            stringResource(
+                                R.string.settings_detail_delete_email_code_info,
+                                uiState.email ?: stringResource(R.string.settings_detail_your_account_email),
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     DeleteStep.VERIFY_CODE -> {
-                        Text("Enter the verification code sent to your email and your account password:")
+                        Text(stringResource(R.string.settings_detail_enter_the_verification_code_sent_to))
                         OutlinedTextField(
                             value = code,
                             onValueChange = { code = it },
-                            label = { Text("Confirmation Code") },
+                            label = { Text(stringResource(R.string.settings_detail_confirmation_code)) },
                             singleLine = true,
                             enabled = !uiState.deletePending,
                             shape = RoundedCornerShape(16.dp),
@@ -97,7 +100,7 @@ fun DeleteAccountDialog(
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text("Account Password") },
+                            label = { Text(stringResource(R.string.settings_detail_account_password)) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             enabled = !uiState.deletePending,
@@ -107,13 +110,15 @@ fun DeleteAccountDialog(
                     }
                     DeleteStep.CONFIRM -> {
                         Text(
-                            "Are you completely sure you want to delete your account @${uiState.handle ?: "..."}?",
+                            stringResource(
+                                R.string.settings_detail_delete_confirm_handle,
+                                uiState.handle ?: "…",
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                         Text(
-                            "All encrypted MLS chat data, device keys, Partridge encrypted backups, " +
-                                "and AT Protocol account data will be permanently wiped.",
+                            stringResource(R.string.settings_detail_all_encrypted_mls_chat_data_device),
                         )
                     }
                 }
@@ -124,7 +129,7 @@ fun DeleteAccountDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Text("Processing...")
+                        Text(stringResource(R.string.settings_detail_processing))
                     }
                 }
             }
@@ -137,7 +142,7 @@ fun DeleteAccountDialog(
                         enabled = !uiState.deletePending,
                         shape = CircleShape,
                     ) {
-                        Text("Send Code")
+                        Text(stringResource(R.string.settings_detail_send_code))
                     }
                 }
                 DeleteStep.VERIFY_CODE -> {
@@ -151,7 +156,7 @@ fun DeleteAccountDialog(
                                 contentColor = MaterialTheme.colorScheme.onError,
                             ),
                     ) {
-                        Text("Continue")
+                        Text(stringResource(R.string.onboarding_continue))
                     }
                 }
                 DeleteStep.CONFIRM -> {
@@ -165,7 +170,7 @@ fun DeleteAccountDialog(
                                 contentColor = MaterialTheme.colorScheme.onError,
                             ),
                     ) {
-                        Text("Permanently Delete")
+                        Text(stringResource(R.string.settings_detail_permanently_delete))
                     }
                 }
             }
@@ -178,13 +183,13 @@ fun DeleteAccountDialog(
                             onClick = onSwitchToDeactivate,
                             shape = CircleShape,
                         ) {
-                            Text("Deactivate instead")
+                            Text(stringResource(R.string.settings_detail_deactivate_instead))
                         }
                         TextButton(
                             onClick = onDismiss,
                             shape = CircleShape,
                         ) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.common_cancel))
                         }
                     }
                 }
@@ -194,7 +199,7 @@ fun DeleteAccountDialog(
                         enabled = !uiState.deletePending,
                         shape = CircleShape,
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.common_cancel))
                     }
                 }
             }

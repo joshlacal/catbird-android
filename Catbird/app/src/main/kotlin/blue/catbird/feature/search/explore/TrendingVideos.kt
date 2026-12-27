@@ -32,10 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.feature.video.VideoFeedItem
 import blue.catbird.feature.video.VideoFeedUiState
 import blue.catbird.services.moderation.ModerationUi
@@ -102,7 +104,7 @@ internal fun TrendingVideos(
                         .padding(4.dp),
             )
             Text(
-                "Trending videos",
+                stringResource(R.string.search_trending_videos),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -127,13 +129,19 @@ internal fun TrendingVideos(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        if (state.error == null) "No videos right now" else "Couldn’t load videos",
+                        if (state.error ==
+                            null
+                        ) {
+                            stringResource(R.string.search_no_videos_right_now)
+                        } else {
+                            stringResource(R.string.search_couldn_t_load_videos)
+                        },
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Retry")
+                        Text(stringResource(R.string.common_retry))
                     }
                 }
         }

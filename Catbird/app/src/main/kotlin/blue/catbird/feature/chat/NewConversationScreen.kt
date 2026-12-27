@@ -36,9 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.feature.chat.components.ParticipantPickerActionButton
 import blue.catbird.feature.chat.components.ParticipantPickerError
@@ -77,7 +79,7 @@ fun NewConversationScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("New Conversation", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(stringResource(R.string.chat_new_conversation), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -104,14 +106,14 @@ fun NewConversationScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     enabled = uiState.encryptedAvailable || uiState.kind == ChatKind.MLS,
                 ) {
-                    Text("Encrypted")
+                    Text(stringResource(R.string.chat_encrypted))
                 }
                 SegmentedButton(
                     selected = uiState.kind == ChatKind.BLUESKY,
                     onClick = { viewModel.setKind(ChatKind.BLUESKY) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                 ) {
-                    Text("Bluesky DM")
+                    Text(stringResource(R.string.chat_bluesky_dm))
                 }
             }
             if (!uiState.encryptedAvailable) {
@@ -140,7 +142,7 @@ fun NewConversationScreen(
                     OutlinedTextField(
                         value = uiState.groupName,
                         onValueChange = viewModel::updateGroupName,
-                        label = { Text("Group name (optional)") },
+                        label = { Text(stringResource(R.string.chat_group_name_optional)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
@@ -226,7 +228,7 @@ private fun BlueskySearchResultRow(
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                text = if (profile.chatDisabled) "Can't be messaged" else "@${profile.handle}",
+                text = if (profile.chatDisabled) stringResource(R.string.chat_can_t_be_messaged) else "@${profile.handle}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

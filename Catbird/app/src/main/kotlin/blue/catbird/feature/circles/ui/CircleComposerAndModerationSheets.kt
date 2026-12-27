@@ -125,7 +125,7 @@ internal fun CirclePostComposerSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Replying to @${replyTarget.post.author.handle}: ${replyTarget.post.text.take(120)}",
+                        text = stringResource(R.string.misc_replying_to, replyTarget.post.author.handle, replyTarget.post.text.take(120)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp),
@@ -188,12 +188,13 @@ private fun CircleComposerHeader(
             tint = if (encrypted) shieldColor else MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),
         )
+        val circleName = circle?.name ?: stringResource(R.string.misc_circle_default_name)
         Text(
             text =
                 if (replyTarget != null) {
-                    "Reply in ${circle?.name ?: "Circle"}"
+                    stringResource(R.string.misc_circle_reply_in, circleName)
                 } else {
-                    "Post to ${circle?.name ?: "Circle"}"
+                    stringResource(R.string.misc_circle_post_to, circleName)
                 },
             style = MaterialTheme.typography.titleLarge,
         )
@@ -251,7 +252,7 @@ private fun CircleComposerActions(
             shape = CatbirdCornerShapes.pill,
             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
         ) {
-            Text("Cancel")
+            Text(stringResource(R.string.common_cancel))
         }
         Button(
             onClick = onSubmit,
@@ -260,7 +261,7 @@ private fun CircleComposerActions(
             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("circle_composer_submit"),
         ) {
             val busyLabel = if (encrypted) "Sealing…" else "Posting…"
-            Text(if (busy) busyLabel else "Post")
+            Text(if (busy) busyLabel else stringResource(R.string.misc_post))
         }
     }
 }
@@ -364,7 +365,7 @@ internal fun CirclePostOverflowMenu(
         ) {
             if (isOwnPost) {
                 DropdownMenuItem(
-                    text = { Text("Delete Circle post", color = MaterialTheme.colorScheme.error) },
+                    text = { Text(stringResource(R.string.misc_delete_circle_post), color = MaterialTheme.colorScheme.error) },
                     leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     onClick = {
                         expanded = false
@@ -373,7 +374,7 @@ internal fun CirclePostOverflowMenu(
                 )
             } else {
                 DropdownMenuItem(
-                    text = { Text("Mute @${post.author.handle}") },
+                    text = { Text(stringResource(R.string.misc_mute, post.author.handle)) },
                     leadingIcon = { Icon(Icons.Default.VolumeOff, contentDescription = null) },
                     onClick = {
                         expanded = false
@@ -381,7 +382,7 @@ internal fun CirclePostOverflowMenu(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Block @${post.author.handle}", color = MaterialTheme.colorScheme.error) },
+                    text = { Text(stringResource(R.string.misc_block, post.author.handle), color = MaterialTheme.colorScheme.error) },
                     leadingIcon = { Icon(Icons.Default.Block, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     onClick = {
                         expanded = false
@@ -389,7 +390,7 @@ internal fun CirclePostOverflowMenu(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Report Circle post") },
+                    text = { Text(stringResource(R.string.misc_report_circle_post)) },
                     leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
                     onClick = {
                         expanded = false
@@ -397,7 +398,7 @@ internal fun CirclePostOverflowMenu(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Report member") },
+                    text = { Text(stringResource(R.string.misc_report_member)) },
                     leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
                     onClick = {
                         expanded = false
@@ -424,7 +425,16 @@ internal fun CircleReportDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(if (reportMemberOnly) "Report @$targetHandle" else "Report Circle Post")
+            Text(
+                if (reportMemberOnly) {
+                    stringResource(
+                        R.string.misc_report,
+                        targetHandle,
+                    )
+                } else {
+                    stringResource(R.string.misc_report_circle_post_2)
+                },
+            )
         },
         text = {
             Column(
@@ -471,14 +481,14 @@ internal fun CircleReportDialog(
                     enabled = !busy,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
                 TextButton(
                     onClick = { onSubmit(selectedReason) },
                     enabled = !busy,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text("Submit Report")
+                    Text(stringResource(R.string.misc_submit_report))
                 }
             }
         },

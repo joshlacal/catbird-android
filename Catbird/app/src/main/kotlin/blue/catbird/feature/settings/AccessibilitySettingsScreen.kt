@@ -62,7 +62,7 @@ fun AccessibilitySettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Accessibility", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_row_accessibility), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(
@@ -243,16 +243,23 @@ private fun AccessibilityLivePreviewCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = if (largeAltBadgeEnabled) "Large ALT badge active" else "Standard ALT badge",
+                        text =
+                            if (largeAltBadgeEnabled) {
+                                stringResource(
+                                    R.string.settings_detail_large_alt_badge_active,
+                                )
+                            } else {
+                                stringResource(R.string.settings_detail_standard_alt_badge)
+                            },
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text =
                             if (hapticsDisabled) {
-                                "Haptics muted for post actions"
+                                stringResource(R.string.settings_detail_haptics_muted_for_post_actions)
                             } else {
-                                "Haptics enabled for post actions"
+                                stringResource(R.string.settings_detail_haptics_enabled_for_post_actions)
                             },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -279,7 +286,14 @@ private fun AccessibilityLivePreviewCard(
             ) {
                 Text(
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    text = if (hapticsDisabled) "Vibration suppressed" else "Tap to test vibration",
+                    text =
+                        if (hapticsDisabled) {
+                            stringResource(
+                                R.string.settings_detail_vibration_suppressed,
+                            )
+                        } else {
+                            stringResource(R.string.settings_detail_tap_to_test_vibration)
+                        },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -294,7 +308,15 @@ private fun AccessibilityLivePreviewCard(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (hapticsDisabled) "Haptics muted" else "Test haptics")
+                    Text(
+                        if (hapticsDisabled) {
+                            stringResource(
+                                R.string.settings_detail_haptics_muted,
+                            )
+                        } else {
+                            stringResource(R.string.settings_detail_test_haptics)
+                        },
+                    )
                 }
             }
         }

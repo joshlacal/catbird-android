@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="communities_browse">Explorar comunidades</string>
+    <string name="communities_title">Comunidades</string>
+    <string name="communities_search">Buscar comunidades</string>
+    <string name="communities_members">Miembros</string>
+    <string name="communities_posts">Publicaciones de muestra</string>
+    <string name="communities_related">Comunidades relacionadas</string>
+    <string name="communities_more">Más comunidades</string>
+    <string name="communities_more_members">Más miembros</string>
+    <string name="communities_empty">No se encontraron comunidades</string>
+    <string name="communities_retry">Reintentar</string>
+    <string name="communities_back">Atrás</string>
+    <string name="communities_signed_out">Inicia sesión para explorar comunidades.</string>
+    <string name="communities_denied">Tu cuenta no tiene acceso a este catálogo.</string>
+    <string name="communities_unavailable">Este catálogo o comunidad no está disponible.</string>
+    <string name="communities_error">No se pudo cargar el catálogo de comunidades. Comprueba tu conexión e inténtalo de nuevo.</string>
+</resources>

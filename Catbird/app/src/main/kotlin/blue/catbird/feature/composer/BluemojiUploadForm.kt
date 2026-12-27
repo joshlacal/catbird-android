@@ -34,8 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiUploadException
 import blue.catbird.data.bluemoji.BluemojiUploadFailure
@@ -78,8 +80,8 @@ internal fun BluemojiUploadForm(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("New Bluemoji", style = MaterialTheme.typography.titleLarge)
-        Text("Publishing adds this image to your public collection immediately, even if you discard the post.")
+        Text(stringResource(R.string.composer_new_bluemoji), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.composer_publishing_adds_this_image_to_your))
         BluemojiImageChoice(image, enabled = !uploading) { image = it }
         OutlinedTextField(
             value = name,
@@ -87,15 +89,15 @@ internal fun BluemojiUploadForm(
             isError = name.isNotEmpty() && alias == null,
             enabled = !uploading,
             singleLine = true,
-            label = { Text("Shortcode") },
-            supportingText = { Text("Use 1–64 letters, numbers, dots, underscores or hyphens. Start and end with a letter or number.") },
+            label = { Text(stringResource(R.string.composer_shortcode)) },
+            supportingText = { Text(stringResource(R.string.composer_use_1_64_letters_numbers_dots)) },
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             value = alt,
             onValueChange = { alt = it },
             enabled = !uploading,
-            label = { Text("Image description") },
+            label = { Text(stringResource(R.string.composer_image_description)) },
             modifier = Modifier.fillMaxWidth(),
         )
         if (allowSticker) {
@@ -108,7 +110,7 @@ internal fun BluemojiUploadForm(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Checkbox(checked = sticker, onCheckedChange = null)
-                Text("Insert as a sticker")
+                Text(stringResource(R.string.composer_insert_as_a_sticker))
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -116,13 +118,13 @@ internal fun BluemojiUploadForm(
             enabled = !uploading && image != null && alias != null && alt.isNotBlank(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             onClick = { confirming = true },
-        ) { Text(if (uploading) "Publishing…" else "Publish and insert") }
+        ) { Text(if (uploading) stringResource(R.string.composer_publishing) else stringResource(R.string.composer_publish_and_insert)) }
         TextButton(
             enabled = !uploading,
             onClick = { if (guard.mayLeave()) onCancel() },
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Cancel")
+            Text(stringResource(R.string.common_cancel))
         }
     }
     if (confirming && alias != null) {
@@ -172,7 +174,7 @@ private fun BluemojiImageChoice(
         enabled = enabled,
         onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         modifier = Modifier.heightIn(min = 48.dp),
-    ) { Text(if (image == null) "Choose image" else "Change image") }
+    ) { Text(if (image == null) stringResource(R.string.composer_choose_image) else stringResource(R.string.composer_change_image)) }
 }
 
 /** Starting a permission request never implicitly publishes when its callback returns. */
@@ -212,17 +214,20 @@ internal fun ConfirmBluemojiPublication(
 ) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Publish :$alias: publicly?") },
+        title = { Text(stringResource(R.string.composer_publish_publicly, alias)) },
         text = {
             Text(
-                "Anyone can see the image and description. You may be asked to approve adding Bluemoji to your collection.",
+                stringResource(R.string.composer_anyone_can_see_the_image_and),
             )
         },
         confirmButton = {
-            Button(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Publish publicly") }
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.composer_publish_publicly_2)) }
         },
         dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+            TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.common_cancel)) }
         },
     )
 }

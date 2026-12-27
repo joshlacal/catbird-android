@@ -35,10 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.ModerationProfile
 import blue.catbird.ui.components.AvatarImage
 
@@ -66,7 +68,7 @@ fun MutedAccountsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Muted accounts") },
+                title = { Text(stringResource(R.string.settings_detail_muted_accounts)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -83,7 +85,7 @@ fun MutedAccountsScreen(
                     .padding(padding),
         ) {
             Text(
-                text = "Muted accounts have their posts removed from your feed and from your notifications. Mutes are completely private.",
+                text = stringResource(R.string.settings_detail_muted_accounts_have_their_posts_removed),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -127,7 +129,7 @@ fun BlockedAccountsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Blocked accounts") },
+                title = { Text(stringResource(R.string.settings_detail_blocked_accounts)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -144,7 +146,7 @@ fun BlockedAccountsScreen(
                     .padding(padding),
         ) {
             Text(
-                text = "Blocked accounts cannot reply in your threads, mention you, or otherwise interact with you. Blocks are public.",
+                text = stringResource(R.string.settings_detail_blocked_accounts_cannot_reply_in_your),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -184,7 +186,7 @@ fun ModerationSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Muted & Blocked") },
+                title = { Text(stringResource(R.string.settings_detail_muted_blocked)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -207,12 +209,12 @@ fun ModerationSettingsScreen(
                 Tab(
                     selected = uiState.selectedTab == ModerationTab.MUTED,
                     onClick = { viewModel.onTabSelected(ModerationTab.MUTED) },
-                    text = { Text("Muted") },
+                    text = { Text(stringResource(R.string.settings_detail_muted)) },
                 )
                 Tab(
                     selected = uiState.selectedTab == ModerationTab.BLOCKED,
                     onClick = { viewModel.onTabSelected(ModerationTab.BLOCKED) },
-                    text = { Text("Blocked") },
+                    text = { Text(stringResource(R.string.settings_detail_blocked)) },
                 )
             }
 
@@ -264,7 +266,7 @@ private fun MutedList(
     if (profiles.isEmpty()) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
             Text(
-                text = "No muted accounts",
+                text = stringResource(R.string.settings_detail_no_muted_accounts),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -338,7 +340,7 @@ private fun BlockedList(
     if (profiles.isEmpty()) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
             Text(
-                text = "No blocked accounts",
+                text = stringResource(R.string.settings_detail_no_blocked_accounts),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

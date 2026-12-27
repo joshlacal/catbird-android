@@ -393,7 +393,7 @@ fun PostComposerScreen(
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
-                                    Text("Try Again", fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.composer_try_again), fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             if (uiState.canQueueOffline && uiState.canPost) {
@@ -403,7 +403,7 @@ fun PostComposerScreen(
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
-                                    Text("Queue Offline", fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.composer_queue_offline), fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             if (!unresolved && !uiState.isReplying && uiState.threadState.posts.any { !it.isEmpty }) {
@@ -413,7 +413,7 @@ fun PostComposerScreen(
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
-                                    Text("Save Draft")
+                                    Text(stringResource(R.string.composer_save_draft))
                                 }
                             }
                             TextButton(
@@ -421,7 +421,7 @@ fun PostComposerScreen(
                                 shape = CircleShape,
                             ) {
                                 Text(
-                                    text = "Dismiss",
+                                    text = stringResource(R.string.entry_dismiss_notice),
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                             }
@@ -457,7 +457,7 @@ fun PostComposerScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = uiState.targetFetchError ?: "Couldn't load the original post.",
+                                text = uiState.targetFetchError ?: stringResource(R.string.composer_couldn_t_load_the_original_post),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -473,14 +473,14 @@ fun PostComposerScreen(
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
-                                Text("Try Again", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.composer_try_again), fontWeight = FontWeight.SemiBold)
                             }
                             OutlinedButton(
                                 onClick = viewModel::detachUnavailableTarget,
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
-                                Text("Post as New Post")
+                                Text(stringResource(R.string.composer_post_as_new_post))
                             }
                         }
                     }
@@ -505,13 +505,13 @@ fun PostComposerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Draft limit reached. Autosave paused.",
+                            text = stringResource(R.string.composer_draft_limit_reached_autosave_paused),
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = viewModel::openDrafts) {
-                            Text("Manage drafts", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.composer_manage_drafts), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -537,7 +537,7 @@ fun PostComposerScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Alt text is required for all media.",
+                            text = stringResource(R.string.composer_alt_text_is_required_for_all),
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -556,7 +556,7 @@ fun PostComposerScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "Replying to @${uiState.targetAuthorHandle}",
+                            text = stringResource(R.string.composer_replying_to, uiState.targetAuthorHandle.orEmpty()),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -772,8 +772,18 @@ fun PostComposerScreen(
     } else if (showCancelPrompt) {
         AlertDialog(
             onDismissRequest = { if (!uiState.isSavingDraft) showCancelPrompt = false },
-            title = { Text(if (uiState.threadState.draftId != null) "Save changes?" else "Save draft?") },
-            text = { Text("You can save this post as a draft to continue later, or discard your changes.") },
+            title = {
+                Text(
+                    if (uiState.threadState.draftId !=
+                        null
+                    ) {
+                        stringResource(R.string.composer_save_changes)
+                    } else {
+                        stringResource(R.string.composer_save_draft_2)
+                    },
+                )
+            },
+            text = { Text(stringResource(R.string.composer_you_can_save_this_post_as)) },
             confirmButton = {
                 TextButton(
                     enabled = !uiState.isSavingDraft,
@@ -782,7 +792,7 @@ fun PostComposerScreen(
                         viewModel.saveDraft(closeOnSuccess = true)
                     },
                 ) {
-                    Text(if (uiState.isSavingDraft) "Saving..." else "Save")
+                    Text(if (uiState.isSavingDraft) stringResource(R.string.live_saving) else stringResource(R.string.common_save))
                 }
             },
             dismissButton = {
@@ -793,7 +803,7 @@ fun PostComposerScreen(
                         onClose()
                     },
                 ) {
-                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.photo_import_discard), color = MaterialTheme.colorScheme.error)
                 }
             },
         )
@@ -847,8 +857,8 @@ fun PostComposerScreen(
     postToDeleteId?.let { postId ->
         AlertDialog(
             onDismissRequest = { postToDeleteId = null },
-            title = { Text("Discard post?") },
-            text = { Text("This post has content that will be lost.") },
+            title = { Text(stringResource(R.string.composer_discard_post)) },
+            text = { Text(stringResource(R.string.composer_this_post_has_content_that_will)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -856,12 +866,12 @@ fun PostComposerScreen(
                         postToDeleteId = null
                     },
                 ) {
-                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.photo_import_discard), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { postToDeleteId = null }) {
-                    Text("Keep editing")
+                    Text(stringResource(R.string.photo_import_edit))
                 }
             },
         )
@@ -945,7 +955,7 @@ internal fun ComposerTopBar(
                     when (draftSaveStatus) {
                         is DraftSaveStatus.Saving -> {
                             Text(
-                                text = "Saving...",
+                                text = stringResource(R.string.live_saving),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = scheme.onSurfaceVariant,
                                 modifier = Modifier.padding(end = 4.dp),
@@ -953,7 +963,7 @@ internal fun ComposerTopBar(
                         }
                         is DraftSaveStatus.Saved -> {
                             Text(
-                                text = "Saved",
+                                text = stringResource(R.string.bookmarks_short_title),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = scheme.onSurfaceVariant,
                                 modifier = Modifier.padding(end = 4.dp),
@@ -966,7 +976,7 @@ internal fun ComposerTopBar(
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 ) {
                                     Text(
-                                        text = "Retry save",
+                                        text = stringResource(R.string.composer_retry_save),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = scheme.error,
                                         fontWeight = FontWeight.SemiBold,
@@ -1119,7 +1129,7 @@ internal fun ComposerPostCard(
                     textStyle = MaterialTheme.typography.bodyLarge,
                     placeholder = {
                         Text(
-                            text = "What's up?",
+                            text = stringResource(R.string.composer_what_s_up),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         )
@@ -1249,12 +1259,23 @@ internal fun ComposerPostCard(
                             Text(
                                 text =
                                     when (vid) {
-                                        is ComposerVideoState.Idle -> "Video attached"
-                                        is ComposerVideoState.Transcoding -> "Transcoding (${(vid.progress * 100).toInt()}%)"
-                                        is ComposerVideoState.Uploading -> "Uploading (${(vid.progress * 100).toInt()}%)"
-                                        is ComposerVideoState.Processing -> "Processing..."
-                                        is ComposerVideoState.Done -> "Video ready"
-                                        is ComposerVideoState.Error -> "Video error: ${vid.message}"
+                                        is ComposerVideoState.Idle -> stringResource(R.string.composer_video_attached)
+                                        is ComposerVideoState.Transcoding ->
+                                            stringResource(
+                                                R.string.composer_transcoding,
+                                                (
+                                                    vid.progress *
+                                                        100
+                                                ).toInt(),
+                                            )
+                                        is ComposerVideoState.Uploading ->
+                                            stringResource(
+                                                R.string.composer_uploading,
+                                                (vid.progress * 100).toInt(),
+                                            )
+                                        is ComposerVideoState.Processing -> stringResource(R.string.composer_processing)
+                                        is ComposerVideoState.Done -> stringResource(R.string.composer_video_ready)
+                                        is ComposerVideoState.Error -> stringResource(R.string.composer_video_error, vid.message)
                                     },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
@@ -1460,14 +1481,14 @@ internal fun ComposerQuotePreviewCard(
                             strokeWidth = 2.dp,
                         )
                         Text(
-                            text = "Loading quoted post...",
+                            text = stringResource(R.string.composer_loading_quoted_post),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 } else {
                     Text(
-                        text = "Quoted post",
+                        text = stringResource(R.string.composer_quoted_post),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
@@ -1522,7 +1543,7 @@ internal fun AltBadgeChip(
     ) {
         Surface(shape = RoundedCornerShape(8.dp), color = containerColor, contentColor = contentColor) {
             Text(
-                text = if (hasAlt) "ALT ✓" else "+ ALT",
+                text = if (hasAlt) stringResource(R.string.composer_alt) else stringResource(R.string.composer_alt_2),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

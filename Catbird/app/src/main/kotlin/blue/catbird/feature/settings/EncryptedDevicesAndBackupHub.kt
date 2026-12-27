@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.LabyrinthBackupStatus
 import blue.catbird.mls.LabyrinthEligibilityCard
@@ -217,7 +219,7 @@ fun EncryptedDevicesAndBackupHub(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Encrypted Devices & Backup",
+                        text = stringResource(R.string.settings_detail_encrypted_devices_backup),
                         style = expressiveTopAppBarTitleStyle(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -259,7 +261,7 @@ fun EncryptedDevicesAndBackupHub(
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                     modifier = Modifier.testTag("hub_tab_devices"),
                 ) {
-                    Text("Devices", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.settings_row_devices_mls), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 SegmentedButton(
                     selected = selectedTab == EncryptedDevicesHubTab.PAIR_DEVICE,
@@ -267,7 +269,7 @@ fun EncryptedDevicesAndBackupHub(
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                     modifier = Modifier.testTag("hub_tab_pair"),
                 ) {
-                    Text("Pair Device", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.settings_detail_pair_device), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 SegmentedButton(
                     selected = selectedTab == EncryptedDevicesHubTab.RECOVERY_BACKUP,
@@ -275,7 +277,7 @@ fun EncryptedDevicesAndBackupHub(
                     shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
                     modifier = Modifier.testTag("hub_tab_recovery"),
                 ) {
-                    Text("Recovery", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.settings_detail_recovery), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -300,12 +302,12 @@ fun EncryptedDevicesAndBackupHub(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            "This Device Is Waiting for Approval",
+                            stringResource(R.string.settings_detail_this_device_is_waiting_for_approval),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
                         Text(
-                            "Switch to Pair Device to enter a 6-digit code from a trusted device, or restore with your passkey or recovery code.",
+                            stringResource(R.string.settings_detail_switch_to_pair_device_to_enter),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
@@ -359,7 +361,7 @@ fun EncryptedDevicesAndBackupHub(
                         )
                         if (deviceState.error != null) {
                             TextButton(onClick = deviceViewModel::clearError, shape = CircleShape) {
-                                Text("Dismiss")
+                                Text(stringResource(R.string.entry_dismiss_notice))
                             }
                         }
                     }
@@ -506,12 +508,11 @@ fun EncryptedDevicesAndBackupHub(
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = { Icon(Icons.Default.Fingerprint, contentDescription = null) },
-            title = { Text("Approve ${pendingSession.deviceLabel}?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.settings_detail_approve, pendingSession.deviceLabel), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Enter the 2-digit check code displayed on ${pendingSession.deviceLabel}, " +
-                            "then confirm with biometrics or your device screen lock.",
+                        stringResource(R.string.settings_detail_enter_the_2_digit_check_code, pendingSession.deviceLabel),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     OutlinedTextField(
@@ -520,7 +521,7 @@ fun EncryptedDevicesAndBackupHub(
                             qrCheckCodeInput = QrRendezvousCoordinator.normalizeCheckCode(next)
                             qrApprovalLocalError = null
                         },
-                        label = { Text("2-Digit Check Code") },
+                        label = { Text(stringResource(R.string.settings_detail_2_digit_check_code)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(16.dp),
@@ -589,7 +590,7 @@ fun EncryptedDevicesAndBackupHub(
                         )
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text("Verify & Approve")
+                    Text(stringResource(R.string.settings_detail_verify_approve))
                 }
             },
             dismissButton = {
@@ -601,7 +602,7 @@ fun EncryptedDevicesAndBackupHub(
                     },
                     shape = CircleShape,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -618,9 +619,9 @@ fun EncryptedDevicesAndBackupHub(
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-            title = { Text("Remove ${device.deviceName}?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.settings_detail_remove, device.deviceName), fontWeight = FontWeight.Bold) },
             text = {
-                Text("This device will lose access to encrypted conversations until it is registered and paired again.")
+                Text(stringResource(R.string.settings_detail_this_device_will_lose_access_to))
             },
             confirmButton = {
                 Button(
@@ -636,7 +637,7 @@ fun EncryptedDevicesAndBackupHub(
                         ),
                     modifier = Modifier.testTag("confirm_remove_device_button"),
                 ) {
-                    Text("Remove")
+                    Text(stringResource(R.string.common_remove))
                 }
             },
             dismissButton = {
@@ -644,7 +645,7 @@ fun EncryptedDevicesAndBackupHub(
                     onClick = { deviceRemovalTarget = null },
                     shape = CircleShape,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -662,9 +663,9 @@ fun EncryptedDevicesAndBackupHub(
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-            title = { Text("Remove $label?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.settings_detail_remove, label), fontWeight = FontWeight.Bold) },
             text = {
-                Text("You won't be able to use this $label to restore encrypted message history anymore.")
+                Text(stringResource(R.string.settings_detail_you_won_t_be_able_to, label))
             },
             confirmButton = {
                 Button(
@@ -680,7 +681,7 @@ fun EncryptedDevicesAndBackupHub(
                         ),
                     modifier = Modifier.testTag("confirm_remove_recovery_button"),
                 ) {
-                    Text("Remove")
+                    Text(stringResource(R.string.common_remove))
                 }
             },
             dismissButton = {
@@ -688,7 +689,7 @@ fun EncryptedDevicesAndBackupHub(
                     onClick = { recoveryRemovalTarget = null },
                     shape = CircleShape,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -703,17 +704,17 @@ fun EncryptedDevicesAndBackupHub(
                     .adaptiveDialogWidth()
                     .testTag("device_revocation_recovery_dialog"),
             shape = RoundedCornerShape(28.dp),
-            title = { Text("Save Replacement Recovery Code", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.settings_detail_save_replacement_recovery_code), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         when {
                             notice.canAcknowledge ->
-                                "The device was removed. Your previous recovery code no longer works. Save this replacement."
+                                stringResource(R.string.settings_detail_the_device_was_removed_your_previous)
                             notice.replacementRecoveryCode != null ->
-                                "The replacement code was not saved safely. Generate a fresh code before continuing."
+                                stringResource(R.string.settings_detail_the_replacement_code_was_not_saved)
                             else ->
-                                "The one-time replacement code was not retained. Generate and save a fresh recovery code before continuing."
+                                stringResource(R.string.settings_detail_the_one_time_replacement_code_was)
                         },
                     )
                     notice.replacementRecoveryCode?.let { code ->
@@ -728,7 +729,7 @@ fun EncryptedDevicesAndBackupHub(
                     }
                     if (notice.rekeyedPasskeyCount > 0) {
                         Text(
-                            "${notice.rekeyedPasskeyCount} passkey backup(s) were rotated. Review your current recovery methods in the Recovery tab before adding another passkey.",
+                            stringResource(R.string.settings_detail_passkey_backup_s_were_rotated_review, notice.rekeyedPasskeyCount),
                         )
                     }
                     deviceState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -755,10 +756,10 @@ fun EncryptedDevicesAndBackupHub(
                 ) {
                     Text(
                         when {
-                            deviceState.isGeneratingRecoveryCode -> "Generating…"
-                            deviceState.isAcknowledgingRecovery -> "Saving…"
-                            notice.canAcknowledge -> "I Saved This Code"
-                            else -> "Generate Replacement Code"
+                            deviceState.isGeneratingRecoveryCode -> stringResource(R.string.settings_detail_generating)
+                            deviceState.isAcknowledgingRecovery -> stringResource(R.string.live_saving)
+                            notice.canAcknowledge -> stringResource(R.string.settings_detail_i_saved_this_code)
+                            else -> stringResource(R.string.settings_detail_generate_replacement_code)
                         },
                     )
                 }
@@ -794,9 +795,9 @@ private fun DevicesTabContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Registered Devices", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.settings_detail_registered_devices), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Devices approved to read and send your encrypted chats.",
+                        stringResource(R.string.settings_detail_devices_approved_to_read_and_send),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -833,9 +834,9 @@ private fun DevicesTabContent(
                         Text(
                             text =
                                 if (!mlsEnabled) {
-                                    "Turn on Encrypted Chat in the Recovery tab to register devices."
+                                    stringResource(R.string.settings_detail_turn_on_encrypted_chat_in_the)
                                 } else {
-                                    "No registered devices found."
+                                    stringResource(R.string.settings_detail_no_registered_devices_found)
                                 },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -843,11 +844,11 @@ private fun DevicesTabContent(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!mlsEnabled) {
                                 Button(onClick = onOpenBackupSettings, shape = CircleShape) {
-                                    Text("Open Encrypted Chat Settings")
+                                    Text(stringResource(R.string.settings_detail_open_encrypted_chat_settings))
                                 }
                             } else {
                                 OutlinedButton(onClick = onRefresh, shape = CircleShape) {
-                                    Text("Refresh")
+                                    Text(stringResource(R.string.streamplace_refresh))
                                 }
                             }
                         }
@@ -880,7 +881,7 @@ private fun DevicesTabContent(
                     shape = CircleShape,
                     modifier = Modifier.testTag("devices_pair_new_button"),
                 ) {
-                    Text("Pair a New Device")
+                    Text(stringResource(R.string.settings_detail_pair_a_new_device))
                 }
             }
         }
@@ -1025,7 +1026,7 @@ private fun HubDeviceRow(
                 if (isApproving) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Approve")
+                    Text(stringResource(R.string.settings_detail_approve_2))
                 }
             }
         }
@@ -1081,7 +1082,7 @@ private fun PairDeviceTabContent(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Which device is this?", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_detail_which_device_is_this), style = MaterialTheme.typography.titleMedium)
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = role == PairingRole.TRUSTED_DEVICE,
@@ -1089,7 +1090,7 @@ private fun PairDeviceTabContent(
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     modifier = Modifier.testTag("pair_role_trusted"),
                 ) {
-                    Text("Trusted Device", maxLines = 1)
+                    Text(stringResource(R.string.settings_detail_trusted_device), maxLines = 1)
                 }
                 SegmentedButton(
                     selected = role == PairingRole.NEW_DEVICE,
@@ -1097,13 +1098,13 @@ private fun PairDeviceTabContent(
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                     modifier = Modifier.testTag("pair_role_new"),
                 ) {
-                    Text("New Device", maxLines = 1)
+                    Text(stringResource(R.string.settings_detail_new_device), maxLines = 1)
                 }
             }
 
             if (role == PairingRole.TRUSTED_DEVICE) {
                 Text(
-                    "Scan the QR code on your new device to sign it in and link encrypted chats in one step.",
+                    stringResource(R.string.settings_detail_scan_the_qr_code_on_your),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1128,13 +1129,13 @@ private fun PairDeviceTabContent(
                         Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Scan New Device QR Code")
+                    Text(stringResource(R.string.settings_detail_scan_new_device_qr_code))
                 }
 
                 if (pendingOtcSessions.isNotEmpty()) {
                     HorizontalDivider()
                     Text(
-                        "Pending device requests waiting for approval:",
+                        stringResource(R.string.settings_detail_pending_device_requests_waiting_for_approval),
                         style = MaterialTheme.typography.labelLarge,
                     )
                     pendingOtcSessions.forEach { pending ->
@@ -1143,7 +1144,7 @@ private fun PairDeviceTabContent(
                             shape = CircleShape,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
-                            Text("Select Request · ${pending.sessionIdHex.take(10)}…")
+                            Text(stringResource(R.string.settings_detail_select_request, pending.sessionIdHex.take(10)))
                         }
                     }
                 }
@@ -1151,7 +1152,7 @@ private fun PairDeviceTabContent(
                 HorizontalDivider()
 
                 Text(
-                    "No camera? Show a 6-digit pairing code and enter it on your new device.",
+                    stringResource(R.string.settings_detail_no_camera_show_a_6_digit),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1169,7 +1170,7 @@ private fun PairDeviceTabContent(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Show 6-Digit Pairing Code")
+                    Text(stringResource(R.string.settings_detail_show_6_digit_pairing_code))
                 }
                 feedback.otcFormattedOffer?.let { formatted ->
                     SelectionContainer {
@@ -1187,7 +1188,7 @@ private fun PairDeviceTabContent(
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Copy Code")
+                            Text(stringResource(R.string.settings_detail_copy_code))
                         }
                         OutlinedButton(
                             onClick = { shareText(context, "Catbird pairing code: $formatted", "Share pairing code") },
@@ -1195,7 +1196,7 @@ private fun PairDeviceTabContent(
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Share Code")
+                            Text(stringResource(R.string.settings_detail_share_code))
                         }
                     }
                 }
@@ -1203,7 +1204,7 @@ private fun PairDeviceTabContent(
                 HorizontalDivider()
 
                 Text(
-                    "Step 2: Paste the pairing request sent from your new device and approve it.",
+                    stringResource(R.string.settings_detail_step_2_paste_the_pairing_request),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1219,7 +1220,7 @@ private fun PairDeviceTabContent(
                     ) {
                         Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Paste Pairing Request")
+                        Text(stringResource(R.string.settings_detail_paste_pairing_request))
                     }
                     Button(
                         onClick = onRespondLiveSession,
@@ -1235,7 +1236,7 @@ private fun PairDeviceTabContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text("Approve Pairing Session")
+                        Text(stringResource(R.string.settings_detail_approve_pairing_session))
                     }
                 }
                 pastedPayloadStatus?.let { status ->
@@ -1258,7 +1259,7 @@ private fun PairDeviceTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Enter pairing code or ID manually",
+                        text = stringResource(R.string.settings_detail_enter_pairing_code_or_id_manually),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1273,7 +1274,7 @@ private fun PairDeviceTabContent(
                     OutlinedTextField(
                         value = otcSessionIdInput,
                         onValueChange = onOtcSessionIdChange,
-                        label = { Text("New Device Request ID") },
+                        label = { Text(stringResource(R.string.settings_detail_new_device_request_id)) },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -1284,7 +1285,7 @@ private fun PairDeviceTabContent(
                     OutlinedTextField(
                         value = trustedCodeConfirmInput,
                         onValueChange = onTrustedCodeConfirmChange,
-                        label = { Text("6-Digit Code (optional)") },
+                        label = { Text(stringResource(R.string.settings_detail_6_digit_code_optional)) },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -1295,7 +1296,7 @@ private fun PairDeviceTabContent(
                 }
             } else {
                 Text(
-                    "Recommended: Show a pairing QR code on this device and scan it from a trusted device.",
+                    stringResource(R.string.settings_detail_recommended_show_a_pairing_qr_code),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1311,7 +1312,7 @@ private fun PairDeviceTabContent(
                 ) {
                     Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Show Pairing QR Code")
+                    Text(stringResource(R.string.settings_detail_show_pairing_qr_code))
                 }
 
                 feedback.generatedQrPairingUri?.let { qrUri ->
@@ -1361,7 +1362,7 @@ private fun PairDeviceTabContent(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Text(
-                                    text = "Waiting for approval from your trusted device…",
+                                    text = stringResource(R.string.settings_detail_waiting_for_approval_from_your_trusted),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1372,7 +1373,7 @@ private fun PairDeviceTabContent(
                             shape = CircleShape,
                             modifier = Modifier.testTag("cancel_pairing_qr_button"),
                         ) {
-                            Text("Cancel QR Pairing")
+                            Text(stringResource(R.string.settings_detail_cancel_qr_pairing))
                         }
                     }
                 }
@@ -1380,14 +1381,14 @@ private fun PairDeviceTabContent(
                 HorizontalDivider()
 
                 Text(
-                    "No camera? Enter the 6-digit pairing code shown on your trusted device.",
+                    stringResource(R.string.settings_detail_no_camera_enter_the_6_digit),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = otcCodeInput,
                     onValueChange = onOtcCodeChange,
-                    label = { Text("Enter 6-Digit Pairing Code") },
+                    label = { Text(stringResource(R.string.settings_detail_enter_6_digit_pairing_code)) },
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -1409,7 +1410,7 @@ private fun PairDeviceTabContent(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Start Pairing Session")
+                    Text(stringResource(R.string.settings_detail_start_pairing_session))
                 }
 
                 feedback.liveOtcSessionId?.let { sessionId ->
@@ -1419,7 +1420,7 @@ private fun PairDeviceTabContent(
                         }
                     HorizontalDivider()
                     Text(
-                        "Step 2: Send this pairing request to your trusted device so it can approve access.",
+                        stringResource(R.string.settings_detail_step_2_send_this_pairing_request),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1434,7 +1435,7 @@ private fun PairDeviceTabContent(
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Share Pairing Request")
+                            Text(stringResource(R.string.settings_detail_share_pairing_request))
                         }
                         OutlinedButton(
                             onClick = { copyTextToClipboard(context, "Pairing Request", payload) },
@@ -1443,7 +1444,7 @@ private fun PairDeviceTabContent(
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Copy Request")
+                            Text(stringResource(R.string.settings_detail_copy_request))
                         }
                     }
                     SelectionContainer {
@@ -1460,7 +1461,7 @@ private fun PairDeviceTabContent(
                 HorizontalDivider()
 
                 Text(
-                    "Step 3: After approving on your trusted device, finish linking here.",
+                    stringResource(R.string.settings_detail_step_3_after_approving_on_your),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1482,7 +1483,7 @@ private fun PairDeviceTabContent(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Complete Pairing")
+                    Text(stringResource(R.string.settings_detail_complete_pairing))
                 }
             }
         }
@@ -1542,7 +1543,7 @@ private fun RecoveryAndBackupTabContent(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Message Backup", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_detail_message_backup), style = MaterialTheme.typography.titleMedium)
             Column(
                 modifier = Modifier.testTag("labyrinth_backup_card"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1553,16 +1554,25 @@ private fun RecoveryAndBackupTabContent(
                         backupStatus.backupEnabled -> "Awaiting backup setup or recovery"
                         else -> "Off"
                     }
+                val recoveryLabel =
+                    when {
+                        backupStatus.recoveryNeedsAttention ->
+                            stringResource(R.string.settings_detail_recovery_needs_replacement)
+                        backupStatus.hasRecoveryCode && backupStatus.hasPasskeyPrf ->
+                            stringResource(R.string.settings_detail_recovery_code_and_passkey)
+                        backupStatus.hasRecoveryCode ->
+                            stringResource(R.string.settings_detail_recovery_code_short)
+                        backupStatus.hasPasskeyPrf ->
+                            stringResource(R.string.settings_detail_recovery_passkey_short)
+                        else ->
+                            stringResource(R.string.settings_detail_recovery_not_set_up)
+                    }
                 Text(
-                    "Status: $backupStatusLabel · Recovery: ${
-                        when {
-                            backupStatus.recoveryNeedsAttention -> "Needs replacement code"
-                            backupStatus.hasRecoveryCode && backupStatus.hasPasskeyPrf -> "Code and passkey"
-                            backupStatus.hasRecoveryCode -> "Recovery code"
-                            backupStatus.hasPasskeyPrf -> "Passkey"
-                            else -> "Not set up"
-                        }
-                    }",
+                    stringResource(
+                        R.string.settings_detail_backup_status_recovery_format,
+                        backupStatusLabel,
+                        recoveryLabel,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Button(
@@ -1582,16 +1592,24 @@ private fun RecoveryAndBackupTabContent(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text(if (backupStatus.archiveEstablished) "Backup Active" else "Enable Message Backup")
+                    Text(
+                        if (backupStatus.archiveEstablished) {
+                            stringResource(
+                                R.string.settings_detail_backup_active,
+                            )
+                        } else {
+                            stringResource(R.string.settings_detail_enable_message_backup)
+                        },
+                    )
                 }
             }
 
             HorizontalDivider()
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Passkey Backup", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.settings_detail_passkey_backup), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Choose a passkey that syncs across devices to restore encrypted messages automatically.",
+                    stringResource(R.string.settings_detail_choose_a_passkey_that_syncs_across),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 FlowRow(
@@ -1615,7 +1633,7 @@ private fun RecoveryAndBackupTabContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text("Set Up Passkey Backup")
+                        Text(stringResource(R.string.settings_detail_set_up_passkey_backup))
                     }
                     OutlinedButton(
                         onClick = onRestorePasskey,
@@ -1626,14 +1644,13 @@ private fun RecoveryAndBackupTabContent(
                                 (compatiblePasskeyBundles == null || compatiblePasskeyBundles.isNotEmpty() || !backupStatus.hasPasskeyPrf),
                         shape = CircleShape,
                     ) {
-                        Text("Restore with Passkey")
+                        Text(stringResource(R.string.settings_detail_restore_with_passkey))
                     }
                 }
                 if (compatiblePasskeyBundles != null && compatiblePasskeyBundles.isEmpty() && backupStatus.hasPasskeyPrf) {
                     Text(
                         text =
-                            "Your saved passkey backup belongs to another app domain. " +
-                                "Use QR pairing or your recovery code to restore on Catbird.",
+                            stringResource(R.string.settings_detail_your_saved_passkey_backup_belongs_to),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("passkey_rpid_mismatch_notice"),
@@ -1647,9 +1664,9 @@ private fun RecoveryAndBackupTabContent(
                 modifier = Modifier.testTag("labyrinth_recovery_card"),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Recovery Code", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.settings_detail_recovery_code), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Generate a recovery code to keep offline in case you lose access to your devices.",
+                    stringResource(R.string.settings_detail_generate_a_recovery_code_to_keep),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Button(
@@ -1665,7 +1682,7 @@ private fun RecoveryAndBackupTabContent(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Generate Recovery Code")
+                    Text(stringResource(R.string.settings_detail_generate_recovery_code))
                 }
                 activeRecoveryNotice?.replacementRecoveryCode?.let { code ->
                     SelectionContainer {
@@ -1675,7 +1692,7 @@ private fun RecoveryAndBackupTabContent(
                 OutlinedTextField(
                     value = recoveryCodeInput,
                     onValueChange = onRecoveryCodeChange,
-                    label = { Text("Enter Recovery Code") },
+                    label = { Text(stringResource(R.string.settings_detail_enter_recovery_code)) },
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1692,7 +1709,7 @@ private fun RecoveryAndBackupTabContent(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Restore History from Code")
+                    Text(stringResource(R.string.settings_detail_restore_history_from_code))
                 }
             }
         }
@@ -1708,16 +1725,16 @@ private fun RecoveryAndBackupTabContent(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Saved Recovery Methods", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_detail_saved_recovery_methods), style = MaterialTheme.typography.titleMedium)
             Text(
-                "Review active or outdated passkeys and recovery codes registered for this account.",
+                stringResource(R.string.settings_detail_review_active_or_outdated_passkeys_and),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             if (deviceState.recoveryMethods.isEmpty()) {
                 Text(
-                    text = "No saved recovery methods yet.",
+                    text = stringResource(R.string.settings_detail_no_saved_recovery_methods_yet),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1757,9 +1774,9 @@ private fun RecoveryAndBackupTabContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Advanced & Diagnostics", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.settings_detail_advanced_diagnostics), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "History re-indexing and technical backup status.",
+                        stringResource(R.string.settings_detail_history_re_indexing_and_technical_backup),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1785,16 +1802,16 @@ private fun RecoveryAndBackupTabContent(
                     modifier = Modifier.testTag("advanced_diagnostics_summary"),
                 )
                 HorizontalDivider()
-                Text("History Verification & Re-Index", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.settings_detail_history_verification_re_index), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Verify stored encrypted conversation history batches and rebuild the local message index.",
+                    stringResource(R.string.settings_detail_verify_stored_encrypted_conversation_history_batches),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = verifyConvoIdInput,
                     onValueChange = onVerifyConvoIdChange,
-                    label = { Text("Conversation ID") },
+                    label = { Text(stringResource(R.string.settings_detail_conversation_id)) },
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -1816,7 +1833,7 @@ private fun RecoveryAndBackupTabContent(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Verify & Re-Index")
+                    Text(stringResource(R.string.settings_detail_verify_re_index))
                 }
             }
         }

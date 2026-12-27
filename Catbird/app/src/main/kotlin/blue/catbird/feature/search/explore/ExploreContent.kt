@@ -60,11 +60,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
@@ -184,8 +186,8 @@ private fun TrendingTopicsModule(
     if (showHideDialog) {
         AlertDialog(
             onDismissRequest = { showHideDialog = false },
-            title = { Text("Hide trending topics?") },
-            text = { Text("You can enable trending topics again anytime in Settings.") },
+            title = { Text(stringResource(R.string.search_hide_trending_topics)) },
+            text = { Text(stringResource(R.string.search_you_can_enable_trending_topics_again)) },
             confirmButton = {
                 TextButton(
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -194,12 +196,12 @@ private fun TrendingTopicsModule(
                         onHideTrending()
                     },
                 ) {
-                    Text("Hide")
+                    Text(stringResource(R.string.search_hide))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showHideDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -234,7 +236,7 @@ private fun TrendingTopicsModule(
                     )
                 }
                 Text(
-                    text = "Trending on Bluesky",
+                    text = stringResource(R.string.search_trending_on_bluesky),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -251,7 +253,7 @@ private fun TrendingTopicsModule(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Hide trending topics") },
+                        text = { Text(stringResource(R.string.search_hide_trending_topics_2)) },
                         onClick = {
                             menuExpanded = false
                             showHideDialog = true
@@ -283,7 +285,7 @@ private fun TrendingTopicsModule(
                 val trends = state.value
                 if (trends.isEmpty()) {
                     Text(
-                        text = "No trending topics right now.",
+                        text = stringResource(R.string.search_no_trending_topics_right_now),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -402,7 +404,7 @@ private fun TrendingRow(
                                         modifier = Modifier.size(11.dp),
                                     )
                                     Text(
-                                        text = "HOT",
+                                        text = stringResource(R.string.search_hot),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = hotBadgeColor,
@@ -459,7 +461,7 @@ private fun TrendingRow(
                     }
                     if (topic.postCount > 0) {
                         Text(
-                            text = "${formatTrendPostCount(topic.postCount)} posts",
+                            text = stringResource(R.string.search_posts, formatTrendPostCount(topic.postCount)),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -507,7 +509,7 @@ private fun SuggestedFeedsModule(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Discover Feeds",
+                text = stringResource(R.string.search_discover_feeds),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -582,7 +584,7 @@ private fun SuggestedFeedsModule(
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .heightIn(min = 48.dp),
                     ) {
-                        Text("Load more suggested feeds")
+                        Text(stringResource(R.string.search_load_more_suggested_feeds))
                     }
                 }
             }
@@ -610,7 +612,7 @@ private fun SuggestedAccountsModule(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Suggested Accounts",
+                text = stringResource(R.string.search_suggested_accounts),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -671,7 +673,14 @@ private fun SuggestedAccountsModule(
                 val users = state.value
                 if (users.isEmpty()) {
                     Text(
-                        text = if (selectedInterest != null) "No results for \"$selectedInterest\"." else "No suggested accounts found.",
+                        text =
+                            if (selectedInterest !=
+                                null
+                            ) {
+                                stringResource(R.string.search_no_results_for, selectedInterest)
+                            } else {
+                                stringResource(R.string.search_no_suggested_accounts_found)
+                            },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -804,7 +813,7 @@ private fun ExploreUserRow(
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ),
             ) {
-                Text("Following", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.common_following), style = MaterialTheme.typography.labelLarge)
             }
         } else {
             Button(
@@ -812,7 +821,7 @@ private fun ExploreUserRow(
                 modifier = Modifier.heightIn(min = 48.dp),
                 shape = CircleShape,
             ) {
-                Text("Follow", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.common_follow), style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -830,7 +839,7 @@ private fun SuggestedStarterPacksModule(
                 .padding(horizontal = 16.dp),
     ) {
         Text(
-            text = "Suggested Starter Packs",
+            text = stringResource(R.string.search_suggested_starter_packs),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(vertical = 8.dp),

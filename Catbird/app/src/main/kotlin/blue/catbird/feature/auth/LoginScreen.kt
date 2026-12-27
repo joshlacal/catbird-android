@@ -414,7 +414,7 @@ private fun LoginForm(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text("Sign in with QR Code")
+            Text(stringResource(R.string.misc_sign_in_with_qr_code))
         }
         if (!compact) {
             OutlinedButton(
@@ -445,10 +445,10 @@ private fun QrLoginDialog(
             Text(
                 text =
                     when (state) {
-                        is InitiatorQrState.ShowingCheckCode -> "Confirm Check Code"
-                        is InitiatorQrState.CompletingHandoff -> "Signing You In…"
-                        is InitiatorQrState.Failed -> "QR Sign-In Unavailable"
-                        else -> "Sign In with Another Device"
+                        is InitiatorQrState.ShowingCheckCode -> stringResource(R.string.misc_confirm_check_code)
+                        is InitiatorQrState.CompletingHandoff -> stringResource(R.string.misc_signing_you_in)
+                        is InitiatorQrState.Failed -> stringResource(R.string.misc_qr_sign_in_unavailable)
+                        else -> stringResource(R.string.misc_sign_in_with_another_device)
                     },
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -466,7 +466,7 @@ private fun QrLoginDialog(
                     -> {
                         CircularProgressIndicator()
                         Text(
-                            text = "Preparing secure sign-in QR code…",
+                            text = stringResource(R.string.misc_preparing_secure_sign_in_qr_code),
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
                         )
@@ -498,8 +498,7 @@ private fun QrLoginDialog(
                         }
                         Text(
                             text =
-                                "On a device already signed into Catbird, open Encrypted Devices & Backup " +
-                                    "→ Pair Device and scan this QR code.",
+                                stringResource(R.string.misc_on_a_device_already_signed_into),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -507,7 +506,7 @@ private fun QrLoginDialog(
                     }
                     is InitiatorQrState.ShowingCheckCode -> {
                         Text(
-                            text = "Enter this 2-digit check code on your trusted device and confirm with biometrics or screen lock:",
+                            text = stringResource(R.string.misc_enter_this_2_digit_check_code),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -535,7 +534,7 @@ private fun QrLoginDialog(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(
-                                text = "Waiting for approval…",
+                                text = stringResource(R.string.misc_waiting_for_approval),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -547,7 +546,7 @@ private fun QrLoginDialog(
                     -> {
                         CircularProgressIndicator()
                         Text(
-                            text = "Completing sign-in and linking encrypted chat…",
+                            text = stringResource(R.string.misc_completing_sign_in_and_linking_encrypted),
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
                         )
@@ -569,7 +568,7 @@ private fun QrLoginDialog(
                     onClick = onRetry,
                     shape = CatbirdCornerShapes.pill,
                 ) {
-                    Text("Try Again")
+                    Text(stringResource(R.string.misc_try_again))
                 }
             }
         },
@@ -579,7 +578,7 @@ private fun QrLoginDialog(
                 shape = CatbirdCornerShapes.pill,
                 modifier = Modifier.testTag("login_qr_cancel_button"),
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         },
     )

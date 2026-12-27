@@ -39,9 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPref
@@ -224,7 +226,7 @@ fun PostInteractionSettingsForm(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Quote settings",
+                    text = stringResource(R.string.composer_quote_settings),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp),
@@ -246,12 +248,19 @@ fun PostInteractionSettingsForm(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Allow quote posts",
+                            text = stringResource(R.string.composer_allow_quote_posts),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = if (!quotesDisabled) "Anyone can quote your post" else "Quote posts disabled for this post",
+                            text =
+                                if (!quotesDisabled) {
+                                    stringResource(
+                                        R.string.composer_anyone_can_quote_your_post,
+                                    )
+                                } else {
+                                    stringResource(R.string.composer_quote_posts_disabled_for_this_post)
+                                },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -272,7 +281,7 @@ fun PostInteractionSettingsForm(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Who can reply",
+                    text = stringResource(R.string.composer_who_can_reply),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp),
@@ -280,7 +289,7 @@ fun PostInteractionSettingsForm(
 
                 if (replySettingsDisabled) {
                     Text(
-                        text = "Reply settings are chosen by the author of the thread.",
+                        text = stringResource(R.string.composer_reply_settings_are_chosen_by_the),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 8.dp),
@@ -295,7 +304,7 @@ fun PostInteractionSettingsForm(
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isEverybody,
                             onClick = { updateReplyRules(ThreadgateSetting.Everybody) },
-                            label = { Text("Everybody") },
+                            label = { Text(stringResource(R.string.composer_everybody)) },
                             shape = CircleShape,
                             leadingIcon =
                                 if (isEverybody) {
@@ -309,7 +318,7 @@ fun PostInteractionSettingsForm(
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isNobody,
                             onClick = { updateReplyRules(ThreadgateSetting.Nobody) },
-                            label = { Text("Nobody") },
+                            label = { Text(stringResource(R.string.composer_nobody)) },
                             shape = CircleShape,
                             leadingIcon =
                                 if (isNobody) {
@@ -323,7 +332,7 @@ fun PostInteractionSettingsForm(
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isMention,
                             onClick = { updateReplyRules(ThreadgateSetting.Mention) },
-                            label = { Text("Mentioned users") },
+                            label = { Text(stringResource(R.string.composer_mentioned_users)) },
                             shape = CircleShape,
                             leadingIcon =
                                 if (isMention) {
@@ -337,7 +346,7 @@ fun PostInteractionSettingsForm(
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isFollowing,
                             onClick = { updateReplyRules(ThreadgateSetting.Following) },
-                            label = { Text("Users you follow") },
+                            label = { Text(stringResource(R.string.composer_users_you_follow)) },
                             shape = CircleShape,
                             leadingIcon =
                                 if (isFollowing) {
@@ -351,7 +360,7 @@ fun PostInteractionSettingsForm(
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             selected = isFollowers,
                             onClick = { updateReplyRules(ThreadgateSetting.Followers) },
-                            label = { Text("Your followers") },
+                            label = { Text(stringResource(R.string.composer_your_followers)) },
                             shape = CircleShape,
                             leadingIcon =
                                 if (isFollowers) {
@@ -367,7 +376,7 @@ fun PostInteractionSettingsForm(
                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                                 selected = isSelected,
                                 onClick = { updateReplyRules(ThreadgateSetting.ListRule(list.uri)) },
-                                label = { Text("List: ${list.name}") },
+                                label = { Text(stringResource(R.string.composer_list, list.name)) },
                                 shape = CircleShape,
                                 leadingIcon =
                                     if (isSelected) {
@@ -417,7 +426,7 @@ fun PostInteractionSettingsSheet(
                     .navigationBarsPadding(),
         ) {
             Text(
-                text = "Post interaction settings",
+                text = stringResource(R.string.composer_post_interaction_settings),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -460,7 +469,7 @@ fun PostInteractionSettingsSheet(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Save as default for future posts",
+                            text = stringResource(R.string.composer_save_as_default_for_future_posts),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -480,7 +489,7 @@ fun PostInteractionSettingsSheet(
                         .fillMaxWidth()
                         .padding(bottom = 24.dp),
             ) {
-                Text("Done")
+                Text(stringResource(R.string.common_done))
             }
         }
     }

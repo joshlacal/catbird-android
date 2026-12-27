@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
+    <string name="archive_browser_title">Explorador de repositorio</string>
+    <string name="archive_browser_open">Abrir copia de seguridad</string>
+    <string name="archive_browser_help">Elige una copia de seguridad de repositorio de AT Protocol (.car) de tu dispositivo. Puedes descargar la tuya en Configuración de la cuenta.</string>
+    <string name="archive_browser_error">No se pudo leer esta copia de seguridad. Elige un archivo CAR completo de hasta %1$d MiB para este dispositivo.</string>
+    <string name="archive_browser_search">Buscar registros</string>
+    <string name="archive_browser_all">Todos los registros</string>
+    <string name="archive_browser_posts">Cronología</string>
+    <string name="archive_browser_connections">Conexiones</string>
+    <string name="archive_browser_media">Registros multimedia</string>
+    <string name="archive_browser_newest">Más recientes primero</string>
+    <string name="archive_browser_oldest">Más antiguos primero</string>
+    <string name="archive_browser_empty">No hay registros coincidentes</string>
+    <string name="archive_browser_summary">%1$d registros en %2$d colecciones</string>
+    <string name="archive_browser_diagnostics">Detalles del archivo</string>
+    <string name="archive_browser_diagnostic_data">Revisión %1$s\nRaíz %2$s\n%3$d tramas de bloques</string>
+    <string name="archive_browser_export">Exportar registros de copia de seguridad</string>
+    <string name="archive_browser_export_format">Formato de exportación</string>
+    <string name="archive_browser_exported">Registros exportados</string>
+    <string name="archive_browser_export_error">No se pudo terminar de escribir la exportación.</string>
+    <string name="archive_browser_preview_limit">Mostrando los primeros 12 000 caracteres. La exportación JSON incluye el registro completo.</string>
+    <string name="archive_browser_close">Cerrar</string>
+    <string name="archive_browser_profiles">Perfiles</string>
+    <string name="archive_browser_dates">Rango de fechas</string>
+    <string name="archive_browser_clear_dates">Borrar fechas</string>
+    <string name="archive_browser_date_selection">%1$s – %2$s</string>
+</resources>

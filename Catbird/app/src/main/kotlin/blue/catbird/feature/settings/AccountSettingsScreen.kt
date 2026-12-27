@@ -41,11 +41,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.feature.settings.account.BirthDateDialog
 import blue.catbird.feature.settings.account.ChangeHandleDialog
 import blue.catbird.feature.settings.account.ChangeHandleViewModel
@@ -102,7 +104,7 @@ fun AccountSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Account", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_row_account), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -130,10 +132,10 @@ fun AccountSettingsScreen(
             // Handle
             item {
                 ListItem(
-                    headlineContent = { Text("Handle") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_handle)) },
                     supportingContent = {
                         Text(
-                            text = uiState.handle?.let { "@$it" } ?: "Not set",
+                            text = uiState.handle?.let { "@$it" } ?: stringResource(R.string.settings_detail_not_set),
                             fontWeight = FontWeight.Medium,
                         )
                     },
@@ -156,10 +158,10 @@ fun AccountSettingsScreen(
             // Email
             item {
                 ListItem(
-                    headlineContent = { Text("Email") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_email)) },
                     supportingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(uiState.email ?: "(no email)")
+                            Text(uiState.email ?: stringResource(R.string.settings_detail_no_email))
                             if (uiState.emailConfirmed) {
                                 Icon(
                                     imageVector = Icons.Filled.CheckCircle,
@@ -178,7 +180,7 @@ fun AccountSettingsScreen(
                             viewModel.dismissEmailDialog()
                             showUpdateEmailDialog = true
                         }) {
-                            Text("Update")
+                            Text(stringResource(R.string.settings_detail_update))
                         }
                     },
                 )
@@ -190,13 +192,13 @@ fun AccountSettingsScreen(
                     ListItem(
                         headlineContent = {
                             Text(
-                                "Verify your email",
+                                stringResource(R.string.settings_detail_verify_your_email),
                                 color = MaterialTheme.colorScheme.error,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         },
                         supportingContent = {
-                            Text("Confirm ownership of your email address to enable security features.")
+                            Text(stringResource(R.string.settings_detail_confirm_ownership_of_your_email_address))
                         },
                         leadingContent = {
                             Icon(
@@ -221,8 +223,8 @@ fun AccountSettingsScreen(
             // Password
             item {
                 ListItem(
-                    headlineContent = { Text("Password") },
-                    supportingContent = { Text("Change your account password") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_password)) },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_change_your_account_password)) },
                     modifier =
                         Modifier.clickable {
                             changePasswordViewModel.reset()
@@ -239,7 +241,7 @@ fun AccountSettingsScreen(
                     ) ?: "Not set"
 
                 ListItem(
-                    headlineContent = { Text("Birthday") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_birthday)) },
                     supportingContent = { Text(formattedBirthDate) },
                     trailingContent = {
                         IconButton(onClick = { showBirthDateDialog = true }) {
@@ -254,7 +256,7 @@ fun AccountSettingsScreen(
             item {
                 val did = uiState.did ?: "Loading..."
                 ListItem(
-                    headlineContent = { Text("DID") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_did)) },
                     supportingContent = {
                         Text(
                             text = did,
@@ -283,10 +285,10 @@ fun AccountSettingsScreen(
             // PDS Host
             item {
                 ListItem(
-                    headlineContent = { Text("PDS Host") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_pds_host)) },
                     supportingContent = {
                         Text(
-                            text = uiState.serviceHost ?: "Unknown",
+                            text = uiState.serviceHost ?: stringResource(R.string.settings_detail_unknown),
                             fontFamily = FontFamily.Monospace,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -306,16 +308,16 @@ fun AccountSettingsScreen(
 
             item {
                 ListItem(
-                    headlineContent = { Text("Export my data") },
-                    supportingContent = { Text("Download your AT Protocol repository archive (.car)") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_export_my_data)) },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_download_your_at_protocol_repository_archive)) },
                     modifier = Modifier.clickable { showExportDialog = true },
                 )
             }
 
             item {
                 ListItem(
-                    headlineContent = { Text("Browse a repository backup") },
-                    supportingContent = { Text("Open a local .car archive to inspect its records") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_browse_a_repository_backup)) },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_open_a_local_car_archive_to)) },
                     modifier = Modifier.clickable(onClick = onBrowseRepository),
                 )
             }
@@ -334,11 +336,11 @@ fun AccountSettingsScreen(
                 ListItem(
                     headlineContent = {
                         Text(
-                            "Deactivate account",
+                            stringResource(R.string.settings_detail_deactivate_account),
                             color = MaterialTheme.colorScheme.error,
                         )
                     },
-                    supportingContent = { Text("Temporarily hide your profile and posts") },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_temporarily_hide_your_profile_and_posts)) },
                     modifier = Modifier.clickable { showDeactivateDialog = true },
                 )
             }
@@ -347,11 +349,11 @@ fun AccountSettingsScreen(
                 ListItem(
                     headlineContent = {
                         Text(
-                            "Delete account",
+                            stringResource(R.string.settings_detail_delete_account),
                             color = MaterialTheme.colorScheme.error,
                         )
                     },
-                    supportingContent = { Text("Permanently delete your account and all data") },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_permanently_delete_your_account_and_all)) },
                     modifier =
                         Modifier.clickable {
                             dangerZoneViewModel.resetDelete()
@@ -364,7 +366,7 @@ fun AccountSettingsScreen(
                 ListItem(
                     headlineContent = {
                         Text(
-                            "Sign out",
+                            stringResource(R.string.settings_detail_sign_out),
                             color = MaterialTheme.colorScheme.error,
                         )
                     },
@@ -488,7 +490,7 @@ fun AccountSettingsScreen(
                 if (!uiState.isLoggingOut) showSignOutDialog = false
             },
             modifier = Modifier.adaptiveDialogWidth(),
-            title = { Text("Sign out") },
+            title = { Text(stringResource(R.string.settings_detail_sign_out)) },
             text = {
                 if (uiState.isLoggingOut) {
                     Row(
@@ -497,12 +499,12 @@ fun AccountSettingsScreen(
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp))
                         Text(
-                            text = "Signing out...",
+                            text = stringResource(R.string.settings_detail_signing_out),
                             modifier = Modifier.padding(start = 16.dp),
                         )
                     }
                 } else {
-                    Text("Are you sure you want to sign out of this account?")
+                    Text(stringResource(R.string.settings_detail_are_you_sure_you_want_to))
                 }
             },
             confirmButton = {
@@ -515,7 +517,7 @@ fun AccountSettingsScreen(
                     },
                     enabled = !uiState.isLoggingOut,
                 ) {
-                    Text("Sign out", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.settings_detail_sign_out), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -523,7 +525,7 @@ fun AccountSettingsScreen(
                     onClick = { showSignOutDialog = false },
                     enabled = !uiState.isLoggingOut,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )

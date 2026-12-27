@@ -55,12 +55,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.prefs.model.MutedWord
 import blue.catbird.data.prefs.model.MutedWordTarget
 import java.time.Instant
@@ -96,7 +98,7 @@ fun MutedWordsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Muted words & tags",
+                            text = stringResource(R.string.settings_detail_muted_words_tags),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
@@ -107,7 +109,7 @@ fun MutedWordsScreen(
                     }
 
                     Text(
-                        text = "Posts containing these words or tags will be filtered from your feeds and collapsed in threads.",
+                        text = stringResource(R.string.settings_detail_posts_containing_these_words_or_tags),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
@@ -126,8 +128,8 @@ fun MutedWordsScreen(
                         OutlinedTextField(
                             value = uiState.field,
                             onValueChange = { viewModel.setField(it) },
-                            label = { Text("Word, tag, or phrase") },
-                            placeholder = { Text("e.g. spoilers, #crypto") },
+                            label = { Text(stringResource(R.string.settings_detail_word_tag_or_phrase)) },
+                            placeholder = { Text(stringResource(R.string.settings_detail_e_g_spoilers_crypto)) },
                             singleLine = true,
                             keyboardOptions =
                                 KeyboardOptions(
@@ -154,7 +156,7 @@ fun MutedWordsScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "Duration",
+                            text = stringResource(R.string.live_duration),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -176,7 +178,7 @@ fun MutedWordsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "Mute in",
+                            text = stringResource(R.string.settings_detail_mute_in),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -189,13 +191,23 @@ fun MutedWordsScreen(
                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                                 selected = !uiState.tagsOnly,
                                 onClick = { viewModel.setTagsOnly(false) },
-                                label = { Text("Text & tags", style = MaterialTheme.typography.labelSmall) },
+                                label = {
+                                    Text(
+                                        stringResource(R.string.settings_detail_text_tags),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
                             )
                             FilterChip(
                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                                 selected = uiState.tagsOnly,
                                 onClick = { viewModel.setTagsOnly(true) },
-                                label = { Text("Tags only", style = MaterialTheme.typography.labelSmall) },
+                                label = {
+                                    Text(
+                                        stringResource(R.string.settings_detail_tags_only),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
                             )
                         }
 
@@ -220,7 +232,7 @@ fun MutedWordsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Exclude users you follow",
+                                text = stringResource(R.string.settings_detail_exclude_users_you_follow),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -234,7 +246,7 @@ fun MutedWordsScreen(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add")
+                            Text(stringResource(R.string.common_add))
                         }
                     }
                 }
@@ -259,7 +271,7 @@ fun MutedWordsScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "You haven't muted any words or tags yet",
+                                text = stringResource(R.string.settings_detail_you_haven_t_muted_any_words),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -281,8 +293,8 @@ fun MutedWordsScreen(
     wordToDelete?.let { word ->
         AlertDialog(
             onDismissRequest = { wordToDelete = null },
-            title = { Text("Unmute word") },
-            text = { Text("This will delete \"${word.value}\" from your muted words. Posts containing it will appear normally.") },
+            title = { Text(stringResource(R.string.settings_detail_unmute_word)) },
+            text = { Text(stringResource(R.string.settings_detail_this_will_delete_from_your_muted, word.value)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -290,12 +302,12 @@ fun MutedWordsScreen(
                         wordToDelete = null
                     },
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { wordToDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -368,7 +380,7 @@ private fun MutedWordItemRow(
                         Spacer(modifier = Modifier.width(6.dp))
                         Box {
                             Text(
-                                text = "· Renew ▾",
+                                text = stringResource(R.string.settings_detail_renew),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.clickable { showRenewMenu = true },

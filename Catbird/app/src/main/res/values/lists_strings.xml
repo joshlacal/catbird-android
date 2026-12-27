@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lists_by">by @%1$s</string>
+    <string name="lists_joined">%1$s joined</string>
+    <string name="lists_text" translatable="false">" • ❤️ %1$s"</string>
+</resources>

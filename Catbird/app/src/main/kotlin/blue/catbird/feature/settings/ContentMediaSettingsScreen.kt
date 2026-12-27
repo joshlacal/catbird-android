@@ -36,11 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 
@@ -59,7 +61,7 @@ fun ContentMediaSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Content and Media", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_detail_content_and_media), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(
@@ -88,15 +90,15 @@ fun ContentMediaSettingsScreen(
 
             item {
                 ListItem(
-                    headlineContent = { Text("Smart filters") },
-                    supportingContent = { Text("Choose which posts to collapse or hide in Home") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_smart_filters)) },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_choose_which_posts_to_collapse_or)) },
                     modifier = Modifier.clickable(onClick = onSmartFiltersClick),
                 )
             }
             item {
                 ListItem(
-                    headlineContent = { Text("Following feed preferences") },
-                    supportingContent = { Text("Replies, reposts, and quote posts in Following feed") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_following_feed_preferences)) },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_replies_reposts_and_quote_posts_in)) },
                     trailingContent = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
@@ -110,8 +112,8 @@ fun ContentMediaSettingsScreen(
 
             item {
                 ListItem(
-                    headlineContent = { Text("Thread preferences") },
-                    supportingContent = { Text("Sort order and tree view for replies") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_thread_preferences)) },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_sort_order_and_tree_view_for)) },
                     trailingContent = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
@@ -125,8 +127,8 @@ fun ContentMediaSettingsScreen(
 
             item {
                 ListItem(
-                    headlineContent = { Text("External media") },
-                    supportingContent = { Text("Manage embed permissions for YouTube, Spotify, etc.") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_external_media)) },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_manage_embed_permissions_for_youtube_spotify)) },
                     trailingContent = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,

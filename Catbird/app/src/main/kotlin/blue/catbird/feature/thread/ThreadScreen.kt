@@ -72,6 +72,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.repository.postEmbed
 import blue.catbird.data.repository.postFacets
 import blue.catbird.domain.model.FeedEmbed
@@ -289,7 +292,7 @@ fun ThreadScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Thread", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.thread_mod_thread), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -325,12 +328,12 @@ fun ThreadScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = uiState.error ?: "Failed to load thread",
+                            text = uiState.error ?: stringResource(R.string.thread_mod_failed_to_load_thread),
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(16.dp),
                         )
                         TextButton(onClick = viewModel::loadThread) {
-                            Text("Retry")
+                            Text(stringResource(R.string.common_retry))
                         }
                     }
                 }
@@ -599,27 +602,27 @@ private fun ThreadControlsBar(
             FilterChip(
                 selected = currentView == ThreadViewOption.TREE,
                 onClick = { onViewChange(ThreadViewOption.TREE) },
-                label = { Text("Threaded") },
+                label = { Text(stringResource(R.string.thread_mod_threaded)) },
             )
             FilterChip(
                 selected = currentView == ThreadViewOption.LINEAR,
                 onClick = { onViewChange(ThreadViewOption.LINEAR) },
-                label = { Text("Linear") },
+                label = { Text(stringResource(R.string.thread_mod_linear)) },
             )
             FilterChip(
                 selected = isTopSelected,
                 onClick = { onSortChange(ThreadSortOption.HOTNESS) },
-                label = { Text("Top") },
+                label = { Text(stringResource(R.string.thread_mod_top)) },
             )
             FilterChip(
                 selected = currentSort == ThreadSortOption.NEWEST,
                 onClick = { onSortChange(ThreadSortOption.NEWEST) },
-                label = { Text("Newest") },
+                label = { Text(stringResource(R.string.thread_mod_newest)) },
             )
             FilterChip(
                 selected = currentSort == ThreadSortOption.OLDEST,
                 onClick = { onSortChange(ThreadSortOption.OLDEST) },
-                label = { Text("Oldest") },
+                label = { Text(stringResource(R.string.thread_mod_oldest)) },
             )
         }
         if (isReloading) {
@@ -979,7 +982,18 @@ private fun RootPostItem(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     DropdownMenuItem(
-                        text = { Text(if (isReposted) "Undo repost" else "Repost", fontWeight = FontWeight.Medium) },
+                        text = {
+                            Text(
+                                if (isReposted) {
+                                    stringResource(
+                                        R.string.thread_mod_undo_repost,
+                                    )
+                                } else {
+                                    stringResource(R.string.thread_mod_repost)
+                                },
+                                fontWeight = FontWeight.Medium,
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 imageVector = CatbirdIcons.repeat2,
@@ -998,7 +1012,7 @@ private fun RootPostItem(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Quote post", fontWeight = FontWeight.Medium) },
+                        text = { Text(stringResource(R.string.thread_mod_quote_post), fontWeight = FontWeight.Medium) },
                         leadingIcon = {
                             Icon(
                                 imageVector = CatbirdIcons.messageSquare,
@@ -1329,7 +1343,18 @@ private fun ThreadRowItem(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     DropdownMenuItem(
-                        text = { Text(if (isReposted) "Undo repost" else "Repost", fontWeight = FontWeight.Medium) },
+                        text = {
+                            Text(
+                                if (isReposted) {
+                                    stringResource(
+                                        R.string.thread_mod_undo_repost,
+                                    )
+                                } else {
+                                    stringResource(R.string.thread_mod_repost)
+                                },
+                                fontWeight = FontWeight.Medium,
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 imageVector = CatbirdIcons.repeat2,
@@ -1348,7 +1373,7 @@ private fun ThreadRowItem(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Quote post", fontWeight = FontWeight.Medium) },
+                        text = { Text(stringResource(R.string.thread_mod_quote_post), fontWeight = FontWeight.Medium) },
                         leadingIcon = {
                             Icon(
                                 imageVector = CatbirdIcons.messageSquare,
@@ -1507,7 +1532,7 @@ private fun ReplyComposerPromptRow(onClick: () -> Unit) {
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = "Write your reply…",
+                    text = stringResource(R.string.thread_mod_write_your_reply),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1536,7 +1561,7 @@ private fun ShowOtherRepliesButton(onClick: () -> Unit) {
                     .minimumInteractiveComponentSize(),
         ) {
             Text(
-                text = "Show other replies",
+                text = stringResource(R.string.thread_mod_show_other_replies),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -1568,7 +1593,7 @@ private fun ReadMoreRow(
                     .minimumInteractiveComponentSize(),
         ) {
             Text(
-                text = "Read $count more ${if (count == 1) "reply" else "replies"} \u203A",
+                text = pluralStringResource(R.plurals.thread_mod_read_more_replies, count, count),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = accentTextColor(),
@@ -1596,7 +1621,7 @@ private fun ReadMoreUpRow(onClick: () -> Unit) {
                     .minimumInteractiveComponentSize(),
         ) {
             Text(
-                text = "\u2039 Read previous replies",
+                text = stringResource(R.string.thread_mod_read_previous_replies),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = accentTextColor(),
@@ -1681,7 +1706,7 @@ private fun CollapsedBranchBadgeRow(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "+ ${badge.collapsedCount} ${if (badge.collapsedCount == 1) "reply" else "replies"} collapsed",
+                    text = pluralStringResource(R.plurals.thread_mod_collapsed_replies, badge.collapsedCount, badge.collapsedCount),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -1778,7 +1803,7 @@ private fun CollapsedCycleNoticeItem(collapsedCount: Int) {
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "Circular reply chain collapsed",
+                text = stringResource(R.string.thread_mod_circular_reply_chain_collapsed),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,

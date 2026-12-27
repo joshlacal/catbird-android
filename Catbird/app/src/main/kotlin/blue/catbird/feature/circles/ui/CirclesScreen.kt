@@ -471,19 +471,19 @@ private object CirclesScreenChrome {
         blockConfirmTarget?.let { (did, handle) ->
             AlertDialog(
                 onDismissRequest = onDismissBlock,
-                title = { Text("Block @$handle?") },
-                text = { Text("Their posts will be hidden and you will automatically leave any shared encrypted chats.") },
+                title = { Text(stringResource(R.string.misc_block_2, handle)) },
+                text = { Text(stringResource(R.string.misc_their_posts_will_be_hidden_and)) },
                 confirmButton = {
                     TextButton(
                         onClick = { onConfirmBlock(did) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("Block", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = onDismissBlock, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.common_cancel))
                     }
                 },
             )

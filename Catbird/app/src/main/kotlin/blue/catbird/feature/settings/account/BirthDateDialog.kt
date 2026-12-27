@@ -13,7 +13,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -28,21 +30,24 @@ fun BirthDateDialog(
     val initialDate = currentBirthDate ?: LocalDate.now().minusYears(18)
     val initialMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-    val datePickerState = rememberDatePickerState(
-        initialSelectedDateMillis = initialMillis,
-    )
+    val datePickerState =
+        rememberDatePickerState(
+            initialSelectedDateMillis = initialMillis,
+        )
 
     DatePickerDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        colors = DatePickerDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
+        colors =
+            DatePickerDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
         confirmButton = {
             val selectedMillis = datePickerState.selectedDateMillis
-            val selectedDate = selectedMillis?.let {
-                Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-            }
+            val selectedDate =
+                selectedMillis?.let {
+                    Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                }
             val hasChanged = selectedDate != null && selectedDate != currentBirthDate
 
             TextButton(
@@ -54,7 +59,7 @@ fun BirthDateDialog(
                 enabled = hasChanged,
                 shape = CircleShape,
             ) {
-                Text("Save")
+                Text(stringResource(R.string.common_save))
             }
         },
         dismissButton = {
@@ -62,7 +67,7 @@ fun BirthDateDialog(
                 onClick = onDismiss,
                 shape = CircleShape,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         },
     ) {
