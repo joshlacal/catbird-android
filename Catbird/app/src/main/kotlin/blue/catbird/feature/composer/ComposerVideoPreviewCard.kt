@@ -2,6 +2,7 @@ package blue.catbird.feature.composer
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -565,7 +566,7 @@ private fun ComposerInlineTextureVideoPlayer(
                 (
                     LayoutInflater
                         .from(ctx)
-                        .inflate(R.layout.composer_texture_player_view, null, false) as PlayerView
+                        .inflate(R.layout.composer_texture_player_view, FrameLayout(ctx), false) as PlayerView
                 ).apply {
                     layoutParams =
                         ViewGroup.LayoutParams(
