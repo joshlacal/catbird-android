@@ -3,6 +3,7 @@ package blue.catbird.feature.settings.privacy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,8 +42,10 @@ fun ActivityPrivacyScreen(
     val currentSetting = uiState.allowSubscriptions ?: "followers"
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Activity Privacy") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -59,6 +63,7 @@ fun ActivityPrivacyScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues)
                     .selectableGroup(),
         ) {
             item {

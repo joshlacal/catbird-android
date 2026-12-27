@@ -86,7 +86,7 @@ fun FeedPageList(
     onRemoveFeedClick: (String) -> Unit = {},
     onItemVisible: (FeedRow) -> Unit = {},
     interstitial: @Composable (InterstitialKind) -> Unit = {},
-    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentPadding: PaddingValues = PaddingValues(bottom = 88.dp),
     modifier: Modifier = Modifier,
     onRevealFilter: (FeedRow.CollapsedByFilter) -> Unit = {},
 ) {

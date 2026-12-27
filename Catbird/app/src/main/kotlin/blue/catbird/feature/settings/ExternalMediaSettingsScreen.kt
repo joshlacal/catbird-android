@@ -2,6 +2,7 @@ package blue.catbird.feature.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,8 +41,10 @@ fun ExternalMediaSettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("External Media Preferences", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -57,7 +61,8 @@ fun ExternalMediaSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues),
         ) {
             item {
                 Card(

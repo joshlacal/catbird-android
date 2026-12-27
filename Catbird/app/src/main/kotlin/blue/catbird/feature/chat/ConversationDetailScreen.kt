@@ -16,7 +16,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -148,6 +149,7 @@ import blue.catbird.ui.components.applyMentionReplacement
 import blue.catbird.ui.components.handleMentionKeyEvent
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -270,10 +272,12 @@ fun ConversationDetailScreen(
     }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             val semanticColors = LocalCatbirdSemanticColors.current
-            Column(modifier = Modifier.displayCutoutPadding()) {
+            Column {
                 TopAppBar(
+                    windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                     title = {
                         Column(
                             modifier =
@@ -423,6 +427,7 @@ fun ConversationDetailScreen(
                         Modifier
                             .fillMaxWidth()
                             .background(semanticColors.encryptionShield.copy(alpha = 0.12f))
+                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                             .padding(horizontal = 16.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
@@ -554,7 +559,13 @@ fun ConversationDetailScreen(
         modifier = Modifier.nestedScaffoldImePadding(),
     ) { padding ->
         if (uiState.isLoading) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
+                contentAlignment = Alignment.Center,
+            ) {
                 CircularProgressIndicator()
             }
         } else {
@@ -562,7 +573,8 @@ fun ConversationDetailScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(padding),
+                        .padding(padding)
+                        .consumeWindowInsets(padding),
             ) {
                 val maxBubbleWidth = calculateChatBubbleMaxWidth(maxWidth)
                 val messages = remember(uiState.messages) { uiState.messages.asReversed() }

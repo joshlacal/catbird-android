@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -120,6 +119,7 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -1011,7 +1011,7 @@ internal fun ComposerTopBar(
                 }
             }
         },
-        modifier = Modifier.displayCutoutPadding(),
+        windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
     )
 }
 

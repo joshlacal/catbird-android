@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -281,7 +280,6 @@ fun ProfileHeader(
                         Modifier
                             .align(Alignment.TopStart)
                             .statusBarsPadding()
-                            .displayCutoutPadding()
                             .padding(8.dp)
                             .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                     colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
@@ -298,7 +296,6 @@ fun ProfileHeader(
                         Modifier
                             .align(Alignment.TopEnd)
                             .statusBarsPadding()
-                            .displayCutoutPadding()
                             .padding(8.dp)
                             .background(Color.Black.copy(alpha = 0.55f), CircleShape),
                 ) {

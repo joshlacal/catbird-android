@@ -10,13 +10,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -106,6 +111,7 @@ import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
 import blue.catbird.ui.feed.scrollToLatest
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -166,6 +172,7 @@ fun FeedScreen(
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             FeedHeader(
@@ -193,7 +200,8 @@ fun FeedScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) { pageIndex ->
             val feedInfo = pinnedFeeds.getOrNull(pageIndex) ?: return@HorizontalPager
             val isFollowing = feedInfo.descriptor is FeedDescriptor.Following
@@ -217,7 +225,7 @@ fun FeedScreen(
                 onViewFullThread = { onPostClick(it) },
                 onDiscoverClick = onDiscoverFeeds,
                 onNavigateToRoute = onNavigateToRoute,
-                contentPadding = PaddingValues(bottom = PostSpacing.Bottom),
+                contentPadding = PostSpacing.ComposeClearance,
             )
         }
     }
@@ -338,9 +346,10 @@ internal fun FeedHeader(
     val width = with(density) { widthPx.toDp() }
     // The switcher stays visible while the top bar scrolls away. Only a lone feed needs its name in the title.
     val hasSwitcher = feeds.size > 1
-    Column(Modifier.fillMaxWidth().background(colors.primaryContainer).displayCutoutPadding()) {
+    Column(Modifier.fillMaxWidth().background(colors.primaryContainer)) {
         TopAppBar(
             modifier = Modifier.fillMaxWidth().adaptiveContainerWidth(),
+            windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
             title = {
                 val titleStyle = expressiveTopAppBarTitleStyle()
                 Text(
@@ -419,6 +428,7 @@ private fun FeedSwitcher(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .adaptiveContainerWidth()
                 .selectableGroup()
                 .testTag("feed_switcher"),

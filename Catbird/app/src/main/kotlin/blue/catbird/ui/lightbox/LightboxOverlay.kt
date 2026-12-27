@@ -18,17 +18,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -85,6 +83,7 @@ import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
 import blue.catbird.ui.components.AltTextButton
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
@@ -282,8 +281,7 @@ fun LightboxOverlay(
                                 Modifier
                                     .fillMaxWidth()
                                     .align(Alignment.TopCenter)
-                                    .statusBarsPadding()
-                                    .displayCutoutPadding(),
+                                    .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets()),
                         ) {
                             LightboxHeader(
                                 pageCount = request.images.size,
@@ -310,8 +308,7 @@ fun LightboxOverlay(
                             modifier =
                                 Modifier
                                     .fillMaxSize()
-                                    .navigationBarsPadding()
-                                    .displayCutoutPadding()
+                                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                                     .padding(20.dp),
                         ) {
                             Row(
@@ -423,8 +420,7 @@ fun LightboxOverlay(
                     Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .displayCutoutPadding(),
+                        .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets()),
             ) {
                 LightboxHeader(
                     pageCount = request.images.size,
@@ -445,8 +441,7 @@ fun LightboxOverlay(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .displayCutoutPadding(),
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets()),
         ) {
             SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.CenterHorizontally))
             val description = request.images.getOrNull(pagerState.currentPage)?.alt

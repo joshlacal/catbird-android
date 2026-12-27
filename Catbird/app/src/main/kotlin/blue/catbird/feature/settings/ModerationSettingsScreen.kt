@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.ModerationProfile
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,8 +66,10 @@ fun MutedAccountsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Muted accounts") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -80,7 +84,8 @@ fun MutedAccountsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             Text(
                 text = "Muted accounts have their posts removed from your feed and from your notifications. Mutes are completely private.",
@@ -125,8 +130,10 @@ fun BlockedAccountsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Blocked accounts") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -141,7 +148,8 @@ fun BlockedAccountsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             Text(
                 text = "Blocked accounts cannot reply in your threads, mention you, or otherwise interact with you. Blocks are public.",
@@ -182,8 +190,10 @@ fun ModerationSettingsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Muted & Blocked") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -201,7 +211,8 @@ fun ModerationSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             PrimaryTabRow(selectedTabIndex = uiState.selectedTab.ordinal) {
                 Tab(
