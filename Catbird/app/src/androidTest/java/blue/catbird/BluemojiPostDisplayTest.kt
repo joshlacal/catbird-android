@@ -116,6 +116,60 @@ class BluemojiPostDisplayTest {
     }
 
     @Test
+    fun sameAliasFromDifferentOwnersKeepsTheUnavailableStickerWhenReused() {
+        val pixels = requireNotNull(context.getDrawable(R.drawable.entry_perched_catbird)).toBitmap().asImageBitmap()
+        val other = claim.copy(did = "did:plc:4prkargawaafljpw576fztej")
+        val current = mutableStateOf(post)
+        val reader =
+            BluemojiReader { ref, large ->
+                if (ref == claim) BluemojiPixels(pixels, if (large) "First sticker" else "Inline bird") else null
+            }
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                CompositionLocalProvider(LocalBluemojiReader provides reader) {
+                    Surface { PostCard(current.value) }
+                }
+            }
+        }
+        ui.onNodeWithContentDescription("First sticker", useUnmergedTree = true).assertExists()
+        ui.runOnIdle { current.value = post.copy(embed = FeedEmbed.Sticker(other.name, other)) }
+        ui.onNodeWithContentDescription("First sticker", useUnmergedTree = true).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Inline bird", useUnmergedTree = true).assertExists()
+        ui.onNodeWithText("Sticker · :bird:", useUnmergedTree = true).assertExists()
+        captureExpressiveScreen("sticker-distinct-owners", ui.onRoot())
+    }
+
+    @Test
+    fun unavailableQuoteStickerRemainsDistinctFromOfflineInlineLiteralAndLinkedAliases() {
+        val inline = RichTextFacet(0, 6, FacetFeature.Bluemoji(claim))
+        val other = claim.copy(did = "did:plc:4prkargawaafljpw576fztej")
+        val quote = quotedSticker.copy(text = claim.name, facets = listOf(inline), embed = FeedEmbed.Sticker(other.name, other))
+        val current = mutableStateOf(quote)
+        var selected: RichLinkTarget? = null
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                CompositionLocalProvider(
+                    LocalBluemojiReader provides BluemojiReader { _, _ -> null },
+                    LocalRichTextLinkHandler provides RichTextLinkHandler { selected = it },
+                ) {
+                    Surface { PostCard(stickerOnly.copy(text = "Look!", embed = FeedEmbed.Record(current.value))) }
+                }
+            }
+        }
+        ui.onNodeWithText(claim.name, useUnmergedTree = true).assertExists()
+        ui.onNodeWithText("Sticker · :bird:", useUnmergedTree = true).assertExists()
+        captureExpressiveScreen("sticker-quote-offline", ui.onRoot())
+        ui.runOnIdle { current.value = quote.copy(text = text, facets = emptyList()) }
+        ui.onNodeWithText(text, useUnmergedTree = true).assertExists()
+        ui.onNodeWithText("Sticker · :bird:", useUnmergedTree = true).assertExists()
+        val link = "https://example.org/bird"
+        ui.runOnIdle { current.value = quote.copy(facets = listOf(RichTextFacet(0, 6, FacetFeature.Link(link)))) }
+        ui.onNodeWithText("Sticker · :bird:", useUnmergedTree = true).assertExists()
+        ui.onNodeWithText(claim.name, useUnmergedTree = true).performFirstLinkClick()
+        ui.runOnIdle { assertEquals(link, (selected as? RichLinkTarget.Url)?.url) }
+    }
+
+    @Test
     fun linkedAliasRemainsInteractiveAlongsideSticker() {
         val pixels = requireNotNull(context.getDrawable(R.drawable.entry_perched_catbird)).toBitmap().asImageBitmap()
         val link = "https://example.org/bird"
