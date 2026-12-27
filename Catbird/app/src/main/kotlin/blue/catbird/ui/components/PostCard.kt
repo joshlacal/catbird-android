@@ -98,6 +98,7 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
 import blue.catbird.domain.model.QuotePost
 import blue.catbird.domain.model.RichTextFacet
+import blue.catbird.domain.model.VerificationState
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.services.media.MediaShareService
 import blue.catbird.services.moderation.ModerationUi
@@ -159,6 +160,7 @@ data class PostCardData(
     val createdAt: String? = null,
     val moderationListUi: ModerationUi? = null,
     val moderationMediaUi: ModerationUi? = null,
+    val verification: VerificationState? = null,
 ) {
     val uri: String get() = postUri
 }
@@ -549,26 +551,26 @@ fun PostCard(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = post.authorName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                if (timeAgo.isNotBlank()) {
-                                    Text(
-                                        text = " · $timeAgo",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
+                            AuthorNameWithBadge(
+                                displayName = post.authorName,
+                                verification = post.verification,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                badgeSize = 16.dp,
+                                trailingContent =
+                                    if (timeAgo.isNotBlank()) {
+                                        {
+                                            Text(
+                                                text = " · $timeAgo",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                            )
                             Text(
                                 text = "@${post.authorHandle}",
                                 style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
@@ -978,6 +980,7 @@ fun FeedPost.toPostCardData(): PostCardData {
         moderationListUi = moderationListUi,
         moderationMediaUi = moderationMediaUi,
         facets = facets,
+        verification = author.verification,
     )
 }
 
@@ -1320,20 +1323,30 @@ private fun QuoteEmbedCard(
                     modifier = Modifier.padding(start = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    quote.author.displayName?.takeIf { it.isNotBlank() && it != quote.author.handle }?.let { name ->
-                        Text(
-                            text = name,
+                    val distinctName = quote.author.displayName?.takeIf { it.isNotBlank() && it != quote.author.handle }
+                    if (distinctName != null) {
+                        AuthorNameWithBadge(
+                            displayName = distinctName,
+                            verification = quote.author.verification,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            badgeSize = 14.dp,
+                        )
+                        Text(
+                            text = "@${quote.author.handle}",
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        AuthorNameWithBadge(
+                            displayName = "@${quote.author.handle}",
+                            verification = quote.author.verification,
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            badgeSize = 14.dp,
                         )
                     }
-                    Text(
-                        text = "@${quote.author.handle}",
-                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
             val media = quote.embed

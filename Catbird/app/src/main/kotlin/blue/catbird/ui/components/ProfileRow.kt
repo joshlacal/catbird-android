@@ -83,12 +83,12 @@ private fun ProfileIdentity(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = name,
+                AuthorNameWithBadge(
+                    displayName = name,
+                    verification = profile.verification,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    badgeSize = 16.dp,
                     modifier = Modifier.align(Alignment.CenterVertically),
                 )
                 if (profile.followedBy != null || profile.isFollowedBy) {

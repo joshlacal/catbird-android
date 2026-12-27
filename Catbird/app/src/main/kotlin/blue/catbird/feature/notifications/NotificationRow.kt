@@ -81,6 +81,7 @@ import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.LocalUiPreferences
+import blue.catbird.ui.components.AuthorNameWithBadge
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.rememberHighlightedPostText
@@ -510,21 +511,31 @@ private fun NotificationPerson(
         Column(modifier = Modifier.weight(1f)) {
             val hasDistinctName = !name.removePrefix("@").equals(author.handle, ignoreCase = true)
             if (hasDistinctName) {
-                Text(
-                    text = name,
+                AuthorNameWithBadge(
+                    displayName = name,
+                    verification = author.verification,
                     modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
+                    badgeSize = 15.dp,
+                )
+                Text(
+                    text = handle,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                    textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                AuthorNameWithBadge(
+                    displayName = handle,
+                    verification = author.verification,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    badgeSize = 15.dp,
                 )
             }
-            val handleStyle = if (hasDistinctName) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
-            Text(
-                text = handle,
-                modifier = Modifier.fillMaxWidth(),
-                style = handleStyle.copy(textDirection = TextDirection.Ltr),
-                textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
-                color = if (hasDistinctName) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
         }
     }
 }
