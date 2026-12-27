@@ -10,11 +10,14 @@
     <string name="circle_retry">Reintentar</string>
     <string name="circle_load_more">Cargar más</string>
     <string name="circle_failed">No se pudieron cargar los Círculos de esta cuenta. Comprueba tu conexión y acceso, e inténtalo de nuevo.</string>
-    <string name="circle_unsupported">El servidor de tu cuenta no admite esta versión de Círculos.</string>
+    <string name="circle_unsupported_title">Círculos no es compatible con este servidor</string>
+    <string name="circle_unsupported">El servidor actual de tu cuenta todavía no admite Círculos privados. Puedes seguir usando todos los feeds estándar y la mensajería de Bluesky en Catbird.</string>
     <string name="circle_access_required">Activa los permisos de Círculos para tu cuenta para ver y publicar en círculos privados.</string>
     <string name="circle_session_expired">Tu autorización de Círculos ha caducado. Vuelve a autorizar para continuar.</string>
     <string name="circle_removed">Ya no tienes acceso a este círculo.</string>
-    <string name="circle_disabled">Círculos no está disponible para esta cuenta.</string>
+    <string name="circle_disabled_title">Círculos no está disponible en este momento</string>
+    <string name="circle_disabled">Círculos privados está desactivado temporalmente en este servidor. Puedes seguir usando todos los feeds estándar y la mensajería de Bluesky en Catbird.</string>
+    <string name="circle_back_to_home">Volver al inicio</string>
     <string name="circle_list_empty">Todavía no te has unido ni has creado ningún círculo.</string>
     <string name="circle_feed_empty">Todavía no hay publicaciones en este círculo.</string>
     <string name="circle_post_unavailable">Esta publicación no está disponible.</string>

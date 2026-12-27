@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -28,11 +28,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -42,9 +44,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +58,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +81,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -95,7 +101,9 @@ import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.TitleMediumEmphasized
 import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,8 +113,10 @@ fun ConversationListScreen(
     onBlueskyConversationClick: (String) -> Unit = {},
     onRequestsClick: () -> Unit = {},
     onNavigateToProfile: ((String) -> Unit)? = null,
+    onOpenChatSettings: () -> Unit = {},
     onOpenLabyrinthSettings: () -> Unit = {},
     onOpenDeviceManagement: () -> Unit = onOpenLabyrinthSettings,
+    selectedConversation: SelectedConversation? = null,
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -133,9 +143,19 @@ fun ConversationListScreen(
     var muteTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
     var leaveMlsTarget by remember { mutableStateOf<UnifiedConversation.Mls?>(null) }
     var leaveBskyTarget by remember { mutableStateOf<UnifiedConversation.Bluesky?>(null) }
+    var blockBskyTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.snackbarMessage) {
+        uiState.snackbarMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearSnackbar()
+        }
+    }
 
     ConversationInboxContent(
         uiState = uiState,
+        snackbarHostState = snackbarHostState,
         onNewConversation = onNewConversation,
         onRequestsClick = onRequestsClick,
         onRefresh = viewModel::refresh,
@@ -148,13 +168,20 @@ fun ConversationListScreen(
         onLongPress = { conversation ->
             when (conversation) {
                 is UnifiedConversation.Mls -> mlsActionTarget = conversation
-                is UnifiedConversation.Bluesky -> bskyActionTarget = conversation
+                is UnifiedConversation.Bluesky -> {
+                    bskyActionTarget = conversation
+                    viewModel.resolveOtherMemberDid(conversation)?.let { otherDid ->
+                        viewModel.loadBlockStateForDid(otherDid)
+                    }
+                }
             }
         },
+        onOpenChatSettings = onOpenChatSettings,
         onOpenLabyrinthSettings = onOpenLabyrinthSettings,
         onOpenDeviceManagement = onOpenDeviceManagement,
         onGrantSpacesPermissions = { viewModel.requestSpacesScopeUpgrade(context) },
         onDismissSpacesBanner = viewModel::dismissSpacesBanner,
+        selectedConversation = selectedConversation,
     )
 
     // MLS action sheet
@@ -179,8 +206,12 @@ fun ConversationListScreen(
 
     // Bluesky action sheet
     bskyActionTarget?.let { target ->
+        val otherDid = viewModel.resolveOtherMemberDid(target)
+        val isBlocked = otherDid != null && uiState.blockedByMeUris.containsKey(otherDid)
         BlueskyConversationActionSheet(
             conversation = target,
+            canBlock = otherDid != null,
+            isBlocked = isBlocked,
             onDismiss = { bskyActionTarget = null },
             onMute = {
                 viewModel.setBlueskyMuted(target.id, !target.isMuted)
@@ -190,19 +221,65 @@ fun ConversationListScreen(
                 viewModel.markBlueskyRead(target.id)
                 bskyActionTarget = null
             },
-            onGoToProfile = {
-                bskyActionTarget = null
-                val otherDid =
-                    target.convo.members
-                        .firstOrNull()
-                        ?.did
+            onGoToProfile =
                 if (otherDid != null && onNavigateToProfile != null) {
-                    onNavigateToProfile(otherDid)
+                    {
+                        bskyActionTarget = null
+                        onNavigateToProfile(otherDid)
+                    }
+                } else {
+                    null
+                },
+            onBlockToggle = {
+                bskyActionTarget = null
+                if (otherDid != null) {
+                    if (isBlocked) {
+                        viewModel.unblockUser(otherDid)
+                    } else {
+                        blockBskyTarget = otherDid to target.title
+                    }
                 }
             },
             onLeave = {
                 bskyActionTarget = null
                 leaveBskyTarget = target
+            },
+        )
+    }
+
+    // Bluesky Block confirmation
+    blockBskyTarget?.let { (did, title) ->
+        AlertDialog(
+            onDismissRequest = { blockBskyTarget = null },
+            title = {
+                Text(
+                    if (title.isNotBlank()) {
+                        stringResource(R.string.chat_block_user_confirm_title, title)
+                    } else {
+                        stringResource(R.string.feed_block_account)
+                    },
+                )
+            },
+            text = {
+                Text(stringResource(R.string.chat_block_user_confirm_body))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.blockUser(did)
+                        blockBskyTarget = null
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.lists_block),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { blockBskyTarget = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
             },
         )
     }
@@ -293,10 +370,13 @@ internal fun ConversationInboxContent(
     onRefresh: () -> Unit,
     onOpen: (UnifiedConversation) -> Unit,
     onLongPress: (UnifiedConversation) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onOpenChatSettings: () -> Unit = {},
     onOpenLabyrinthSettings: () -> Unit = {},
     onOpenDeviceManagement: () -> Unit = onOpenLabyrinthSettings,
     onGrantSpacesPermissions: (() -> Unit)? = null,
     onDismissSpacesBanner: () -> Unit = {},
+    selectedConversation: SelectedConversation? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val listState = rememberLazyListState()
@@ -311,8 +391,11 @@ internal fun ConversationInboxContent(
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
                     Text(
                         text = stringResource(R.string.nav_chats),
@@ -320,6 +403,14 @@ internal fun ConversationInboxContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                },
+                actions = {
+                    IconButton(onClick = onOpenChatSettings) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Chat settings",
+                        )
+                    }
                 },
                 colors =
                     TopAppBarDefaults.topAppBarColors(
@@ -338,7 +429,6 @@ internal fun ConversationInboxContent(
                     expanded = isNewChatFabExpanded,
                     modifier =
                         Modifier
-                            .displayCutoutPadding()
                             .border(
                                 width = 1.dp,
                                 brush = CatbirdGradients.brandGradient(accent),
@@ -361,7 +451,8 @@ internal fun ConversationInboxContent(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             val currentError = uiState.error
             if (currentError != null && !hasInboxItems) {
@@ -486,8 +577,17 @@ internal fun ConversationInboxContent(
                         key = { it.id },
                         contentType = { "conversation" },
                     ) { convo ->
+                        val isSelected =
+                            when (selectedConversation) {
+                                is SelectedConversation.Mls ->
+                                    convo is UnifiedConversation.Mls && convo.id == selectedConversation.conversationId
+                                is SelectedConversation.Bluesky ->
+                                    convo is UnifiedConversation.Bluesky && convo.id == selectedConversation.convoId
+                                null -> false
+                            }
                         ConversationRow(
                             conversation = convo,
+                            isSelected = isSelected,
                             onClick = { onOpen(convo) },
                             onLongClick = { onLongPress(convo) },
                         )
@@ -674,6 +774,7 @@ private fun ConversationRow(
     conversation: UnifiedConversation,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    isSelected: Boolean = false,
 ) {
     val hasUnread = conversation.unreadCount > 0
     val isMuted = conversation.isMuted
@@ -685,24 +786,26 @@ private fun ConversationRow(
     val timestamp = conversation.lastActivityAt.takeIf { it > 0 }?.let(::formatTimestamp)
     val timeText = timestamp?.let { ", $it" }.orEmpty()
     val rowDescription = "${conversation.title}, $encryptedText$mutedText$unreadText$lastMsg$timeText"
+    val rowShape = if (isSelected) RoundedCornerShape(28.dp) else RoundedCornerShape(20.dp)
+    val rowBackground =
+        when {
+            isSelected -> MaterialTheme.colorScheme.secondaryContainer
+            hasUnread && !isMuted -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        }
 
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(
-                    if (hasUnread && !isMuted) {
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    RoundedCornerShape(20.dp),
-                ).testTag("conversation_item")
+                .clip(rowShape)
+                .background(rowBackground, rowShape)
+                .testTag("conversation_item")
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
                     contentDescription = rowDescription
+                    if (isSelected) selected = true
                 }.combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -736,10 +839,16 @@ private fun ConversationRow(
                     Text(
                         text = conversation.title,
                         style =
-                            if (hasUnread && !isMuted) {
+                            if (isSelected || (hasUnread && !isMuted)) {
                                 TitleMediumEmphasized
                             } else {
                                 MaterialTheme.typography.titleMedium
+                            },
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
                             },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -760,6 +869,7 @@ private fun ConversationRow(
                         style = MaterialTheme.typography.labelMedium,
                         color =
                             when {
+                                isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
                                 isMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                 hasUnread -> accentTextColor()
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -778,7 +888,12 @@ private fun ConversationRow(
                 Text(
                     text = conversation.lastMessagePreview ?: "",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color =
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -832,7 +947,7 @@ private fun MlsConversationActionSheet(
     val isMuted = conversation.isMuted
     val hasUnread = conversation.unreadCount > 0
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
@@ -876,17 +991,20 @@ private fun MlsConversationActionSheet(
 @Composable
 private fun BlueskyConversationActionSheet(
     conversation: UnifiedConversation.Bluesky,
+    canBlock: Boolean,
+    isBlocked: Boolean,
     onDismiss: () -> Unit,
     onMute: () -> Unit,
     onMarkRead: () -> Unit,
-    onGoToProfile: () -> Unit,
+    onGoToProfile: (() -> Unit)?,
+    onBlockToggle: () -> Unit,
     onLeave: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isMuted = conversation.isMuted
     val hasUnread = conversation.unreadCount > 0
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
@@ -916,11 +1034,22 @@ private fun BlueskyConversationActionSheet(
                 )
             }
 
-            ActionSheetRow(
-                icon = Icons.Default.Person,
-                label = "Go to profile",
-                onClick = onGoToProfile,
-            )
+            onGoToProfile?.let { goToProfile ->
+                ActionSheetRow(
+                    icon = Icons.Default.Person,
+                    label = "Go to profile",
+                    onClick = goToProfile,
+                )
+            }
+
+            if (canBlock) {
+                ActionSheetRow(
+                    icon = Icons.Default.Block,
+                    label = if (isBlocked) "Unblock account" else "Block account",
+                    onClick = onBlockToggle,
+                    destructive = !isBlocked,
+                )
+            }
 
             ActionSheetRow(
                 icon = Icons.AutoMirrored.Filled.ExitToApp,

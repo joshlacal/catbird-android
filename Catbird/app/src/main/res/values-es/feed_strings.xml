@@ -113,4 +113,16 @@
     <string name="feed_missing_following_feed">Falta el feed Siguiendo</string>
     <string name="feed_add_following">Añadir Siguiendo</string>
     <string name="feed_custom_feeds_are_created_by_the">Los feeds personalizados los crea la comunidad. Descubre nuevos feeds en la pestaña Feeds.</string>
+    <string name="feed_interstitial_whats_on_your_mind">¿Qué estás pensando?</string>
+    <string name="feed_interstitial_suggested_for_you">Sugerencias para ti</string>
+    <plurals name="feed_follow_progress_title">
+        <item quantity="one">Sigue a %1$d cuenta</item>
+        <item quantity="many">Sigue a %1$d cuentas</item>
+        <item quantity="other">Sigue a %1$d cuentas</item>
+    </plurals>
+    <plurals name="feed_follow_progress_body">
+        <item quantity="one">¡Bluesky es mejor con amigos! Sigue a %1$d cuenta para personalizar tu feed de Inicio.</item>
+        <item quantity="many">¡Bluesky es mejor con amigos! Sigue a %1$d cuentas para personalizar tu feed de Inicio.</item>
+        <item quantity="other">¡Bluesky es mejor con amigos! Sigue a %1$d cuentas para personalizar tu feed de Inicio.</item>
+    </plurals>
 </resources>

@@ -21,11 +21,6 @@
     <string name="misc_retry_all">Retry all</string>
     <string name="misc_all_queued_actions_have_been_sent">All queued actions have been sent.</string>
     <string name="misc_no_queued_items_yet">No queued items yet.</string>
-    <string name="misc_waiting_to_send">Waiting to send</string>
-    <string name="misc_sending">Sending…</string>
-    <string name="misc_retrying_automatically_attempt">Retrying automatically (attempt %1$s)</string>
-    <string name="misc_failed_to_send">Failed to send</string>
-    <string name="misc_sent">Sent</string>
     <string name="misc_share_image">Share image</string>
     <string name="misc_save_image">Save image</string>
     <string name="misc_replying_to">Replying to @%1$s: %2$s</string>
@@ -78,8 +73,6 @@
     <string name="misc_go_back">Go back</string>
     <string name="misc_failed_to_load_posts">Failed to load posts</string>
     <string name="misc_no_posts_here">No posts here</string>
-    <string name="misc_select_a_notification">Select a notification</string>
-    <string name="misc_choose_a_notification_from_the_list">Choose a notification from the list to view its conversation thread here.</string>
     <string name="misc_following_only">Following only</string>
     <string name="misc_failed_to_load_notifications">Failed to load notifications</string>
     <string name="misc_mentions_disabled">Mentions disabled</string>
@@ -89,4 +82,6 @@
     <string name="misc_circle_reply_in">Reply in %1$s</string>
     <string name="misc_circle_post_to">Post to %1$s</string>
     <string name="misc_circle_default_name">Circle</string>
+    <string name="misc_sign_in_again">Sign in again</string>
+    <string name="misc_session_expired_body">Your session expired. Sign in again to continue where you left off. Your drafts and queued posts are safely saved.</string>
 </resources>

@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
+import blue.catbird.theme.LocalCatbirdMaterials
 
 private val STACKED_SWITCH_ROW_MAX_WIDTH = 360.dp
 private const val STACKED_SWITCH_ROW_MIN_FONT_SCALE = 1.5f
@@ -114,7 +115,7 @@ private fun StandardSettingsSwitchRow(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 56.dp)
                 .toggleable(
                     value = checked,
                     enabled = enabled && !isLoading,
@@ -147,7 +148,7 @@ private fun StackedSettingsSwitchRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 56.dp)
                 .background(containerColor)
                 .toggleable(
                     value = checked,
@@ -202,16 +203,18 @@ internal fun EncryptedChatOptInCard(
     cardShape: RoundedCornerShape,
     onSetMlsOptIn: (Boolean) -> Unit,
 ) {
+    val material = LocalCatbirdMaterials.current.glassSubtle
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = cardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = material.containerColor),
+        border = if (material.isOpaqueFallback) material.borderStroke() else null,
     ) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 56.dp)
                     .toggleable(
                         value = mlsEnabled,
                         role = Role.Switch,

@@ -27,7 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -49,6 +48,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.services.interactions.PostShareService
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import kotlinx.coroutines.flow.flowOf
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,7 +85,7 @@ fun PostShareMenu(
     val recentChats = remember(conversations) { conversations.take(5) }
     val isNoUnauthenticated = labels.contains("!no-unauthenticated")
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,

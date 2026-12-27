@@ -8,16 +8,8 @@
     <string name="search_this_exact_phrase">完全一致するフレーズ</string>
     <string name="search_none_of_these_words">これらの単語を含まない</string>
     <string name="search_replies">返信</string>
-    <string name="search_all">すべて</string>
-    <string name="search_no_replies">返信を除外</string>
-    <string name="search_replies_only">返信のみ</string>
     <string name="search_media">メディア</string>
-    <string name="search_all_posts">すべての投稿</string>
-    <string name="search_has_media">メディアあり</string>
-    <string name="search_has_video">動画あり</string>
     <string name="search_from">投稿者</string>
-    <string name="search_anyone">すべて</string>
-    <string name="search_me">自分</string>
     <string name="search_dates">期間</string>
     <string name="search_since_must_be_a_date_like" tools:ignore="TypographyDashes">開始日は 2024-01-31 の形式で入力してください</string>
     <string name="search_until_must_be_a_date_like" tools:ignore="TypographyDashes">終了日は 2024-01-31 の形式で入力してください</string>
@@ -59,4 +51,6 @@
     <string name="search_trending_videos">トレンド動画</string>
     <string name="search_no_videos_right_now">現在動画はありません</string>
     <string name="search_couldn_t_load_videos">動画を読み込めませんでした</string>
+    <string name="search_clear_filters">フィルターをクリア</string>
+    <string name="search_post_filters_unavailable_hint">投稿フィルターは「話題」と「最新」タブで利用できます。</string>
 </resources>

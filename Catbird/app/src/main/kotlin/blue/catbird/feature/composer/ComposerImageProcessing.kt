@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.graphics.scale
+import blue.catbird.services.media.ImageCompressor
 import blue.catbird.services.media.orientFrom
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -16,11 +17,21 @@ internal fun Context.processAndSaveImage(
     uri: Uri,
     contentResolver: ContentResolver,
 ): Triple<File, Int, Int> {
-    val photo = contentResolver.decodeComposerPhoto(uri)
-    return try {
-        saveComposerPhoto(photo)
+    val compressed =
+        ImageCompressor.compressUriSync(
+            contentResolver = contentResolver,
+            uri = uri,
+            maxDimension = 2048,
+            maxBytes = 1_000_000,
+        )
+    val outFile = File(cacheDir, "img_${UUID.randomUUID()}.jpg")
+    var written = false
+    try {
+        FileOutputStream(outFile).use { it.write(compressed.bytes) }
+        written = true
+        return Triple(outFile, compressed.width, compressed.height)
     } finally {
-        photo.recycle()
+        if (!written) outFile.delete()
     }
 }
 

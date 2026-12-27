@@ -22,7 +22,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -33,11 +32,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.feature.composer.PostInteractionSettingsForm
+import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostInteractionDefaultsScreen(
     onNavigateBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: PostInteractionDefaultsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -45,11 +46,13 @@ fun PostInteractionDefaultsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.composer_post_interaction_settings_2)) },
+            CatbirdTopAppBar(
+                title = stringResource(R.string.composer_post_interaction_settings_2),
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )

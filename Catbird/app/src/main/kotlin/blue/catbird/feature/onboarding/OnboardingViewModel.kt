@@ -2,6 +2,7 @@ package blue.catbird.feature.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
@@ -24,6 +25,7 @@ class OnboardingViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val starterPackRepository: StarterPackRepository,
     private val settingsRepository: SettingsRepository,
+    private val accountManager: AccountManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OnboardingUiState())
@@ -289,7 +291,7 @@ class OnboardingViewModel @Inject constructor(
             if (selected.isNotEmpty() && selected != lastPersistedInterests) {
                 persistInterests(selected)
             }
-            settingsRepository.onboardingCompleted = true
+            settingsRepository.setOnboardingCompleted(accountManager.currentDid.value, true)
             _uiState.update { it.copy(isSaving = false, isCompleted = true) }
         }
     }

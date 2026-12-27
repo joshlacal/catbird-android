@@ -8,16 +8,8 @@
     <string name="search_this_exact_phrase">Esta frase exacta</string>
     <string name="search_none_of_these_words">Ninguna de estas palabras</string>
     <string name="search_replies">Respuestas</string>
-    <string name="search_all">Todo</string>
-    <string name="search_no_replies">Sin respuestas</string>
-    <string name="search_replies_only">Solo respuestas</string>
     <string name="search_media">Multimedia</string>
-    <string name="search_all_posts">Todas las publicaciones</string>
-    <string name="search_has_media">Tiene multimedia</string>
-    <string name="search_has_video">Tiene video</string>
     <string name="search_from">De</string>
-    <string name="search_anyone">Cualquiera</string>
-    <string name="search_me">Yo</string>
     <string name="search_dates">Fechas</string>
     <string name="search_since_must_be_a_date_like" tools:ignore="TypographyDashes">«Desde» debe ser una fecha como 2024-01-31</string>
     <string name="search_until_must_be_a_date_like" tools:ignore="TypographyDashes">«Hasta» debe ser una fecha como 2024-01-31</string>
@@ -59,4 +51,6 @@
     <string name="search_trending_videos">Videos de tendencia</string>
     <string name="search_no_videos_right_now">No hay videos en este momento</string>
     <string name="search_couldn_t_load_videos">No se pudieron cargar los videos</string>
+    <string name="search_clear_filters">Borrar filtros</string>
+    <string name="search_post_filters_unavailable_hint">Los filtros de publicaciones están disponibles en las pestañas Populares y Recientes.</string>
 </resources>

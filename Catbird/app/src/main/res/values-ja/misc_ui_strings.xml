@@ -21,11 +21,6 @@
     <string name="misc_retry_all">すべて再試行</string>
     <string name="misc_all_queued_actions_have_been_sent">待機中の操作はすべて送信されました。</string>
     <string name="misc_no_queued_items_yet">待機中の項目はまだありません。</string>
-    <string name="misc_waiting_to_send">送信待機中</string>
-    <string name="misc_sending">送信中…</string>
-    <string name="misc_retrying_automatically_attempt">自動再試行中（%1$s 回目）</string>
-    <string name="misc_failed_to_send">送信に失敗しました</string>
-    <string name="misc_sent">送信済み</string>
     <string name="misc_share_image">画像を共有</string>
     <string name="misc_save_image">画像を保存</string>
     <string name="misc_replying_to">@%1$s への返信: %2$s</string>
@@ -78,8 +73,6 @@
     <string name="misc_go_back">戻る</string>
     <string name="misc_failed_to_load_posts">投稿を読み込めませんでした</string>
     <string name="misc_no_posts_here">ここには投稿がありません</string>
-    <string name="misc_select_a_notification">通知を選択</string>
-    <string name="misc_choose_a_notification_from_the_list">リストから通知を選択すると、ここに会話スレッドが表示されます。</string>
     <string name="misc_following_only">フォロー中のみ</string>
     <string name="misc_failed_to_load_notifications">通知を読み込めませんでした</string>
     <string name="misc_mentions_disabled">メンションは無効です</string>
@@ -89,4 +82,6 @@
     <string name="misc_circle_reply_in">%1$s に返信</string>
     <string name="misc_circle_post_to">%1$s に投稿</string>
     <string name="misc_circle_default_name">サークル</string>
+    <string name="misc_sign_in_again">もう一度サインイン</string>
+    <string name="misc_session_expired_body">セッションの有効期限が切れました。前回の続きから再開するにはもう一度サインインしてください。下書きと送信待ちの投稿は安全に保存されています。</string>
 </resources>

@@ -2,6 +2,7 @@ package blue.catbird.feature.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,12 +14,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -31,18 +30,22 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExternalMediaSettingsScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: ExternalMediaSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
                     Text(
                         stringResource(R.string.settings_detail_external_media_preferences),
@@ -50,11 +53,13 @@ fun ExternalMediaSettingsScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )
@@ -64,7 +69,8 @@ fun ExternalMediaSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues),
         ) {
             item {
                 Card(
@@ -97,31 +103,20 @@ fun ExternalMediaSettingsScreen(
             }
 
             item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                SettingsGroupCard(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
-                    Column {
-                        state.forEachIndexed { index, row ->
-                            SettingsSwitchRow(
-                                title = row.source.label,
-                                checked = row.enabled,
-                                onCheckedChange = { enabled ->
-                                    viewModel.setEnabled(row.source, enabled)
-                                },
-                                headlineContent = { Text(row.source.label, fontWeight = FontWeight.Medium) },
-                            )
-                            if (index < state.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                )
-                            }
+                    state.forEachIndexed { index, row ->
+                        SettingsSwitchRow(
+                            title = row.source.label,
+                            checked = row.enabled,
+                            onCheckedChange = { enabled ->
+                                viewModel.setEnabled(row.source, enabled)
+                            },
+                            headlineContent = { Text(row.source.label, fontWeight = FontWeight.Medium) },
+                        )
+                        if (index < state.lastIndex) {
+                            SettingsGroupDivider()
                         }
                     }
                 }

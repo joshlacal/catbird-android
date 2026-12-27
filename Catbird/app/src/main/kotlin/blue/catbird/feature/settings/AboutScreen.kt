@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +75,7 @@ import blue.catbird.ui.components.WordmarkVariant
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.util.LocalCrashLogStore
 import kotlinx.coroutines.launch
 
@@ -117,6 +119,7 @@ private fun openExternalUriSafely(
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     supporterUrl: String = SupportLinks.SUPPORTER_WEB_URL,
     companionSlot: (@Composable () -> Unit)? = null,
 ) {
@@ -144,15 +147,19 @@ fun AboutScreen(
         }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text(stringResource(R.string.settings_row_about), style = topBarInlineTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )
@@ -162,7 +169,8 @@ fun AboutScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues),
         ) {
             // App Header — canonical Catbird wordmark lockup
             item {

@@ -131,29 +131,31 @@ fun catbirdMaterialsFor(
     colorScheme: ColorScheme,
     borders: CatbirdBorders,
     isTrueBlack: Boolean,
+    isHighContrast: Boolean = false,
 ): CatbirdMaterials {
-    val borderColor = if (isTrueBlack) borders.prominent else borders.subtle
+    val useOpaqueBorder = isTrueBlack || isHighContrast
+    val borderColor = if (useOpaqueBorder) borders.prominent else borders.subtle
     return CatbirdMaterials(
         glassSubtle =
             CatbirdMaterialSurface(
                 containerColor = colorScheme.surfaceContainerLow,
                 tonalElevation = if (isTrueBlack) 0.dp else 1.dp,
                 borderColor = borderColor,
-                isOpaqueFallback = isTrueBlack,
+                isOpaqueFallback = useOpaqueBorder,
             ),
         glassRegular =
             CatbirdMaterialSurface(
                 containerColor = colorScheme.surfaceContainerHigh,
                 tonalElevation = if (isTrueBlack) 0.dp else 3.dp,
                 borderColor = borderColor,
-                isOpaqueFallback = isTrueBlack,
+                isOpaqueFallback = useOpaqueBorder,
             ),
         glassStrong =
             CatbirdMaterialSurface(
                 containerColor = colorScheme.surfaceContainerHighest,
                 tonalElevation = if (isTrueBlack) 0.dp else 6.dp,
                 borderColor = borderColor,
-                isOpaqueFallback = isTrueBlack,
+                isOpaqueFallback = useOpaqueBorder,
             ),
     )
 }
@@ -561,8 +563,13 @@ fun CatbirdTheme(
             }
         }
     val materials =
-        remember(colorScheme, borders, isTrueBlack) {
-            catbirdMaterialsFor(colorScheme = colorScheme, borders = borders, isTrueBlack = isTrueBlack)
+        remember(colorScheme, borders, isTrueBlack, contrast) {
+            catbirdMaterialsFor(
+                colorScheme = colorScheme,
+                borders = borders,
+                isTrueBlack = isTrueBlack,
+                isHighContrast = contrast > 0f,
+            )
         }
 
     val semanticColors = if (darkTheme) DarkCatbirdSemanticColors else LightCatbirdSemanticColors

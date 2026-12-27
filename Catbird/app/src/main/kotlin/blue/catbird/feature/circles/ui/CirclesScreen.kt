@@ -38,7 +38,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +65,7 @@ import blue.catbird.feature.circles.media.CirclePhotos
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.util.InAppBrowser
 
 private data class PendingReportTarget(
@@ -78,6 +78,7 @@ private data class PendingReportTarget(
 @Composable
 internal fun CirclesScreen(
     onBack: () -> Unit,
+    onBackToHome: () -> Unit = onBack,
     onOpenCircle: ((String) -> Unit)? = null,
     onOpenThread: ((String) -> Unit)? = null,
     onOpenEncryptedSetup: (() -> Unit)? = null,
@@ -104,6 +105,7 @@ internal fun CirclesScreen(
             state = state,
             snackbarHostState = snackbarHostState,
             onBack = onBack,
+            onBackToHome = onBackToHome,
             onOpenCircle = onOpenCircle,
             onOpenThread = onOpenThread,
             onOpenEncryptedSetup = onOpenEncryptedSetup,
@@ -131,6 +133,7 @@ internal fun CirclesContent(
     state: CirclesState,
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
+    onBackToHome: () -> Unit = onBack,
     onOpenCircle: ((String) -> Unit)?,
     onOpenThread: ((String) -> Unit)?,
     onOpenEncryptedSetup: (() -> Unit)?,
@@ -197,6 +200,7 @@ internal fun CirclesContent(
             loadImage = loadImage,
             onToggleLike = onToggleLike,
             onEnableCircles = onEnableCircles,
+            onBackToHome = onBackToHome,
             onRefresh = onRefresh,
             onNextPage = onNextPage,
             onReply = { item ->
@@ -273,6 +277,7 @@ private object CirclesScreenChrome {
         loadImage: suspend (CircleImage) -> Bitmap,
         onToggleLike: (String) -> Unit,
         onEnableCircles: () -> Unit,
+        onBackToHome: () -> Unit,
         onRefresh: () -> Unit,
         onNextPage: () -> Unit,
         onReply: (CirclePostItem) -> Unit,
@@ -287,6 +292,12 @@ private object CirclesScreenChrome {
                     CircleAvailability.SessionExpired,
                     CircleAvailability.Removed,
                 )
+        val needsUnavailableCard =
+            state.availability in
+                setOf(
+                    CircleAvailability.Unsupported,
+                    CircleAvailability.Disabled,
+                )
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
             contentPadding = PaddingValues(bottom = 88.dp),
@@ -297,6 +308,15 @@ private object CirclesScreenChrome {
                         availability = requireNotNull(state.availability),
                         busy = state.writing,
                         onEnable = onEnableCircles,
+                        onRetry = onRefresh,
+                    )
+                }
+            } else if (needsUnavailableCard) {
+                item {
+                    CirclesUnavailableCard(
+                        availability = requireNotNull(state.availability),
+                        busy = state.loading || state.writing,
+                        onBackToHome = onBackToHome,
                         onRetry = onRefresh,
                     )
                 }
@@ -335,7 +355,7 @@ private object CirclesScreenChrome {
                 )
                 HorizontalDivider()
             }
-            if (!needsAuthCard) {
+            if (!needsAuthCard && !needsUnavailableCard) {
                 item { CircleListFooter(state, listingCircles, onRefresh, onNextPage) }
             }
         }
@@ -351,8 +371,8 @@ private object CirclesScreenChrome {
         onOpenManage: () -> Unit,
         onRefresh: () -> Unit,
     ) {
-        TopAppBar(
-            title = { Text(title) },
+        CatbirdTopAppBar(
+            title = title,
             navigationIcon = {
                 IconButton(
                     onClick = onBack,
@@ -541,8 +561,6 @@ private fun circleListFooterStatus(
 ): Int? =
     when {
         state.failed -> R.string.circle_failed
-        state.availability == CircleAvailability.Unsupported -> R.string.circle_unsupported
-        state.availability == CircleAvailability.Disabled -> R.string.circle_disabled
         !state.loading && state.circles.isEmpty() && state.posts.isEmpty() ->
             if (listingCircles) R.string.circle_list_empty else R.string.circle_feed_empty
         else -> null

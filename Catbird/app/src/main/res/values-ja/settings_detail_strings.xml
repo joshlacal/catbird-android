@@ -11,10 +11,6 @@
     <string name="settings_detail_open_source_licenses">オープンソースライセンス</string>
     <string name="settings_detail_large_alt_badge_active">大きな ALT バッジが有効</string>
     <string name="settings_detail_standard_alt_badge">標準の ALT バッジ</string>
-    <string name="settings_detail_haptics_muted_for_post_actions">投稿操作の触覚フィードバックをミュート中</string>
-    <string name="settings_detail_haptics_enabled_for_post_actions">投稿操作の触覚フィードバックが有効</string>
-    <string name="settings_detail_vibration_suppressed">バイブレーション抑制中</string>
-    <string name="settings_detail_tap_to_test_vibration">タップしてバイブレーションをテスト</string>
     <string name="settings_detail_haptics_muted">触覚ミュート中</string>
     <string name="settings_detail_test_haptics">触覚をテスト</string>
     <string name="settings_detail_handle">ハンドル</string>
@@ -211,8 +207,6 @@
     <string name="settings_detail_enable_camera">カメラを有効にする</string>
     <string name="settings_detail_scan_qr_from_photo">写真から QR をスキャン</string>
     <string name="settings_detail_or_paste_pairing_link">またはペアリングリンクを貼り付け</string>
-    <string name="settings_detail_select_a_setting">設定を選択</string>
-    <string name="settings_detail_choose_a_preference_category_from_the">リストから設定カテゴリを選択して詳細を表示します</string>
     <string name="settings_detail_you_will_be_signed_out_of">このデバイス上のすべてのアカウントからサインアウトします。</string>
     <string name="settings_detail_sign_out_all">すべてサインアウト</string>
     <string name="settings_detail_encrypted_chat_2">暗号化チャット</string>
@@ -304,4 +298,10 @@
     <string name="settings_detail_your_email_address">メールアドレス</string>
     <string name="settings_detail_verify_email_enter_code">%1$s に送信された確認コードを入力してください:</string>
     <string name="settings_detail_your_email">メールアドレス</string>
+    <string name="settings_detail_instant_snap_motion_active">即時スナップアニメーション有効</string>
+    <string name="settings_detail_expressive_motion_active">表現豊かなアニメーション有効</string>
+    <string name="settings_detail_haptics_enabled">触覚フィードバック有効</string>
+    <string name="settings_detail_test_transition">トランジションをテスト</string>
+    <string name="settings_detail_lock_scope">ロック対象</string>
+    <string name="settings_detail_auto_lock_timeout">自動ロックまでの時間</string>
 </resources>

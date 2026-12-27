@@ -47,7 +47,6 @@
     <string name="profile_get_notified_about_new_activity_from">@%1$s の新しいアクティビティの通知を受け取る</string>
     <string name="profile_replies">返信</string>
     <string name="profile_unsubscribe">購読解除</string>
-    <string name="profile_there_was_a_problem_communicating_with">ラベリングサービスとの通信中に問題が発生しました。</string>
     <string name="profile_labels_are_annotations_on_users_and">ラベルはユーザーやコンテンツに対する注釈です。非表示・警告・分類のために使用されます。</string>
     <string name="profile_subscribe_to_to_use_these_labels">これらのラベルを使用するには @%1$s を購読してください。</string>
     <string name="profile_live_stream">ライブ配信</string>

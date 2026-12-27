@@ -8,16 +8,8 @@
     <string name="search_this_exact_phrase">This exact phrase</string>
     <string name="search_none_of_these_words">None of these words</string>
     <string name="search_replies">Replies</string>
-    <string name="search_all">All</string>
-    <string name="search_no_replies">No replies</string>
-    <string name="search_replies_only">Replies only</string>
     <string name="search_media">Media</string>
-    <string name="search_all_posts">All posts</string>
-    <string name="search_has_media">Has media</string>
-    <string name="search_has_video">Has video</string>
     <string name="search_from">From</string>
-    <string name="search_anyone">Anyone</string>
-    <string name="search_me">Me</string>
     <string name="search_dates">Dates</string>
     <string name="search_since_must_be_a_date_like" tools:ignore="TypographyDashes">Since must be a date like 2024-01-31</string>
     <string name="search_until_must_be_a_date_like" tools:ignore="TypographyDashes">Until must be a date like 2024-01-31</string>
@@ -59,4 +51,6 @@
     <string name="search_trending_videos">Trending videos</string>
     <string name="search_no_videos_right_now">No videos right now</string>
     <string name="search_couldn_t_load_videos">Couldn’t load videos</string>
+    <string name="search_clear_filters">Clear filters</string>
+    <string name="search_post_filters_unavailable_hint">Post filters are available on Top and Latest tabs.</string>
 </resources>

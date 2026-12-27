@@ -1,20 +1,9 @@
 package blue.catbird.feature.notifications
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.AnimatedPane
@@ -22,19 +11,26 @@ import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldDestinationItem
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
-import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.feature.thread.ThreadScreen
+import blue.catbird.ui.adaptive.CatbirdListDetailScaffold
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.delight.BirdMood
+import blue.catbird.ui.delight.BirdRole
+import blue.catbird.ui.delight.CatbirdBirdCompanion
 import kotlinx.coroutines.launch
 
 /**
@@ -58,7 +54,7 @@ fun calculateNotificationsInitialHistory(initialPostUri: String?): List<ThreePan
  * - Single-pane (compact phones): Tapping a notification navigates to the target thread via [onNotificationClick].
  * - Dual-pane (medium/expanded tablets & foldables): Tapping a notification opens [ThreadScreen]
  *   in the detail pane while keeping [NotificationsScreen] active on the left.
- * - Predictive back gestures and back-press handling are managed via [NavigableListDetailPaneScaffold].
+ * - Predictive back gestures, draggable pane divider, and detail back button visibility are managed via [CatbirdListDetailScaffold].
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
@@ -85,17 +81,21 @@ fun NotificationsAdaptiveScaffold(
             initialDestinationHistory = calculateNotificationsInitialHistory(initialPostUri),
         )
     val coroutineScope = rememberCoroutineScope()
-    val isSinglePane = navigator.scaffoldDirective.maxHorizontalPartitions == 1
+    var rootPostUri by rememberSaveable(initialPostUri) { mutableStateOf(initialPostUri) }
+    val activePostUri = navigator.currentDestination?.contentKey
+    val isNestedDetail = activePostUri != null && rootPostUri != null && activePostUri != rootPostUri
 
     LaunchedEffect(initialPostUri) {
         if (initialPostUri != null && navigator.currentDestination?.contentKey != initialPostUri) {
+            rootPostUri = initialPostUri
             navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, initialPostUri)
         }
     }
 
-    NavigableListDetailPaneScaffold(
+    CatbirdListDetailScaffold(
         navigator = navigator,
         defaultBackBehavior = BackNavigationBehavior.PopUntilContentChange,
+        isNestedDetail = isNestedDetail,
         modifier =
             modifier
                 .fillMaxSize()
@@ -104,6 +104,7 @@ fun NotificationsAdaptiveScaffold(
             AnimatedPane(modifier = Modifier.fillMaxSize()) {
                 NotificationsScreen(
                     onNotificationClick = { uri ->
+                        rootPostUri = uri
                         coroutineScope.launch {
                             navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, uri)
                         }
@@ -115,16 +116,16 @@ fun NotificationsAdaptiveScaffold(
                     onComposeClick = onComposeClick,
                     onReplyToPost = onReplyToPost,
                     onQuotePost = onQuotePost,
+                    selectedPostUri = activePostUri,
                 )
             }
         },
-        detailPane = {
+        detailPane = { showDetailBackButton ->
             AnimatedPane(modifier = Modifier.fillMaxSize()) {
-                val activePostUri = navigator.currentDestination?.contentKey
                 if (activePostUri != null) {
                     ThreadScreen(
                         postUri = activePostUri,
-                        showBackButton = isSinglePane || navigator.canNavigateBack(BackNavigationBehavior.PopUntilContentChange),
+                        showBackButton = showDetailBackButton,
                         onBack = {
                             coroutineScope.launch {
                                 if (navigator.canNavigateBack(BackNavigationBehavior.PopUntilContentChange)) {
@@ -167,39 +168,12 @@ fun NotificationsDetailPlaceholder(modifier: Modifier = Modifier) {
                 .testTag("notifications_detail_placeholder"),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Surface(
-            shape =
-                androidx.compose.foundation.shape
-                    .RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.padding(32.dp),
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(32.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Notifications,
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.misc_select_a_notification),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.misc_choose_a_notification_from_the_list),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 320.dp),
-                )
-            }
-        }
+        CatbirdEmptyState(
+            title = stringResource(R.string.notifications_detail_placeholder_title),
+            message = stringResource(R.string.notifications_detail_placeholder_message),
+            companionSlot = {
+                CatbirdBirdCompanion(size = 64.dp, role = BirdRole.COMPANION, mood = BirdMood.NEUTRAL)
+            },
+        )
     }
 }

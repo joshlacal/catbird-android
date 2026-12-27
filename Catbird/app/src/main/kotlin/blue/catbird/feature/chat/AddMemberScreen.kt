@@ -12,10 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +27,7 @@ import blue.catbird.feature.chat.components.ParticipantPickerError
 import blue.catbird.feature.chat.components.ParticipantSearchField
 import blue.catbird.feature.chat.components.ParticipantSearchResults
 import blue.catbird.feature.chat.components.SelectedParticipantChips
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.insets.nestedScaffoldImePadding
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -48,8 +46,8 @@ fun AddMemberScreen(
     Scaffold(
         modifier = Modifier.nestedScaffoldImePadding(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.chat_add_member), style = MaterialTheme.typography.titleLarge) },
+            CatbirdTopAppBar(
+                title = stringResource(R.string.chat_add_member),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

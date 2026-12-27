@@ -16,6 +16,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -293,4 +294,51 @@ class CircleReadRepositoryTest {
         assertEquals(listOf("old", "middle", "root", "one", "two", "three"), tree.map { it.first["id"]?.string })
         assertEquals(listOf(0, 0, 0, 1, 2, 1), tree.map { it.second })
     }
+
+    @Test
+    fun resolveCapabilitiesCachesByCanonicalDidAndInvalidates() =
+        runTest {
+            var probes = 0
+            every { transport.bind(any()) } returns
+                CircleBoundSession(owner, {}) { _, _ ->
+                    probes++
+                    CircleHttpResult(200, """{"spaces":[]}""".encodeToByteArray())
+                }
+            coEvery { transport.publicCapabilities() } returns
+                CircleRawJson.parse(
+                    """{"enabled":true,"protocolRevision":"$CIRCLE_PROTOCOL_REVISION","supportsImages":true}""".encodeToByteArray(),
+                )
+            val repo = CircleReadRepository(transport, mls, moderation, StandardTestDispatcher(testScheduler))
+            assertNull(repo.observeCapabilities(owner).first())
+
+            val first = repo.resolveCapabilities("$owner#atproto_pds")
+            assertEquals(CircleAvailability.Available, first.availability)
+            assertEquals(1, probes)
+            assertEquals(first, repo.cachedCapabilities(owner))
+            assertEquals(first, repo.observeCapabilities(owner).first())
+
+            // Second call hits cache without another network probe.
+            val second = repo.resolveCapabilities(owner)
+            assertEquals(first, second)
+            assertEquals(1, probes)
+
+            // Invalidation clears the entry and forces the next resolve to probe again.
+            repo.invalidateCapabilities(owner)
+            assertNull(repo.cachedCapabilities(owner))
+            assertNull(repo.observeCapabilities(owner).first())
+            repo.resolveCapabilities(owner)
+            assertEquals(2, probes)
+        }
+
+    @Test
+    fun resolveCapabilitiesShortCircuitsWhenPdsSpacesUnsupported() =
+        runTest {
+            every { transport.bind(any()) } answers { error("Should not probe when pdsSupportsSpaces is false") }
+            val repo = CircleReadRepository(transport, mls, moderation, StandardTestDispatcher(testScheduler))
+
+            val resolved = repo.resolveCapabilities(owner, knownPdsSupportsSpaces = false)
+            assertEquals(CircleAvailability.Unsupported, resolved.availability)
+            assertEquals(resolved, repo.cachedCapabilities(owner))
+            assertEquals(resolved, repo.observeCapabilities(owner).first())
+        }
 }

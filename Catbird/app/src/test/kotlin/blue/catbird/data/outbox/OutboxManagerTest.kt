@@ -626,6 +626,50 @@ class OutboxManagerTest {
         }
 
     @Test
+    fun testRetryableFailurePersistsSanitizedPlainLanguageError() =
+        runTest(testDispatcher) {
+            val actionId = outboxManager.enqueuePost(DraftPost(text = "Retryable failure post"), "did:plc:alice")
+            advanceUntilIdle()
+
+            coEvery { postingService.createPost(any(), any(), any(), any()) } returns
+                Result.failure(IOException("java.net.SocketTimeoutException: failed to connect to bsky.social/1.2.3.4"))
+
+            fakeNetworkMonitor.setOnline(true)
+            outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
+
+            val stored = outboxDao.getActionById(actionId)
+            assertNotNull(stored)
+            assertEquals(OutboxStatus.FAILED_RETRYABLE, stored!!.status)
+            assertNotNull(stored.errorMessage)
+            assertFalse(stored.errorMessage!!.contains("SocketTimeoutException"))
+            assertFalse(stored.errorMessage!!.contains("1.2.3.4"))
+        }
+
+    @Test
+    fun testSessionExpiredFailureMarksTerminalWithPlainLanguageMessage() =
+        runTest(testDispatcher) {
+            val actionId = outboxManager.enqueuePost(DraftPost(text = "Auth expired post"), "did:plc:alice")
+            advanceUntilIdle()
+
+            coEvery { postingService.createPost(any(), any(), any(), any()) } returns
+                Result.failure(
+                    blue.catbird.petrel.auth.gateway.GatewayException
+                        .SessionExpired(),
+                )
+
+            fakeNetworkMonitor.setOnline(true)
+            val result = outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
+
+            assertEquals(1, result.failedTerminal)
+            val stored = outboxDao.getActionById(actionId)
+            assertNotNull(stored)
+            assertEquals(OutboxStatus.FAILED_TERMINAL, stored!!.status)
+            assertEquals("Your session expired. Please sign in again to continue.", stored.errorMessage)
+        }
+
+    @Test
     fun testDrainAbortsWhenOwnerDidDiffersFromActiveAccount() =
         runTest(testDispatcher) {
             // Queue action owned by alice, then switch active session to bob before drain.

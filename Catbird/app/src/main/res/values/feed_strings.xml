@@ -114,4 +114,14 @@
     <string name="feed_missing_following_feed">Missing Following feed</string>
     <string name="feed_add_following">Add Following</string>
     <string name="feed_custom_feeds_are_created_by_the">Custom feeds are created by the community. Discover new feeds in the Feeds tab.</string>
+    <string name="feed_interstitial_whats_on_your_mind">What\'s on your mind?</string>
+    <string name="feed_interstitial_suggested_for_you">Suggested for you</string>
+    <plurals name="feed_follow_progress_title">
+        <item quantity="one">Follow %1$d account</item>
+        <item quantity="other">Follow %1$d accounts</item>
+    </plurals>
+    <plurals name="feed_follow_progress_body">
+        <item quantity="one">Bluesky is better with friends! Follow %1$d account to personalize your Home feed.</item>
+        <item quantity="other">Bluesky is better with friends! Follow %1$d accounts to personalize your Home feed.</item>
+    </plurals>
 </resources>

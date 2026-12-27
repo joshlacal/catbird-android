@@ -100,6 +100,7 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
 import blue.catbird.domain.model.QuotePost
 import blue.catbird.domain.model.RichTextFacet
+import blue.catbird.domain.model.VerificationState
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.services.media.MediaShareService
 import blue.catbird.services.moderation.ModerationUi
@@ -161,6 +162,7 @@ data class PostCardData(
     val createdAt: String? = null,
     val moderationListUi: ModerationUi? = null,
     val moderationMediaUi: ModerationUi? = null,
+    val verification: VerificationState? = null,
 ) {
     val uri: String get() = postUri
 }
@@ -547,20 +549,23 @@ fun PostCard(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        val largeText = LocalDensity.current.fontScale > 1.3f
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = post.authorName,
+                                AuthorNameWithBadge(
+                                    displayName = post.authorName,
+                                    verification = post.verification,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    maxLines = if (largeText) 3 else 1,
+                                    badgeSize = 16.dp,
                                 )
                                 if (timeAgo.isNotBlank()) {
                                     Text(
@@ -575,7 +580,7 @@ fun PostCard(
                                 text = "@${post.authorHandle}",
                                 style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = if (largeText) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -994,6 +999,7 @@ fun FeedPost.toPostCardData(): PostCardData {
         moderationListUi = moderationListUi,
         moderationMediaUi = moderationMediaUi,
         facets = facets,
+        verification = author.verification,
     )
 }
 
@@ -1096,12 +1102,14 @@ internal fun RepostHeader(
                 modifier = Modifier.size(PostSpacing.ContextIcon),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val largeText = LocalDensity.current.fontScale > 1.3f
             Text(
                 text = stringResource(R.string.feed_reposted_by, repost.by.displayName ?: repost.by.handle),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = if (largeText) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
     }
@@ -1330,32 +1338,8 @@ private fun QuoteEmbedCard(
                 .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AvatarImage(
-                    avatarUrl = quote.author.avatarUrl,
-                    displayName = quote.author.displayName ?: quote.author.handle,
-                    size = 20.dp,
-                )
-                FlowRow(
-                    modifier = Modifier.padding(start = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    quote.author.displayName?.takeIf { it.isNotBlank() && it != quote.author.handle }?.let { name ->
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = "@${quote.author.handle}",
-                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            val largeText = LocalDensity.current.fontScale > 1.3f
+            QuoteEmbedAuthorRow(quote = quote, largeText = largeText)
             val media = quote.embed
             val caption = media.authoredCaption(quote.text, quote.facets)
             if (caption.isNotBlank()) {
@@ -1373,6 +1357,54 @@ private fun QuoteEmbedCard(
                 BluemojiSticker(media, quote.uri, Modifier.padding(top = 8.dp), compact = true, caption = caption)
             } else {
                 QuoteMediaThumbnails(embed = media, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuoteEmbedAuthorRow(
+    quote: QuotePost,
+    largeText: Boolean,
+) {
+    Row(verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically) {
+        AvatarImage(
+            avatarUrl = quote.author.avatarUrl,
+            displayName = quote.author.displayName ?: quote.author.handle,
+            size = 20.dp,
+        )
+        FlowRow(
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            val distinctName = quote.author.displayName?.takeIf { it.isNotBlank() && it != quote.author.handle }
+            if (distinctName != null) {
+                AuthorNameWithBadge(
+                    displayName = distinctName,
+                    verification = quote.author.verification,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = if (largeText) 3 else 2,
+                    badgeSize = 14.dp,
+                )
+                Text(
+                    text = "@${quote.author.handle}",
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (largeText) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                AuthorNameWithBadge(
+                    displayName = "@${quote.author.handle}",
+                    verification = quote.author.verification,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (largeText) 2 else 1,
+                    badgeSize = 14.dp,
+                )
             }
         }
     }

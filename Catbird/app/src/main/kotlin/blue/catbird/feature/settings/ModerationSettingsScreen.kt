@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,7 +28,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,12 +43,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.ModerationProfile
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MutedAccountsScreen(
     onBack: () -> Unit,
     onNavigateToProfile: (String) -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: ModerationSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -66,12 +69,15 @@ fun MutedAccountsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_detail_muted_accounts)) },
+            CatbirdTopAppBar(
+                title = stringResource(R.string.settings_detail_muted_accounts),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )
@@ -82,7 +88,8 @@ fun MutedAccountsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             Text(
                 text = stringResource(R.string.settings_detail_muted_accounts_have_their_posts_removed),
@@ -110,6 +117,7 @@ fun MutedAccountsScreen(
 fun BlockedAccountsScreen(
     onBack: () -> Unit,
     onNavigateToProfile: (String) -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: ModerationSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -127,12 +135,15 @@ fun BlockedAccountsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_detail_blocked_accounts)) },
+            CatbirdTopAppBar(
+                title = stringResource(R.string.settings_detail_blocked_accounts),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )
@@ -143,7 +154,8 @@ fun BlockedAccountsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             Text(
                 text = stringResource(R.string.settings_detail_blocked_accounts_cannot_reply_in_your),
@@ -184,9 +196,10 @@ fun ModerationSettingsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_detail_muted_blocked)) },
+            CatbirdTopAppBar(
+                title = stringResource(R.string.settings_detail_muted_blocked),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -203,7 +216,8 @@ fun ModerationSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             PrimaryTabRow(selectedTabIndex = uiState.selectedTab.ordinal) {
                 Tab(

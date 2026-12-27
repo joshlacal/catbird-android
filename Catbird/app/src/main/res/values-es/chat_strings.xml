@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_add_member">Añadir miembro</string>
-    <string name="chat_photo">Foto</string>
-    <string name="chat_couldn_t_load_that_bluemoji_try">No se pudo cargar ese Bluemoji. Inténtalo de nuevo o elige otro.</string>
-    <string name="chat_preparing_bluemoji">Preparando Bluemoji…</string>
-    <string name="chat_select_a_conversation_to_start_chatting">Selecciona una conversación para empezar a chatear</string>
     <string name="chat_members">%1$s miembros</string>
     <string name="chat_group_info">Información del grupo</string>
     <string name="chat_leave_group">Salir del grupo</string>
@@ -173,4 +169,6 @@
     <string name="chat_recovery_ready_code">Listo · Código de recuperación</string>
     <string name="chat_recovery_ready_passkey">Listo · Llave de acceso</string>
     <string name="chat_recovery_not_set_up">Sin configurar</string>
+    <string name="chat_block_user_confirm_title">¿Bloquear a %1$s?</string>
+    <string name="chat_block_user_confirm_body">Las cuentas bloqueadas no pueden enviarte mensajes, responder a tus publicaciones ni ver tu perfil.</string>
 </resources>

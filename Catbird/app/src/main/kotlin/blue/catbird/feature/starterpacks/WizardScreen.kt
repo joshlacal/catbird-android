@@ -39,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +58,7 @@ import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.StarterPackFeed
 import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,25 +101,22 @@ fun WizardScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        when (state.step) {
-                            WizardStep.DETAILS ->
-                                stringResource(
-                                    if (state.editingPack != null) {
-                                        R.string.starter_packs_wizard_edit_title
-                                    } else {
-                                        R.string.starter_packs_wizard_new_title
-                                    },
-                                )
-                            WizardStep.PROFILES ->
-                                stringResource(R.string.starter_packs_wizard_add_people_title, state.profiles.size)
-                            WizardStep.FEEDS ->
-                                stringResource(R.string.starter_packs_wizard_add_feeds_title, state.feeds.size)
-                        },
-                    )
-                },
+            CatbirdTopAppBar(
+                title =
+                    when (state.step) {
+                        WizardStep.DETAILS ->
+                            stringResource(
+                                if (state.editingPack != null) {
+                                    R.string.starter_packs_wizard_edit_title
+                                } else {
+                                    R.string.starter_packs_wizard_new_title
+                                },
+                            )
+                        WizardStep.PROFILES ->
+                            stringResource(R.string.starter_packs_wizard_add_people_title, state.profiles.size)
+                        WizardStep.FEEDS ->
+                            stringResource(R.string.starter_packs_wizard_add_feeds_title, state.feeds.size)
+                    },
                 navigationIcon = {
                     IconButton(
                         onClick = {

@@ -10,11 +10,14 @@
     <string name="circle_retry">再試行</string>
     <string name="circle_load_more">さらに読み込む</string>
     <string name="circle_failed">このアカウントのサークルを読み込めませんでした。接続とアクセス権限を確認して再試行してください。</string>
-    <string name="circle_unsupported">お使いのアカウントサーバーはこのバージョンのサークルに対応していません。</string>
+    <string name="circle_unsupported_title">このサーバーではサークルに対応していません</string>
+    <string name="circle_unsupported">お使いのアカウントの現在のサーバーはプライベートサークルにまだ対応していません。Catbird で通常の Bluesky フィードやメッセージは引き続き利用できます。</string>
     <string name="circle_access_required">プライベートサークルを閲覧・投稿するには、アカウントのサークル権限を有効にしてください。</string>
     <string name="circle_session_expired">サークルの認証期限が切れました。続行するには再認証してください。</string>
     <string name="circle_removed">このサークルへのアクセス権がなくなりました。</string>
-    <string name="circle_disabled">このアカウントではサークルを利用できません。</string>
+    <string name="circle_disabled_title">サークルは現在利用できません</string>
+    <string name="circle_disabled">このサーバーではプライベートサークルが一時的に無効になっています。Catbird で通常の Bluesky フィードやメッセージは引き続き利用できます。</string>
+    <string name="circle_back_to_home">ホームに戻る</string>
     <string name="circle_list_empty">まだサークルに参加または作成していません。</string>
     <string name="circle_feed_empty">このサークルにはまだ投稿がありません。</string>
     <string name="circle_post_unavailable">この投稿は利用できません。</string>

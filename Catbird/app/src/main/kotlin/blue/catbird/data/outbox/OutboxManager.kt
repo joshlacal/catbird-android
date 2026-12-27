@@ -19,18 +19,24 @@ data class OutboxDrainResult(
  * rate-limited FIFO drainage, exponential backoff, and idempotency safeguards.
  */
 interface OutboxManager {
-
     /**
      * Optimistically enqueues a post creation or reply.
      * Returns the generated action ID.
      */
-    suspend fun enqueuePost(draft: DraftPost, ownerDid: String? = null): String
+    suspend fun enqueuePost(
+        draft: DraftPost,
+        ownerDid: String? = null,
+    ): String
 
     /**
      * Optimistically enqueues a like action.
      * Returns the generated action ID.
      */
-    suspend fun enqueueLike(postUri: String, postCid: String, ownerDid: String? = null): String
+    suspend fun enqueueLike(
+        postUri: String,
+        postCid: String,
+        ownerDid: String? = null,
+    ): String
 
     /**
      * Optimistically enqueues an unlike action.
@@ -46,7 +52,11 @@ interface OutboxManager {
      * Optimistically enqueues a repost action.
      * Returns the generated action ID.
      */
-    suspend fun enqueueRepost(postUri: String, postCid: String, ownerDid: String? = null): String
+    suspend fun enqueueRepost(
+        postUri: String,
+        postCid: String,
+        ownerDid: String? = null,
+    ): String
 
     /**
      * Optimistically enqueues an unrepost action.
@@ -66,7 +76,7 @@ interface OutboxManager {
         conversationId: String,
         text: String,
         replyToId: String? = null,
-        ownerDid: String? = null
+        ownerDid: String? = null,
     ): String
 
     /**
@@ -77,7 +87,7 @@ interface OutboxManager {
         conversationId: String,
         text: String,
         replyToId: String? = null,
-        ownerDid: String? = null
+        ownerDid: String? = null,
     ): String
 
     /**
@@ -95,6 +105,11 @@ interface OutboxManager {
      * Observes the list of all outbox actions for the given user.
      */
     fun observeOutbox(ownerDid: String? = null): Flow<List<OutboxEntity>>
+
+    /**
+     * Retrieves a single outbox action by ID, or null if not found.
+     */
+    suspend fun getActionById(id: String): OutboxEntity? = null
 
     /**
      * Removes an action from the outbox.

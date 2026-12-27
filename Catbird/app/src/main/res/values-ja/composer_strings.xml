@@ -2,14 +2,7 @@
 <resources>
     <string name="composer_switch_drafts">下書きを切り替えますか？</string>
     <string name="composer_keep_names_only">名前のみ残しますか？</string>
-    <string name="composer_search_bluemoji">Bluemoji を検索</string>
-    <string name="composer_searches_and_image_requests_go_to">検索と画像リクエストは moji.blue に送信されます。</string>
-    <string name="composer_search_results">検索結果</string>
-    <string name="composer_my_collection">マイコレクション</string>
     <string name="composer_trending">トレンド</string>
-    <string name="composer_couldn_t_load_bluemoji_check_your">Bluemoji を読み込めませんでした。接続を確認してください。</string>
-    <string name="composer_no_stickers_here_try_another_search">ここにスタンプはありません。別の検索をお試しください。</string>
-    <string name="composer_no_bluemoji_found">Bluemoji が見つかりませんでした。</string>
     <string name="composer_discard_new_bluemoji">新しい Bluemoji を破棄しますか？</string>
     <string name="composer_you_ll_lose_the_image_and">追加した画像と詳細は失われます。何も公開されません。</string>
     <string name="composer_write_in">%1$s で書きますか？</string>
@@ -39,12 +32,6 @@
     <string name="composer_this_post_has_content_that_will">この投稿の内容は失われます。</string>
     <string name="composer_retry_save">保存を再試行</string>
     <string name="composer_what_s_up">いまどうしてる？</string>
-    <string name="composer_video_attached">動画を添付済み</string>
-    <string name="composer_transcoding">変換中（%1$s%%）</string>
-    <string name="composer_uploading">アップロード中（%1$s%%）</string>
-    <string name="composer_processing">処理中…</string>
-    <string name="composer_video_ready">動画の準備完了</string>
-    <string name="composer_video_error">動画エラー: %1$s</string>
     <string name="composer_loading_quoted_post">引用投稿を読み込み中…</string>
     <string name="composer_quoted_post">引用投稿</string>
     <string name="composer_alt">ALT ✓</string>
@@ -78,4 +65,6 @@
     <string name="composer_posts">%1$s 件の投稿</string>
     <string name="composer_media">%1$s 件のメディア</string>
     <string name="composer_no_text">（テキストなし）</string>
+    <string name="composer_discard_reply_title">返信を破棄しますか？</string>
+    <string name="composer_discard_reply_body">返信は下書きとして保存できません。今閉じると返信内容は失われます。</string>
 </resources>

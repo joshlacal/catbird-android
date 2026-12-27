@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -63,6 +61,9 @@ import blue.catbird.R
 import blue.catbird.ui.adaptive.ConfigureDialogWindowForEdgeToEdge
 import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
+import blue.catbird.ui.components.AltTextButton
+import blue.catbird.ui.components.MediaOverlayIconButton
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.video.pip.LocalVideoPipManager
 import kotlinx.coroutines.delay
 
@@ -155,43 +156,16 @@ fun VideoFullscreenDialog(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier =
-                                Modifier
-                                    .statusBarsPadding()
-                                    .displayCutoutPadding()
-                                    .padding(8.dp)
-                                    .align(Alignment.TopStart),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = Color.White,
-                            )
-                        }
-
-                        if (videoPipManager?.isPipSupported == true) {
-                            IconButton(
-                                onClick = {
-                                    activity?.let {
-                                        if (videoPipManager.requestPipHandoff(it)) onDismiss()
-                                    }
-                                },
-                                modifier =
-                                    Modifier
-                                        .statusBarsPadding()
-                                        .displayCutoutPadding()
-                                        .padding(8.dp)
-                                        .align(Alignment.TopEnd),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PictureInPictureAlt,
-                                    contentDescription = "Picture in Picture",
-                                    tint = Color.White,
-                                )
-                            }
-                        }
+                        VideoFullscreenOverlayChrome(
+                            onDismiss = onDismiss,
+                            showPipButton = videoPipManager?.isPipSupported == true,
+                            onEnterPip = {
+                                activity?.let {
+                                    if (videoPipManager?.requestPipHandoff(it) == true) onDismiss()
+                                }
+                            },
+                            alt = null,
+                        )
                     }
                 },
                 bottomContent = {
@@ -218,45 +192,64 @@ fun VideoFullscreenDialog(
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier =
-                                Modifier
-                                    .statusBarsPadding()
-                                    .displayCutoutPadding()
-                                    .padding(8.dp)
-                                    .align(Alignment.TopStart),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = Color.White,
-                            )
-                        }
-
-                        if (videoPipManager?.isPipSupported == true) {
-                            IconButton(
-                                onClick = {
-                                    activity?.let {
-                                        if (videoPipManager.requestPipHandoff(it)) onDismiss()
-                                    }
-                                },
-                                modifier =
-                                    Modifier
-                                        .statusBarsPadding()
-                                        .displayCutoutPadding()
-                                        .padding(8.dp)
-                                        .align(Alignment.TopEnd),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PictureInPictureAlt,
-                                    contentDescription = "Picture in Picture",
-                                    tint = Color.White,
-                                )
-                            }
-                        }
+                        VideoFullscreenOverlayChrome(
+                            onDismiss = onDismiss,
+                            showPipButton = videoPipManager?.isPipSupported == true,
+                            onEnterPip = {
+                                activity?.let {
+                                    if (videoPipManager?.requestPipHandoff(it) == true) onDismiss()
+                                }
+                            },
+                            alt = alt,
+                        )
                     }
                 },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun VideoFullscreenOverlayChrome(
+    onDismiss: () -> Unit,
+    showPipButton: Boolean,
+    onEnterPip: () -> Unit,
+    alt: String?,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        MediaOverlayIconButton(
+            onClick = onDismiss,
+            imageVector = Icons.Default.Close,
+            contentDescription = "Close",
+            modifier =
+                Modifier
+                    .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
+                    .padding(8.dp)
+                    .align(Alignment.TopStart),
+        )
+
+        if (showPipButton) {
+            MediaOverlayIconButton(
+                onClick = onEnterPip,
+                imageVector = Icons.Default.PictureInPictureAlt,
+                contentDescription = "Picture in Picture",
+                modifier =
+                    Modifier
+                        .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
+                        .padding(8.dp)
+                        .align(Alignment.TopEnd),
+            )
+        }
+
+        if (!alt.isNullOrBlank()) {
+            AltTextButton(
+                text = alt,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
+                        .padding(16.dp),
             )
         }
     }
@@ -310,8 +303,7 @@ fun TabletopVideoControls(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(24.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {

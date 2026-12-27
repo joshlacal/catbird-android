@@ -11,10 +11,6 @@
     <string name="settings_detail_open_source_licenses">Open Source Licenses</string>
     <string name="settings_detail_large_alt_badge_active">Large ALT badge active</string>
     <string name="settings_detail_standard_alt_badge">Standard ALT badge</string>
-    <string name="settings_detail_haptics_muted_for_post_actions">Haptics muted for post actions</string>
-    <string name="settings_detail_haptics_enabled_for_post_actions">Haptics enabled for post actions</string>
-    <string name="settings_detail_vibration_suppressed">Vibration suppressed</string>
-    <string name="settings_detail_tap_to_test_vibration">Tap to test vibration</string>
     <string name="settings_detail_haptics_muted">Haptics muted</string>
     <string name="settings_detail_test_haptics">Test haptics</string>
     <string name="settings_detail_handle">Handle</string>
@@ -214,8 +210,6 @@
     <string name="settings_detail_enable_camera">Enable Camera</string>
     <string name="settings_detail_scan_qr_from_photo">Scan QR from Photo</string>
     <string name="settings_detail_or_paste_pairing_link">Or paste pairing link</string>
-    <string name="settings_detail_select_a_setting">Select a setting</string>
-    <string name="settings_detail_choose_a_preference_category_from_the">Choose a preference category from the list to view settings</string>
     <string name="settings_detail_you_will_be_signed_out_of">You will be signed out of all your accounts on this device.</string>
     <string name="settings_detail_sign_out_all">Sign out all</string>
     <string name="settings_detail_encrypted_chat_2">Encrypted Chat</string>
@@ -308,4 +302,10 @@
     <string name="settings_detail_your_email_address">your email address</string>
     <string name="settings_detail_verify_email_enter_code">Enter the verification code sent to %1$s:</string>
     <string name="settings_detail_your_email">your email</string>
+    <string name="settings_detail_instant_snap_motion_active">Instant snap motion active</string>
+    <string name="settings_detail_expressive_motion_active">Expressive motion active</string>
+    <string name="settings_detail_haptics_enabled">Haptics enabled</string>
+    <string name="settings_detail_test_transition">Test transition</string>
+    <string name="settings_detail_lock_scope">Lock scope</string>
+    <string name="settings_detail_auto_lock_timeout">Auto-lock timeout</string>
 </resources>

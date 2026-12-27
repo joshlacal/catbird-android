@@ -113,4 +113,12 @@
     <string name="feed_missing_following_feed">フォロー中フィードがありません</string>
     <string name="feed_add_following">フォロー中を追加</string>
     <string name="feed_custom_feeds_are_created_by_the">カスタムフィードはコミュニティによって作成されています。フィードタブで新しいフィードを見つけましょう。</string>
+    <string name="feed_interstitial_whats_on_your_mind">いまどうしてる？</string>
+    <string name="feed_interstitial_suggested_for_you">おすすめのアカウント</string>
+    <plurals name="feed_follow_progress_title">
+        <item quantity="other">%1$d件のアカウントをフォロー</item>
+    </plurals>
+    <plurals name="feed_follow_progress_body">
+        <item quantity="other">友達と一緒にBlueskyを楽しもう！%1$d件のアカウントをフォローしてホームフィードをカスタマイズしましょう。</item>
+    </plurals>
 </resources>

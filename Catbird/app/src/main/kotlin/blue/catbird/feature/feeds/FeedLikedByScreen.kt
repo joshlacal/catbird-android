@@ -1,6 +1,7 @@
 package blue.catbird.feature.feeds
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -43,6 +44,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import blue.catbird.R
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
@@ -50,8 +53,11 @@ import blue.catbird.petrel.generated.AppBskyFeedGetLikesParameters
 import blue.catbird.petrel.generated.getLikes
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.rememberHighlightedPostText
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,7 +70,7 @@ data class FeedLikedByUiState(
     val cursor: String? = null,
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
-    val error: String? = null,
+    val error: UiError? = null,
 )
 
 @HiltViewModel
@@ -83,7 +89,17 @@ class FeedLikedByViewModel
             if (feedUri.isNotBlank()) {
                 loadLikes(initial = true)
             } else {
-                _uiState.value = FeedLikedByUiState(isLoading = false, error = "No feed URI provided")
+                _uiState.value =
+                    FeedLikedByUiState(
+                        isLoading = false,
+                        error =
+                            UiError(
+                                title = "Couldn't load likes",
+                                message = "This feed link isn't valid.",
+                                isRetryable = false,
+                                kind = UiError.Kind.UNKNOWN,
+                            ),
+                    )
             }
         }
 
@@ -96,7 +112,6 @@ class FeedLikedByViewModel
                     if (current.isLoadingMore || current.cursor == null) return@launch
                     _uiState.value = current.copy(isLoadingMore = true)
                 }
-
                 try {
                     val response =
                         client.app.bsky.feed.getLikes(
@@ -117,13 +132,20 @@ class FeedLikedByViewModel
                             isLoading = false,
                             isLoadingMore = false,
                         )
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Timber.w(e, "Failed to load feed likes")
                     _uiState.value =
                         _uiState.value.copy(
                             isLoading = false,
                             isLoadingMore = false,
-                            error = e.message ?: "Failed to load likes",
+                            error =
+                                UiErrorMapper.map(
+                                    throwable = e,
+                                    fallbackTitle = "Couldn't load likes",
+                                    fallbackMessage = "We couldn't load likes right now. Please try again.",
+                                ),
                         )
                 }
             }
@@ -177,22 +199,24 @@ fun FeedLikedByScreen(
                     .padding(padding),
         ) {
             if (uiState.profiles.isEmpty() && !uiState.isLoading) {
-                Box(
+                Column(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .padding(24.dp),
-                    contentAlignment = Alignment.Center,
+                            .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Text(
-                            text = uiState.error ?: stringResource(R.string.engagement_empty_likes),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    val error = uiState.error
+                    if (error != null) {
+                        CatbirdErrorState(
+                            error = error,
+                            onRetry = { viewModel.loadLikes(initial = true) },
+                        )
+                    } else {
+                        CatbirdEmptyState(
+                            title = stringResource(R.string.engagement_empty_likes),
+                            message = "When people like this feed, they'll appear here.",
                         )
                     }
                 }

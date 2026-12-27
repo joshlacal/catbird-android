@@ -217,8 +217,12 @@ fun ComposerFooter(
                     AssistChip(
                         onClick = { onAcceptLanguage(suggestion.languageCode) },
                         label = { Text(stringResource(R.string.composer_write_in, langName), style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     )
-                    IconButton(onClick = onDismissLanguage) {
+                    IconButton(
+                        onClick = onDismissLanguage,
+                        modifier = Modifier.size(48.dp),
+                    ) {
                         Icon(Icons.Default.Close, contentDescription = "Dismiss")
                     }
                     VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))

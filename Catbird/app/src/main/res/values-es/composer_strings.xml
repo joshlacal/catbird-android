@@ -2,14 +2,7 @@
 <resources>
     <string name="composer_switch_drafts">¿Cambiar de borrador?</string>
     <string name="composer_keep_names_only">¿Conservar solo los nombres?</string>
-    <string name="composer_search_bluemoji">Buscar Bluemoji</string>
-    <string name="composer_searches_and_image_requests_go_to">Las búsquedas y solicitudes de imágenes se envían a moji.blue.</string>
-    <string name="composer_search_results">Resultados de búsqueda</string>
-    <string name="composer_my_collection">Mi colección</string>
     <string name="composer_trending">Tendencias</string>
-    <string name="composer_couldn_t_load_bluemoji_check_your">No se pudo cargar Bluemoji. Comprueba tu conexión.</string>
-    <string name="composer_no_stickers_here_try_another_search">No hay stickers aquí. Prueba otra búsqueda.</string>
-    <string name="composer_no_bluemoji_found">No se encontraron Bluemoji.</string>
     <string name="composer_discard_new_bluemoji">¿Descartar nuevo Bluemoji?</string>
     <string name="composer_you_ll_lose_the_image_and">Perderás la imagen y los detalles añadidos. No se publicará nada.</string>
     <string name="composer_write_in">¿Escribir en %1$s?</string>
@@ -39,12 +32,6 @@
     <string name="composer_this_post_has_content_that_will">Esta publicación tiene contenido que se perderá.</string>
     <string name="composer_retry_save">Reintentar guardado</string>
     <string name="composer_what_s_up">¿Qué hay de nuevo?</string>
-    <string name="composer_video_attached">Video adjunto</string>
-    <string name="composer_transcoding">Transcodificando (%1$s%%)</string>
-    <string name="composer_uploading">Subiendo (%1$s%%)</string>
-    <string name="composer_processing">Procesando…</string>
-    <string name="composer_video_ready">Video listo</string>
-    <string name="composer_video_error">Error de video: %1$s</string>
     <string name="composer_loading_quoted_post">Cargando publicación citada…</string>
     <string name="composer_quoted_post">Publicación citada</string>
     <string name="composer_alt">ALT ✓</string>
@@ -78,4 +65,6 @@
     <string name="composer_posts">%1$s publicaciones</string>
     <string name="composer_media">%1$s medios</string>
     <string name="composer_no_text">(Sin texto)</string>
+    <string name="composer_discard_reply_title">¿Descartar respuesta?</string>
+    <string name="composer_discard_reply_body">Las respuestas no se pueden guardar como borradores. Si sales ahora, se perderá tu respuesta.</string>
 </resources>

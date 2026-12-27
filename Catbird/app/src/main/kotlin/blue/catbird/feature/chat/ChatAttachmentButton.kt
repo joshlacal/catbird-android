@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -42,6 +41,7 @@ import blue.catbird.R
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
 import blue.catbird.feature.composer.BluemojiPickerContent
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,11 +60,11 @@ internal fun ChatAttachmentButton(
             enabled = enabled,
             modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
         ) {
-            Icon(Icons.Default.AttachFile, contentDescription = "Attach")
+            Icon(Icons.Default.AttachFile, contentDescription = stringResource(R.string.chat_attach))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.chat_photo)) },
+                text = { Text(stringResource(R.string.chat_attach_photo)) },
                 leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null) },
                 modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
@@ -74,7 +74,7 @@ internal fun ChatAttachmentButton(
             )
             Spacer(Modifier.height(8.dp))
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.chat_bluemoji)) },
+                text = { Text(stringResource(R.string.bluemoji_title)) },
                 leadingIcon = { Icon(Icons.Outlined.Mood, contentDescription = null) },
                 modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
@@ -118,7 +118,7 @@ internal fun ChatBluemojiSheet(
         onReview(prepared)
         onDismiss()
     }
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = { BottomSheetDefaults.DragHandle(width = 48.dp) },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -126,7 +126,7 @@ internal fun ChatBluemojiSheet(
         if (item == null) {
             if (failed) {
                 Text(
-                    stringResource(R.string.chat_couldn_t_load_that_bluemoji_try),
+                    stringResource(R.string.chat_bluemoji_load_error),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -148,9 +148,11 @@ internal fun ChatBluemojiSheet(
             }
         } else {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.chat_preparing_bluemoji))
+                Text(stringResource(R.string.chat_bluemoji_preparing))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.bluemoji_cancel))
+                }
             }
         }
     }

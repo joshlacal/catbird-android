@@ -33,6 +33,7 @@ data class TypeaheadProfile(
     val handle: String,
     val displayName: String?,
     val avatarUrl: String?,
+    val verification: VerificationState? = null,
 )
 
 data class StarterPackItem(

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.TopicSearchMode
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.TabPage
@@ -213,7 +214,7 @@ class TagFeedViewModel
                                     isLoading = false,
                                     isLoadingMore = false,
                                     failedCursor = cursor,
-                                    error = failure.message ?: "Failed to load posts",
+                                    error = UiErrorMapper.map(failure, fallbackMessage = "Failed to load posts"),
                                 )
                             }
                         }

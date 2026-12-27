@@ -179,8 +179,7 @@ fun FeedDiscoveryScreen(
                     } else if (searchError != null) {
                         item(key = "search-error") {
                             CatbirdErrorState(
-                                title = "Couldn't search feeds",
-                                message = searchError,
+                                error = searchError,
                                 onRetry = { viewModel.retrySearch() },
                             )
                         }
@@ -274,8 +273,7 @@ fun FeedDiscoveryScreen(
                     if (popularError != null && uiState.popularFeeds.isEmpty()) {
                         item(key = "popular-error") {
                             CatbirdErrorState(
-                                title = "Couldn't load feeds",
-                                message = popularError,
+                                error = popularError,
                                 onRetry = { viewModel.loadPopularFeeds() },
                             )
                         }
@@ -283,7 +281,7 @@ fun FeedDiscoveryScreen(
                         if (popularError != null) {
                             item(key = "popular-error-banner") {
                                 CatbirdInlineErrorBanner(
-                                    message = popularError,
+                                    error = popularError,
                                     onRetry = { viewModel.loadPopularFeeds() },
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                 )

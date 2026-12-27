@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_add_member">メンバーを追加</string>
-    <string name="chat_photo">写真</string>
-    <string name="chat_couldn_t_load_that_bluemoji_try">その Bluemoji を読み込めませんでした。再試行するか別のものを選んでください。</string>
-    <string name="chat_preparing_bluemoji">Bluemoji を準備中…</string>
-    <string name="chat_select_a_conversation_to_start_chatting">会話を選択してチャットを始めましょう</string>
     <string name="chat_members">%1$s 人のメンバー</string>
     <string name="chat_group_info">グループ情報</string>
     <string name="chat_leave_group">グループを退出</string>
@@ -169,4 +165,6 @@
     <string name="chat_recovery_ready_code">準備完了 · リカバリーコード</string>
     <string name="chat_recovery_ready_passkey">準備完了 · パスキー</string>
     <string name="chat_recovery_not_set_up">未設定</string>
+    <string name="chat_block_user_confirm_title">%1$sさんをブロックしますか？</string>
+    <string name="chat_block_user_confirm_body">ブロックしたアカウントは、あなたへのメッセージ送信、投稿への返信、プロフィールの閲覧ができなくなります。</string>
 </resources>

@@ -34,32 +34,63 @@ import blue.catbird.navigation.TopLevelDestination
 
 internal enum class NavigationLabels { Full, ShortAlerts, Icons }
 
+// Material 3 NavigationRail is 80dp wide with 8dp horizontal padding on each side.
+internal val RailAvailableLabelWidth = 80.dp - 16.dp
+
+internal fun resolveNavigationLabels(
+    slotPx: Int,
+    otherLabelWidthsPx: List<Int>,
+    fullAlertsWidthPx: Int,
+    shortAlertsWidthPx: Int,
+): NavigationLabels =
+    when {
+        slotPx <= 0 -> NavigationLabels.Full
+        otherLabelWidthsPx.any { it > slotPx } -> NavigationLabels.Icons
+        fullAlertsWidthPx <= slotPx -> NavigationLabels.Full
+        shortAlertsWidthPx <= slotPx -> NavigationLabels.ShortAlerts
+        else -> NavigationLabels.Icons
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun tooltipAnchorPositionFor(layout: NavigationSuiteType): TooltipAnchorPosition =
+    if (layout == NavigationSuiteType.NavigationRail) {
+        TooltipAnchorPosition.End
+    } else {
+        TooltipAnchorPosition.Above
+    }
+
 // Measure at the selected weight so switching tabs cannot change the mode or move a target.
 @Composable
 internal fun navigationLabels(layout: NavigationSuiteType): NavigationLabels {
-    if (layout != NavigationSuiteType.NavigationBar) return NavigationLabels.Full
+    if (layout != NavigationSuiteType.NavigationBar && layout != NavigationSuiteType.NavigationRail) {
+        return NavigationLabels.Full
+    }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    val window = LocalWindowInfo.current.containerSize.width
-    val insets = WindowInsets.navigationBars
-    val width = window - insets.getLeft(density, direction) - insets.getRight(density, direction)
     val destinations = TopLevelDestination.entries
-    val gap = with(density) { 8.dp.roundToPx() }
-    val slot = (width - gap * (destinations.size - 1)) / destinations.size
+    val slot =
+        if (layout == NavigationSuiteType.NavigationRail) {
+            with(density) { RailAvailableLabelWidth.roundToPx() }
+        } else {
+            val window = LocalWindowInfo.current.containerSize.width
+            val insets = WindowInsets.navigationBars
+            val width = window - insets.getLeft(density, direction) - insets.getRight(density, direction)
+            val gap = with(density) { 8.dp.roundToPx() }
+            if (width <= 0) 0 else (width - gap * (destinations.size - 1)) / destinations.size
+        }
     val measure = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
     val small = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
     val fullAlerts = stringResource(R.string.nav_notifications)
     val shortAlerts = stringResource(R.string.nav_alerts_short)
     val names = destinations.filterNot { it == TopLevelDestination.Notifications }.map { stringResource(it.labelRes) }
-    return remember(width, slot, measure, style, small, names, fullAlerts, shortAlerts) {
-        when {
-            width <= 0 -> NavigationLabels.Full
-            names.any { measure.measure(it, style = style).size.width > slot } -> NavigationLabels.Icons
-            measure.measure(fullAlerts, style = small).size.width <= slot -> NavigationLabels.Full
-            measure.measure(shortAlerts, style = style).size.width <= slot -> NavigationLabels.ShortAlerts
-            else -> NavigationLabels.Icons
-        }
+    return remember(slot, measure, style, small, names, fullAlerts, shortAlerts) {
+        resolveNavigationLabels(
+            slotPx = slot,
+            otherLabelWidthsPx = names.map { measure.measure(it, style = style).size.width },
+            fullAlertsWidthPx = measure.measure(fullAlerts, style = small).size.width,
+            shortAlertsWidthPx = measure.measure(shortAlerts, style = style).size.width,
+        )
     }
 }
 
@@ -71,7 +102,9 @@ internal fun NavigationLabel(
     layout: NavigationSuiteType,
 ) {
     val full = stringResource(destination.labelRes)
-    val alert = destination == TopLevelDestination.Notifications && layout == NavigationSuiteType.NavigationBar
+    val alert =
+        destination == TopLevelDestination.Notifications &&
+            (layout == NavigationSuiteType.NavigationBar || layout == NavigationSuiteType.NavigationRail)
     val short = alert && labels == NavigationLabels.ShortAlerts
     Text(
         text = if (short) stringResource(R.string.nav_alerts_short) else full,
@@ -88,6 +121,7 @@ internal fun NavigationLabel(
 internal fun NavigationIconLabel(
     destination: TopLevelDestination,
     labels: NavigationLabels,
+    layout: NavigationSuiteType = NavigationSuiteType.NavigationBar,
     icon: @Composable () -> Unit,
 ) {
     if (labels == NavigationLabels.Icons) {
@@ -97,7 +131,7 @@ internal fun NavigationIconLabel(
         Box(Modifier.size(24.dp).clearAndSetSemantics {}) {
             TooltipBox(
                 modifier = Modifier.requiredSize(48.dp),
-                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(tooltipAnchorPositionFor(layout)),
                 tooltip = { PlainTooltip { Text(full) } },
                 state = rememberTooltipState(),
             ) {

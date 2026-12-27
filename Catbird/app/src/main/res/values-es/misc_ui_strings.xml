@@ -21,11 +21,6 @@
     <string name="misc_retry_all">Reintentar todo</string>
     <string name="misc_all_queued_actions_have_been_sent">Se han enviado todas las acciones en cola.</string>
     <string name="misc_no_queued_items_yet">Todavía no hay elementos en cola.</string>
-    <string name="misc_waiting_to_send">Esperando para enviar</string>
-    <string name="misc_sending">Enviando…</string>
-    <string name="misc_retrying_automatically_attempt">Reintentando automáticamente (intento %1$s)</string>
-    <string name="misc_failed_to_send">Error al enviar</string>
-    <string name="misc_sent">Enviado</string>
     <string name="misc_share_image">Compartir imagen</string>
     <string name="misc_save_image">Guardar imagen</string>
     <string name="misc_replying_to">Respondiendo a @%1$s: %2$s</string>
@@ -78,8 +73,6 @@
     <string name="misc_go_back">Volver</string>
     <string name="misc_failed_to_load_posts">No se pudieron cargar las publicaciones</string>
     <string name="misc_no_posts_here">No hay publicaciones aquí</string>
-    <string name="misc_select_a_notification">Selecciona una notificación</string>
-    <string name="misc_choose_a_notification_from_the_list">Elige una notificación de la lista para ver su hilo de conversación aquí.</string>
     <string name="misc_following_only">Solo seguidos</string>
     <string name="misc_failed_to_load_notifications">No se pudieron cargar las notificaciones</string>
     <string name="misc_mentions_disabled">Menciones desactivadas</string>
@@ -89,4 +82,6 @@
     <string name="misc_circle_reply_in">Responder en %1$s</string>
     <string name="misc_circle_post_to">Publicar en %1$s</string>
     <string name="misc_circle_default_name">Círculo</string>
+    <string name="misc_sign_in_again">Volver a iniciar sesión</string>
+    <string name="misc_session_expired_body">Tu sesión expiró. Vuelve a iniciar sesión para continuar donde lo dejaste. Tus borradores y publicaciones en cola están guardados de forma segura.</string>
 </resources>

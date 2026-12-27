@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -18,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,8 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.data.prefs.model.LabelPreference
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.LabelerDetails
 import blue.catbird.services.moderation.InterpretedLabelDefinition
+import blue.catbird.ui.components.CatbirdErrorState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,7 +38,8 @@ fun ProfileLabelsSection(
     isSubscribed: Boolean,
     labelPrefs: Map<String, LabelPreference>,
     isLoading: Boolean,
-    error: String?,
+    error: UiError?,
+    onRetryClick: () -> Unit,
     onSubscribeClick: () -> Unit,
     onLabelPrefChange: (String, LabelPreference) -> Unit,
     modifier: Modifier = Modifier,
@@ -58,33 +58,11 @@ fun ProfileLabelsSection(
     }
 
     if (error != null && labelerDetails == null) {
-        Surface(
-            modifier =
-                modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.profile_there_was_a_problem_communicating_with),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = onSubscribeClick, shape = CircleShape) {
-                    Text(stringResource(R.string.common_retry), fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
+        CatbirdErrorState(
+            error = error,
+            onRetry = onRetryClick,
+            modifier = modifier,
+        )
         return
     }
 

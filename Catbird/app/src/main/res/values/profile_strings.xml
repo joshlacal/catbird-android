@@ -48,7 +48,6 @@
     <string name="profile_get_notified_about_new_activity_from">Get notified about new activity from @%1$s</string>
     <string name="profile_replies">Replies</string>
     <string name="profile_unsubscribe">Unsubscribe</string>
-    <string name="profile_there_was_a_problem_communicating_with">There was a problem communicating with the labeling service.</string>
     <string name="profile_labels_are_annotations_on_users_and">Labels are annotations on users and content. They can be used to hide, warn, and categorize the network.</string>
     <string name="profile_subscribe_to_to_use_these_labels">Subscribe to @%1$s to use these labels.</string>
     <string name="profile_live_stream">Live Stream</string>

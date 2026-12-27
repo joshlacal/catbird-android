@@ -126,4 +126,5 @@ data class ProfileView(
     val labelValues: List<LabelValue> = emptyList(),
     val status: LiveStatus? = null,
     val activitySubscription: ActivitySubscription? = null,
+    val verification: VerificationState? = null,
 )

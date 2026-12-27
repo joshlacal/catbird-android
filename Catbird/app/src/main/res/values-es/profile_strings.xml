@@ -47,7 +47,6 @@
     <string name="profile_get_notified_about_new_activity_from">Recibe notificaciones sobre nueva actividad de @%1$s</string>
     <string name="profile_replies">Respuestas</string>
     <string name="profile_unsubscribe">Cancelar suscripción</string>
-    <string name="profile_there_was_a_problem_communicating_with">Hubo un problema al comunicarse con el servicio de etiquetado.</string>
     <string name="profile_labels_are_annotations_on_users_and">Las etiquetas son anotaciones sobre usuarios y contenido. Pueden usarse para ocultar, advertir y categorizar la red.</string>
     <string name="profile_subscribe_to_to_use_these_labels">Suscríbete a @%1$s para usar estas etiquetas.</string>
     <string name="profile_live_stream">Transmisión en directo</string>

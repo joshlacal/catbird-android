@@ -3,10 +3,11 @@ package blue.catbird.feature.thread
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,7 +42,6 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.data.mapper.toDomain
 import blue.catbird.data.repository.postEmbed
 import blue.catbird.data.repository.postFacets
 import blue.catbird.domain.model.FeedEmbed
@@ -107,8 +108,11 @@ import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.ActionButton
+import blue.catbird.ui.components.AuthorNameWithBadge
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.BluemojiPostText
+import blue.catbird.ui.components.ChatSharePickerSheet
+import blue.catbird.ui.components.ExpressiveConnectedButtonGroup
 import blue.catbird.ui.components.InlinePostTranslation
 import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostActionFeedback
@@ -151,6 +155,7 @@ fun ThreadScreen(
     onLikedByClick: (String) -> Unit = {},
     onRepostedByClick: (String) -> Unit = {},
     onQuotesClick: (String) -> Unit = {},
+    onOpenBskyConversation: ((convoId: String, pendingEmbedUri: String) -> Unit)? = null,
     postUri: String? = null,
     showBackButton: Boolean = true,
     viewModel: ThreadViewModel = hiltViewModel(key = postUri),
@@ -175,6 +180,7 @@ fun ThreadScreen(
     var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
     var menuPostUri by rememberSaveable { mutableStateOf<String?>(null) }
     var sharePostUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatPickerRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editInteractionSettingsPostUri by rememberSaveable { mutableStateOf<String?>(null) }
 
     val menuPost =
@@ -550,13 +556,35 @@ fun ThreadScreen(
             authorHandleOrDid = post.author.handle.toString(),
             labels = labels,
             postShareService = postShareService,
+            sessionManager = viewModel.sessionManager,
+            unifiedChatRepository = viewModel.unifiedChatRepository,
             onDismiss = { sharePostUri = null },
-            onSendInChat = { _, _, url ->
-                postShareService.copyToClipboard("Post Link", url)
-                threadCoroutineScope.launch {
-                    snackbarHostState.showSnackbar("Link copied to clipboard", duration = SnackbarDuration.Short)
+            onSendInChat = { convoId, isMls, shareUrl ->
+                if (isMls) {
+                    viewModel.sendPostToMlsChat(convoId, shareUrl)
+                } else {
+                    onOpenBskyConversation?.invoke(convoId, post.uri.value)
                 }
             },
+            onOpenChatPicker = { shareUrl ->
+                chatPickerRequest = post.uri.value to shareUrl
+            },
+        )
+    }
+
+    chatPickerRequest?.let { (pickerPostUri, pickerShareUrl) ->
+        ChatSharePickerSheet(
+            sessionManager = viewModel.sessionManager,
+            unifiedChatRepository = viewModel.unifiedChatRepository,
+            onSelectConversation = { convoId, isMls ->
+                chatPickerRequest = null
+                if (isMls) {
+                    viewModel.sendPostToMlsChat(convoId, pickerShareUrl)
+                } else {
+                    onOpenBskyConversation?.invoke(convoId, pickerPostUri)
+                }
+            },
+            onDismiss = { chatPickerRequest = null },
         )
     }
 
@@ -575,54 +603,64 @@ fun ThreadScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ThreadControlsBar(
+internal fun ThreadControlsBar(
     currentSort: ThreadSortOption,
     currentView: ThreadViewOption,
     isReloading: Boolean,
     onSortChange: (ThreadSortOption) -> Unit,
     onViewChange: (ThreadViewOption) -> Unit,
 ) {
-    val isTopSelected =
-        currentSort == ThreadSortOption.HOTNESS ||
-            currentSort == ThreadSortOption.MOST_LIKES ||
-            currentSort == ThreadSortOption.RANDOM
+    val selectedSortChoice =
+        when (currentSort) {
+            ThreadSortOption.NEWEST -> ThreadSortOption.NEWEST
+            ThreadSortOption.OLDEST -> ThreadSortOption.OLDEST
+            else -> ThreadSortOption.HOTNESS
+        }
+    val viewOptions = remember { listOf(ThreadViewOption.TREE, ThreadViewOption.LINEAR) }
+    val sortOptions = remember { listOf(ThreadSortOption.HOTNESS, ThreadSortOption.NEWEST, ThreadSortOption.OLDEST) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        FlowRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
                     .testTag("thread_controls_bar"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterChip(
-                selected = currentView == ThreadViewOption.TREE,
-                onClick = { onViewChange(ThreadViewOption.TREE) },
-                label = { Text(stringResource(R.string.thread_mod_threaded)) },
+            val threadedLabel = stringResource(R.string.thread_mod_threaded)
+            val linearLabel = stringResource(R.string.thread_mod_linear)
+            val newestLabel = stringResource(R.string.thread_mod_newest)
+            val oldestLabel = stringResource(R.string.thread_mod_oldest)
+            val topLabel = stringResource(R.string.thread_mod_top)
+            ExpressiveConnectedButtonGroup(
+                options = viewOptions,
+                selected = currentView,
+                label = { option ->
+                    when (option) {
+                        ThreadViewOption.TREE -> threadedLabel
+                        ThreadViewOption.LINEAR -> linearLabel
+                    }
+                },
+                onSelect = onViewChange,
+                modifier = Modifier.testTag("thread_view_mode_group"),
             )
-            FilterChip(
-                selected = currentView == ThreadViewOption.LINEAR,
-                onClick = { onViewChange(ThreadViewOption.LINEAR) },
-                label = { Text(stringResource(R.string.thread_mod_linear)) },
-            )
-            FilterChip(
-                selected = isTopSelected,
-                onClick = { onSortChange(ThreadSortOption.HOTNESS) },
-                label = { Text(stringResource(R.string.thread_mod_top)) },
-            )
-            FilterChip(
-                selected = currentSort == ThreadSortOption.NEWEST,
-                onClick = { onSortChange(ThreadSortOption.NEWEST) },
-                label = { Text(stringResource(R.string.thread_mod_newest)) },
-            )
-            FilterChip(
-                selected = currentSort == ThreadSortOption.OLDEST,
-                onClick = { onSortChange(ThreadSortOption.OLDEST) },
-                label = { Text(stringResource(R.string.thread_mod_oldest)) },
+            ExpressiveConnectedButtonGroup(
+                options = sortOptions,
+                selected = selectedSortChoice,
+                label = { option ->
+                    when (option) {
+                        ThreadSortOption.NEWEST -> newestLabel
+                        ThreadSortOption.OLDEST -> oldestLabel
+                        else -> topLabel
+                    }
+                },
+                onSelect = onSortChange,
+                modifier = Modifier.testTag("thread_sort_order_group"),
             )
         }
         if (isReloading) {
@@ -832,8 +870,9 @@ private fun RootPostItem(
                         )
                 }.padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
+        val largeText = LocalDensity.current.fontScale > 1.3f
         Row(
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
             AvatarImage(
@@ -845,18 +884,20 @@ private fun RootPostItem(
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = authorName,
+                val authorVerification = remember(post.author.verification) { post.author.verification?.toDomain() }
+                AuthorNameWithBadge(
+                    displayName = authorName,
+                    verification = authorVerification,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = if (largeText) 3 else 1,
+                    badgeSize = 16.dp,
                 )
                 Text(
                     text = "@$authorHandle",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = if (largeText) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1248,20 +1289,26 @@ private fun ThreadRowItem(
             Spacer(modifier = Modifier.width(PostSpacing.AvatarGap))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val largeText = LocalDensity.current.fontScale > 1.3f
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = authorName,
+                        val authorVerification = remember(post.author.verification) { post.author.verification?.toDomain() }
+                        AuthorNameWithBadge(
+                            displayName = authorName,
+                            verification = authorVerification,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = if (largeText) 3 else 1,
+                            badgeSize = 15.dp,
                         )
                         Text(
                             text = "@$authorHandle",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = if (largeText) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

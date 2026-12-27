@@ -11,10 +11,6 @@
     <string name="settings_detail_open_source_licenses">Licencias de código abierto</string>
     <string name="settings_detail_large_alt_badge_active">Insignia ALT grande activa</string>
     <string name="settings_detail_standard_alt_badge">Insignia ALT estándar</string>
-    <string name="settings_detail_haptics_muted_for_post_actions">Respuesta háptica silenciada para acciones de publicación</string>
-    <string name="settings_detail_haptics_enabled_for_post_actions">Respuesta háptica activada para acciones de publicación</string>
-    <string name="settings_detail_vibration_suppressed">Vibración suprimida</string>
-    <string name="settings_detail_tap_to_test_vibration">Toca para probar la vibración</string>
     <string name="settings_detail_haptics_muted">Háptica silenciada</string>
     <string name="settings_detail_test_haptics">Probar háptica</string>
     <string name="settings_detail_handle">Usuario</string>
@@ -211,8 +207,6 @@
     <string name="settings_detail_enable_camera">Activar cámara</string>
     <string name="settings_detail_scan_qr_from_photo">Escanear QR desde foto</string>
     <string name="settings_detail_or_paste_pairing_link">O pega el enlace de vinculación</string>
-    <string name="settings_detail_select_a_setting">Selecciona un ajuste</string>
-    <string name="settings_detail_choose_a_preference_category_from_the">Elige una categoría de preferencias de la lista para ver los ajustes</string>
     <string name="settings_detail_you_will_be_signed_out_of">Se cerrará sesión en todas tus cuentas de este dispositivo.</string>
     <string name="settings_detail_sign_out_all">Cerrar todas las sesiones</string>
     <string name="settings_detail_encrypted_chat_2">Chat cifrado</string>
@@ -304,4 +298,10 @@
     <string name="settings_detail_your_email_address">tu dirección de correo</string>
     <string name="settings_detail_verify_email_enter_code">Introduce el código de verificación enviado a %1$s:</string>
     <string name="settings_detail_your_email">tu correo</string>
+    <string name="settings_detail_instant_snap_motion_active">Movimiento instantáneo activo</string>
+    <string name="settings_detail_expressive_motion_active">Movimiento expresivo activo</string>
+    <string name="settings_detail_haptics_enabled">Respuesta háptica activada</string>
+    <string name="settings_detail_test_transition">Probar transición</string>
+    <string name="settings_detail_lock_scope">Ámbito de bloqueo</string>
+    <string name="settings_detail_auto_lock_timeout">Tiempo de bloqueo automático</string>
 </resources>
