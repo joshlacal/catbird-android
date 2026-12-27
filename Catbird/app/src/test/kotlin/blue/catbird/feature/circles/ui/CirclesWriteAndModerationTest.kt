@@ -23,7 +23,8 @@ import blue.catbird.feature.circles.data.CircleWriteRepository
 import blue.catbird.mls.CatbirdMlsClient
 import blue.catbird.mls.CircleKeyOpenResult
 import blue.catbird.mls.CircleKeyWrapResult
-import blue.catbird.mls.CircleOwnerStateDto
+import blue.catbird.mls.CircleRoster
+import blue.catbird.mls.CircleRosterMember
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.mls.MlsSdkManager
 import io.mockk.coEvery
@@ -100,8 +101,6 @@ class CirclesWriteAndModerationTest {
             val client = buildMockCircleMlsClient()
             val mls = mockk<MlsSdkManager>(relaxed = true)
             every { mls.activeCircleClient(ownerDid) } returns client
-            every { mls.getCircleOwnerState(circleId) } returns
-                CircleOwnerStateDto(circleId, spaceUri, 1uL, "{}", "{}", "2026-12-13T10:00:00Z", null)
             val search = mockk<SearchRepository>(relaxed = true)
             val repo = CircleWriteRepository(transport, mls, search, dispatcher)
             val circle =
@@ -156,6 +155,12 @@ class CirclesWriteAndModerationTest {
                     val body = """{"latestKeyVersion":2,"keys":[{"keyVersion":2,"record":{"${'$'}type":"blue.catbird.circle.key"}}]}"""
                     CircleHttpResult(200, body.encodeToByteArray())
                 }
+                "com.atproto.space.getRecord" -> {
+                    val body =
+                        """{"uri":"$spaceUri/blue.catbird.circle.key/000002",""" +
+                            """"value":{"${'$'}type":"blue.catbird.circle.key","keyVersion":2}}"""
+                    CircleHttpResult(200, body.encodeToByteArray())
+                }
                 else -> error("Unexpected GET $method")
             }
         }
@@ -163,12 +168,45 @@ class CirclesWriteAndModerationTest {
     private fun buildMockCircleMlsClient(): CatbirdMlsClient {
         val client = mockk<CatbirdMlsClient>()
         every { client.circleKeyGenerate() } returns ByteArray(32) { 9 }
+        val removedRoster =
+            CircleRoster(
+                circleId = circleId,
+                needsConfirmation = null,
+                members =
+                    listOf(
+                        CircleRosterMember(
+                            peerDid,
+                            approved = false,
+                            historyFrom = 0uL,
+                            seq = 2uL,
+                            settled = false,
+                            decidedAt = "2026-12-13T12:00:00Z",
+                        ),
+                    ),
+                newMembersSeeHistory = true,
+                currentKeyVersion = 2uL,
+                needsNewKeyVersion = true,
+                uncommittedKeyVersion = null,
+                unrecordedKeyVersion = null,
+                askOwnerToReplaceKey = false,
+                confirmedAt = "2026-12-13T10:00:00Z",
+                unapproved = emptyList(),
+                missing = emptyList(),
+            )
+        every { client.removeCircleMember(circleId, peerDid) } returns removedRoster
+        every { client.recordCircleKeyVersion(circleId, any()) } returns removedRoster
+        every { client.settleCircleMember(circleId, peerDid, 2uL) } returns removedRoster
         every { client.circleKeyWrap(any(), any()) } answers {
             val req = firstArg<blue.catbird.mls.CircleKeyWrapRequest>()
-            assertFalse("Removed member must be excluded from rotated key wrap", peerDid in req.memberDids)
+            assertFalse("Removed member must be excluded from rotated key wrap", peerDid in req.serverMemberDids)
             CircleKeyWrapResult(
-                recordJson = """{"${'$'}type":"blue.catbird.circle.key","keyVersion":${req.keyVersion}}""",
-                rkey = req.keyVersion.toString().padStart(6, '0'),
+                recordJson = """{"${'$'}type":"blue.catbird.circle.key","keyVersion":2}""",
+                rkey = "000002",
+                keyVersion = 2uL,
+                createsVersion = true,
+                recipientDids = emptyList(),
+                unapproved = emptyList(),
+                missing = emptyList(),
                 excludedDids = emptyList(),
                 excludedReasons = emptyList(),
             )
