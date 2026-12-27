@@ -1,0 +1,8 @@
+<resources>
+    <string name="suggested_follows_title">Suggested Follows</string>
+    <string name="suggested_follows_dismiss">Dismiss suggested follows</string>
+    <string name="suggested_follows_follow">Follow</string>
+    <string name="suggested_follows_following">Following</string>
+    <string name="suggested_follows_follow_handle">Follow @%1$s</string>
+    <string name="suggested_follows_unfollow_handle">Unfollow @%1$s</string>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="suggested_follows_title">おすすめのユーザー</string>
+    <string name="suggested_follows_dismiss">おすすめのユーザーを閉じる</string>
+    <string name="suggested_follows_follow">フォロー</string>
+    <string name="suggested_follows_following">フォロー中</string>
+    <string name="suggested_follows_follow_handle">\@%1$s をフォロー</string>
+    <string name="suggested_follows_unfollow_handle">\@%1$s のフォローを解除</string>
+</resources>
