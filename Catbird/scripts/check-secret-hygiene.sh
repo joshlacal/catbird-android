@@ -31,8 +31,14 @@ is_forbidden_path() {
   local base_name
   base_name="$(basename "$lower_path")"
 
+  case "$lower_path" in
+    .debug/*|*/.debug/*)
+      return 0
+      ;;
+  esac
+
   case "$base_name" in
-    *.keystore|*.jks|*.p12|google-services.json|keystore.properties|local.properties)
+    *.keystore|*.jks|*.p12|*.p8|*.pem|*.key|google-services.json|keystore.properties|local.properties|*service-account*.json|*service_account*.json)
       return 0
       ;;
   esac
