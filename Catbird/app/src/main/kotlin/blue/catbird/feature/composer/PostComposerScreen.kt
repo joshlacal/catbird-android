@@ -118,6 +118,7 @@ import blue.catbird.theme.CatbirdMotionIntent
 import blue.catbird.theme.CatbirdMotionSpecs
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.MediaOverlayIconButton
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import coil3.compose.AsyncImage
@@ -1302,17 +1303,15 @@ internal fun ComposerPostCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                IconButton(
+                MediaOverlayIconButton(
                     onClick = onRemoveGif,
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Remove GIF",
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
                             .padding(6.dp),
-                ) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
-                        Icon(Icons.Default.Close, contentDescription = "Remove GIF", modifier = Modifier.padding(4.dp))
-                    }
-                }
+                )
                 AltBadgeChip(
                     altText = gif.alt,
                     requireAltText = requireAltText,
@@ -1573,25 +1572,15 @@ internal fun ComposerLinkPreviewCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    IconButton(
+                    MediaOverlayIconButton(
                         onClick = onRemoveLink,
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.link_remove_preview),
                         modifier =
                             Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(48.dp),
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = stringResource(R.string.link_remove_preview),
-                                modifier = Modifier.padding(4.dp),
-                            )
-                        }
-                    }
+                                .padding(6.dp),
+                    )
                 }
             }
 
