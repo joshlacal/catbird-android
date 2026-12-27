@@ -7,4 +7,5 @@
     <string name="bluemoji_picker_insert">文中に挿入</string>
     <string name="bluemoji_picker_attach">ステッカーを添付</string>
     <string name="bluemoji_picker_unavailable">プレビューを表示できません</string>
+    <string name="bluemoji_picker_retry">再試行</string>
 </resources>

@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -124,6 +125,8 @@ private fun BluemojiPreview(
     onConfirm: (Boolean) -> Unit,
 ) {
     var sticker by remember(item, canAttach) { mutableStateOf(initialSticker && canAttach) }
+    // A sticker is only attachable once the artwork currently on screen has been drawn.
+    var artworkShown by remember(item, sticker) { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(
@@ -131,7 +134,7 @@ private fun BluemojiPreview(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(item.name, style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Ltr))
-                key(item, sticker) { PreviewArtwork(item, sticker, load) }
+                key(item, sticker) { PreviewArtwork(item, sticker, load) { artworkShown = true } }
                 item.alt?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 Text(
                     stringResource(R.string.bluemoji_picker_creator, item.did),
@@ -155,7 +158,11 @@ private fun BluemojiPreview(
                     TextButton(onClick = onDismiss, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                         Text(stringResource(R.string.bluemoji_picker_back))
                     }
-                    Button(onClick = { onConfirm(sticker) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Button(
+                        onClick = { onConfirm(sticker) },
+                        enabled = !sticker || artworkShown,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text(stringResource(if (sticker) R.string.bluemoji_picker_attach else R.string.bluemoji_picker_insert))
                     }
                 }
@@ -169,24 +176,36 @@ private fun PreviewArtwork(
     item: BluemojiItem,
     sticker: Boolean,
     load: suspend (BluemojiItem, Boolean) -> ByteArray,
+    onShown: () -> Unit,
 ) {
-    val result by produceState<Result<ByteArray>?>(null, item, sticker) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val result by produceState<Result<ByteArray>?>(null, item, sticker, attempt) {
+        value = null
         value =
             runCatching { load(item, sticker) }
                 .onFailure { if (it is CancellationException || it !is Exception) throw it }
     }
-    var decodeFailed by remember { mutableStateOf(false) }
+    var decodeFailed by remember(attempt) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().heightIn(min = 144.dp), contentAlignment = Alignment.Center) {
         when {
-            decodeFailed || result?.isFailure == true -> Text(stringResource(R.string.bluemoji_picker_unavailable))
+            decodeFailed || result?.isFailure == true ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.bluemoji_picker_unavailable))
+                    TextButton(onClick = { attempt++ }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                        Text(stringResource(R.string.bluemoji_picker_retry))
+                    }
+                }
             result == null -> CircularProgressIndicator()
             else ->
-                AsyncImage(
-                    model = result?.getOrNull(),
-                    contentDescription = null,
-                    onError = { decodeFailed = true },
-                    modifier = Modifier.size(144.dp),
-                )
+                key(attempt) {
+                    AsyncImage(
+                        model = result?.getOrNull(),
+                        contentDescription = null,
+                        onSuccess = { onShown() },
+                        onError = { decodeFailed = true },
+                        modifier = Modifier.size(144.dp),
+                    )
+                }
         }
     }
 }
