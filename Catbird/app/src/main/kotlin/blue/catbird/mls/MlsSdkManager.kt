@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -38,6 +40,7 @@ import java.time.Instant
 import java.util.Date
 import java.util.UUID
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -86,6 +89,7 @@ data class OwnDeviceSecurityAlert(
     val detectedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Serializable
 data class ConversationSecurityNotice(
     val id: String,
     val conversationId: String,
@@ -94,6 +98,32 @@ data class ConversationSecurityNotice(
     val peerDid: String? = null,
     val deviceId: String? = null,
     val timestampMs: Long = System.currentTimeMillis(),
+)
+
+/** Explicit state for the optional firehose witness device-directory check (L32). */
+enum class WitnessVerificationStatus(
+    val label: String,
+) {
+    /** No witness endpoint is configured in this build or account. */
+    NOT_CONFIGURED("not checked"),
+
+    /** A witness endpoint is configured and used during device directory checks. */
+    CONFIGURED("configured"),
+
+    /** The witness reported a discrepancy between PDS and witness observations. */
+    ANOMALY("anomaly detected"),
+}
+
+@Serializable
+private data class PersistedSecurityNotices(
+    val noticesByConversation: Map<String, List<ConversationSecurityNotice>> = emptyMap(),
+    val pendingPeerKeyChangeDids: Set<String> = emptySet(),
+)
+
+private data class RegisteredPushGatewayMeta(
+    val gatewayUrl: String,
+    val appId: String,
+    val pushKey: String,
 )
 
 data class MlsSessionEvidence(
@@ -315,6 +345,25 @@ class MlsSdkManager private constructor(
     private val _witnessAnomalyFlow = MutableStateFlow<String?>(null)
     val witnessAnomalyFlow: StateFlow<String?> = _witnessAnomalyFlow.asStateFlow()
 
+    private val _witnessStatusFlow = MutableStateFlow(WitnessVerificationStatus.NOT_CONFIGURED)
+    val witnessStatusFlow: StateFlow<WitnessVerificationStatus> = _witnessStatusFlow.asStateFlow()
+
+    internal var defaultWitnessEndpointProvider: () -> String? = { null }
+
+    private val securityNoticesLock = Any()
+    private val pendingPeerKeyChangeDids = LinkedHashSet<String>()
+    private val lastLeaveOutcomes = ConcurrentHashMap<String, LeaveConversationOutcome?>()
+    private val registeredPushGatewayMeta = ConcurrentHashMap<String, RegisteredPushGatewayMeta>()
+
+    @Volatile
+    private var onBlockReconcileNeeded: (() -> Unit)? = null
+
+    internal fun setOnBlockReconcileNeeded(callback: (() -> Unit)?) {
+        onBlockReconcileNeeded = callback
+    }
+
+    fun lastLeaveOutcome(conversationId: String): LeaveConversationOutcome? = lastLeaveOutcomes[conversationId]
+
     internal val changeObserver =
         object : PlatformChangeObserver {
             override fun onChange(event: PlatformChangeEvent) {
@@ -391,6 +440,7 @@ class MlsSdkManager private constructor(
             ),
         )
         if (isWitness) {
+            _witnessStatusFlow.value = WitnessVerificationStatus.ANOMALY
             _witnessAnomalyFlow.value =
                 "Transparency witness detected a device directory discrepancy " +
                 "(${event.deviceId.takeLast(6)}). Review your devices."
@@ -452,7 +502,11 @@ class MlsSdkManager private constructor(
     private fun handlePeerIdentityKeyChanged(event: PlatformChangeEvent.PeerIdentityKeyChanged) {
         val canonicalPeer = stripDidFragment(event.peerDid)
         if (canonicalPeer.isEmpty()) return
-        _peerRepinAlertsFlow.update { it + canonicalPeer.lowercase() }
+        val normalizedPeer = canonicalPeer.lowercase()
+        synchronized(securityNoticesLock) {
+            pendingPeerKeyChangeDids += normalizedPeer
+        }
+        _peerRepinAlertsFlow.update { it + normalizedPeer }
         val matchingConvos =
             _membersByConvoFlow.value
                 .filterValues { members ->
@@ -473,6 +527,7 @@ class MlsSdkManager private constructor(
                 ),
             )
         }
+        persistSecurityNoticesForActiveAccount()
     }
 
     internal fun dispatchChangeEventForTesting(event: PlatformChangeEvent) {
@@ -511,15 +566,159 @@ class MlsSdkManager private constructor(
         }
     }
 
+    private fun securityNoticesFileFor(did: String): File {
+        val hash = accountDidHashHex(stripDidFragment(did))
+        return File(File(filesDir, "catbird-mls"), "security-notices-$hash.json")
+    }
+
+    private fun securityNoticeOwnerDid(): String? =
+        (synchronized(clientLock) { activeClientDid ?: activeDid } ?: sessionDidProvider())
+            ?.let(::stripDidFragment)
+            ?.takeIf { it.isNotBlank() }
+
+    internal fun loadPersistedSecurityNotices(did: String) {
+        val file = securityNoticesFileFor(did)
+        val loaded =
+            synchronized(securityNoticesLock) {
+                if (!file.exists()) {
+                    null
+                } else {
+                    runCatching {
+                        payloadJsonSerializer.decodeFromString<PersistedSecurityNotices>(
+                            file.readText(Charsets.UTF_8),
+                        )
+                    }.onFailure { Timber.w(it, "Failed to decode persisted security notices") }
+                        .getOrNull()
+                }
+            }
+        synchronized(securityNoticesLock) {
+            pendingPeerKeyChangeDids.clear()
+            if (loaded != null) {
+                pendingPeerKeyChangeDids.addAll(loaded.pendingPeerKeyChangeDids)
+                _conversationSecurityNoticesFlow.value = loaded.noticesByConversation
+                _peerRepinAlertsFlow.update { it + loaded.pendingPeerKeyChangeDids }
+            }
+        }
+    }
+
+    private fun persistSecurityNoticesForActiveAccount() {
+        val owner = securityNoticeOwnerDid() ?: return
+        persistSecurityNotices(owner)
+    }
+
+    private fun persistSecurityNotices(did: String) {
+        val snapshot =
+            synchronized(securityNoticesLock) {
+                PersistedSecurityNotices(
+                    noticesByConversation = _conversationSecurityNoticesFlow.value,
+                    pendingPeerKeyChangeDids = pendingPeerKeyChangeDids.toSet(),
+                )
+            }
+        runCatching {
+            val file = securityNoticesFileFor(did)
+            file.parentFile?.mkdirs()
+            val encoded = payloadJsonSerializer.encodeToString(snapshot)
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(encoded, Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(encoded, Charsets.UTF_8)
+                tmp.delete()
+            }
+        }.onFailure { Timber.w(it, "Failed to persist security notices") }
+    }
+
+    private fun materializePendingPeerKeyChangeNotices(
+        conversationId: String,
+        members: List<MemberEntity>,
+    ) {
+        val pendingPeers = synchronized(securityNoticesLock) { pendingPeerKeyChangeDids.toSet() }
+        if (pendingPeers.isEmpty()) return
+        for (member in members) {
+            val canonicalPeer = stripDidFragment(member.did)
+            if (canonicalPeer.lowercase() in pendingPeers) {
+                val memberName = member.displayName ?: member.handle ?: canonicalPeer.takeLast(12)
+                appendConversationSecurityNotice(
+                    ConversationSecurityNotice(
+                        id = "sec-peer-key-$conversationId-$canonicalPeer",
+                        conversationId = conversationId,
+                        systemMessageType = MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED,
+                        text = formatPeerIdentityKeyChangedNotice(memberName),
+                        peerDid = canonicalPeer,
+                    ),
+                )
+            }
+        }
+    }
+
     private fun appendConversationSecurityNotice(notice: ConversationSecurityNotice) {
+        var added = false
         _conversationSecurityNoticesFlow.update { current ->
             val existing = current[notice.conversationId].orEmpty()
             if (existing.any { it.id == notice.id }) {
                 current
             } else {
+                added = true
                 current + (notice.conversationId to (existing + notice))
             }
         }
+        if (added) {
+            persistSecurityNoticesForActiveAccount()
+        }
+    }
+
+    fun acknowledgeConversationSecurityNotice(
+        conversationId: String,
+        noticeId: String,
+    ) {
+        var removedPeer: String? = null
+        _conversationSecurityNoticesFlow.update { current ->
+            val existing = current[conversationId].orEmpty()
+            val target = existing.firstOrNull { it.id == noticeId }
+            removedPeer = target?.peerDid?.let(::stripDidFragment)?.lowercase()
+            val updated = existing.filterNot { it.id == noticeId }
+            if (updated.isEmpty()) {
+                current - conversationId
+            } else {
+                current + (conversationId to updated)
+            }
+        }
+        val peer = removedPeer
+        if (peer != null) {
+            val stillPresent =
+                _conversationSecurityNoticesFlow.value.values
+                    .flatten()
+                    .any {
+                        it.systemMessageType == MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED &&
+                            it.peerDid?.let(::stripDidFragment)?.lowercase() == peer
+                    }
+            if (!stillPresent) {
+                synchronized(securityNoticesLock) {
+                    pendingPeerKeyChangeDids.remove(peer)
+                }
+            }
+        }
+        persistSecurityNoticesForActiveAccount()
+    }
+
+    fun acknowledgeAllConversationSecurityNotices(conversationId: String) {
+        val removedPeers =
+            _conversationSecurityNoticesFlow.value[conversationId]
+                .orEmpty()
+                .mapNotNull { it.peerDid?.let(::stripDidFragment)?.lowercase() }
+                .toSet()
+        _conversationSecurityNoticesFlow.update { current -> current - conversationId }
+        if (removedPeers.isNotEmpty()) {
+            val remainingPeers =
+                _conversationSecurityNoticesFlow.value.values
+                    .flatten()
+                    .filter { it.systemMessageType == MLS_SECURITY_PEER_IDENTITY_KEY_CHANGED }
+                    .mapNotNull { it.peerDid?.let(::stripDidFragment)?.lowercase() }
+                    .toSet()
+            synchronized(securityNoticesLock) {
+                pendingPeerKeyChangeDids.removeAll(removedPeers - remainingPeers)
+            }
+        }
+        persistSecurityNoticesForActiveAccount()
     }
 
     fun observeConversationSecurityNotices(conversationId: String): Flow<List<ConversationSecurityNotice>> =
@@ -528,6 +727,8 @@ class MlsSdkManager private constructor(
     fun observeOwnDeviceSecurityAlerts(): Flow<List<OwnDeviceSecurityAlert>> = ownDeviceSecurityAlertsFlow
 
     fun observeWitnessAnomaly(): Flow<String?> = witnessAnomalyFlow
+
+    fun observeWitnessStatus(): Flow<WitnessVerificationStatus> = witnessStatusFlow
 
     fun observeOwnDeviceInventory(): Flow<List<OwnDeviceSummary>> = ownDeviceInventoryFlow
 
@@ -795,13 +996,30 @@ class MlsSdkManager private constructor(
                 }.getOrNull()
             }
         if (opened != null) {
+            val canonicalDid = stripDidFragment(did)
+            loadPersistedSecurityNotices(canonicalDid)
+            applyDefaultWitnessEndpoint(opened)
             if (refreshState) {
                 refreshStateFromSdk(conversationId = null)
             }
             refreshLabyrinthStatus()
             scheduleBackgroundOutboxDrain()
+            runCatching { onBlockReconcileNeeded?.invoke() }
+                .onFailure { Timber.w(it, "Startup block reconcile trigger failed") }
         }
         return opened
+    }
+
+    private fun applyDefaultWitnessEndpoint(client: CatbirdMlsClient) {
+        val endpoint = defaultWitnessEndpointProvider()?.trim()?.takeIf { it.isNotEmpty() }
+        runCatching { client.setWitnessEndpoint(endpoint) }
+            .onFailure { Timber.w(it, "Failed to configure witness endpoint") }
+        _witnessStatusFlow.value =
+            if (endpoint != null) {
+                WitnessVerificationStatus.CONFIGURED
+            } else {
+                WitnessVerificationStatus.NOT_CONFIGURED
+            }
     }
 
     fun clientOrNull(): CatbirdMlsClient? = synchronized(clientLock) { activeClient }
@@ -910,7 +1128,11 @@ class MlsSdkManager private constructor(
         _ownDeviceSecurityAlertsFlow.value = emptyList()
         _conversationSecurityNoticesFlow.value = emptyMap()
         _peerRepinAlertsFlow.value = emptySet()
+        synchronized(securityNoticesLock) {
+            pendingPeerKeyChangeDids.clear()
+        }
         _witnessAnomalyFlow.value = null
+        _witnessStatusFlow.value = WitnessVerificationStatus.NOT_CONFIGURED
         _conversationsFlow.value = emptyList()
         _requestsFlow.value = emptyList()
         messageReads.clear()
@@ -1341,15 +1563,11 @@ class MlsSdkManager private constructor(
                                 leafIndex = idx,
                                 addedAt = now,
                                 updatedAt = now,
-                                role =
-                                    if (canonicalDidEquals(memberDid, did)) {
-                                        MemberEntity.ROLE_ADMIN
-                                    } else {
-                                        MemberEntity.ROLE_MEMBER
-                                    },
+                                role = MemberEntity.ROLE_MEMBER,
                             )
                     }
                 _membersByConvoFlow.value = _membersByConvoFlow.value + (conversationId to merged)
+                materializePendingPeerKeyChangeNotices(conversationId, merged)
                 return merged
             }
         }
@@ -1367,6 +1585,8 @@ class MlsSdkManager private constructor(
         if (synced > 0u || fulfilledLeaves > 0u) {
             scheduleBackgroundOutboxDrain()
         }
+        runCatching { onBlockReconcileNeeded?.invoke() }
+            .onFailure { Timber.w(it, "Post-sync block reconcile trigger failed") }
         return synced
     }
 
@@ -1607,7 +1827,7 @@ class MlsSdkManager private constructor(
                     leafIndex = idx,
                     addedAt = now,
                     updatedAt = now,
-                    role = if (canonicalDidEquals(memberDid, did)) MemberEntity.ROLE_ADMIN else MemberEntity.ROLE_MEMBER,
+                    role = MemberEntity.ROLE_MEMBER,
                 )
             }
         _membersByConvoFlow.value = _membersByConvoFlow.value + (row.conversationId to seededMembers)
@@ -1722,6 +1942,11 @@ class MlsSdkManager private constructor(
                 client.leaveConversation(conversationId)
             }
 
+        if (outcome != null) {
+            lastLeaveOutcomes[conversationId] = outcome
+        } else {
+            lastLeaveOutcomes.remove(conversationId)
+        }
         refreshConversations()
         refreshRequests()
         markConversationLeftLocal(conversationId, selfDid)
@@ -1865,27 +2090,10 @@ class MlsSdkManager private constructor(
         actorDid: String,
         eventType: String,
     ) {
-        val canonicalMember = stripDidFragment(memberDid)
-        val canonicalActor = stripDidFragment(actorDid)
-        val now = Date()
-        val epoch = getConversationSnapshot(conversationId)?.epoch ?: 0L
-        val updated =
-            _membersByConvoFlow.value[conversationId].orEmpty().map { m ->
-                if (canonicalDidEquals(m.did, canonicalMember)) m.copy(role = role, updatedAt = now) else m
-            }
-        _membersByConvoFlow.value = _membersByConvoFlow.value + (conversationId to updated)
-        val event =
-            MembershipEventEntity(
-                conversationID = conversationId,
-                currentUserDID = canonicalActor,
-                memberDID = canonicalMember,
-                actorDID = canonicalActor,
-                eventType = eventType,
-                timestamp = now,
-                epoch = epoch,
-            )
-        _membershipEventsByConvoFlow.value = _membershipEventsByConvoFlow.value +
-            (conversationId to (_membershipEventsByConvoFlow.value[conversationId].orEmpty() + event))
+        throw UnsupportedOperationException(
+            "Verified signed admin role changes are not yet supported by catbird-mls " +
+                "($conversationId, $memberDid, $role, $actorDid, $eventType)",
+        )
     }
 
     fun deactivateMemberLocal(
@@ -2373,7 +2581,14 @@ class MlsSdkManager private constructor(
 
     fun setWitnessEndpoint(endpoint: String?) {
         val client = clientOrNull() ?: return
-        client.setWitnessEndpoint(endpoint?.trim()?.takeIf { it.isNotEmpty() })
+        val normalized = endpoint?.trim()?.takeIf { it.isNotEmpty() }
+        client.setWitnessEndpoint(normalized)
+        _witnessStatusFlow.value =
+            if (normalized != null) {
+                WitnessVerificationStatus.CONFIGURED
+            } else {
+                WitnessVerificationStatus.NOT_CONFIGURED
+            }
     }
 
     fun signSiblingLeafApproval(
@@ -2916,6 +3131,12 @@ class MlsSdkManager private constructor(
                 // Kept so the FCM wake path can open sealed (version 2) wakes for this
                 // account; stored before mls-ds learns the key so no wake can outrun it.
                 keyStore.storePushWakeKey(accountDid = did, pushKey = pushKey)
+                registeredPushGatewayMeta[accountDidHashHex(stripDidFragment(did))] =
+                    RegisteredPushGatewayMeta(
+                        gatewayUrl = gatewayUrl,
+                        appId = appId,
+                        pushKey = pushKey,
+                    )
                 val signed =
                     client.buildSignedPushGatewayRegistration(
                         gatewayUrl = gatewayUrl,
@@ -2934,6 +3155,62 @@ class MlsSdkManager private constructor(
             }
         }.onFailure { err ->
             Timber.w(err, "Best-effort FCM push gateway registration deferred")
+        }
+    }
+
+    /**
+     * Non-destructive sign-out push teardown (L34):
+     *   1. While the MLS client and session are still live, sends a signed `enabled = false`
+     *      `blue.catbird.chat.registerPushGateway` update to stop chat wake deliveries.
+     *   2. Deletes the local sealed-wake push key and cached single-use read token so a
+     *      subsequent wake cannot decrypt or fetch previews after sign-out.
+     */
+    fun deactivatePushForSignOut(did: String) {
+        val canonicalDid = stripDidFragment(did)
+        if (canonicalDid.isBlank()) return
+        val hash = accountDidHashHex(canonicalDid)
+        val meta = registeredPushGatewayMeta.remove(hash)
+        val (client, transport, activeEndpoint) =
+            synchronized(clientLock) {
+                if (canonicalDidEquals(activeClientDid, canonicalDid)) {
+                    Triple(activeClient, activeTransport, activeHomeDsEndpoint)
+                } else {
+                    Triple(null, null, activeHomeDsEndpoint)
+                }
+            }
+        try {
+            if (client != null && transport != null) {
+                val gatewayUrl = meta?.gatewayUrl ?: "${DEFAULT_NEST_GATEWAY_ENDPOINT.trimEnd('/')}/push"
+                val appId = meta?.appId ?: "blue.catbird.android"
+                val pushKey = meta?.pushKey.orEmpty()
+                runCatching {
+                    val signed =
+                        client.buildSignedPushGatewayRegistration(
+                            gatewayUrl = gatewayUrl,
+                            appId = appId,
+                            pushKey = pushKey,
+                            enabled = false,
+                        )
+                    transport.executeHttp(
+                        PlatformHttpRequest(
+                            method = "POST",
+                            url = "${activeEndpoint.trimEnd('/')}/xrpc/blue.catbird.chat.registerPushGateway",
+                            headers = listOf(PlatformHttpHeader("Content-Type", "application/json")),
+                            body = signed.requestJson.toByteArray(Charsets.UTF_8),
+                        ),
+                    )
+                }.onFailure { err ->
+                    Timber.w(err, "Signed enabled=false push gateway update failed for %s", canonicalDid)
+                }
+            }
+        } finally {
+            runCatching { keyStore.deletePushWakeKey(hash) }
+                .onFailure { Timber.w(it, "Failed to delete push wake key on sign-out") }
+            runCatching {
+                keyStore.loadCachedChatDpopToken(hash)?.let { cachedToken ->
+                    keyStore.consumePushReadToken(hash, cachedToken)
+                }
+            }.onFailure { Timber.w(it, "Failed to clear cached push read token on sign-out") }
         }
     }
 
@@ -3013,6 +3290,15 @@ class MlsSdkManager private constructor(
                     "&collection=blue.catbird.partridge.batch" +
                     "&collection=blue.catbird.partridge.mek",
             )
+
+        fun isLastAdminLeaveError(error: Throwable): Boolean {
+            val msg = error.message.orEmpty()
+            return msg.contains("LastAdminCannotLeave", ignoreCase = true) ||
+                msg.contains("LastAdminRequired", ignoreCase = true) ||
+                msg.contains("CannotRemoveLastAdmin", ignoreCase = true) ||
+                msg.contains("last active admin", ignoreCase = true) ||
+                msg.contains("last admin", ignoreCase = true)
+        }
 
         fun filterPasskeyBundlesForRpId(
             bundles: List<PasskeyBundleView>,

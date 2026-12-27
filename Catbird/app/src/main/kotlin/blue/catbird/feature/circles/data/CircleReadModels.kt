@@ -47,6 +47,7 @@ data class CircleMemberProfile(
     val hasChatDevice: Boolean = true,
     val hasLabyrinthKeys: Boolean = true,
     val eligibilityNote: String? = null,
+    val isUnapprovedOnDevice: Boolean = false,
 ) {
     val isEncryptedEligible: Boolean get() = hasChatDevice && hasLabyrinthKeys && eligibilityNote == null
 }

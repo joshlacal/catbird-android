@@ -1,7 +1,9 @@
 package blue.catbird.feature.circles.data
 
 import blue.catbird.mls.CircleOwnerStateDto
+import blue.catbird.mls.MlsSdkManager
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -141,6 +143,7 @@ internal object CircleRawSplice {
         text: String,
         createdAt: String,
         replyObj: JsonObject?,
+        embedObj: JsonObject? = null,
     ): String =
         buildJsonObject {
             put("space", space)
@@ -156,7 +159,12 @@ internal object CircleRawSplice {
                             put("rkey", rkey)
                             put(
                                 "value",
-                                buildInnerBskyPost(text = text, createdAt = createdAt, replyObj = replyObj),
+                                buildInnerBskyPost(
+                                    text = text,
+                                    createdAt = createdAt,
+                                    replyObj = replyObj,
+                                    embedObj = embedObj,
+                                ),
                             )
                         },
                     )
@@ -201,10 +209,11 @@ internal object CircleRawSplice {
         text: String,
         createdAt: String,
         replyObj: JsonObject?,
+        mediaEntries: List<JsonObject> = emptyList(),
     ): String =
         buildJsonObject {
             put("post", buildInnerBskyPost(text = text, createdAt = createdAt, replyObj = replyObj))
-            put("media", buildJsonArray {})
+            put("media", buildJsonArray { mediaEntries.forEach { add(it) } })
             put("created_at", createdAt)
         }.toString()
 
@@ -212,15 +221,32 @@ internal object CircleRawSplice {
         recordJson: String,
         expectedCreatedAt: String,
         expectedVersion: ULong,
+        expectedAttachmentCount: Int = 0,
     ) {
         val parsed = json.parseToJsonElement(recordJson) as? JsonObject ?: error("Malformed sealed Circle post.")
         val typeOk = (parsed["\$type"] as? JsonPrimitive)?.content == ENCRYPTED_POST
         val createdOk = (parsed["createdAt"] as? JsonPrimitive)?.content == expectedCreatedAt
         val versionOk = (parsed["keyVersion"] as? JsonPrimitive)?.longOrNull?.toULong() == expectedVersion
         val keysOk = ALLOWED_ENVELOPE_KEYS.containsAll(parsed.keys)
-        check(typeOk && createdOk && versionOk && keysOk) {
+        val attachmentCount = (parsed["attachments"] as? JsonArray)?.size ?: 0
+        val attachmentsOk = attachmentCount == expectedAttachmentCount
+        check(typeOk && createdOk && versionOk && keysOk && attachmentsOk) {
             "Sealed Circle post envelope failed safety verification."
         }
+    }
+
+    fun parsePendingRemovalDids(existing: CircleOwnerStateDto?): Set<String> {
+        val pendingObj =
+            existing
+                ?.pendingOpsJson
+                ?.takeIf { it.isNotBlank() }
+                ?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+                ?: return emptySet()
+        return pendingObj.keys
+            .filter { it.startsWith(ACL_TOMBSTONE_PREFIX) }
+            .map { MlsSdkManager.stripDidFragment(it.removePrefix(ACL_TOMBSTONE_PREFIX)) }
+            .filter { it.isNotBlank() }
+            .toSet()
     }
 
     fun buildOwnerStateUpdate(
@@ -230,6 +256,7 @@ internal object CircleRawSplice {
         existing: CircleOwnerStateDto?,
         addedDids: List<String> = emptyList(),
         pendingRemovalDid: String? = null,
+        pendingRemovalRotated: Boolean = true,
     ): CircleOwnerStateDto {
         val joinedObj =
             existing
@@ -249,7 +276,10 @@ internal object CircleRawSplice {
         val pendingMap = LinkedHashMap<String, String>()
         pendingObj?.forEach { (k, v) -> (v as? JsonPrimitive)?.content?.let { pendingMap[k] = it } }
         if (pendingRemovalDid != null) {
-            pendingMap["__acl__:$pendingRemovalDid"] = "aclRemovePending:rotated"
+            val canonicalRemoval = MlsSdkManager.stripDidFragment(pendingRemovalDid)
+            joinedMap.keys.removeAll { MlsSdkManager.canonicalDidEquals(it, canonicalRemoval) }
+            pendingMap["$ACL_TOMBSTONE_PREFIX$canonicalRemoval"] =
+                if (pendingRemovalRotated) "aclRemovePending:rotated" else "aclRemovePending"
         }
         val joinedJson =
             buildJsonObject {
@@ -262,7 +292,7 @@ internal object CircleRawSplice {
         return CircleOwnerStateDto(
             circleId = circleId,
             spaceUri = spaceUri,
-            currentKeyVersion = keyVersion,
+            currentKeyVersion = maxOf(existing?.currentKeyVersion ?: 0uL, keyVersion),
             joinedAtVersionJson = joinedJson,
             pendingOpsJson = pendingJson,
             updatedAt = Instant.now().toString(),
@@ -270,10 +300,13 @@ internal object CircleRawSplice {
         )
     }
 
+    private const val ACL_TOMBSTONE_PREFIX = "__acl__:"
+
     private fun buildInnerBskyPost(
         text: String,
         createdAt: String,
         replyObj: JsonObject?,
+        embedObj: JsonObject? = null,
     ): JsonObject =
         buildJsonObject {
             put("\$type", PUBLIC_POST)
@@ -282,5 +315,58 @@ internal object CircleRawSplice {
             if (replyObj != null) {
                 put("reply", replyObj)
             }
+            if (embedObj != null) {
+                put("embed", embedObj)
+            }
         }
+}
+
+internal fun buildEncryptedMediaEntry(
+    cid: String,
+    key: ByteArray,
+    iv: ByteArray,
+    sha256: String,
+    mimeType: String,
+    alt: String?,
+    width: Int?,
+    height: Int?,
+): JsonObject =
+    buildJsonObject {
+        put("cid", cid)
+        put("key", buildJsonArray { key.forEach { b -> add(JsonPrimitive(b.toInt() and 0xFF)) } })
+        put("iv", buildJsonArray { iv.forEach { b -> add(JsonPrimitive(b.toInt() and 0xFF)) } })
+        put("sha256", sha256)
+        put("mime_type", mimeType)
+        if (!alt.isNullOrBlank()) put("alt", alt)
+        if (width != null && width > 0) put("width", width)
+        if (height != null && height > 0) put("height", height)
+    }
+
+internal fun buildPlaintextImageEmbed(images: List<Triple<JsonObject, PreparedCircleImage, String>>): JsonObject? {
+    if (images.isEmpty()) return null
+    return buildJsonObject {
+        put("\$type", "app.bsky.embed.images")
+        put(
+            "images",
+            buildJsonArray {
+                images.forEach { (blobObj, image, _) ->
+                    add(
+                        buildJsonObject {
+                            put("alt", image.altText.orEmpty())
+                            put("image", blobObj)
+                            if (image.width > 0 && image.height > 0) {
+                                put(
+                                    "aspectRatio",
+                                    buildJsonObject {
+                                        put("width", image.width)
+                                        put("height", image.height)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+        )
+    }
 }

@@ -1,4 +1,23 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="circle_photo">Circle photo</string>
     <string name="circle_photo_unavailable">This Circle photo is unavailable.</string>
+    <string name="circle_images_disabled_plaintext_note">Text posts are active. Photo attachments are currently disabled by this Circle service.</string>
+    <string name="circle_add_photos">Add photos (%1$d/%2$d)</string>
+    <string name="circle_remove_photo">Remove photo</string>
+    <string name="circle_photo_alt_label">Alt text (optional)</string>
+    <plurals name="circle_photo_limit_note">
+        <item quantity="one">Up to %1$d photo per post. Location and camera metadata are stripped before upload.</item>
+        <item quantity="other">Up to %1$d photos per post. Location and camera metadata are stripped before upload.</item>
+    </plurals>
+    <string name="circle_roster_confirm_title">Confirm Circle members</string>
+    <string name="circle_roster_confirm_body">This Circle has no confirmed member list on this device yet. Confirm who should receive future encryption keys before adding or rotating members.</string>
+    <string name="circle_roster_confirm_action">Confirm member list</string>
+    <plurals name="circle_roster_unexpected_warning">
+        <item quantity="one">%1$d account listed by your server was not approved on this device and will not receive new keys.</item>
+        <item quantity="other">%1$d accounts listed by your server were not approved on this device and will not receive new keys.</item>
+    </plurals>
+    <string name="circle_roster_unexpected_badge">Not approved on this device</string>
+    <string name="circle_unencrypted_confirm_title">Create unencrypted Circle?</string>
+    <string name="circle_unencrypted_confirm_body">Posts in this Circle will be readable by your account server and the Circle service. Set up Encrypted Chat &amp; Backup to create an end-to-end encrypted Circle instead.</string>
+    <string name="circle_unencrypted_confirm_action">Create Unencrypted</string>
 </resources>

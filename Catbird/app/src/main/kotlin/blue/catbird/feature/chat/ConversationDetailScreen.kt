@@ -1,6 +1,8 @@
 package blue.catbird.feature.chat
 
+import android.Manifest
 import android.content.ClipData
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -74,6 +76,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -96,6 +99,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -107,8 +111,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
@@ -127,6 +133,15 @@ import blue.catbird.feature.chat.components.formatMessageTimestamp
 import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.senderColorForDid
+import blue.catbird.feature.chat.voice.MLSAudioEmbedData
+import blue.catbird.feature.chat.voice.VoiceMessageBubble
+import blue.catbird.feature.chat.voice.VoiceMessageRecorder
+import blue.catbird.feature.chat.voice.VoicePlaybackState
+import blue.catbird.feature.chat.voice.VoiceRecordButton
+import blue.catbird.feature.chat.voice.VoiceRecorderBar
+import blue.catbird.feature.chat.voice.VoiceRecorderErrorReason
+import blue.catbird.feature.chat.voice.VoiceRecordingState
+import blue.catbird.feature.chat.voice.parseVoiceEmbed
 import blue.catbird.feature.composer.BluemojiPickerViewModel
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.mls.MLSImageEmbedData
@@ -167,6 +182,7 @@ fun ConversationDetailScreen(
         ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val voicePlaybackState by viewModel.voicePlaybackState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(conversationId, saver = LazyListState.Saver) { LazyListState() }
     var showOverflow by rememberSaveable { mutableStateOf(false) }
     var showMuteSheet by rememberSaveable { mutableStateOf(false) }
@@ -182,6 +198,67 @@ fun ConversationDetailScreen(
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
     val coroutineScope = rememberCoroutineScope()
+    val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
+    val voiceTooShortText = stringResource(R.string.voice_recording_too_short)
+    val voiceUnavailableText = stringResource(R.string.voice_recorder_unavailable)
+    val voiceRecorder =
+        remember(context, conversationId) {
+            lateinit var recorder: VoiceMessageRecorder
+            recorder =
+                VoiceMessageRecorder(
+                    context = context,
+                    scope = coroutineScope,
+                    onMaxDurationReached = { clip ->
+                        viewModel.sendVoiceMessage(clip.pcmFile, clip.sampleRate) { ok ->
+                            if (ok) {
+                                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+                                recorder.markSendComplete()
+                            } else {
+                                recorder.markSendFailed()
+                            }
+                        }
+                    },
+                )
+            recorder
+        }
+    val voiceRecordingState by voiceRecorder.state.collectAsStateWithLifecycle()
+    DisposableEffect(voiceRecorder) {
+        onDispose { voiceRecorder.cancel() }
+    }
+    LaunchedEffect(voiceRecordingState) {
+        val err = voiceRecordingState as? VoiceRecordingState.Error ?: return@LaunchedEffect
+        val message =
+            when (err.reason) {
+                VoiceRecorderErrorReason.PERMISSION_DENIED -> voicePermissionDeniedText
+                VoiceRecorderErrorReason.RECORDING_TOO_SHORT -> voiceTooShortText
+                VoiceRecorderErrorReason.RECORDER_UNAVAILABLE -> voiceUnavailableText
+                VoiceRecorderErrorReason.SEND_FAILED -> null
+            }
+        voiceRecorder.clearError()
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+    val recordAudioPermissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                voiceRecorder.start(locked = true)
+            } else {
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(voicePermissionDeniedText)
+                }
+            }
+        }
+    val startVoiceRecording: () -> Unit = {
+        val granted =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            voiceRecorder.start(locked = true)
+        } else {
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
     var selectedPhoto by remember(conversationId) { mutableStateOf<EncryptedChatPhoto?>(null) }
     // Message whose parent-reply chip was just tapped; briefly highlighted.
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
@@ -546,6 +623,25 @@ fun ConversationDetailScreen(
                         },
                         isSending = uiState.isSending,
                         isQuarantined = uiState.quarantine != null,
+                        voiceRecordingState = voiceRecordingState,
+                        onRecordVoice =
+                            startVoiceRecording.takeIf {
+                                !uiState.isPendingDeviceAccess && viewModel.currentUserDid.isNotBlank()
+                            },
+                        onCancelVoiceRecording = voiceRecorder::cancel,
+                        onSendVoiceRecording = {
+                            coroutineScope.launch {
+                                val clip = voiceRecorder.stopForSend() ?: return@launch
+                                viewModel.sendVoiceMessage(clip.pcmFile, clip.sampleRate) { ok ->
+                                    if (ok) {
+                                        feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+                                        voiceRecorder.markSendComplete()
+                                    } else {
+                                        voiceRecorder.markSendFailed()
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -690,6 +786,9 @@ fun ConversationDetailScreen(
                                 loadImageBytes = { embed ->
                                     viewModel.loadImageBytes(embed)
                                 },
+                                voicePlaybackState = voicePlaybackState,
+                                onToggleVoicePlayback = viewModel::toggleVoicePlayback,
+                                onSeekVoicePlayback = viewModel::seekVoicePlayback,
                             )
                         }
 
@@ -834,6 +933,9 @@ private fun MessageBubble(
     onQuotedParentClick: () -> Unit,
     onImageClick: (EncryptedChatPhoto) -> Unit,
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
+    voicePlaybackState: VoicePlaybackState = VoicePlaybackState(),
+    onToggleVoicePlayback: (String, MLSAudioEmbedData) -> Unit = { _, _ -> },
+    onSeekVoicePlayback: (String, Float) -> Unit = { _, _ -> },
 ) {
     val isOwn = message.isOwn
     val isFailed = message.deliveryStatus.isFailed
@@ -978,15 +1080,33 @@ private fun MessageBubble(
                 ChatBubbleText(text = parsed.text, ink = bubbleTextColor, isSentBubble = isOwn)
             }
             is ParsedMlsMessage.UnsupportedAttachment -> {
-                Column {
-                    if (parsed.caption.isNotBlank()) {
-                        ChatBubbleText(text = parsed.caption, ink = bubbleTextColor, isSentBubble = isOwn)
+                val voiceEmbed =
+                    if (parsed.embedType == "audio") {
+                        remember(message.text) { parseVoiceEmbed(message.text) }
+                    } else {
+                        null
                     }
-                    Text(
-                        text = unsupportedAttachmentLabel(parsed.embedType),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = bubbleTextColor,
+                if (voiceEmbed != null) {
+                    VoiceMessageBubble(
+                        embed = voiceEmbed,
+                        playbackState = voicePlaybackState,
+                        isActiveMessage = voicePlaybackState.activeMessageId == message.id,
+                        isError = voicePlaybackState.errorMessageId == message.id,
+                        contentColor = bubbleTextColor,
+                        onTogglePlayPause = { onToggleVoicePlayback(message.id, voiceEmbed) },
+                        onSeek = { progress -> onSeekVoicePlayback(message.id, progress) },
                     )
+                } else {
+                    Column {
+                        if (parsed.caption.isNotBlank()) {
+                            ChatBubbleText(text = parsed.caption, ink = bubbleTextColor, isSentBubble = isOwn)
+                        }
+                        Text(
+                            text = unsupportedAttachmentLabel(parsed.embedType),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = bubbleTextColor,
+                        )
+                    }
                 }
             }
         }
@@ -1060,6 +1180,10 @@ internal fun MlsComposerSection(
     attachmentButton: @Composable () -> Unit,
     isSending: Boolean,
     isQuarantined: Boolean,
+    voiceRecordingState: VoiceRecordingState = VoiceRecordingState.Idle,
+    onRecordVoice: (() -> Unit)? = null,
+    onCancelVoiceRecording: () -> Unit = {},
+    onSendVoiceRecording: () -> Unit = {},
 ) {
     val mentionState by mentionStateFlow.collectAsStateWithLifecycle()
     var inputValue by rememberSaveable(conversationId, stateSaver = TextFieldValue.Saver) {
@@ -1100,35 +1224,44 @@ internal fun MlsComposerSection(
             )
         }
 
-        MessageInputBar(
-            value = inputValue,
-            onValueChange = { next ->
-                inputValue = next
-                onValueChange(next)
-            },
-            onPreviewKeyEvent = { event ->
-                if (isQuarantined) {
-                    false
-                } else {
-                    handleMentionKeyEvent(
-                        keyEvent = event,
-                        mentionState = mentionState,
-                        selectedIndex = selectedSuggestionIndex,
-                        onSelectedIndexChange = { selectedSuggestionIndex = it },
-                        onAccept = ::acceptSuggestion,
-                        onDismiss = onDismissMentions,
-                    )
-                }
-            },
-            onBlur = onDismissMentions,
-            onSend = {
-                onSend(inputValue.text)
-                inputValue = TextFieldValue("")
-            },
-            attachmentButton = attachmentButton,
-            isSending = isSending,
-            isQuarantined = isQuarantined,
-        )
+        if (voiceRecordingState is VoiceRecordingState.Recording || voiceRecordingState is VoiceRecordingState.Processing) {
+            VoiceRecorderBar(
+                state = voiceRecordingState,
+                onCancel = onCancelVoiceRecording,
+                onSend = onSendVoiceRecording,
+            )
+        } else {
+            MessageInputBar(
+                value = inputValue,
+                onValueChange = { next ->
+                    inputValue = next
+                    onValueChange(next)
+                },
+                onPreviewKeyEvent = { event ->
+                    if (isQuarantined) {
+                        false
+                    } else {
+                        handleMentionKeyEvent(
+                            keyEvent = event,
+                            mentionState = mentionState,
+                            selectedIndex = selectedSuggestionIndex,
+                            onSelectedIndexChange = { selectedSuggestionIndex = it },
+                            onAccept = ::acceptSuggestion,
+                            onDismiss = onDismissMentions,
+                        )
+                    }
+                },
+                onBlur = onDismissMentions,
+                onSend = {
+                    onSend(inputValue.text)
+                    inputValue = TextFieldValue("")
+                },
+                attachmentButton = attachmentButton,
+                isSending = isSending,
+                isQuarantined = isQuarantined,
+                onRecordVoice = onRecordVoice,
+            )
+        }
     }
 }
 
@@ -1142,6 +1275,7 @@ private fun MessageInputBar(
     attachmentButton: @Composable () -> Unit,
     isSending: Boolean,
     isQuarantined: Boolean = false,
+    onRecordVoice: (() -> Unit)? = null,
 ) {
     var hadFocus by remember { mutableStateOf(false) }
 
@@ -1196,6 +1330,11 @@ private fun MessageInputBar(
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
+        } else if (value.text.isBlank() && onRecordVoice != null && !isQuarantined) {
+            VoiceRecordButton(
+                enabled = true,
+                onTapRecord = onRecordVoice,
+            )
         } else {
             FilledIconButton(
                 onClick = onSend,

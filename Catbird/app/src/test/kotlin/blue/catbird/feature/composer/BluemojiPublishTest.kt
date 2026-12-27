@@ -3,6 +3,8 @@ package blue.catbird.feature.composer
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.services.posting.PostingService
 import blue.catbird.services.posting.ThreadPublishRequest
 import io.mockk.coEvery
@@ -101,6 +103,25 @@ class BluemojiPublishTest {
             assertEquals(item, placement.item)
             assertEquals("🦢 ".length, placement.start)
             assertEquals("🦢 :wave:".length, placement.end)
+        }
+
+    @Test
+    fun insertingAnEmojiWithStickerArtworkPreservesThePhotoAndDescription() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
+            val id = vm.uiState.value.activePost.id
+            val photo = ComposerImageRef(id = "photo", uri = "file:///photo.jpg", altText = "On the lake")
+            vm.dispatch(ComposerAction.AddImages(id, listOf(photo)))
+            vm.onTextChanged(id, "Hello", 5)
+            val artwork = item.copy(stickerFormats = mapOf("png_512" to item.inlineFormats.getValue("png_128")))
+            assertFalse(vm.uiState.value.activePost.canAddSticker)
+            vm.selectBluemoji(artwork, sticker = false)
+            val post = vm.uiState.value.activePost
+            assertEquals(listOf(photo), post.images)
+            assertEquals("Hello :wave: ", post.text)
+            assertEquals(artwork, post.bluemojiPlacements.single().item)
+            assertEquals(null, post.bluemojiSticker)
         }
 
     @Test

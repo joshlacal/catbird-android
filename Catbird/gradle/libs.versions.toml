@@ -99,7 +99,7 @@ compileSdkMinor = "2"
 # @keep
 minSdk = "26"
 # @keep
-targetSdk = "35"
+targetSdk = "36"
 # @keep
 ndk = "30.0.16248370"
 

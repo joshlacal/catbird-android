@@ -18,7 +18,7 @@ import javax.inject.Singleton
 /**
  * Result of `POST /rendezvous` creating an ephemeral 180-second stateless channel (`seq = 1`).
  */
-data class RendezvousChannelCreated(
+data class RelayRendezvousChannelCreated(
     val id: String,
     val channelUrl: String,
     val etag: String,
@@ -77,7 +77,7 @@ interface RendezvousRelayTransport {
     suspend fun createChannel(
         relayBaseUrl: String,
         offerBytes: ByteArray,
-    ): RendezvousChannelCreated
+    ): RelayRendezvousChannelCreated
 
     suspend fun getChannel(
         channelUrl: String,
@@ -178,7 +178,7 @@ class OkHttpRendezvousRelayClient internal constructor(
     override suspend fun createChannel(
         relayBaseUrl: String,
         offerBytes: ByteArray,
-    ): RendezvousChannelCreated =
+    ): RelayRendezvousChannelCreated =
         withContext(Dispatchers.IO) {
             require(offerBytes.isNotEmpty() && offerBytes.size <= MAX_PAYLOAD_BYTES) {
                 "Rendezvous offer must be 1..=$MAX_PAYLOAD_BYTES bytes"
@@ -212,7 +212,7 @@ class OkHttpRendezvousRelayClient internal constructor(
                     response.header(HEADER_EXPIRES_IN)?.toLongOrNull()
                         ?: parsed.expiresIn
                         ?: 180L
-                RendezvousChannelCreated(
+                RelayRendezvousChannelCreated(
                     id = parsed.id,
                     channelUrl = validateChannelUrl(resolvedUrl, allowLoopback),
                     etag = etag,
