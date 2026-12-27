@@ -77,6 +77,6 @@ class MutedWordsViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals("Network error", state.error)
+        assertEquals("We couldn't add that muted word right now. Please try again.", state.error)
     }
 }

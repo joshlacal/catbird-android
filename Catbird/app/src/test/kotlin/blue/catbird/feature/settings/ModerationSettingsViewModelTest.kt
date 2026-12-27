@@ -103,7 +103,7 @@ class ModerationSettingsViewModelTest {
         advanceUntilIdle()
         coVerify(exactly = 1) { moderationRepository.unmuteActor(profile1.did) }
         assertEquals(listOf(profile1), viewModel.uiState.value.mutedProfiles)
-        assertEquals("Unmute failed", viewModel.uiState.value.error)
+        assertEquals("We couldn't unmute this user right now. Please try again.", viewModel.uiState.value.error)
     }
 
     @Test
@@ -154,7 +154,7 @@ class ModerationSettingsViewModelTest {
         coVerify(exactly = 1) { profileRepository.getProfile(profile2.did) }
         coVerify(exactly = 0) { moderationRepository.unblockActor(any()) }
         assertEquals(listOf(profile2), viewModel.uiState.value.blockedProfiles)
-        assertEquals("Profile fetch failed", viewModel.uiState.value.error)
+        assertEquals("We couldn't fetch this profile to unblock right now. Please try again.", viewModel.uiState.value.error)
     }
 
     @Test
@@ -188,6 +188,6 @@ class ModerationSettingsViewModelTest {
         coVerify(exactly = 1) { profileRepository.getProfile(profile2.did) }
         coVerify(exactly = 1) { moderationRepository.unblockActor("at://did:plc:my/app.bsky.graph.block/block-rkey") }
         assertEquals(listOf(profile2), viewModel.uiState.value.blockedProfiles)
-        assertEquals("Delete record failed", viewModel.uiState.value.error)
+        assertEquals("We couldn't unblock this user right now. Please try again.", viewModel.uiState.value.error)
     }
 }
