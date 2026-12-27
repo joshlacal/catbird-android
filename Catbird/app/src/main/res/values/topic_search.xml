@@ -1,0 +1,10 @@
+<resources>
+    <string name="topic_keyword_matches">Showing keyword matches</string>
+    <string name="tag_feed_top">Top</string>
+    <string name="tag_feed_latest">Latest</string>
+    <string name="tag_feed_back">Back</string>
+    <string name="tag_feed_copy_link">Copy link</string>
+    <string name="tag_feed_link">Bluesky link</string>
+    <string name="tag_feed_copied">Copied link to clipboard</string>
+    <string name="tag_feed_author">From @%1$s</string>
+</resources>
