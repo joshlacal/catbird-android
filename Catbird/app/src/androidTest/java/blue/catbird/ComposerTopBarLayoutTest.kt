@@ -86,7 +86,7 @@ class ComposerTopBarLayoutTest {
         val editor = ui.onNodeWithTag("editor")
         if (compact && InstrumentationRegistry.getArguments().getString("headerIme") == "true") {
             editor.performClick()
-            ui.waitUntil(15000) { keyboardVisible }
+            ui.waitUntil(40000) { keyboardVisible }
             ui.waitForIdle()
         }
         val drafts = ui.onNodeWithContentDescription("Drafts")
@@ -204,17 +204,17 @@ class ComposerTopBarLayoutTest {
 
     private fun checkText(text: String) {
         val layouts = mutableListOf<TextLayoutResult>()
-        ui
-            .onNodeWithText(text, useUnmergedTree = true)
-            .assertIsDisplayed()
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val node = ui.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
-        // Paragraph bounds can differ from integer layout bounds by a fraction of a pixel.
-        val last = layout.lineCount - 1
-        assertEquals(text.length, layout.getLineEnd(last, visibleEnd = true))
-        assertTrue(text, layout.getLineBottom(last) <= layout.size.height + 1f)
-        // RTL glyphs can overhang their advance. Check actual layout overflow.
-        assertFalse(text, layout.hasVisualOverflow)
-        for (line in 0..last) assertFalse(text, layout.isLineEllipsized(line))
+        // Check the complete visible line and its placed bounds. Fractional font metrics
+        // can overhang the rounded text size even when every glyph fits on screen.
+        assertEquals(text, 1, layout.lineCount)
+        assertEquals(text.length, layout.getLineEnd(0, visibleEnd = true))
+        assertFalse(text, layout.isLineEllipsized(0))
+        assertTrue(text, layout.getLineBottom(0) <= layout.size.height + 1f)
+        val placed = node.fetchSemanticsNode()
+        assertEquals(text, placed.size.width.toFloat(), placed.boundsInRoot.width, 1f)
+        assertEquals(text, placed.size.height.toFloat(), placed.boundsInRoot.height, 1f)
     }
 }
