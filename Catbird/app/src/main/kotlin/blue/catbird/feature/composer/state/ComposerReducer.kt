@@ -133,6 +133,8 @@ fun composerReduce(
                 }.copy(isDirty = true)
         }
 
+        is ComposerAction.MoveImage -> state.moveImage(action)
+
         is ComposerAction.SetAlt -> {
             state
                 .updatePost(action.postId) { post ->
@@ -385,4 +387,21 @@ private inline fun ComposerThreadState.updatePost(
             if (post.id == postId) transform(post) else post
         }
     return copy(posts = newPosts)
+}
+
+// Incomplete imports reserve their original positions until retry or removal.
+internal val ComposerPostDraft.canMovePhotos: Boolean
+    get() = images.size > 1 && images.all { it.importSource == null && it.uri.isNotBlank() }
+
+private fun ComposerThreadState.moveImage(action: ComposerAction.MoveImage): ComposerThreadState {
+    val post = posts.firstOrNull { it.id == action.postId && it.canMovePhotos } ?: return this
+    val from = post.images.indexOfFirst { it.id == action.imageId }
+    val to = from + action.offset
+    val adjacent = action.offset == -1 || action.offset == 1
+    return if (adjacent && from >= 0 && to in post.images.indices) {
+        val reordered = post.images.toMutableList().apply { add(to, removeAt(from)) }
+        updatePost(post.id) { it.copy(images = reordered) }.copy(isDirty = true)
+    } else {
+        this
+    }
 }
