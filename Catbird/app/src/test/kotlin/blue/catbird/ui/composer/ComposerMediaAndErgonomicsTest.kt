@@ -197,13 +197,17 @@ class ComposerMediaAndErgonomicsTest {
             }
         }
 
-        val yesBounds = composeTestRule.onNodeWithText("Yes").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val dismissBounds = composeTestRule.onNodeWithText("Dismiss").assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue("Portrait Yes height >= 48dp, was ${yesBounds.height}", yesBounds.height >= 47.9.dp)
+        val acceptBounds = composeTestRule.onNodeWithText("Use English").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val dismissBounds =
+            composeTestRule
+                .onNodeWithContentDescription("Dismiss language suggestion")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+        assertTrue("Portrait Use English height >= 48dp, was ${acceptBounds.height}", acceptBounds.height >= 47.9.dp)
         assertTrue("Portrait Dismiss height >= 48dp, was ${dismissBounds.height}", dismissBounds.height >= 47.9.dp)
         assertTrue(
-            "Portrait Yes-to-Dismiss gap >= 8dp, was ${dismissBounds.left - yesBounds.right}",
-            dismissBounds.left - yesBounds.right >= 7.9.dp,
+            "Portrait Use-to-Dismiss gap >= 8dp, was ${dismissBounds.left - acceptBounds.right}",
+            dismissBounds.left - acceptBounds.right >= 7.9.dp,
         )
     }
 
