@@ -3,10 +3,11 @@ package blue.catbird.feature.thread
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,7 +42,6 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -106,6 +105,7 @@ import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.ActionButton
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.BluemojiPostText
+import blue.catbird.ui.components.ExpressiveConnectedButtonGroup
 import blue.catbird.ui.components.InlinePostTranslation
 import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostActionFeedback
@@ -572,54 +572,59 @@ fun ThreadScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ThreadControlsBar(
+internal fun ThreadControlsBar(
     currentSort: ThreadSortOption,
     currentView: ThreadViewOption,
     isReloading: Boolean,
     onSortChange: (ThreadSortOption) -> Unit,
     onViewChange: (ThreadViewOption) -> Unit,
 ) {
-    val isTopSelected =
-        currentSort == ThreadSortOption.HOTNESS ||
-            currentSort == ThreadSortOption.MOST_LIKES ||
-            currentSort == ThreadSortOption.RANDOM
+    val selectedSortChoice =
+        when (currentSort) {
+            ThreadSortOption.NEWEST -> ThreadSortOption.NEWEST
+            ThreadSortOption.OLDEST -> ThreadSortOption.OLDEST
+            else -> ThreadSortOption.HOTNESS
+        }
+    val viewOptions = remember { listOf(ThreadViewOption.TREE, ThreadViewOption.LINEAR) }
+    val sortOptions = remember { listOf(ThreadSortOption.HOTNESS, ThreadSortOption.NEWEST, ThreadSortOption.OLDEST) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        FlowRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
                     .testTag("thread_controls_bar"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterChip(
-                selected = currentView == ThreadViewOption.TREE,
-                onClick = { onViewChange(ThreadViewOption.TREE) },
-                label = { Text("Threaded") },
+            ExpressiveConnectedButtonGroup(
+                options = viewOptions,
+                selected = currentView,
+                label = { option ->
+                    when (option) {
+                        ThreadViewOption.TREE -> "Threaded"
+                        ThreadViewOption.LINEAR -> "Linear"
+                    }
+                },
+                onSelect = onViewChange,
+                modifier = Modifier.testTag("thread_view_mode_group"),
             )
-            FilterChip(
-                selected = currentView == ThreadViewOption.LINEAR,
-                onClick = { onViewChange(ThreadViewOption.LINEAR) },
-                label = { Text("Linear") },
-            )
-            FilterChip(
-                selected = isTopSelected,
-                onClick = { onSortChange(ThreadSortOption.HOTNESS) },
-                label = { Text("Top") },
-            )
-            FilterChip(
-                selected = currentSort == ThreadSortOption.NEWEST,
-                onClick = { onSortChange(ThreadSortOption.NEWEST) },
-                label = { Text("Newest") },
-            )
-            FilterChip(
-                selected = currentSort == ThreadSortOption.OLDEST,
-                onClick = { onSortChange(ThreadSortOption.OLDEST) },
-                label = { Text("Oldest") },
+            ExpressiveConnectedButtonGroup(
+                options = sortOptions,
+                selected = selectedSortChoice,
+                label = { option ->
+                    when (option) {
+                        ThreadSortOption.NEWEST -> "Newest"
+                        ThreadSortOption.OLDEST -> "Oldest"
+                        else -> "Top"
+                    }
+                },
+                onSelect = onSortChange,
+                modifier = Modifier.testTag("thread_sort_order_group"),
             )
         }
         if (isReloading) {

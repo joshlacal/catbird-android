@@ -255,6 +255,11 @@ internal fun NotificationsContent(
                     scrollBehavior = scrollBehavior,
                 )
 
+                val unreadTabs =
+                    buildSet {
+                        if (uiState.hasUnread) add(NotificationFilter.ALL)
+                        if (uiState.hasUnreadMentions) add(NotificationFilter.MENTIONS)
+                    }
                 SectionTabs(
                     tabs = NotificationFilter.entries,
                     selected = uiState.filter,
@@ -269,7 +274,7 @@ internal fun NotificationsContent(
                             onSelectTab(tab)
                         }
                     },
-                    unreadTab = NotificationFilter.ALL.takeIf { uiState.hasUnread },
+                    unreadTabs = unreadTabs,
                     trailing =
                         if (uiState.isPriorityOnly) {
                             {
@@ -468,7 +473,11 @@ internal fun NotificationsContent(
             }
 
             // "New notifications" / "Back to top" floating pill
-            val hasNewNotifications = uiState.filter == NotificationFilter.ALL && uiState.hasUnread
+            val hasNewNotifications =
+                when (uiState.filter) {
+                    NotificationFilter.ALL -> uiState.hasUnread
+                    NotificationFilter.MENTIONS -> uiState.hasUnreadMentions
+                }
             val showPill = !uiState.isLoading && (isScrolledDown || hasNewNotifications)
             AnimatedVisibility(
                 visible = showPill,

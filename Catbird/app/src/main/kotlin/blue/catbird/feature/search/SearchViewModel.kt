@@ -386,6 +386,27 @@ class SearchViewModel
             fetchTabFirstPage(_uiState.value.selectedTab)
         }
 
+        fun clearQuery() {
+            typeaheadJob?.cancel()
+            val state = _uiState.value
+            _uiState.update {
+                it.copy(
+                    query = "",
+                    inputText = "",
+                    typeahead = emptyList(),
+                    isTypeaheadLoading = false,
+                )
+            }
+            if (_uiState.value.showResults) {
+                submitSearch(text = "", filters = state.filters, tab = state.selectedTab)
+            }
+        }
+
+        fun clearFilters() {
+            val resetFilters = if (fixedAuthor != null) SearchFilters(author = fixedAuthor) else SearchFilters()
+            submitSearch(text = _uiState.value.query, filters = resetFilters, tab = _uiState.value.selectedTab)
+        }
+
         fun clearSearch() {
             typeaheadJob?.cancel()
             tabFetchJobs.values.forEach { it.cancel() }

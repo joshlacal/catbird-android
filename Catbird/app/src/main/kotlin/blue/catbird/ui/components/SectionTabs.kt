@@ -54,6 +54,7 @@ internal fun <T : Enum<T>> SectionTabs(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     unreadTab: T? = null,
+    unreadTabs: Set<T> = emptySet(),
     tabSpacing: Dp = 8.dp,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -70,6 +71,7 @@ internal fun <T : Enum<T>> SectionTabs(
             tabs,
             labels,
             unreadTab,
+            unreadTabs,
             trailing != null,
             reselected,
             maxTabWidth,
@@ -90,7 +92,7 @@ internal fun <T : Enum<T>> SectionTabs(
         ) {
             itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
                 val active = selected == tab
-                val showUnread = unreadTab == tab && !active
+                val showUnread = (unreadTab == tab || tab in unreadTabs) && !active
                 val scheme = MaterialTheme.colorScheme
                 val container = if (active) scheme.primary else scheme.surfaceContainerHigh
                 val ink = if (active) scheme.onPrimary else scheme.onSurfaceVariant
@@ -111,11 +113,14 @@ internal fun <T : Enum<T>> SectionTabs(
                             .widthIn(max = maxTabWidth)
                             .clip(shape)
                             .background(container)
-                            .selectable(selected = active, role = Role.Tab, onClick = {
-                                if (active) reselected++
-                                onSelect(tab)
-                            })
-                            .semantics { if (showUnread) stateDescription = "Unread" }
+                            .selectable(
+                                selected = active,
+                                role = Role.Tab,
+                                onClick = {
+                                    if (active) reselected++
+                                    onSelect(tab)
+                                },
+                            ).semantics { if (showUnread) stateDescription = "Unread" }
                             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
                             .padding(horizontal = 17.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
