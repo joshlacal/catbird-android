@@ -254,6 +254,12 @@ sealed interface ComposerAction {
         val imageId: String,
     ) : ComposerAction
 
+    data class MoveImage(
+        val postId: String,
+        val imageId: String,
+        val offset: Int,
+    ) : ComposerAction
+
     data class SetAlt(
         val postId: String,
         val imageId: String,

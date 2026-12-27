@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -608,6 +609,12 @@ fun PostComposerScreen(
                             editingAltTarget = AltTextTarget.Image(post.id, imgId)
                             editingAltText = alt
                         },
+                        onMoveImage =
+                            if (uiState.isPosting) {
+                                null
+                            } else {
+                                { id, offset -> viewModel.dispatch(ComposerAction.MoveImage(post.id, id, offset)) }
+                            },
                         onEditVideoAlt = { alt ->
                             editingAltTarget = AltTextTarget.Video(post.id)
                             editingAltText = alt
@@ -1010,6 +1017,7 @@ internal fun ComposerPostCard(
     onRemovePost: () -> Unit,
     onRemoveImage: (String) -> Unit,
     onEditAlt: (String, String) -> Unit,
+    onMoveImage: ((String, Int) -> Unit)? = null,
     onEditVideoAlt: (String) -> Unit,
     onEditVideoCaptions: () -> Unit,
     onEditGifAlt: (String) -> Unit,
@@ -1145,18 +1153,16 @@ internal fun ComposerPostCard(
         }
         if (post.images.any { it.importSource == null }) {
             Spacer(modifier = Modifier.height(8.dp))
+            val photoScroll = rememberLazyListState()
+            val movePhoto = rememberPhotoMover(post, photoScroll, onMoveImage)
             LazyRow(
+                state = photoScroll,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 itemsIndexed(post.images, key = { _, image -> image.id }) { position, img ->
                     if (img.importSource != null) return@itemsIndexed
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(width = 160.dp, height = 128.dp)
-                                .clip(RoundedCornerShape(16.dp)),
-                    ) {
+                    ComposerPhotoFrame(post, position, movePhoto) {
                         AsyncImage(
                             model = img.uri,
                             contentDescription = img.altText,

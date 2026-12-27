@@ -1,0 +1,4 @@
+<resources>
+    <string name="composer_photo_earlier">%2$d枚中%1$d枚目の写真を前に移動</string>
+    <string name="composer_photo_later">%2$d枚中%1$d枚目の写真を後ろに移動</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="composer_photo_earlier">Mover la foto %1$d de %2$d hacia el principio</string>
+    <string name="composer_photo_later">Mover la foto %1$d de %2$d hacia el final</string>
+</resources>
