@@ -2,17 +2,16 @@ package blue.catbird.feature.feeds
 
 import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.data.feed.SavedFeedsHydrator
+import blue.catbird.data.prefs.FeedLibraryChanged
 import blue.catbird.data.prefs.PreferencesRepository
-import blue.catbird.data.prefs.model.PreferencesMapper
+import blue.catbird.data.prefs.SavedFeedLibrary
 import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.util.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -48,18 +47,48 @@ class SavedFeedsEditorViewModelTest {
     )
 
     @Test
+    fun `a missing list cannot be removed by saving an unrelated reorder`() =
+        runTest {
+            val a = info("a", "at://a", true)
+            val b = info("b", "at://b", true)
+            val list = info("c", "at://c", false, SavedFeedType.LIST)
+            val feeds = listOfNotNull(a.savedFeed, b.savedFeed, list.savedFeed)
+            coEvery { prefsRepo.loadFeedLibrary() } returns Result.success(SavedFeedLibrary("did:plc:test", feeds))
+            coEvery { hydrator.hydrate(feeds.take(2)) } returns Result.success(listOf(a, b))
+            coEvery { hydrator.hydrate(feeds.takeLast(1)) } returnsMany listOf(Result.success(emptyList()), Result.success(listOf(list)))
+            coEvery { prefsRepo.overwriteSavedFeeds(any(), any()) } returns Result.success(Unit)
+            val vm = SavedFeedsEditorViewModel(prefsRepo, hydrator)
+            advanceUntilIdle()
+            vm.movePinned(0, 1)
+            vm.save()
+            advanceUntilIdle()
+            vm.addFollowingFeed()
+            vm.addRecommendedFeeds()
+            advanceUntilIdle()
+            coVerify(exactly = 0) { prefsRepo.overwriteSavedFeeds(any(), any()) }
+            assertTrue(vm.uiState.value.error != null)
+            vm.loadFeeds()
+            advanceUntilIdle()
+            assertEquals(listOf(list), vm.uiState.value.saved)
+            vm.movePinned(0, 1)
+            vm.save()
+            advanceUntilIdle()
+            coVerify(exactly = 1) { prefsRepo.overwriteSavedFeeds(any(), listOfNotNull(b.savedFeed, a.savedFeed, list.savedFeed)) }
+        }
+
+    @Test
     fun `movePinned reorders items and marks hasUnsavedChanges`() =
         runTest {
             val fA = SavedFeed("3ka", SavedFeedType.FEED, "at://a", pinned = true)
             val fB = SavedFeed("3kb", SavedFeedType.FEED, "at://b", pinned = true)
             val fC = SavedFeed("3kc", SavedFeedType.FEED, "at://c", pinned = false)
 
-            val prefs = PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(savedFeeds = listOf(fA, fB, fC))
-            every { prefsRepo.preferences } returns MutableStateFlow(prefs)
+            val prefs = SavedFeedLibrary("did:plc:test", listOf(fA, fB, fC))
+            coEvery { prefsRepo.loadFeedLibrary() } returns Result.success(prefs)
             coEvery { hydrator.hydrate(listOf(fA, fB)) } returns
                 Result.success(listOf(info("3ka", "at://a", true), info("3kb", "at://b", true)))
             coEvery { hydrator.hydrate(listOf(fC)) } returns Result.success(listOf(info("3kc", "at://c", false)))
-            coEvery { prefsRepo.overwriteSavedFeeds(any()) } returns Result.success(Unit)
+            coEvery { prefsRepo.overwriteSavedFeeds(any(), any()) } returns Result.success(Unit)
 
             val vm = SavedFeedsEditorViewModel(prefsRepo, hydrator)
             advanceUntilIdle()
@@ -84,6 +113,7 @@ class SavedFeedsEditorViewModelTest {
 
             coVerify {
                 prefsRepo.overwriteSavedFeeds(
+                    prefs,
                     match { feeds ->
                         feeds.map { it.id } == listOf("3kb", "3ka", "3kc") &&
                             feeds[0].pinned &&
@@ -99,8 +129,8 @@ class SavedFeedsEditorViewModelTest {
     fun `unpin moves feed from pinned to saved`() =
         runTest {
             val fA = SavedFeed("3ka", SavedFeedType.FEED, "at://a", pinned = true)
-            val prefs = PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(savedFeeds = listOf(fA))
-            every { prefsRepo.preferences } returns MutableStateFlow(prefs)
+            val prefs = SavedFeedLibrary("did:plc:test", listOf(fA))
+            coEvery { prefsRepo.loadFeedLibrary() } returns Result.success(prefs)
             coEvery { hydrator.hydrate(listOf(fA)) } returns Result.success(listOf(info("3ka", "at://a", true)))
             coEvery { hydrator.hydrate(emptyList()) } returns Result.success(emptyList())
 
@@ -121,8 +151,8 @@ class SavedFeedsEditorViewModelTest {
         runTest {
             val fA = SavedFeed("3ka", SavedFeedType.FEED, "at://a", pinned = true)
             val fB = SavedFeed("3kb", SavedFeedType.FEED, "at://b", pinned = false)
-            val prefs = PreferencesMapper.LOGGED_OUT_DEFAULTS.copy(savedFeeds = listOf(fA, fB))
-            every { prefsRepo.preferences } returns MutableStateFlow(prefs)
+            val prefs = SavedFeedLibrary("did:plc:test", listOf(fA, fB))
+            coEvery { prefsRepo.loadFeedLibrary() } returns Result.success(prefs)
             var active = 0
             var maxActive = 0
             coEvery { hydrator.hydrate(listOf(fA)) } coAnswers {
@@ -155,5 +185,28 @@ class SavedFeedsEditorViewModelTest {
                     .map { it.uri },
             )
             assertFalse(vm.uiState.value.isLoading)
+        }
+
+    @Test
+    fun `a server conflict pauses the editor and blocks a second save`() =
+        runTest {
+            val a = info("a", "at://a", true)
+            val feeds = listOfNotNull(a.savedFeed)
+            val snapshot = SavedFeedLibrary("did:plc:reader", feeds)
+            coEvery { prefsRepo.loadFeedLibrary() } returns Result.success(snapshot)
+            coEvery { hydrator.hydrate(feeds) } returns Result.success(listOf(a))
+            coEvery { hydrator.hydrate(emptyList()) } returns Result.success(emptyList())
+            coEvery { prefsRepo.overwriteSavedFeeds(snapshot, any()) } returns Result.failure(FeedLibraryChanged())
+            val vm = SavedFeedsEditorViewModel(prefsRepo, hydrator)
+            advanceUntilIdle()
+            vm.unpinFeed(a)
+            vm.save()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.error != null)
+            assertFalse(vm.uiState.value.isSaving)
+            vm.save()
+            vm.addFollowingFeed()
+            advanceUntilIdle()
+            coVerify(exactly = 1) { prefsRepo.overwriteSavedFeeds(any(), any()) }
         }
 }

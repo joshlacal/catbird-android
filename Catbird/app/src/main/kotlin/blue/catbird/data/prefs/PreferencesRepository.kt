@@ -332,10 +332,41 @@ class PreferencesRepository
             }
         }
 
-        suspend fun overwriteSavedFeeds(feeds: List<SavedFeed>): Result<Unit> =
-            mutate { current ->
-                current.copy(savedFeeds = feeds)
+        internal suspend fun loadFeedLibrary(): Result<SavedFeedLibrary> =
+            runCatching {
+                val did = checkNotNull(authRepository.currentAuthenticatedDidOrNull())
+                atProtoClient.forFeedLibrary(did) {
+                    val raw = fetchRemote().getOrThrow()
+                    requireFeedOwner(did)
+                    SavedFeedLibrary.read(did, raw)
+                }
             }
+
+        internal suspend fun overwriteSavedFeeds(
+            library: SavedFeedLibrary,
+            feeds: List<SavedFeed>,
+        ): Result<Unit> =
+            writeMutex.withLock {
+                runCatching {
+                    val did = library.did
+                    requireFeedOwner(did)
+                    atProtoClient.forFeedLibrary(did) {
+                        val fresh = fetchRemote().getOrThrow()
+                        val updated = library.replacing(fresh, feeds)
+                        requireFeedOwner(did)
+                        val response =
+                            atProtoClient.app.bsky.actor
+                                .putPreferences(AppBskyActorPutPreferencesInput(updated))
+                        check(response.responseCode in 200..299)
+                        requireFeedOwner(did)
+                        publish(did, updated, PreferencesMapper.fromUnion(updated))
+                    }
+                }
+            }
+
+        private fun requireFeedOwner(did: String) {
+            if (authRepository.currentAuthenticatedDidOrNull() != did || atProtoClient.getDid() != did) throw FeedLibraryChanged()
+        }
 
         suspend fun addSavedFeeds(feeds: List<SavedFeed>): Result<Unit> =
             mutate { current ->
