@@ -129,7 +129,8 @@ class NotificationEmptyStateTest {
         val mentions = resources.getString(R.string.notifications_empty_mentions)
         if (language == "ar-SA") assertEquals("No mentions", mentions)
         checkHeader()
-        checkText(all)
+        val heading = checkText(all)
+        if (language == "en") assertEquals(1, heading.lineCount)
         checkText(resources.getString(R.string.notifications_empty_all_hint))
         captureExpressiveScreen("$name-all", screen)
         ui.onNodeWithText("Mentions").performClick()
@@ -181,7 +182,7 @@ class NotificationEmptyStateTest {
     private fun checkText(
         text: String,
         direction: ResolvedTextDirection = ResolvedTextDirection.Ltr,
-    ) {
+    ): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
         val node = ui.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -189,5 +190,6 @@ class NotificationEmptyStateTest {
         assertEquals(text, direction, layout.getParagraphDirection(0))
         assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
         for (line in 0 until layout.lineCount) assertFalse(text, layout.isLineEllipsized(line))
+        return layout
     }
 }
