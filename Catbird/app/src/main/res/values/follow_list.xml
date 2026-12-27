@@ -1,0 +1,15 @@
+<resources>
+    <string name="follow_list_followers">Followers</string>
+    <string name="follow_list_following">Following</string>
+    <string name="follow_list_known">Known followers</string>
+    <string name="follow_list_no_followers">No followers yet</string>
+    <string name="follow_list_no_following">Not following anyone yet</string>
+    <string name="follow_list_no_known">No known followers</string>
+    <string name="follow_list_back">Back</string>
+    <string name="follow_list_refresh">Refresh</string>
+    <string name="follow_list_retry">Retry</string>
+    <string name="follow_list_more">Load more</string>
+    <string name="follow_list_load_failed">Couldn’t load this list</string>
+    <string name="follow_list_refresh_failed">Couldn’t refresh this list</string>
+    <string name="follow_list_more_failed">Couldn’t load more people</string>
+</resources>
