@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -162,9 +163,15 @@ class ChatBluemojiTest {
         var attempts = 0
         showComposer { if (++attempts == 1) byteArrayOf(0) else image() }
         openPicker()
+        ui.onNode(hasText("Search Bluemoji") and hasSetTextAction()).performTextReplacement("wav")
+        ui.onNodeWithText("My collection").performClick()
+        awaitText(":wave:")
         ui.onNodeWithText(":wave:").performClick()
         awaitText("Couldn’t load that Bluemoji. Try again or choose another.")
+        ui.onNodeWithText("wav").assertIsDisplayed()
+        ui.onNodeWithText("My collection").assertIsSelected()
         awaitText(":wave:")
+        captureExpressiveScreen("chat-bluemoji-retry", ui.onNode(isDialog()))
         ui.onNodeWithText(":wave:").performClick()
         awaitText("Send Bluemoji")
         ui.onNodeWithText("Cancel").performClick()
