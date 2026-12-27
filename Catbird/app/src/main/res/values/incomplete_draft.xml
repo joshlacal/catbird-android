@@ -1,0 +1,7 @@
+<resources>
+    <string name="incomplete_draft_title">Missing attachments</string>
+    <string name="incomplete_draft_message">Open the original where you added the media. A new draft will copy only the text and replace any unsaved edits here. The original stays unchanged.</string>
+    <string name="incomplete_draft_empty">This draft has no text to copy. Open it where you added the media.</string>
+    <string name="incomplete_draft_copy">Copy text to new draft</string>
+    <string name="incomplete_draft_cancel">Cancel</string>
+</resources>

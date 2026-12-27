@@ -104,6 +104,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.composer.drafts.DraftsSheet
+import blue.catbird.feature.composer.drafts.IncompleteDraftDialog
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
@@ -762,6 +763,14 @@ fun PostComposerScreen(
                     Text("Discard", color = MaterialTheme.colorScheme.error)
                 }
             },
+        )
+    }
+
+    uiState.incompleteDraft?.let { summary ->
+        IncompleteDraftDialog(
+            hasText = summary.draft.posts.any { it.text.isNotBlank() },
+            onCopy = viewModel::copyIncompleteDraftText,
+            onCancel = viewModel::dismissIncompleteDraft,
         )
     }
 

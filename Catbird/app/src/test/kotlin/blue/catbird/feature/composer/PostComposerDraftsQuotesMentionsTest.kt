@@ -227,6 +227,44 @@ class PostComposerDraftsQuotesMentionsTest {
         }
 
     @Test
+    fun incompleteDraftRequiresConsentBeforeAutosavingIndependentText() =
+        runTest {
+            val summary = mockk<DraftSummary>(relaxed = true)
+            every { summary.draft } returns
+                AppBskyDraftDefsDraft(posts = listOf(AppBskyDraftDefsDraftPost(text = "Hello :wave:")))
+            coEvery { draftRepository.loadDraftState(summary) } throws DraftRepository.MissingDraftMediaException()
+            coEvery { draftRepository.save(any(), null) } returns Result.success("copy")
+            val vm = createViewModel()
+            advanceUntilIdle()
+            val current = ComposerThreadState(posts = listOf(ComposerPostDraft(text = "Still editing")), draftId = "current")
+            vm.dispatch(ComposerAction.RestoreFromDraft(current))
+            vm.selectDraft(summary)
+            advanceUntilIdle()
+            assertEquals(summary, vm.uiState.value.incompleteDraft)
+            vm.dismissIncompleteDraft()
+            assertNull(vm.uiState.value.incompleteDraft)
+            assertEquals(current, vm.uiState.value.threadState)
+            coVerify(exactly = 0) { draftRepository.save(any(), any()) }
+
+            vm.selectDraft(summary)
+            advanceUntilIdle()
+            vm.copyIncompleteDraftText()
+            advanceTimeBy(PostComposerViewModel.AUTOSAVE_DEBOUNCE_MS - 1)
+            val copy = vm.uiState.value.threadState
+            assertNull(copy.draftId)
+            assertEquals("Hello :wave:", copy.activePost.text)
+            assertFalse(copy.activePost.hasBluemoji)
+            assertTrue(copy.isDirty)
+            coVerify(exactly = 0) { draftRepository.save(any(), any()) }
+            advanceTimeBy(2)
+            advanceUntilIdle()
+            coVerify(exactly = 1) { draftRepository.save(any(), null) }
+            coVerify(exactly = 1) { draftRepository.save(any(), any()) }
+            coVerify(exactly = 0) { draftRepository.delete(any(), any()) }
+            assertEquals("copy", vm.uiState.value.threadState.draftId)
+        }
+
+    @Test
     fun `openDrafts lists drafts and selectDraft restores state`() =
         runTest {
             val summary =

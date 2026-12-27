@@ -40,9 +40,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.repository.DraftSummary
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.delight.BirdMood
@@ -79,9 +81,10 @@ fun DraftsSheet(
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
         ) {
             Text(
                 text = "Drafts",
@@ -93,9 +96,10 @@ fun DraftsSheet(
             when {
                 state.isLoading && state.drafts.isEmpty() -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(200.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator()
@@ -104,9 +108,10 @@ fun DraftsSheet(
 
                 state.errorMessage != null && state.drafts.isEmpty() -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(200.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -140,9 +145,10 @@ fun DraftsSheet(
                     LazyColumn(
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(420.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(420.dp),
                     ) {
                         items(state.drafts, key = { it.id }) { summary ->
                             DraftCard(
@@ -207,17 +213,20 @@ private fun DraftCard(
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(enabled = !isDeleting, onClick = onClick),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(enabled = !isDeleting, onClick = onClick),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -298,7 +307,7 @@ private fun DraftCard(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Media saved on another device",
+                        text = stringResource(R.string.incomplete_draft_title),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                     )
