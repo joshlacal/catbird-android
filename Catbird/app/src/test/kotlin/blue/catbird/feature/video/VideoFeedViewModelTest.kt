@@ -1,6 +1,7 @@
 package blue.catbird.feature.video
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import blue.catbird.data.feed.FeedConstants
 import blue.catbird.data.feed.FeedFeedbackManager
 import blue.catbird.data.feed.FeedFeedbackSession
@@ -8,39 +9,36 @@ import blue.catbird.data.feed.FeedInteractionEvent
 import blue.catbird.data.feed.FeedPageState
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
-import blue.catbird.data.repository.FeedRepository
+import blue.catbird.data.feed.FeedSourceInfo
+import blue.catbird.data.feed.SavedFeedsHydrator
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.feed.FeedSlice
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.feature.search.explore.preview
-import blue.catbird.petrel.core.types.ATProtocolDate
-import blue.catbird.petrel.core.types.ATProtocolURI
-import blue.catbird.petrel.core.types.CID
-import blue.catbird.petrel.core.types.DID
-import blue.catbird.petrel.core.types.Handle
-import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
-import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.util.MainDispatcherRule
-import blue.catbird.util.recordFixtureCid
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 
 class VideoFeedViewModelTest {
     @get:Rule
@@ -48,16 +46,26 @@ class VideoFeedViewModelTest {
 
     private val pagerFactory = mockk<FeedPagerFactory>()
     private val feedbackManager = mockk<FeedFeedbackManager>(relaxed = true)
-    private val feedRepository =
-        mockk<FeedRepository>(relaxed = true).apply {
-            coEvery { getFeedGenerator(any()) } returns Result.failure(NoSuchElementException("not stubbed"))
-        }
-    private val postInteractionService = mockk<PostInteractionService>(relaxed = true)
+    private val savedFeedsHydrator = mockk<SavedFeedsHydrator>()
+    private val postInteractionService = mockk<PostInteractionService>()
     private val profileShadowManager = ProfileShadowManager()
+
+    @Before
+    fun setUp() {
+        coEvery { savedFeedsHydrator.hydrateGenerators(any()) } returns Result.success(emptyList())
+        coEvery { postInteractionService.toggleLike(any(), any()) } returns Result.success(Unit)
+        coEvery { postInteractionService.toggleRepost(any(), any()) } returns Result.success(Unit)
+        coEvery { postInteractionService.toggleBookmark(any()) } returns Result.success(Unit)
+    }
 
     private fun post(
         uri: String,
         isVideo: Boolean,
+        isLiked: Boolean = false,
+        isReposted: Boolean = false,
+        isBookmarked: Boolean = false,
+        feedContext: String? = null,
+        reqId: String? = null,
     ) = FeedPost(
         uri = uri,
         cid = "cid-$uri",
@@ -68,15 +76,17 @@ class VideoFeedViewModelTest {
         repostCount = 0,
         likeCount = 0,
         quoteCount = 0,
-        isLiked = false,
-        isReposted = false,
-        isBookmarked = false,
-        likeUri = null,
-        repostUri = null,
+        isLiked = isLiked,
+        isReposted = isReposted,
+        isBookmarked = isBookmarked,
+        likeUri = if (isLiked) "at://did:me/app.bsky.feed.like/1" else null,
+        repostUri = if (isReposted) "at://did:me/app.bsky.feed.repost/1" else null,
         embed = if (isVideo) FeedEmbed.Video(playlist = "https://video/$uri/playlist.m3u8", thumbnail = "thumb.jpg", alt = null) else null,
         labels = emptyList(),
         reason = null,
         reply = null,
+        feedContext = feedContext,
+        reqId = reqId,
     )
 
     private fun slice(p: FeedPost) =
@@ -85,6 +95,21 @@ class VideoFeedViewModelTest {
             items = listOf(p),
             rootUri = p.uri,
             isIncompleteThread = false,
+        )
+
+    private fun feedSourceInfo(uri: String = FeedConstants.THE_VIDS_FEED_URI) =
+        FeedSourceInfo(
+            savedFeed = null,
+            descriptor = FeedDescriptor.Feedgen(uri),
+            uri = uri,
+            displayName = "Videos",
+            avatarUrl = null,
+            creatorDid = "did:plc:z72i7hdynmk6r22z27h6tvur",
+            creatorHandle = "bsky.app",
+            likeCount = 100,
+            acceptsInteractions = true,
+            generatorDid = "did:web:discover.bsky.app",
+            contentMode = null,
         )
 
     @Test
@@ -102,7 +127,7 @@ class VideoFeedViewModelTest {
                     saved,
                     pagerFactory,
                     feedbackManager,
-                    feedRepository,
+                    savedFeedsHydrator,
                     postInteractionService,
                     profileShadowManager,
                 )
@@ -119,7 +144,7 @@ class VideoFeedViewModelTest {
                     saved,
                     pagerFactory,
                     feedbackManager,
-                    feedRepository,
+                    savedFeedsHydrator,
                     postInteractionService,
                     profileShadowManager,
                 )
@@ -182,7 +207,7 @@ class VideoFeedViewModelTest {
                         ),
                     pagerFactory = pagerFactory,
                     feedbackManager = feedbackManager,
-                    feedRepository = feedRepository,
+                    savedFeedsHydrator = savedFeedsHydrator,
                     postInteractionService = postInteractionService,
                     profileShadowManager = profileShadowManager,
                 )
@@ -213,7 +238,7 @@ class VideoFeedViewModelTest {
                     savedStateHandle = SavedStateHandle(),
                     pagerFactory = pagerFactory,
                     feedbackManager = feedbackManager,
-                    feedRepository = feedRepository,
+                    savedFeedsHydrator = savedFeedsHydrator,
                     postInteractionService = postInteractionService,
                     profileShadowManager = profileShadowManager,
                 )
@@ -237,7 +262,7 @@ class VideoFeedViewModelTest {
                     savedStateHandle = SavedStateHandle(),
                     pagerFactory = pagerFactory,
                     feedbackManager = feedbackManager,
-                    feedRepository = feedRepository,
+                    savedFeedsHydrator = savedFeedsHydrator,
                     postInteractionService = postInteractionService,
                     profileShadowManager = profileShadowManager,
                 )
@@ -248,66 +273,121 @@ class VideoFeedViewModelTest {
 
             coVerify { postInteractionService.toggleRepost(targetPost) }
         }
-
     @Test
-    fun `custom video feed initializes feedbackSession, records seen like repost, and flushes on clear`() =
+    fun `supported feed hydrates feedback session, replays seen, sends signals, and flushes on clear`() =
         runTest {
-            val feedUri = "at://did:plc:creator/app.bsky.feed.generator/video-feed"
             val pager = mockk<FeedPager>(relaxed = true)
-            val targetPost =
-                post("at://did:plc:alice/app.bsky.feed.post/v1", isVideo = true).copy(
-                    feedContext = "vid-ctx",
-                    reqId = "vid-req",
-                )
-            every { pager.state } returns MutableStateFlow(FeedPageState(slices = listOf(slice(targetPost)), isLoading = false))
+            val videoPost = post("at://v/1", isVideo = true, feedContext = "ctx-1", reqId = "req-1")
+            every { pager.state } returns MutableStateFlow(FeedPageState(slices = listOf(slice(videoPost)), isLoading = false))
             every { pagerFactory.create(any(), any(), any(), any()) } returns pager
 
-            val generator =
-                AppBskyFeedDefsGeneratorView(
-                    uri = ATProtocolURI(feedUri),
-                    cid = CID(recordFixtureCid("video-feed")),
-                    did = DID.parse("did:plc:videogen"),
-                    creator =
-                        AppBskyActorDefsProfileView(
-                            did = DID.parse("did:plc:creator"),
-                            handle = Handle("creator.bsky.social"),
-                            displayName = "Creator",
-                            avatar = null,
-                        ),
-                    displayName = "Video Feed",
-                    acceptsInteractions = true,
-                    indexedAt = ATProtocolDate("2026-08-24T12:00:00Z"),
-                )
-            val feedbackSession = mockk<FeedFeedbackSession>(relaxed = true)
-            coEvery { feedRepository.getFeedGenerator(feedUri) } returns Result.success(generator)
-            every {
-                feedbackManager.sessionFor(match { it?.uri == feedUri && it.generatorDid == "did:plc:videogen" })
-            } returns feedbackSession
+            val sourceInfo = feedSourceInfo(FeedConstants.THE_VIDS_FEED_URI)
+            val hydrateGate = CompletableDeferred<Result<List<FeedSourceInfo>>>()
+            coEvery { savedFeedsHydrator.hydrateGenerators(listOf(FeedConstants.THE_VIDS_FEED_URI)) } coAnswers { hydrateGate.await() }
+
+            val session = mockk<FeedFeedbackSession>(relaxed = true)
+            every { session.enabled } returns true
+            every { feedbackManager.sessionFor(sourceInfo) } returns session
 
             val vm =
                 VideoFeedViewModel(
-                    savedStateHandle = SavedStateHandle(mapOf("feedUri" to feedUri)),
+                    savedStateHandle = SavedStateHandle(mapOf("feedUri" to FeedConstants.THE_VIDS_FEED_URI)),
                     pagerFactory = pagerFactory,
                     feedbackManager = feedbackManager,
-                    feedRepository = feedRepository,
+                    savedFeedsHydrator = savedFeedsHydrator,
                     postInteractionService = postInteractionService,
                     profileShadowManager = profileShadowManager,
                 )
             advanceUntilIdle()
-
+            // Page 0 viewed before hydration completes; once hydrated, seen must be replayed.
             vm.onPageChanged(0)
-            vm.toggleLike(targetPost)
-            vm.toggleRepost(targetPost)
+            verify(exactly = 0) { session.onItemSeen(any(), any(), any()) }
+
+            hydrateGate.complete(Result.success(listOf(sourceInfo)))
             advanceUntilIdle()
 
-            verify { feedbackSession.onItemSeen(targetPost.uri, "vid-ctx", "vid-req") }
-            verify { feedbackSession.send(FeedInteractionEvent.LIKE, targetPost.uri, "vid-ctx", "vid-req") }
-            verify { feedbackSession.send(FeedInteractionEvent.REPOST, targetPost.uri, "vid-ctx", "vid-req") }
+            verify(exactly = 1) { session.onItemSeen("at://v/1", "ctx-1", "req-1") }
 
-            val onClearedMethod = VideoPagerViewModel::class.java.getDeclaredMethod("onCleared")
-            onClearedMethod.isAccessible = true
-            onClearedMethod.invoke(vm)
+            vm.toggleLike(videoPost)
+            vm.toggleRepost(videoPost)
+            vm.toggleBookmark(videoPost)
+            vm.showMore(videoPost)
+            vm.showLess(videoPost)
+            advanceUntilIdle()
 
-            verify(exactly = 1) { feedbackSession.flush() }
+            coVerify { postInteractionService.toggleBookmark(videoPost) }
+            verify { session.send(FeedInteractionEvent.LIKE, "at://v/1", "ctx-1", "req-1") }
+            verify { session.send(FeedInteractionEvent.REPOST, "at://v/1", "ctx-1", "req-1") }
+            verify { session.send(FeedInteractionEvent.REQUEST_MORE, "at://v/1", "ctx-1", "req-1") }
+            verify { session.send(FeedInteractionEvent.REQUEST_LESS, "at://v/1", "ctx-1", "req-1") }
+            verify { pager.showLess("at://v/1") }
+
+            // Unliking and unreposting should NOT send positive LIKE/REPOST feedback signals.
+            vm.toggleLike(videoPost.copy(isLiked = true, likeUri = "at://did:me/app.bsky.feed.like/1"))
+            vm.toggleRepost(videoPost.copy(isReposted = true, repostUri = "at://did:me/app.bsky.feed.repost/1"))
+            advanceUntilIdle()
+            verify(exactly = 1) { session.send(FeedInteractionEvent.LIKE, any(), any(), any()) }
+            verify(exactly = 1) { session.send(FeedInteractionEvent.REPOST, any(), any(), any()) }
+
+            // Clearing the ViewModel flushes pending feedback telemetry.
+            val store = ViewModelStore()
+            store.put("video", vm)
+            store.clear()
+            verify(exactly = 1) { session.flush() }
+        }
+
+    @Test
+    fun `failed like, repost, and bookmark do not send feedback and emit retryable errors`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val videoPost = post("at://v/1", isVideo = true, feedContext = "ctx-1", reqId = "req-1")
+            every { pager.state } returns MutableStateFlow(FeedPageState(slices = listOf(slice(videoPost)), isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+
+            val sourceInfo = feedSourceInfo(FeedConstants.THE_VIDS_FEED_URI)
+            coEvery {
+                savedFeedsHydrator.hydrateGenerators(listOf(FeedConstants.THE_VIDS_FEED_URI))
+            } returns Result.success(listOf(sourceInfo))
+
+            val session = mockk<FeedFeedbackSession>(relaxed = true)
+            every { session.enabled } returns true
+            every { feedbackManager.sessionFor(sourceInfo) } returns session
+
+            coEvery { postInteractionService.toggleLike(any(), any()) } returns Result.failure(IOException("offline"))
+            coEvery { postInteractionService.toggleRepost(any(), any()) } returns Result.failure(IOException("offline"))
+            coEvery { postInteractionService.toggleBookmark(any()) } returns Result.failure(IOException("offline"))
+
+            val vm =
+                VideoFeedViewModel(
+                    savedStateHandle = SavedStateHandle(mapOf("feedUri" to FeedConstants.THE_VIDS_FEED_URI)),
+                    pagerFactory = pagerFactory,
+                    feedbackManager = feedbackManager,
+                    savedFeedsHydrator = savedFeedsHydrator,
+                    postInteractionService = postInteractionService,
+                    profileShadowManager = profileShadowManager,
+                )
+            val errors = mutableListOf<VideoInteractionError>()
+            val collector = launch { vm.interactionErrors.collect { errors.add(it) } }
+            advanceUntilIdle()
+
+            vm.toggleLike(videoPost)
+            vm.toggleRepost(videoPost)
+            vm.toggleBookmark(videoPost)
+            advanceUntilIdle()
+
+            assertEquals(3, errors.size)
+            assertEquals("Couldn't like post", errors[0].message)
+            assertEquals("Couldn't repost", errors[1].message)
+            assertEquals("Couldn't save bookmark", errors[2].message)
+            verify(exactly = 0) { session.send(FeedInteractionEvent.LIKE, any(), any(), any()) }
+            verify(exactly = 0) { session.send(FeedInteractionEvent.REPOST, any(), any(), any()) }
+
+            // Retry recovers and sends positive feedback when succeeding.
+            coEvery { postInteractionService.toggleLike(any(), any()) } returns Result.success(Unit)
+            errors[0].retry()
+            advanceUntilIdle()
+            verify(exactly = 1) { session.send(FeedInteractionEvent.LIKE, "at://v/1", "ctx-1", "req-1") }
+
+            collector.cancel()
         }
 }
