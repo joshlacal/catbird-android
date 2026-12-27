@@ -22,7 +22,7 @@ androidx-biometric = "1.4.0-alpha07"
 material = "1.14.0"
 androidx-lifecycle = "2.11.0"
 androidx-browser = "1.10.0"
-androidx-exifinterface = "1.4.1"
+androidx-exifinterface = "1.4.2"
 
 # Hilt (Dependency Injection)
 hilt = "2.60.1"
