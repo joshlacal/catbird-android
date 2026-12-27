@@ -5,9 +5,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.ActivitySubscription
@@ -46,7 +56,7 @@ fun SubscribeActivitySheet(
     val isDirty = postEnabled != initialPost || replyEnabled != initialReply
     val isUnsubscribing = !postEnabled && !replyEnabled && (initialPost || initialReply)
 
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -55,9 +65,12 @@ fun SubscribeActivitySheet(
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
             Text(
                 text = "Keep me posted",
@@ -79,65 +92,76 @@ fun SubscribeActivitySheet(
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     // Posts Switch
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .toggleable(
+                                    value = postEnabled,
+                                    role = Role.Switch,
+                                    onValueChange = { checked ->
+                                        postEnabled = checked
+                                        if (!checked) {
+                                            replyEnabled = false
+                                        }
+                                    },
+                                ).padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Posts",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = "Notify when @$handle publishes a post",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = "Posts",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .clearAndSetSemantics { contentDescription = "Posts by @$handle" },
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Switch(
                             checked = postEnabled,
-                            onCheckedChange = { checked ->
-                                postEnabled = checked
-                                if (!checked) {
-                                    replyEnabled = false
-                                }
-                            },
+                            onCheckedChange = null,
                         )
                     }
 
                     HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                     )
 
                     // Replies Switch
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .toggleable(
+                                    value = replyEnabled,
+                                    role = Role.Switch,
+                                    onValueChange = { checked ->
+                                        replyEnabled = checked
+                                        if (checked) {
+                                            postEnabled = true
+                                        }
+                                    },
+                                ).padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Replies",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = "Notify when @$handle replies in threads",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = "Replies",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .clearAndSetSemantics { contentDescription = "Replies by @$handle" },
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Switch(
                             checked = replyEnabled,
-                            onCheckedChange = { checked ->
-                                replyEnabled = checked
-                                if (checked) {
-                                    postEnabled = true
-                                }
-                            },
+                            onCheckedChange = null,
                         )
                     }
                 }
@@ -151,17 +175,19 @@ fun SubscribeActivitySheet(
                         onSave(ActivitySubscription(post = postEnabled, reply = replyEnabled))
                     },
                     shape = CircleShape,
-                    colors = if (isUnsubscribing) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        )
-                    } else {
-                        ButtonDefaults.buttonColors()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
+                    colors =
+                        if (isUnsubscribing) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 16.dp),
                 ) {
                     Text(if (isUnsubscribing) "Unsubscribe" else "Save")
                 }
