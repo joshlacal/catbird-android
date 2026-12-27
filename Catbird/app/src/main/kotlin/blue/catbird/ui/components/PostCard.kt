@@ -190,6 +190,7 @@ fun buildPostA11yDescription(
                 is FeedEmbed.RecordWithMedia -> {
                     append("Quoting post with media. ")
                 }
+                is FeedEmbed.Sticker -> if (!post.text.contains(embed.name)) append("${embed.name}. ")
                 is FeedEmbed.Unknown -> {}
             }
         }
@@ -720,8 +721,11 @@ fun PostCard(
 
                     // Post body with facet highlighting (@mentions, #hashtags, links)
                     if (post.text.isNotBlank()) {
-                        Text(
-                            text = rememberHighlightedPostText(post.text, facets = post.facets),
+                        BluemojiPostText(
+                            text = post.text,
+                            facets = post.facets,
+                            postUri = post.postUri,
+                            mediaUi = post.moderationMediaUi,
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -748,6 +752,7 @@ fun PostCard(
                             PostEmbed(
                                 embed = post.embed,
                                 postUri = post.postUri,
+                                caption = post.text,
                                 createdAt = post.createdAt,
                                 onQuotePostClick = onQuotePostClick,
                                 modifier = Modifier.padding(top = 12.dp),
@@ -1144,8 +1149,10 @@ fun PostEmbed(
     postUri: String = "",
     onQuotePostClick: (String) -> Unit = NoOpItemAction,
     createdAt: String? = null,
+    caption: String = "",
 ) {
     when (embed) {
+        is FeedEmbed.Sticker -> BluemojiSticker(embed, postUri, modifier, caption = caption)
         is FeedEmbed.Images -> {
             if (embed.images.isNotEmpty()) {
                 ImageEmbed(images = embed.images, modifier = modifier)
@@ -1277,18 +1284,22 @@ private fun QuoteEmbedCard(
                 )
             }
             if (quote.text.isNotBlank()) {
-                Text(
-                    text = rememberHighlightedPostText(quote.text),
+                BluemojiPostText(
+                    text = quote.text,
+                    facets = quote.facets,
+                    postUri = quote.uri,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 6,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
-            QuoteMediaThumbnails(
-                embed = quote.embed,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            val media = quote.embed
+            if (media is FeedEmbed.Sticker) {
+                BluemojiSticker(media, quote.uri, Modifier.padding(top = 8.dp), compact = true, caption = quote.text)
+            } else {
+                QuoteMediaThumbnails(embed = media, modifier = Modifier.padding(top = 8.dp))
+            }
         }
     }
 }

@@ -586,7 +586,7 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
             isBookmarked = pv.viewer?.bookmarked == true,
             likeUri = pv.viewer?.like?.value,
             repostUri = pv.viewer?.repost?.value,
-            embed = pv.embed?.toDomainModel(),
+            embed = pv.postEmbed(),
             labels = pv.labels?.map { it.toDomainModel() } ?: emptyList(),
             authorModeration = pv.author.toAuthorModerationState(),
             reason = reason?.toDomainModel(),
@@ -602,7 +602,7 @@ internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
                 },
             sliceKind = sliceKind,
             isPinned = reason?.toDomainModel() is FeedReason.Pin,
-            facets = parseRecordFacets(pv.record),
+            facets = pv.postFacets(),
             recordTags = parseRecordTags(pv.record),
             createdAt = (recordObj?.get("createdAt") as? JsonPrimitive)?.contentOrNull,
             viewerReplyDisabled = pv.viewer?.replyDisabled == true,
@@ -623,7 +623,7 @@ internal fun AppBskyFeedDefsPostView.toThreadContext(): ThreadContextPost {
         author = author.toDomainModel(),
         text = text,
         indexedAt = indexedAt.value,
-        facets = parseRecordFacets(record),
+        facets = postFacets(),
         moderation =
             FeedModerationMetadata(
                 labels = labels.orEmpty().map { it.toDomainModel() },
@@ -813,7 +813,7 @@ internal fun AppBskyFeedDefsPostViewEmbedUnion.toDomainModel(): FeedEmbed? =
             value.toGalleryImages()
 
         is AppBskyFeedDefsPostViewEmbedUnion.Unexpected ->
-            FeedEmbed.Unknown("unexpected")
+            stickerProjection(value) ?: FeedEmbed.Unknown("unexpected")
     }
 
 private fun AppBskyEmbedGalleryView.toGalleryImages(): FeedEmbed.Images? {
@@ -837,6 +837,9 @@ private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? {
             val rec = value as StandaloneRecordViewRecord
             if (rec.uri.collection == "ing.dasl.masl") return toLinkedRecord()
             val text = ((rec.value as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull ?: ""
+            val canRender = rec.labels.isNullOrEmpty() && rec.author.labels.isNullOrEmpty() && rec.author.canShowBluemoji()
+            val nested = rec.embeds?.firstOrNull()
+            val media = if (nested == null) recordSticker(rec.value) else nested.toNestedEmbed()
             FeedEmbed.Record(
                 post =
                     QuotePost(
@@ -845,7 +848,8 @@ private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? {
                         author = rec.author.toDomainModel(),
                         text = text,
                         indexedAt = rec.indexedAt.value,
-                        embed = rec.embeds?.firstOrNull()?.toNestedEmbed(),
+                        embed = media?.takeUnless { it is FeedEmbed.Sticker && !canRender },
+                        facets = parseRecordFacets(rec.value).filterNot { it.feature is FacetFeature.Bluemoji && !canRender },
                     ),
             )
         }
@@ -902,6 +906,7 @@ private fun AppBskyEmbedRecordViewRecordUnion.toQuoteEmbed(): FeedEmbed? {
 private fun AppBskyEmbedRecordViewRecordEmbedsUnion.toNestedEmbed(): FeedEmbed? =
     when (this) {
         is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedGalleryView -> value.toGalleryImages()
+        is AppBskyEmbedRecordViewRecordEmbedsUnion.Unexpected -> stickerProjection(value)
         is AppBskyEmbedRecordViewRecordEmbedsUnion.AppBskyEmbedRecordWithMediaView -> value.media.toMediaEmbed()
         is AppBskyEmbedRecordViewRecordEmbedsUnion.View -> {
             val iv = value as StandaloneImagesView

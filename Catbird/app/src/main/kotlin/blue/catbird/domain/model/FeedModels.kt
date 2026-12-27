@@ -1,5 +1,6 @@
 package blue.catbird.domain.model
 
+import blue.catbird.data.bluemoji.BluemojiClaim
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.services.moderation.PostModeration
 
@@ -137,6 +138,11 @@ sealed class FeedReason {
 
 /** Sealed hierarchy for post embeds. */
 sealed class FeedEmbed {
+    data class Sticker(
+        val name: String,
+        val claim: BluemojiClaim?,
+    ) : FeedEmbed()
+
     data class Images(
         val images: List<FeedImage>,
     ) : FeedEmbed()
@@ -198,6 +204,7 @@ data class QuotePost(
     val isNotFound: Boolean = false,
     val isBlocked: Boolean = false,
     val isDetached: Boolean = false,
+    val facets: List<RichTextFacet> = emptyList(),
 )
 
 // ---------------------------------------------------------------------------

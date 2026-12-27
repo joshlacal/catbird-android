@@ -78,7 +78,8 @@ class BluemojiCatalog
             require(cid == null || CID.isValidSyntax(cid))
             require(uri == null || (ATProtocolURI.isValid(uri) && uri.substringAfterLast('/').isNotEmpty()))
             require(uri == null || uri.startsWith("at://$did/$MOJI_COLLECTION/"))
-            val key = uri?.substringAfterLast('/') ?: name
+            // getItem expects an alias. The service derives xn-- keys itself and rejects their literal form.
+            val key = uri?.substringAfterLast('/')?.takeUnless { it.startsWith("xn--") } ?: name
             val item =
                 records.value("$did\u0000$key\u0000$name") {
                     val response = read("collection.getItem", "repo" to did, "name" to key)

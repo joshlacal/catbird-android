@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.data.bluemoji.BluemojiClaim
 import blue.catbird.domain.model.FacetFeature
 import blue.catbird.domain.model.RichTextFacet
 import kotlinx.serialization.json.JsonArray
@@ -34,9 +35,11 @@ fun parseFacetArray(facets: JsonElement?): List<RichTextFacet> {
         val index = obj["index"] as? JsonObject ?: return@mapNotNull null
         val start = index.int("byteStart") ?: return@mapNotNull null
         val end = index.int("byteEnd") ?: return@mapNotNull null
+        val features = (obj["features"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: return@mapNotNull null
+        // A link must never disappear behind an image sharing its range.
         val feature =
-            (obj["features"] as? JsonArray)
-                ?.firstNotNullOfOrNull { (it as? JsonObject)?.toFeature() }
+            features.firstNotNullOfOrNull { it.toFeature() }
+                ?: features.firstNotNullOfOrNull { BluemojiClaim.fromFacet(it) }?.let(FacetFeature::Bluemoji)
                 ?: return@mapNotNull null
         RichTextFacet(byteStart = start, byteEnd = end, feature = feature)
     }

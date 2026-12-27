@@ -1,7 +1,19 @@
 package blue.catbird.data.local.db
 
 import androidx.room.TypeConverter
-import blue.catbird.domain.model.*
+import blue.catbird.data.bluemoji.BluemojiClaim
+import blue.catbird.domain.model.ExternalLink
+import blue.catbird.domain.model.FacetFeature
+import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedEmbed
+import blue.catbird.domain.model.FeedImage
+import blue.catbird.domain.model.FeedModerationMetadata
+import blue.catbird.domain.model.FeedReason
+import blue.catbird.domain.model.FeedReplyRef
+import blue.catbird.domain.model.LabelValue
+import blue.catbird.domain.model.QuotePost
+import blue.catbird.domain.model.RichTextFacet
+import blue.catbird.domain.model.ThreadContextPost
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -214,6 +226,13 @@ object AppDatabaseConverters {
 @Serializable
 internal sealed class FeedEmbedDto {
     @Serializable
+    @SerialName("sticker")
+    data class Sticker(
+        val name: String,
+        val claim: BluemojiClaim?,
+    ) : FeedEmbedDto()
+
+    @Serializable
     @SerialName("images")
     data class Images(
         val images: List<FeedImageDto>,
@@ -301,6 +320,7 @@ internal data class QuotePostDto(
     val isNotFound: Boolean = false,
     val isBlocked: Boolean = false,
     val isDetached: Boolean = false,
+    val facets: List<RichTextFacetDto> = emptyList(),
 )
 
 @Serializable
@@ -345,10 +365,12 @@ internal data class RichTextFacetDto(
     val byteEnd: Int,
     val kind: String,
     val value: String,
+    val claim: BluemojiClaim? = null,
 )
 
 internal fun RichTextFacet.toDto() =
     when (val f = feature) {
+        is FacetFeature.Bluemoji -> RichTextFacetDto(byteStart, byteEnd, "bluemoji", f.claim.name, f.claim)
         is FacetFeature.Mention -> RichTextFacetDto(byteStart, byteEnd, "mention", f.did)
         is FacetFeature.Link -> RichTextFacetDto(byteStart, byteEnd, "link", f.uri)
         is FacetFeature.Hashtag -> RichTextFacetDto(byteStart, byteEnd, "tag", f.tag)
@@ -357,12 +379,13 @@ internal fun RichTextFacet.toDto() =
 internal fun RichTextFacetDto.toDomain(): RichTextFacet? {
     val feature =
         when (kind) {
+            "bluemoji" -> claim?.let(FacetFeature::Bluemoji)
             "mention" -> FacetFeature.Mention(value)
             "link" -> FacetFeature.Link(value)
             "tag" -> FacetFeature.Hashtag(value)
             else -> return null
         }
-    return RichTextFacet(byteStart, byteEnd, feature)
+    return feature?.let { RichTextFacet(byteStart, byteEnd, it) }
 }
 
 // ── DTO Conversion Extensions ───────────────────────────────────────────
@@ -427,6 +450,7 @@ internal fun QuotePost.toDto() =
         isNotFound = isNotFound,
         isBlocked = isBlocked,
         isDetached = isDetached,
+        facets = facets.map { it.toDto() },
     )
 
 internal fun QuotePostDto.toDomain() =
@@ -440,6 +464,7 @@ internal fun QuotePostDto.toDomain() =
         isNotFound = isNotFound,
         isBlocked = isBlocked,
         isDetached = isDetached,
+        facets = facets.mapNotNull { it.toDomain() },
     )
 
 internal fun FeedEmbed.toDto(): FeedEmbedDto =
@@ -458,6 +483,7 @@ internal fun FeedEmbed.toDto(): FeedEmbedDto =
                 aspectHeight = aspectRatio?.second,
                 isGifPresentation = isGifPresentation,
             )
+        is FeedEmbed.Sticker -> FeedEmbedDto.Sticker(name, claim)
         is FeedEmbed.Unknown -> FeedEmbedDto.Unknown(type)
     }
 
@@ -476,6 +502,7 @@ internal fun FeedEmbedDto.toDomain(): FeedEmbed =
                 aspectRatio = if (aspectWidth != null && aspectHeight != null) aspectWidth to aspectHeight else null,
                 isGifPresentation = isGifPresentation,
             )
+        is FeedEmbedDto.Sticker -> FeedEmbed.Sticker(name, claim)
         is FeedEmbedDto.Unknown -> FeedEmbed.Unknown(type)
     }
 

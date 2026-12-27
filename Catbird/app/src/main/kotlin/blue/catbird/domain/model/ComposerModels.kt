@@ -1,6 +1,7 @@
 package blue.catbird.domain.model
 
 import android.net.Uri
+import blue.catbird.data.bluemoji.BluemojiClaim
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPlacement
 
@@ -110,6 +111,10 @@ data class RichTextFacet(
 )
 
 sealed class FacetFeature {
+    data class Bluemoji(
+        val claim: BluemojiClaim,
+    ) : FacetFeature()
+
     data class Mention(
         val did: String,
     ) : FacetFeature()
