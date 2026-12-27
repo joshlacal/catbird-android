@@ -41,7 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -103,6 +103,7 @@ import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.delight.FeedRefreshOutcome
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.feed.FeedFeedbackSnackbarHost
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
 import blue.catbird.ui.feed.interstitial.FeedInterstitialHost
@@ -167,7 +168,7 @@ fun FeedScreen(
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { FeedFeedbackSnackbarHost(hostState = snackbarHostState) },
         topBar = {
             FeedHeader(
                 feeds = pinnedFeeds,
@@ -219,6 +220,15 @@ fun FeedScreen(
                 onDiscoverClick = onDiscoverFeeds,
                 onNewPost = onNewPost,
                 onNavigateToRoute = onNavigateToRoute,
+                onMessage = { message ->
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            message = message,
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+                },
                 contentPadding = PaddingValues(bottom = PostSpacing.Bottom),
             )
         }
@@ -491,14 +501,22 @@ private fun FeedPageContainer(
     onDiscoverClick: () -> Unit,
     onNewPost: () -> Unit,
     onNavigateToRoute: (String) -> Unit,
+    onMessage: (String) -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
     pageViewModel: FeedPageViewModel = hiltViewModel(key = "$userDid:${feedInfo.descriptor.key}"),
 ) {
     val pageState by pageViewModel.state.collectAsStateWithLifecycle()
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
+    val feedbackEnabled by pageViewModel.feedbackEnabled.collectAsStateWithLifecycle()
     val listState = rememberSaveable(feedInfo.descriptor.key, saver = LazyListState.Saver) { LazyListState() }
 
     LaunchedEffect(pageViewModel) {
+        pageViewModel.messages.collect { message ->
+            onMessage(message)
+        }
+    }
+
+    LaunchedEffect(pageViewModel, feedInfo) {
         pageViewModel.initDescriptor(
             descriptor = feedInfo.descriptor,
             sourceInfo = feedInfo,
@@ -567,8 +585,8 @@ private fun FeedPageContainer(
             onReportClick = onReportPost,
             onQuotePostClick = onQuotePostClick,
             onViewFullThread = onViewFullThread,
-            onShowLess = { pageViewModel.showLess(it) },
-            onShowMore = { pageViewModel.showMore(it) },
+            onShowLess = if (feedbackEnabled) pageViewModel::showLess else null,
+            onShowMore = if (feedbackEnabled) pageViewModel::showMore else null,
             onDiscoverClick = onDiscoverClick,
             onRemoveFeedClick = { pageViewModel.removeFeed(it) },
             onItemVisible = { pageViewModel.onItemVisible(it) },
