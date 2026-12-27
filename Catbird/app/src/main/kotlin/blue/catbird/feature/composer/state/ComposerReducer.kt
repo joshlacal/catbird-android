@@ -109,6 +109,16 @@ fun composerReduce(
                 }.copy(isDirty = true)
         }
 
+        is ComposerAction.UpdateImport -> {
+            // The exact slot is the attempt token. A retry, removal or restored copy invalidates it.
+            val post = state.posts.firstOrNull { it.id == action.postId } ?: return state
+            if (post.images.none { it === action.attempt }) return state
+            state
+                .updatePost(action.postId) {
+                    it.copy(images = it.images.map { image -> if (image === action.attempt) action.result else image })
+                }.copy(isDirty = true)
+        }
+
         is ComposerAction.RemoveImage -> {
             state
                 .updatePost(action.postId) { post ->
@@ -151,7 +161,8 @@ fun composerReduce(
         }
 
         is ComposerAction.SetVideo -> {
-            if (state.posts.any { it.id == action.postId && it.bluemojiSticker != null }) return state
+            val post = state.posts.firstOrNull { it.id == action.postId } ?: return state
+            if (post.bluemojiSticker != null || post.images.any { it.importSource != null }) return state
             state
                 .updatePost(action.postId) { post ->
                     post.copy(
@@ -229,7 +240,8 @@ fun composerReduce(
         }
 
         is ComposerAction.SetGif -> {
-            if (state.posts.any { it.id == action.postId && it.bluemojiSticker != null }) return state
+            val post = state.posts.firstOrNull { it.id == action.postId } ?: return state
+            if (post.bluemojiSticker != null || post.images.any { it.importSource != null }) return state
             state
                 .updatePost(action.postId) { post ->
                     post.copy(

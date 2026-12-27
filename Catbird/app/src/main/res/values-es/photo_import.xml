@@ -1,0 +1,10 @@
+<resources>
+    <string name="photo_import_loading">Preparando la foto\u00a0%1$d…</string>
+    <string name="photo_import_failed">No se pudo cargar la foto\u00a0%1$d</string>
+    <string name="photo_import_retry">Reintentar con la foto\u00a0%1$d</string>
+    <string name="photo_import_remove">Quitar la foto\u00a0%1$d</string>
+    <string name="photo_import_exit">¿Descartar los cambios?</string>
+    <string name="photo_import_save">Termina de importar las fotos o quita las que no estén disponibles antes de guardar el borrador.</string>
+    <string name="photo_import_edit">Seguir editando</string>
+    <string name="photo_import_discard">Descartar</string>
+</resources>

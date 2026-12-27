@@ -39,6 +39,7 @@ import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
+import blue.catbird.feature.composer.state.MAX_GALLERY_IMAGES
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.VideoCaptionRules
@@ -76,6 +77,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
@@ -184,6 +186,7 @@ data class ComposerUiState(
     val canPost: Boolean
         get() {
             if (isPosting || isLoadingTarget || targetFetchFailed) return false
+            if (threadState.hasUnresolvedPhotos) return false
             if (isReplying && !hasResolvedReplyTarget) return false
             if (isQuoting && !hasResolvedQuoteTarget) return false
             val activePosts = threadState.posts.filterNot { it.isEmpty }
@@ -193,7 +196,7 @@ data class ComposerUiState(
                 if (FacetDetector.shortenedGraphemeLength(post.text) > 300) return false
                 if (post.video is ComposerVideoState.Error) return false
                 if (requireAltText) {
-                    if (post.images.any { it.altText.isBlank() }) return false
+                    if (post.images.any { it.importSource == null && it.altText.isBlank() }) return false
                     if (post.gif != null && post.gif.alt.isBlank()) return false
                     if (post.video != null && post.video.altText.isBlank()) return false
                 }
@@ -205,7 +208,7 @@ data class ComposerUiState(
         get() {
             if (!requireAltText) return false
             return threadState.posts.filterNot { it.isEmpty }.any { post ->
-                (post.images.isNotEmpty() && post.images.any { it.altText.isBlank() }) ||
+                (post.images.isNotEmpty() && post.images.any { it.importSource == null && it.altText.isBlank() }) ||
                     (post.gif != null && post.gif.alt.isBlank()) ||
                     (post.video != null && post.video.altText.isBlank())
             }
@@ -263,7 +266,7 @@ class PostComposerViewModel
                 ComposerUiState(
                     isReplying = replyToUri != null,
                     isQuoting = quoteUri != null,
-                    openGalleryOnStart = openGalleryArg,
+                    openGalleryOnStart = openGalleryArg && savedStateHandle.get<String>("composerState") == null,
                     isOnline = networkMonitor.isCurrentlyOnline(),
                 ),
             )
@@ -604,7 +607,7 @@ class PostComposerViewModel
         ): Boolean {
             val ui = _uiState.value
             if (ui.isReplying || ui.autosaveDisabledForLimit || ui.isPosting) return false
-            if (!state.isDirty || state.posts.all { it.isEmpty }) return false
+            if (state.hasUnresolvedPhotos || !state.isDirty || state.posts.all { it.isEmpty }) return false
             return when (action) {
                 is ComposerAction.MarkSaved,
                 is ComposerAction.RestoreFromDraft,
@@ -627,6 +630,7 @@ class PostComposerViewModel
         }
 
         fun saveDraft(closeOnSuccess: Boolean = true) {
+            if (_uiState.value.threadState.hasUnresolvedPhotos) return
             if (_uiState.value.isSavingDraft && !closeOnSuccess) return
             autosaveJob?.cancel()
             viewModelScope.launch {
@@ -652,7 +656,7 @@ class PostComposerViewModel
             if (isAutosave && (currentUi.isReplying || currentUi.autosaveDisabledForLimit || currentUi.isPosting)) {
                 return
             }
-            if (currentUi.threadState.posts.all { it.isEmpty }) return
+            if (currentUi.threadState.hasUnresolvedPhotos || currentUi.threadState.posts.all { it.isEmpty }) return
             if (currentUi.isSavingDraft) return
             val deleting = currentUi.draftsPanelState.deletingDraftId
             if (deleting != null && deleting == currentUi.threadState.draftId) return
@@ -704,9 +708,9 @@ class PostComposerViewModel
                                 )
                             }
                             persistState(updatedThread)
-                            if (closeOnSuccess) {
+                            if (closeOnSuccess && !stillDirty) {
                                 _events.emit(ComposerEvent.CloseComposer)
-                            } else if (stillDirty && isAutosave) {
+                            } else if (stillDirty && !latestThread.hasUnresolvedPhotos) {
                                 scheduleAutosave()
                             }
                         },
@@ -776,6 +780,7 @@ class PostComposerViewModel
         }
 
         fun selectDraft(summary: DraftSummary) {
+            if (_uiState.value.threadState.hasUnresolvedPhotos) return
             draftLoadJob?.cancel()
             draftLoadJob =
                 viewModelScope.launch {
@@ -804,6 +809,7 @@ class PostComposerViewModel
         private suspend fun replaceDraft(restored: ComposerThreadState) {
             // Let a save of the previous composer finish before it can assign its id to a copy.
             activeSaveJob?.join()
+            if (_uiState.value.threadState.hasUnresolvedPhotos) return
             autosaveJob?.cancel()
             // A different draft replaces every post: drop jobs that belong to the old ones.
             videoUploadJobs.values.forEach { it.cancel() }
@@ -1417,12 +1423,36 @@ class PostComposerViewModel
             _uiState.update { it.copy(suggestedLanguage = null) }
         }
 
+        internal fun beginPhotoPicker() {
+            // Pin the owner before leaving the activity. A video in another post may finish while away.
+            val thread = _uiState.value.threadState
+            persistState(thread)
+            savedStateHandle["photoPickerOwner"] = thread.activePost.id
+            _uiState.update { it.copy(openGalleryOnStart = false, publishQueued = false) }
+        }
+
+        internal fun finishPhotoPicker(uris: List<Uri>) {
+            val owner = savedStateHandle.remove<String>("photoPickerOwner") ?: return
+            if (uris.isNotEmpty()) addImages(uris, context.contentResolver, owner)
+        }
+
+        private fun photoSelectionTarget(
+            postId: String,
+            uris: List<Uri>,
+        ): ComposerPostDraft? {
+            val ui = _uiState.value
+            if (uris.isEmpty() || ui.isPosting) return null
+            return ui.threadState.posts
+                .firstOrNull { it.id == postId }
+                ?.takeIf { it.video == null && it.gif == null && it.bluemojiSticker == null }
+        }
+
         fun addImages(
             uris: List<Uri>,
             contentResolver: ContentResolver,
+            activeId: String = _uiState.value.activePost.id,
         ) {
-            val activeId = _uiState.value.activePost.id
-            val currentImages = _uiState.value.activePost.images
+            val currentImages = photoSelectionTarget(activeId, uris)?.images ?: return
 
             val capResult = applyGalleryCap(currentImages.size, uris.size)
             when (capResult) {
@@ -1440,38 +1470,58 @@ class PostComposerViewModel
                 is AddImagesResult.Ok -> {}
             }
 
-            viewModelScope.launch(ioDispatcher) {
-                val toProcess = uris.take(10 - currentImages.size)
-                val newRefs = mutableListOf<ComposerImageRef>()
+            // Reserve the complete selection synchronously, before dispatching any decoding work.
+            val slots =
+                uris.take(MAX_GALLERY_IMAGES - currentImages.size).map { uri ->
+                    ComposerImageRef(id = UUID.randomUUID().toString(), uri = "", importSource = uri.toString(), importing = true)
+                }
+            _uiState.update { it.copy(publishQueued = false) }
+            dispatch(ComposerAction.AddImages(activeId, slots))
+            viewModelScope.launch {
+                for (slot in slots) importPhoto(activeId, slot, contentResolver)
+            }
+        }
 
-                for (uri in toProcess) {
-                    try {
-                        val (file, width, height) = context.processAndSaveImage(uri, contentResolver)
-                        newRefs.add(
-                            ComposerImageRef(
-                                id = UUID.randomUUID().toString(),
-                                uri = Uri.fromFile(file).toString(),
-                                width = width,
-                                height = height,
-                            ),
-                        )
-                    } catch (e: Exception) {
-                        Timber.e(e, "Failed to process image: $uri")
+        internal fun retryPhoto(
+            postId: String,
+            imageId: String,
+        ) {
+            val post =
+                _uiState.value.threadState.posts
+                    .firstOrNull { it.id == postId } ?: return
+            val slot = post.images.firstOrNull { it.id == imageId && it.importSource != null && !it.importing } ?: return
+            val retry = slot.copy(importing = true)
+            dispatch(ComposerAction.UpdateImport(postId, slot, retry))
+            viewModelScope.launch { importPhoto(postId, retry, context.contentResolver) }
+        }
+
+        private suspend fun importPhoto(
+            postId: String,
+            slot: ComposerImageRef,
+            resolver: ContentResolver,
+        ) {
+            fun ownsSlot() =
+                _uiState.value.threadState.posts
+                    .any { post -> post.id == postId && post.images.any { it === slot } }
+            if (!ownsSlot()) return
+            var staged: File? = null
+            try {
+                val (file, width, height) =
+                    withContext(ioDispatcher) {
+                        context.processAndSaveImage(requireNotNull(slot.importSource).toUri(), resolver).also { staged = it.first }
                     }
-                }
-
-                if (newRefs.isEmpty()) {
-                    if (toProcess.isNotEmpty()) {
-                        withContext(Dispatchers.Main) {
-                            _events.emit(ComposerEvent.ShowToast("Couldn't load the selected images"))
-                        }
-                    }
-                    return@launch
-                }
-
-                withContext(Dispatchers.Main) {
-                    dispatch(ComposerAction.AddImages(activeId, newRefs))
-                }
+                if (!ownsSlot()) return
+                val image = ComposerImageRef(slot.id, Uri.fromFile(file).toString(), width = width, height = height)
+                dispatch(ComposerAction.UpdateImport(postId, slot, image))
+                staged = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w("Photo import failed: %s", e.javaClass.simpleName)
+                if (ownsSlot()) dispatch(ComposerAction.UpdateImport(postId, slot, slot.copy(importing = false)))
+            } finally {
+                // A removed slot must never attach to the next editor or leak its unclaimed output.
+                staged?.delete()
             }
         }
 
@@ -1499,7 +1549,9 @@ class PostComposerViewModel
             uri: Uri,
             contentResolver: ContentResolver,
         ) {
-            val activeId = _uiState.value.activePost.id
+            val original = _uiState.value.activePost
+            val activeId = original.id
+            if (original.images.any { it.importSource != null }) return
             viewModelScope.launch {
                 val metadata =
                     try {
@@ -1524,6 +1576,11 @@ class PostComposerViewModel
                     return@launch
                 }
 
+                // The picker can finish after the author has selected photos or switched drafts.
+                val post =
+                    _uiState.value.threadState.posts
+                        .firstOrNull { it.id == activeId } ?: return@launch
+                if (post.images != original.images || post.bluemojiSticker != null || _uiState.value.isPosting) return@launch
                 val idleState = ComposerVideoState.Idle(uri = uri.toString())
                 dispatch(ComposerAction.SetVideo(activeId, idleState))
 
@@ -1557,9 +1614,10 @@ class PostComposerViewModel
         ) {
             videoUploadJobs[postId]?.cancel()
             val job =
-                viewModelScope.launch(ioDispatcher) {
+                viewModelScope.launch {
                     try {
-                        videoUploadManager.processAndUploadVideo(uri, postId).collect { state ->
+                        // Keep video decoding on IO, but serialize state and queued sends with photo imports.
+                        videoUploadManager.processAndUploadVideo(uri, postId).flowOn(ioDispatcher).collect { state ->
                             dispatch(ComposerAction.SetVideoState(postId, state))
 
                             if (state is ComposerVideoState.Done) {
@@ -1862,6 +1920,7 @@ class PostComposerViewModel
         }
 
         private fun executePublish() {
+            if (!_uiState.value.canPost) return
             _uiState.update {
                 it.copy(
                     isPosting = true,

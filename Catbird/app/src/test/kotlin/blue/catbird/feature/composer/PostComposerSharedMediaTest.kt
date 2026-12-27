@@ -5,9 +5,14 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.outbox.OutboxManager
+import blue.catbird.data.repository.DraftRepository
+import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
+import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.navigation.ShareIntentParser
 import blue.catbird.services.posting.PostingService
 import blue.catbird.services.posting.VideoUploadManager
@@ -15,11 +20,12 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -29,6 +35,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -37,12 +44,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class PostComposerSharedMediaTest {
-
+    private val drafts = mockk<DraftRepository>(relaxed = true)
+    private val posting = mockk<PostingService>(relaxed = true)
+    private val outbox = mockk<OutboxManager>(relaxed = true)
     private val testDispatcher = StandardTestDispatcher()
     private val context = mockk<Context>(relaxed = true)
     private val contentResolver = mockk<ContentResolver>(relaxed = true)
@@ -69,11 +79,12 @@ class PostComposerSharedMediaTest {
     private fun createViewModel(savedStateHandle: SavedStateHandle): PostComposerViewModel {
         return PostComposerViewModel(
             savedStateHandle = savedStateHandle,
-            postingService = mockk<PostingService>(relaxed = true),
+            postingService = posting,
+            outboxManager = outbox,
             searchRepository = mockk(relaxed = true),
             linkResolver = mockk(relaxed = true),
             gifRepository = mockk(relaxed = true),
-            draftRepository = mockk(relaxed = true),
+            draftRepository = drafts,
             settingsRepository = settingsRepository,
             preferencesRepository = mockk(relaxed = true),
             languageSuggester = mockk(relaxed = true),
@@ -87,75 +98,212 @@ class PostComposerSharedMediaTest {
     }
 
     @Test
-    fun `sharedVideoUri nav arg attaches video automatically on fresh launch`() = runTest {
-        val videoUri = Uri.parse("content://media/external/video/77")
-        coEvery { videoMetadataExtractor.extract(videoUri, contentResolver) } returns ExtractedVideoMetadata(
-            durationMs = 15_000L,
-            width = 1280,
-            height = 720,
-            sizeBytes = 5 * 1024 * 1024L,
-            mimeType = "video/mp4",
-            thumbnailUri = null,
-        )
-        every { videoUploadManager.processAndUploadVideo(videoUri, any()) } returns flowOf(
-            ComposerVideoState.Done(uri = videoUri.toString(), jobId = "j1", blobJson = "{}", width = 1280, height = 720)
-        )
+    fun `sharedVideoUri nav arg attaches video automatically on fresh launch`() =
+        runTest {
+            val videoUri = Uri.parse("content://media/external/video/77")
+            coEvery { videoMetadataExtractor.extract(videoUri, contentResolver) } returns
+                ExtractedVideoMetadata(
+                    durationMs = 15_000L,
+                    width = 1280,
+                    height = 720,
+                    sizeBytes = 5 * 1024 * 1024L,
+                    mimeType = "video/mp4",
+                    thumbnailUri = null,
+                )
+            every { videoUploadManager.processAndUploadVideo(videoUri, any()) } returns
+                flowOf(
+                    ComposerVideoState.Done(uri = videoUri.toString(), jobId = "j1", blobJson = "{}", width = 1280, height = 720),
+                )
 
-        val handle = SavedStateHandle(
-            mapOf(
-                "initialText" to "Check this clip",
-                "sharedVideoUri" to ShareIntentParser.encodeSingleUri(videoUri.toString()),
-            )
-        )
-        val vm = createViewModel(handle)
-        advanceUntilIdle()
+            val handle =
+                SavedStateHandle(
+                    mapOf(
+                        "initialText" to "Check this clip",
+                        "sharedVideoUri" to ShareIntentParser.encodeSingleUri(videoUri.toString()),
+                    ),
+                )
+            val vm = createViewModel(handle)
+            advanceUntilIdle()
 
-        assertEquals("Check this clip", vm.uiState.value.activePost.text)
-        assertNotNull(vm.uiState.value.activePost.video)
-        assertTrue(vm.uiState.value.activePost.video is ComposerVideoState.Done)
-        coVerify(exactly = 1) { videoMetadataExtractor.extract(videoUri, contentResolver) }
-    }
-
-    @Test
-    fun `restored composerState does not re-attach sharedVideoUri on process death`() = runTest {
-        val videoUri = Uri.parse("content://media/external/video/88")
-        val savedState = ComposerThreadState(
-            posts = listOf(ComposerPostDraft(id = "p1", text = "Restored text"))
-        )
-        val handle = SavedStateHandle(
-            mapOf(
-                "composerState" to json.encodeToString(savedState),
-                "sharedVideoUri" to ShareIntentParser.encodeSingleUri(videoUri.toString()),
-            )
-        )
-
-        val vm = createViewModel(handle)
-        advanceUntilIdle()
-
-        assertEquals("Restored text", vm.uiState.value.activePost.text)
-        assertNull(vm.uiState.value.activePost.video)
-        coVerify(exactly = 0) { videoMetadataExtractor.extract(any(), any()) }
-    }
+            assertEquals("Check this clip", vm.uiState.value.activePost.text)
+            assertNotNull(vm.uiState.value.activePost.video)
+            assertTrue(vm.uiState.value.activePost.video is ComposerVideoState.Done)
+            coVerify(exactly = 1) { videoMetadataExtractor.extract(videoUri, contentResolver) }
+        }
 
     @Test
-    fun `unreadable shared image URI emits toast without crashing`() = runTest {
-        val badUri = Uri.parse("content://restricted.provider/image/1")
-        every { contentResolver.openInputStream(badUri) } throws SecurityException("No URI permission")
+    fun `restored composerState does not re-attach sharedVideoUri on process death`() =
+        runTest {
+            val videoUri = Uri.parse("content://media/external/video/88")
+            val savedState =
+                ComposerThreadState(
+                    posts = listOf(ComposerPostDraft(id = "p1", text = "Restored text")),
+                )
+            val handle =
+                SavedStateHandle(
+                    mapOf(
+                        "composerState" to json.encodeToString(savedState),
+                        "sharedVideoUri" to ShareIntentParser.encodeSingleUri(videoUri.toString()),
+                    ),
+                )
 
-        val handle = SavedStateHandle(
-            mapOf(
-                "sharedImageUris" to ShareIntentParser.encodeUriList(listOf(badUri.toString())),
+            val vm = createViewModel(handle)
+            advanceUntilIdle()
+
+            assertEquals("Restored text", vm.uiState.value.activePost.text)
+            assertNull(vm.uiState.value.activePost.video)
+            coVerify(exactly = 0) { videoMetadataExtractor.extract(any(), any()) }
+        }
+
+    @Test
+    fun `unreadable shared image keeps a removable slot after process death`() =
+        runTest {
+            val badUri = Uri.parse("content://restricted.provider/image/1")
+            every { contentResolver.openInputStream(badUri) } throws SecurityException("No URI permission")
+
+            val handle =
+                SavedStateHandle(
+                    mapOf(
+                        "sharedImageUris" to ShareIntentParser.encodeUriList(listOf(badUri.toString())),
+                    ),
+                )
+            val vm = createViewModel(handle)
+
+            val restored = createViewModel(SavedStateHandle(mapOf("composerState" to handle.get<String>("composerState"))))
+            advanceUntilIdle()
+            for (editor in listOf(vm, restored)) {
+                val post = editor.uiState.value.activePost
+                val slot = post.images.single()
+                assertFalse(slot.importing)
+                assertEquals(badUri.toString(), slot.importSource)
+                assertFalse(editor.uiState.value.canPost)
+                editor.dispatch(ComposerAction.RemoveImage(post.id, slot.id))
+                assertTrue(editor.uiState.value.activePost.isEmpty)
+            }
+        }
+
+    @Test
+    fun `picker result survives recreation and remains bound to its original post`() =
+        runTest {
+            val saved = SavedStateHandle(mapOf("openGallery" to true))
+            val vm = createViewModel(saved)
+            assertTrue(vm.uiState.value.openGalleryOnStart)
+            vm.beginPhotoPicker()
+            val restored = createViewModel(saved)
+            assertFalse(restored.uiState.value.openGalleryOnStart)
+            restored.dispatch(ComposerAction.AddPost)
+            val uri = Uri.parse("content://photos/unavailable")
+            every { contentResolver.openInputStream(uri) } throws SecurityException()
+            restored.finishPhotoPicker(listOf(uri))
+            restored.finishPhotoPicker(listOf(uri))
+            advanceUntilIdle()
+            val thread = restored.uiState.value.threadState
+            assertEquals(
+                uri.toString(),
+                thread.posts
+                    .first()
+                    .images
+                    .single()
+                    .importSource,
             )
+            assertTrue(thread.activePost.images.isEmpty())
+            assertFalse(restored.uiState.value.canPost)
+        }
+
+    @Test
+    fun `caption cannot post while selected photos are being decoded`() =
+        runTest {
+            val vm = createViewModel(SavedStateHandle(mapOf("initialText" to "At the lake")))
+            assertTrue(vm.uiState.value.canPost)
+            val source = Uri.parse("content://photos/1")
+            every { contentResolver.openInputStream(source) } throws SecurityException()
+            vm.addImages(listOf(source), contentResolver)
+            assertFalse(vm.uiState.value.canPost)
+            vm.publish()
+            vm.queuePostOffline()
+            vm.saveDraft()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.canPost)
+            vm.publish()
+            vm.queuePostOffline()
+            vm.saveDraft()
+            advanceUntilIdle()
+            coVerify(exactly = 0) {
+                drafts.save(any(), any())
+                posting.publishThread(any())
+                outbox.enqueuePost(any())
+            }
+            val post = vm.uiState.value.activePost
+            vm.dispatch(ComposerAction.RemoveImage(post.id, post.images.single().id))
+            assertTrue(vm.uiState.value.canPost)
+        }
+
+    @Test
+    fun `retry keeps the middle photo in its original post even after focus changes`() =
+        runTest {
+            val vm = createViewModel(SavedStateHandle())
+            val id = vm.uiState.value.activePost.id
+            val sources = (1..3).map { Uri.parse("content://photos/$it") }
+            mockkStatic(Context::processAndSaveImage)
+            try {
+                every { context.processAndSaveImage(sources[0], contentResolver) } returns Triple(File("/cache/1.jpg"), 120, 60)
+                every { context.processAndSaveImage(sources[1], contentResolver) } throws SecurityException()
+                every { context.processAndSaveImage(sources[2], contentResolver) } returns Triple(File("/cache/3.jpg"), 120, 60)
+                vm.addImages(sources, contentResolver)
+                val ids =
+                    vm.uiState.value.activePost.images
+                        .map { it.id }
+                vm.dispatch(ComposerAction.AddPost)
+                advanceUntilIdle()
+                val failed =
+                    vm.uiState.value.threadState.posts
+                        .first()
+                        .images
+                assertEquals(listOf(null, sources[1].toString(), null), failed.map { it.importSource })
+                assertFalse(vm.uiState.value.canPost)
+                coVerify(exactly = 0) { drafts.save(any(), any()) }
+                every { context.processAndSaveImage(sources[1], contentResolver) } returns Triple(File("/cache/2.jpg"), 120, 60)
+                vm.retryPhoto(id, ids[1])
+                vm.retryPhoto(id, ids[1])
+                advanceUntilIdle()
+                val images =
+                    vm.uiState.value.threadState.posts
+                        .first()
+                        .images
+                assertEquals(ids, images.map { it.id })
+                assertEquals(listOf("1.jpg", "2.jpg", "3.jpg"), images.map { Uri.parse(it.uri).lastPathSegment })
+                assertTrue(
+                    vm.uiState.value.activePost.images
+                        .isEmpty(),
+                )
+                assertTrue(vm.uiState.value.canPost)
+                io.mockk.verify(exactly = 2) { context.processAndSaveImage(sources[1], contentResolver) }
+            } finally {
+                unmockkStatic(Context::processAndSaveImage)
+            }
+        }
+
+    @Test
+    fun `stale decoder cannot replace a new attempt or a restored copy and media cannot evict it`() {
+        val slot = ComposerImageRef("one", "", importSource = "content://photos/1", importing = true)
+        val post = ComposerPostDraft(images = listOf(slot))
+        val state = ComposerThreadState(posts = listOf(post))
+        val stale = ComposerAction.UpdateImport(post.id, slot, ComposerImageRef("one", "file:///photo"))
+        val newAttempt = state.copy(posts = listOf(post.copy(images = listOf(slot.copy()))))
+        assertEquals(newAttempt, composerReduce(newAttempt, stale))
+        val removed = composerReduce(state, ComposerAction.RemoveImage(post.id, slot.id))
+        assertEquals(removed, composerReduce(removed, stale))
+        assertEquals(state, composerReduce(state, ComposerAction.SetVideo(post.id, ComposerVideoState.Idle("content://video/1"))))
+        assertEquals(
+            state,
+            composerReduce(
+                state,
+                ComposerAction.SetGif(
+                    post.id,
+                    blue.catbird.feature.composer.state
+                        .ComposerGif("https://example.test/gif"),
+                ),
+            ),
         )
-        val vm = createViewModel(handle)
-        val events = mutableListOf<ComposerEvent>()
-        val collectJob = launch { vm.events.collect { events.add(it) } }
-
-        advanceUntilIdle()
-
-        assertTrue(vm.uiState.value.activePost.images.isEmpty())
-        assertTrue(events.any { it is ComposerEvent.ShowToast })
-
-        collectJob.cancel()
     }
 }

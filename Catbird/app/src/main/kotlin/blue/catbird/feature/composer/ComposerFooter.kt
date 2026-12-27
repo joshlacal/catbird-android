@@ -114,7 +114,8 @@ fun ComposerFooter(
                 IconButton(
                     onClick = onOpenPhotos,
                     enabled =
-                        activePost.bluemojiSticker == null &&
+                        !isPosting &&
+                            activePost.bluemojiSticker == null &&
                             activePost.video == null &&
                             activePost.gif == null &&
                             activePost.images.size < MAX_GALLERY_IMAGES,
@@ -390,7 +391,8 @@ fun ComposerFooter(
                             onClick = onOpenPhotos,
                             modifier = Modifier.size(48.dp),
                             enabled =
-                                activePost.bluemojiSticker == null &&
+                                !isPosting &&
+                                    activePost.bluemojiSticker == null &&
                                     activePost.video == null &&
                                     activePost.gif == null &&
                                     activePost.images.size < MAX_GALLERY_IMAGES,
