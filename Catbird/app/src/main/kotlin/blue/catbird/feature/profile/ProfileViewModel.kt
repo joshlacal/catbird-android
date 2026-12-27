@@ -7,6 +7,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.data.repository.ActivitySubscriptionRepository
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.LabelerRepository
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
@@ -96,6 +97,10 @@ sealed interface ProfileEvent {
     data class Error(
         val message: String,
     ) : ProfileEvent
+
+    data class NavigateToChat(
+        val convoId: String,
+    ) : ProfileEvent
 }
 
 /**
@@ -139,6 +144,7 @@ data class ProfileUiState(
     val liveStatus: ResolvedLiveStatus = ResolvedLiveStatus.NOT_LIVE,
     val hideBadgesPref: Boolean = false,
     val isLoading: Boolean = true,
+    val isStartingChat: Boolean = false,
     val tabLoadStates: Map<ProfileTab, Boolean> = emptyMap(),
     val tabHasMore: Map<ProfileTab, Boolean> = emptyMap(),
     val error: String? = null,
@@ -167,6 +173,7 @@ class ProfileViewModel
         private val sessionManager: SessionManager,
         private val liveStatusResolver: LiveStatusResolver,
         private val activitySubscriptionRepository: ActivitySubscriptionRepository,
+        private val blueskyConversationRepository: BlueskyConversationRepository,
     ) : ViewModel() {
         private val rawActorParam: String = savedStateHandle["did"] ?: ""
         private var resolvedDid: String = if (rawActorParam.startsWith("did:")) rawActorParam else ""
@@ -188,6 +195,7 @@ class ProfileViewModel
 
         private val selectedTabState = MutableStateFlow(ProfileTab.POSTS)
         private val isLoadingProfile = MutableStateFlow(true)
+        private val isStartingChatState = MutableStateFlow(false)
         private val profileError = MutableStateFlow<String?>(null)
         private val isResolveErrorState = MutableStateFlow(false)
 
@@ -250,8 +258,10 @@ class ProfileViewModel
                 preferencesRepository.preferences,
                 isLoadingProfile,
                 profileError,
-                combine(isResolveErrorState, secondaryStateRevision) { resolveErr, _ -> resolveErr },
-            ) { p, tab, rawPosts, _, prefs, loading, err, resolveErr ->
+                combine(isResolveErrorState, isStartingChatState, secondaryStateRevision) { resolveErr, startingChat, _ ->
+                    resolveErr to startingChat
+                },
+            ) { p, tab, rawPosts, _, prefs, loading, err, (resolveErr, startingChat) ->
                 val isMe = p != null && p.did == myDid
                 val hasSession = myDid != null
 
@@ -323,6 +333,7 @@ class ProfileViewModel
                     liveStatus = liveStatus,
                     hideBadgesPref = prefs.verificationHideBadges,
                     isLoading = loading,
+                    isStartingChat = startingChat,
                     tabLoadStates = rawLoadingByTab.value,
                     tabHasMore = rawHasMoreByTab.value,
                     error = err,
@@ -879,6 +890,50 @@ class ProfileViewModel
         fun onBookmark(post: FeedPost) {
             viewModelScope.launch {
                 postInteractionService.toggleBookmark(post)
+            }
+        }
+
+        fun openDirectMessage() {
+            val targetDid = uiState.value.profile?.did ?: resolvedDid.takeIf { it.isNotBlank() } ?: return
+            val canStart = myDid != null && targetDid != myDid && !isStartingChatState.value
+            if (!canStart) return
+
+            isStartingChatState.value = true
+            viewModelScope.launch {
+                try {
+                    blueskyConversationRepository.getConvoAvailability(listOf(targetDid)).fold(
+                        onSuccess = { availability ->
+                            val existingId = availability.existingConvo?.id
+                            if (existingId != null) {
+                                _events.emit(ProfileEvent.NavigateToChat(existingId))
+                            } else if (availability.canChat) {
+                                blueskyConversationRepository.getOrCreateConversation(listOf(targetDid)).fold(
+                                    onSuccess = { convo ->
+                                        _events.emit(ProfileEvent.NavigateToChat(convo.id))
+                                    },
+                                    onFailure = { err ->
+                                        Timber.e(err, "Failed to create conversation with $targetDid")
+                                        _events.emit(
+                                            ProfileEvent.Error("Couldn't start the chat. Check your connection and try again."),
+                                        )
+                                    },
+                                )
+                            } else {
+                                _events.emit(ProfileEvent.Error("This account can't receive your messages"))
+                            }
+                        },
+                        onFailure = { err ->
+                            Timber.e(err, "Failed to check DM availability for $targetDid")
+                            _events.emit(
+                                ProfileEvent.Error(
+                                    "Couldn't check whether this person can receive messages. Check your connection and try again.",
+                                ),
+                            )
+                        },
+                    )
+                } finally {
+                    isStartingChatState.value = false
+                }
             }
         }
     }

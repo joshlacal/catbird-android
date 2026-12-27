@@ -31,6 +31,10 @@ data class BlueskyConvo(
         }
     }
 
+    /** First participant other than the current user, or `null` when unavailable. */
+    fun otherMember(currentUserDid: String): BlueskyProfile? =
+        if (currentUserDid.isBlank()) null else members.firstOrNull { it.did != currentUserDid }
+
     /** Avatars of other participants. */
     fun otherAvatars(currentUserDid: String): List<String?> = members.filter { it.did != currentUserDid }.map { it.avatarUrl }
 }

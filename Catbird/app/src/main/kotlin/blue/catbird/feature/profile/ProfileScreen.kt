@@ -48,6 +48,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -113,11 +114,14 @@ fun ProfileScreen(
     var showActivitySubscriptionSheet by rememberSaveable { mutableStateOf(false) }
     var showAddToStarterPacksSheet by rememberSaveable { mutableStateOf(false) }
 
+    val currentOnNavigateToChat by rememberUpdatedState(onNavigateToChat)
+
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is ProfileEvent.Toast -> snackbarHostState.showSnackbar(event.message)
                 is ProfileEvent.Error -> snackbarHostState.showSnackbar(event.message)
+                is ProfileEvent.NavigateToChat -> currentOnNavigateToChat?.invoke(event.convoId)
             }
         }
     }
@@ -245,6 +249,7 @@ fun ProfileScreen(
                             labelerLikedByViewer = uiState.labelerLikedByViewer,
                             labelerLikeCount = uiState.labelerLikeCount,
                             isLabelerSubscribed = uiState.isLabelerSubscribed,
+                            isStartingChat = uiState.isStartingChat,
                             onFollow = {
                                 feedback.play(FeedbackMoment.FOLLOW, view = view)
                                 viewModel.toggleFollow()
@@ -254,7 +259,7 @@ fun ProfileScreen(
                             onEditProfile = onEditProfile,
                             onInviteFriends = onInviteFriends,
                             onMessage = {
-                                onNavigateToChat?.invoke(profile.did)
+                                viewModel.openDirectMessage()
                             },
                             onFollowersClick = { onFollowersClick(profile.did) },
                             onFollowingClick = { onFollowingClick(profile.did) },

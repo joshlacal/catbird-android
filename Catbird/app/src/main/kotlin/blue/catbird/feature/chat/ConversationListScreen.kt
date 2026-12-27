@@ -176,6 +176,7 @@ fun ConversationListScreen(
 
     // Bluesky action sheet
     bskyActionTarget?.let { target ->
+        val otherMember = target.convo.otherMember(uiState.currentUserDid)
         BlueskyConversationActionSheet(
             conversation = target,
             onDismiss = { bskyActionTarget = null },
@@ -187,16 +188,15 @@ fun ConversationListScreen(
                 viewModel.markBlueskyRead(target.id)
                 bskyActionTarget = null
             },
-            onGoToProfile = {
-                bskyActionTarget = null
-                val otherDid =
-                    target.convo.members
-                        .firstOrNull()
-                        ?.did
-                if (otherDid != null && onNavigateToProfile != null) {
-                    onNavigateToProfile(otherDid)
-                }
-            },
+            onGoToProfile =
+                if (otherMember != null && onNavigateToProfile != null) {
+                    {
+                        bskyActionTarget = null
+                        onNavigateToProfile(otherMember.did)
+                    }
+                } else {
+                    null
+                },
             onLeave = {
                 bskyActionTarget = null
                 leaveBskyTarget = target
@@ -875,7 +875,7 @@ private fun BlueskyConversationActionSheet(
     onDismiss: () -> Unit,
     onMute: () -> Unit,
     onMarkRead: () -> Unit,
-    onGoToProfile: () -> Unit,
+    onGoToProfile: (() -> Unit)?,
     onLeave: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -912,11 +912,13 @@ private fun BlueskyConversationActionSheet(
                 )
             }
 
-            ActionSheetRow(
-                icon = Icons.Default.Person,
-                label = "Go to profile",
-                onClick = onGoToProfile,
-            )
+            if (onGoToProfile != null) {
+                ActionSheetRow(
+                    icon = Icons.Default.Person,
+                    label = "Go to profile",
+                    onClick = onGoToProfile,
+                )
+            }
 
             ActionSheetRow(
                 icon = Icons.AutoMirrored.Filled.ExitToApp,

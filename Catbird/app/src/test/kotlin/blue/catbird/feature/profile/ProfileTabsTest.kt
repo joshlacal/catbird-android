@@ -106,6 +106,7 @@ class ProfileTabsTest {
             sessionManager = sessionManager,
             liveStatusResolver = liveStatusResolver,
             activitySubscriptionRepository = io.mockk.mockk(relaxed = true),
+            blueskyConversationRepository = io.mockk.mockk(relaxed = true),
         )
     }
 

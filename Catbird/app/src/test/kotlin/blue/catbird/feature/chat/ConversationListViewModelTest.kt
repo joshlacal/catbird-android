@@ -352,4 +352,16 @@ class ConversationListViewModelTest {
         assertFalse(viewModel.uiState.value.isSpacesBannerDismissed)
         assertNull(dismissedKeyFlow.value)
     }
+
+    @Test
+    fun `exposes currentUserDid from sessionManager`() =
+        runTest {
+            every { unifiedChatRepository.conversations(any()) } returns flowOf(emptyList())
+            coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            assertEquals("did:plc:user", viewModel.uiState.value.currentUserDid)
+        }
 }

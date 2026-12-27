@@ -554,7 +554,7 @@ fun CatbirdNavHost(
                             onComposerClick = { mention ->
                                 navController.navigate(Routes.composer(mention = mention))
                             },
-                            onNavigateToChat = { did -> navController.navigate(Routes.newConversation(did)) },
+                            onNavigateToChat = { convoId -> navController.navigate(Routes.bskyConversation(convoId)) },
                             onInviteFriends = { navController.navigate(Routes.INVITE_FRIENDS) },
                             onReplyToPost = { uri ->
                                 navController.navigate(Routes.composer(replyToUri = uri))
