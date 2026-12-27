@@ -24,6 +24,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -77,9 +80,9 @@ class ComposerTopBarLayoutTest {
         val compact = width == 320
         val name = "header-$width-$direction-" + if (action == "Post All") "thread" else "post"
         showComposer(width, title, action, direction)
-        checkBar(title, action)
         val screen = ui.onNodeWithTag("screen")
         captureExpressiveScreen("$name-idle", screen)
+        checkBar(title, action)
         val editor = ui.onNodeWithTag("editor")
         if (compact && InstrumentationRegistry.getArguments().getString("headerIme") == "true") {
             editor.performClick()
@@ -106,7 +109,8 @@ class ComposerTopBarLayoutTest {
             posting = true
         }
         ui.onNodeWithText("Retry save").assertDoesNotExist()
-        ui.onNodeWithContentDescription("Posting...").assertIsDisplayed().assertIsNotEnabled()
+        ui.onNodeWithContentDescription("Posting...").assertIsDisplayed()
+        ui.onNode(hasClickAction() and hasAnyDescendant(hasContentDescription("Posting..."))).assertIsNotEnabled()
         checkText(title)
         captureExpressiveScreen("$name-posting", screen)
     }
@@ -209,10 +213,8 @@ class ComposerTopBarLayoutTest {
         val last = layout.lineCount - 1
         assertEquals(text.length, layout.getLineEnd(last, visibleEnd = true))
         assertTrue(text, layout.getLineBottom(last) <= layout.size.height + 1f)
-        for (line in 0..last) {
-            assertFalse(text, layout.isLineEllipsized(line))
-            assertTrue(text, layout.getLineLeft(line) >= -1f)
-            assertTrue(text, layout.getLineRight(line) <= layout.size.width + 1f)
-        }
+        // RTL glyphs can overhang their advance. Check actual layout overflow.
+        assertFalse(text, layout.hasVisualOverflow)
+        for (line in 0..last) assertFalse(text, layout.isLineEllipsized(line))
     }
 }
