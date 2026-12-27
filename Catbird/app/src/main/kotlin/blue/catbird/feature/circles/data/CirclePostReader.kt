@@ -35,6 +35,7 @@ internal class CirclePostReader(
     val session: CircleBoundSession,
     private val transport: CircleReadTransport,
     private val mls: MlsSdkManager,
+    private val pinStore: CirclePinStore? = null,
 ) : AutoCloseable {
     private val native = mls.activeCircleClient(session.did)
     private val keys = mutableMapOf<Triple<String, String, Long>, ByteArray?>()
@@ -44,6 +45,7 @@ internal class CirclePostReader(
         view: CircleRawJson,
         circle: CircleSummary,
     ): CircleRawJson {
+        pinStore?.checkExisting(session.did, circle.info)
         val uri = checkNotNull(view.requireField("uri").string)
         val author = checkNotNull(view.requireField("author").requireField("did").string)
         val record = view.requireField("record")

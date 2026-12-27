@@ -74,7 +74,10 @@ abstract class AppDatabase : RoomDatabase() {
                     blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_5_6,
                     blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_6_7,
                     blue.catbird.data.local.db.migration.AppDatabaseMigrations.MIGRATION_7_8,
-                ).fallbackToDestructiveMigration()
+                )
+                // Do not use fallbackToDestructiveMigration(): AppDatabase stores queued
+                // offline outbox actions; missing migrations must fail fast instead of
+                // silently wiping user data.
                 .build()
         }
 

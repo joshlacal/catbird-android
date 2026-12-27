@@ -12,7 +12,7 @@ import kotlinx.serialization.json.put
 import java.time.Instant
 
 internal object CircleKeyOperations {
-    private fun requireActiveClient(
+    fun requireActiveClient(
         mls: MlsSdkManager,
         accountDid: String,
     ): CatbirdMlsClient =
@@ -20,6 +20,11 @@ internal object CircleKeyOperations {
             ?: throw IllegalStateException(
                 "Enable Encrypted Chat & Backup first so this device can encrypt and verify Circle keys.",
             )
+
+    fun pendingRemovalDids(
+        mls: MlsSdkManager,
+        circleId: String,
+    ): Set<String> = CircleRawSplice.parsePendingRemovalDids(mls.getCircleOwnerState(circleId))
 
     suspend fun writeVersion(
         session: CircleBoundSession,
@@ -33,8 +38,15 @@ internal object CircleKeyOperations {
         createdAt: String,
         addedDids: List<String>,
         pendingRemovalDid: String?,
+        approvedDids: Set<String>? = null,
     ) {
         val client = requireActiveClient(mls, accountDid)
+        val existingState = mls.getCircleOwnerState(circleId)
+        val tombstoned =
+            CircleRawSplice.parsePendingRemovalDids(existingState) +
+                listOfNotNull(pendingRemovalDid?.let { MlsSdkManager.stripDidFragment(it) })
+        val filteredRecipients = filterCircleWrapRecipients(rosterDids, tombstoned, approvedDids)
+        val filteredAdded = filterCircleWrapRecipients(addedDids, tombstoned, approvedDids)
         val key = client.circleKeyGenerate()
         try {
             val outcome =
@@ -44,7 +56,7 @@ internal object CircleKeyOperations {
                         keyVersion = version,
                         spaceUri = spaceUri,
                         reason = reason,
-                        memberDids = rosterDids,
+                        memberDids = filteredRecipients,
                         createdAt = createdAt,
                     ),
                     key,
@@ -62,17 +74,17 @@ internal object CircleKeyOperations {
                         rawRecordJson = outcome.recordJson,
                     ),
                 ).requireObject()
-            val existingState = runCatching { mls.getCircleOwnerState(circleId) }.getOrNull()
             val updatedState =
                 CircleRawSplice.buildOwnerStateUpdate(
                     circleId = circleId,
                     spaceUri = spaceUri,
                     keyVersion = version,
                     existing = existingState,
-                    addedDids = addedDids,
+                    addedDids = filteredAdded,
                     pendingRemovalDid = pendingRemovalDid,
+                    pendingRemovalRotated = true,
                 )
-            runCatching { mls.mergeCircleOwnerState(updatedState) }
+            mls.mergeCircleOwnerState(updatedState)
         } finally {
             key.fill(0)
         }
@@ -88,9 +100,10 @@ internal object CircleKeyOperations {
         reason: String,
         addedDids: List<String>,
         pendingRemovalDid: String?,
+        approvedDids: Set<String>? = null,
     ) {
         val remoteLatest = fetchLatestKeyVersion(session, spaceUri)
-        val localLatest = runCatching { mls.getCircleOwnerState(circleId)?.currentKeyVersion ?: 0uL }.getOrDefault(0uL)
+        val localLatest = mls.getCircleOwnerState(circleId)?.currentKeyVersion ?: 0uL
         val nextVersion = maxOf(localLatest, remoteLatest.coerceAtLeast(0L).toULong()) + 1uL
         writeVersion(
             session = session,
@@ -104,6 +117,7 @@ internal object CircleKeyOperations {
             createdAt = Instant.now().toString(),
             addedDids = addedDids,
             pendingRemovalDid = pendingRemovalDid,
+            approvedDids = approvedDids,
         )
     }
 
@@ -116,6 +130,8 @@ internal object CircleKeyOperations {
         text: String,
         createdAt: String,
         replyObj: JsonObject?,
+        mediaEntries: List<JsonObject> = emptyList(),
+        attachmentsJson: List<String> = emptyList(),
     ): String {
         val client = requireActiveClient(mls, accountDid)
         val ownerDid = circle.ownerDid.ifBlank { SpaceRef.parse(circle.space).spaceDID }
@@ -123,7 +139,7 @@ internal object CircleKeyOperations {
         val (version, circleKey) = openLatestPostingKey(session, client, circle.space, ownerDid, circleId)
         try {
             val postUri = "at://${MlsSdkManager.stripDidFragment(accountDid)}/$ENCRYPTED_POST/$rkey"
-            val payloadJson = CircleRawSplice.buildSealedPostPayloadJson(text, createdAt, replyObj)
+            val payloadJson = CircleRawSplice.buildSealedPostPayloadJson(text, createdAt, replyObj, mediaEntries)
             val sealedJson =
                 client.circlePostSeal(
                     CirclePostSealRequest(
@@ -135,10 +151,15 @@ internal object CircleKeyOperations {
                         createdAt = createdAt,
                         payloadJson = payloadJson,
                         replyJson = replyObj?.toString(),
-                        attachmentsJson = emptyList(),
+                        attachmentsJson = attachmentsJson,
                     ),
                 )
-            CircleRawSplice.verifySealedPostEnvelope(sealedJson, createdAt, version)
+            CircleRawSplice.verifySealedPostEnvelope(
+                recordJson = sealedJson,
+                expectedCreatedAt = createdAt,
+                expectedVersion = version,
+                expectedAttachmentCount = attachmentsJson.size,
+            )
             return CircleRawSplice.buildRawApplyCreateBody(
                 space = circle.space,
                 repo = accountDid,
@@ -219,7 +240,7 @@ internal object CircleKeyOperations {
                     },
                 )
             }.toString()
-        session.post("com.atproto.memberspace.putMembers", body)
+        session.post("com.atproto.memberspace.putMembers", body).requireSuccess("Could not add members to Circle.")
     }
 
     private suspend fun fetchLatestKeyVersion(
@@ -263,4 +284,45 @@ internal object CircleKeyOperations {
         }
         return opened.keyVersion to opened.circleKey
     }
+}
+
+/**
+ * Excludes tombstoned accounts from every key-recipient list. When [approvedDids] is provided,
+ * only accounts present in both [rosterDids] and [approvedDids] receive keys (H2).
+ */
+internal fun filterCircleWrapRecipients(
+    rosterDids: List<String>,
+    pendingRemovalDids: Set<String>,
+    approvedDids: Set<String>? = null,
+): List<String> {
+    val canonicalPending = pendingRemovalDids.map { MlsSdkManager.stripDidFragment(it) }.toSet()
+    val canonicalApproved = approvedDids?.map { MlsSdkManager.stripDidFragment(it) }?.toSet()
+    return rosterDids
+        .map { MlsSdkManager.stripDidFragment(it) }
+        .filter { it.isNotBlank() && it !in canonicalPending && (canonicalApproved == null || it in canonicalApproved) }
+        .distinct()
+}
+
+/**
+ * Persists an `__acl__:<memberDid>` pending-removal tombstone BEFORE any network call (M18).
+ * Failures propagate so removal/rotation never proceeds without a durable marker.
+ */
+internal fun persistPendingRemovalTombstone(
+    mls: MlsSdkManager,
+    spaceUri: String,
+    circleId: String,
+    memberDid: String,
+) {
+    val existingState = mls.getCircleOwnerState(circleId)
+    val baseVersion = existingState?.currentKeyVersion ?: 0uL
+    val updatedState =
+        CircleRawSplice.buildOwnerStateUpdate(
+            circleId = circleId,
+            spaceUri = spaceUri,
+            keyVersion = baseVersion,
+            existing = existingState,
+            pendingRemovalDid = memberDid,
+            pendingRemovalRotated = false,
+        )
+    mls.mergeCircleOwnerState(updatedState)
 }

@@ -46,12 +46,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.StarterPackFeed
 import blue.catbird.theme.CatbirdMotionTransitions
@@ -102,9 +104,18 @@ fun WizardScreen(
             CatbirdTopAppBar(
                 title =
                     when (state.step) {
-                        WizardStep.DETAILS -> if (state.editingPack != null) "Edit Starter Pack" else "New Starter Pack"
-                        WizardStep.PROFILES -> "Add People (${state.profiles.size}/150)"
-                        WizardStep.FEEDS -> "Add Feeds (${state.feeds.size}/3)"
+                        WizardStep.DETAILS ->
+                            stringResource(
+                                if (state.editingPack != null) {
+                                    R.string.starter_packs_wizard_edit_title
+                                } else {
+                                    R.string.starter_packs_wizard_new_title
+                                },
+                            )
+                        WizardStep.PROFILES ->
+                            stringResource(R.string.starter_packs_wizard_add_people_title, state.profiles.size)
+                        WizardStep.FEEDS ->
+                            stringResource(R.string.starter_packs_wizard_add_feeds_title, state.feeds.size)
                     },
                 navigationIcon = {
                     IconButton(
@@ -114,7 +125,7 @@ fun WizardScreen(
                             }
                         },
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
             )
@@ -135,7 +146,7 @@ fun WizardScreen(
                 ) {
                     if (state.step != WizardStep.DETAILS) {
                         OutlinedButton(onClick = { viewModel.back() }) {
-                            Text("Back")
+                            Text(stringResource(R.string.common_back))
                         }
                     } else {
                         Spacer(modifier = Modifier.width(1.dp))
@@ -155,11 +166,13 @@ fun WizardScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         Text(
-                            when (state.step) {
-                                WizardStep.DETAILS -> "Next"
-                                WizardStep.PROFILES -> "Next"
-                                WizardStep.FEEDS -> if (state.feeds.isEmpty()) "Skip" else "Finish"
-                            },
+                            stringResource(
+                                when (state.step) {
+                                    WizardStep.DETAILS -> R.string.common_next
+                                    WizardStep.PROFILES -> R.string.common_next
+                                    WizardStep.FEEDS -> if (state.feeds.isEmpty()) R.string.common_skip else R.string.common_finish
+                                },
+                            ),
                         )
                     }
                 }
@@ -235,7 +248,7 @@ private fun StepDetails(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
-            text = "Starter Pack Details",
+            text = stringResource(R.string.starter_packs_wizard_details_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
@@ -243,11 +256,11 @@ private fun StepDetails(
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
-            label = { Text("Name") },
-            placeholder = { Text("e.g. Android Devs") },
+            label = { Text(stringResource(R.string.common_name)) },
+            placeholder = { Text(stringResource(R.string.starter_packs_wizard_name_placeholder)) },
             supportingText = {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (name.isBlank()) "Required" else "")
+                    Text(if (name.isBlank()) stringResource(R.string.common_required) else "")
                     Text("${name.length}/50")
                 }
             },
@@ -258,8 +271,8 @@ private fun StepDetails(
         OutlinedTextField(
             value = description,
             onValueChange = onDescriptionChange,
-            label = { Text("Description (Optional)") },
-            placeholder = { Text("Who and what is this starter pack for?") },
+            label = { Text(stringResource(R.string.starter_packs_wizard_desc_label)) },
+            placeholder = { Text(stringResource(R.string.starter_packs_wizard_desc_placeholder)) },
             supportingText = {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Text("${description.length}/300")
@@ -294,13 +307,13 @@ private fun StepProfiles(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onQueryChange,
-            label = { Text("Search users to add") },
-            placeholder = { Text("Search by handle or display name") },
+            label = { Text(stringResource(R.string.starter_packs_wizard_search_users_label)) },
+            placeholder = { Text(stringResource(R.string.starter_packs_wizard_search_users_placeholder)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear")
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_clear))
                     }
                 }
             },
@@ -319,7 +332,13 @@ private fun StepProfiles(
                         selected = true,
                         onClick = { onRemoveProfile(member.did) },
                         label = { Text(member.displayName ?: member.handle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp)) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.common_remove),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
                         avatar = {
                             AvatarImage(
                                 avatarUrl = member.avatarUrl,
@@ -421,7 +440,14 @@ private fun StepProfiles(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (searchQuery.isBlank()) "Search for people to add to this starter pack." else "No users found.",
+                    text =
+                        stringResource(
+                            if (searchQuery.isBlank()) {
+                                R.string.starter_packs_wizard_search_users_empty
+                            } else {
+                                R.string.starter_packs_wizard_no_users_found
+                            },
+                        ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -456,13 +482,13 @@ private fun StepFeeds(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onQueryChange,
-            label = { Text("Search custom feeds") },
-            placeholder = { Text("e.g. Science, Art, News") },
+            label = { Text(stringResource(R.string.starter_packs_wizard_search_feeds_label)) },
+            placeholder = { Text(stringResource(R.string.starter_packs_wizard_search_feeds_placeholder)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear")
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_clear))
                     }
                 }
             },
@@ -473,7 +499,7 @@ private fun StepFeeds(
         // Selected Feeds Summary Chips
         if (selectedFeeds.isNotEmpty()) {
             Text(
-                text = "Selected Feeds (${selectedFeeds.size}/${WizardState.MAX_FEEDS})",
+                text = stringResource(R.string.starter_packs_wizard_selected_feeds, selectedFeeds.size, WizardState.MAX_FEEDS),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -488,7 +514,11 @@ private fun StepFeeds(
                         onClick = { onRemoveFeed(feed.uri) },
                         label = { Text(feed.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         trailingIcon = {
-                            Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.common_remove),
+                                modifier = Modifier.size(16.dp),
+                            )
                         },
                         avatar = {
                             if (!feed.avatarUrl.isNullOrBlank()) {
@@ -504,7 +534,14 @@ private fun StepFeeds(
 
         // List Header
         Text(
-            text = if (searchQuery.isNotBlank()) "Search Results" else "Suggested Feeds",
+            text =
+                stringResource(
+                    if (searchQuery.isNotBlank()) {
+                        R.string.starter_packs_wizard_search_results
+                    } else {
+                        R.string.starter_packs_wizard_suggested_feeds
+                    },
+                ),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -553,7 +590,12 @@ private fun StepFeeds(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (searchQuery.isNotBlank()) "No feeds found for \"$searchQuery\"" else "No suggested feeds available.",
+                    text =
+                        if (searchQuery.isNotBlank()) {
+                            stringResource(R.string.starter_packs_wizard_no_feeds_for_query, searchQuery)
+                        } else {
+                            stringResource(R.string.starter_packs_wizard_no_suggested_feeds)
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -624,7 +666,9 @@ private fun FeedPickerCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "by @${feed.creatorHandle}${if (feed.likeCount > 0) " • \u2764\uFE0F ${feed.likeCount}" else ""}",
+                    text =
+                        stringResource(R.string.common_by_handle, feed.creatorHandle) +
+                            if (feed.likeCount > 0) " • \u2764\uFE0F ${feed.likeCount}" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
