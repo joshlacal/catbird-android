@@ -168,6 +168,7 @@ data class ComposerUiState(
     val draftSaveStatus: DraftSaveStatus = DraftSaveStatus.Idle,
     val activePanel: ComposerPanel = ComposerPanel.NONE,
     val incompleteDraft: DraftSummary? = null,
+    val pendingDraftSelection: DraftSummary? = null,
     val draftsPanelState: DraftsPanelState = DraftsPanelState(),
     val gifPanelState: GifPanelState = GifPanelState(),
     val autosaveDisabledForLimit: Boolean = false,
@@ -180,6 +181,7 @@ data class ComposerUiState(
 ) {
     val activePost: ComposerPostDraft get() = threadState.activePost
     val isSavingDraft: Boolean get() = draftSaveStatus is DraftSaveStatus.Saving
+    val hasUnsavedDraftEdits: Boolean get() = threadState.isDirty && threadState.posts.any { !it.isEmpty }
     val showDraftsSheet: Boolean get() = activePanel == ComposerPanel.DRAFTS
     val showGifPicker: Boolean get() = activePanel == ComposerPanel.GIF
 
@@ -631,13 +633,18 @@ class PostComposerViewModel
         }
 
         fun saveDraft(closeOnSuccess: Boolean = true) {
-            if (_uiState.value.threadState.hasUnresolvedPhotos) return
-            if (_uiState.value.isSavingDraft && !closeOnSuccess) return
+            val currentUi = _uiState.value
+            val cannotSave = currentUi.isReplying || currentUi.threadState.hasUnresolvedPhotos
+            if (cannotSave || (currentUi.isSavingDraft && !closeOnSuccess)) {
+                return
+            }
             autosaveJob?.cancel()
             viewModelScope.launch {
                 // Wait for any in-flight autosave to settle before running explicit save
                 activeSaveJob?.join()
-                if (closeOnSuccess && !_uiState.value.threadState.isDirty && _uiState.value.threadState.draftId != null) {
+                val latest = _uiState.value
+                if (latest.isReplying) return@launch
+                if (closeOnSuccess && !latest.threadState.isDirty && latest.threadState.draftId != null) {
                     _events.emit(ComposerEvent.CloseComposer)
                     return@launch
                 }
@@ -649,90 +656,114 @@ class PostComposerViewModel
             saveDraft(closeOnSuccess = false)
         }
 
+        private fun canPerformDraftSave(
+            currentUi: ComposerUiState,
+            isAutosave: Boolean,
+        ): Boolean {
+            if (currentUi.isReplying) return false
+            val blockedForAutosave = isAutosave && (currentUi.autosaveDisabledForLimit || currentUi.isPosting)
+            val emptyOrUnresolved = currentUi.threadState.hasUnresolvedPhotos || currentUi.threadState.posts.all { it.isEmpty }
+            val deleting = currentUi.draftsPanelState.deletingDraftId
+            val deletingCurrent = deleting != null && deleting == currentUi.threadState.draftId
+            return !blockedForAutosave && !emptyOrUnresolved && !currentUi.isSavingDraft && !deletingCurrent
+        }
+
         private suspend fun performDraftSave(
             isAutosave: Boolean,
             closeOnSuccess: Boolean,
-        ) {
-            val currentUi = _uiState.value
-            if (isAutosave && (currentUi.isReplying || currentUi.autosaveDisabledForLimit || currentUi.isPosting)) {
-                return
-            }
-            if (currentUi.threadState.hasUnresolvedPhotos || currentUi.threadState.posts.all { it.isEmpty }) return
-            if (currentUi.isSavingDraft) return
-            val deleting = currentUi.draftsPanelState.deletingDraftId
-            if (deleting != null && deleting == currentUi.threadState.draftId) return
+        ): Boolean {
+            if (!canPerformDraftSave(_uiState.value, isAutosave)) return false
             // Pin media keys in state so this and later autosaves reuse the same DraftMediaStore files.
             _uiState.update { it.copy(threadState = DraftMapper.withStableLocalRefs(it.threadState)) }
             val stateSnapshot = _uiState.value.threadState
+            var succeeded = false
 
             val saveJob =
                 viewModelScope.launch {
                     _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Saving) }
-                    @Suppress("UNCHECKED_CAST")
-                    val result: Result<String> =
-                        try {
-                            val raw = draftRepository.save(stateSnapshot, existingId = stateSnapshot.draftId)
-                            if (raw.isSuccess) {
-                                val value: Any? = (raw as Result<Any?>).getOrNull()
-                                val savedId = value as? String
-                                if (savedId.isNullOrBlank()) {
-                                    // Guard against unstubbed relaxed mocks in unrelated unit tests
-                                    _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Idle) }
-                                    return@launch
-                                }
-                                Result.success(savedId)
-                            } else {
-                                Result.failure(raw.exceptionOrNull() ?: Exception("Failed to save draft"))
-                            }
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (t: Throwable) {
-                            Result.failure(t)
-                        }
-
+                    val result = executeDraftSave(stateSnapshot) ?: return@launch
                     result.fold(
                         onSuccess = { savedId ->
-                            // Preserve any edits made while the save network call was in flight
-                            val latestThread = _uiState.value.threadState
-                            val stillDirty = latestThread != stateSnapshot
-                            val updatedThread =
-                                if (stillDirty) {
-                                    latestThread.copy(draftId = savedId, isDirty = true)
-                                } else {
-                                    composerReduce(latestThread, ComposerAction.MarkSaved(savedId))
-                                }
-                            _uiState.update {
-                                it.copy(
-                                    threadState = updatedThread,
-                                    draftSaveStatus = DraftSaveStatus.Saved,
-                                    autosaveDisabledForLimit = false,
-                                )
-                            }
-                            persistState(updatedThread)
-                            if (closeOnSuccess && !stillDirty) {
-                                _events.emit(ComposerEvent.CloseComposer)
-                            } else if (stillDirty && !latestThread.hasUnresolvedPhotos) {
-                                scheduleAutosave()
-                            }
+                            succeeded = true
+                            handleDraftSaveSuccess(savedId, stateSnapshot, closeOnSuccess)
                         },
                         onFailure = { err ->
-                            val isLimit = err is DraftRepository.DraftLimitReachedException
-                            val message = err.message ?: "Failed to save draft"
-                            Timber.w(err, "Draft save failed (autosave=$isAutosave)")
-                            _uiState.update {
-                                it.copy(
-                                    draftSaveStatus = DraftSaveStatus.Error(message = message, isLimitReached = isLimit),
-                                    autosaveDisabledForLimit = it.autosaveDisabledForLimit || isLimit,
-                                )
-                            }
-                            if (!isAutosave) {
-                                _events.emit(ComposerEvent.ShowToast(message))
-                            }
+                            handleDraftSaveFailure(err, isAutosave)
                         },
                     )
                 }
             activeSaveJob = saveJob
             saveJob.join()
+            return succeeded
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private suspend fun executeDraftSave(stateSnapshot: ComposerThreadState): Result<String>? =
+            try {
+                val raw = draftRepository.save(stateSnapshot, existingId = stateSnapshot.draftId)
+                if (raw.isSuccess) {
+                    val savedId = (raw as Result<Any?>).getOrNull() as? String
+                    if (savedId.isNullOrBlank()) {
+                        // Guard against unstubbed relaxed mocks in unrelated unit tests
+                        _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Idle) }
+                        null
+                    } else {
+                        Result.success(savedId)
+                    }
+                } else {
+                    Result.failure(raw.exceptionOrNull() ?: Exception("Failed to save draft"))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+
+        private suspend fun handleDraftSaveSuccess(
+            savedId: String,
+            stateSnapshot: ComposerThreadState,
+            closeOnSuccess: Boolean,
+        ) {
+            // Preserve any edits made while the save network call was in flight
+            val latestThread = _uiState.value.threadState
+            val stillDirty = latestThread != stateSnapshot
+            val updatedThread =
+                if (stillDirty) {
+                    latestThread.copy(draftId = savedId, isDirty = true)
+                } else {
+                    composerReduce(latestThread, ComposerAction.MarkSaved(savedId))
+                }
+            _uiState.update {
+                it.copy(
+                    threadState = updatedThread,
+                    draftSaveStatus = DraftSaveStatus.Saved,
+                    autosaveDisabledForLimit = false,
+                )
+            }
+            persistState(updatedThread)
+            if (closeOnSuccess && !stillDirty) {
+                _events.emit(ComposerEvent.CloseComposer)
+            } else if (stillDirty && !latestThread.hasUnresolvedPhotos) {
+                scheduleAutosave()
+            }
+        }
+
+        private suspend fun handleDraftSaveFailure(
+            err: Throwable,
+            isAutosave: Boolean,
+        ) {
+            val isLimit = err is DraftRepository.DraftLimitReachedException
+            val message = err.message ?: "Failed to save draft"
+            Timber.w(err, "Draft save failed (autosave=$isAutosave)")
+            _uiState.update {
+                it.copy(
+                    draftSaveStatus = DraftSaveStatus.Error(message = message, isLimitReached = isLimit),
+                    autosaveDisabledForLimit = it.autosaveDisabledForLimit || isLimit,
+                )
+            }
+            if (!isAutosave) {
+                _events.emit(ComposerEvent.ShowToast(message))
+            }
         }
 
         fun openDrafts() {
@@ -742,7 +773,11 @@ class PostComposerViewModel
 
         fun closeDrafts() {
             _uiState.update {
-                if (it.activePanel == ComposerPanel.DRAFTS) it.copy(activePanel = ComposerPanel.NONE) else it
+                if (it.activePanel == ComposerPanel.DRAFTS) {
+                    it.copy(activePanel = ComposerPanel.NONE, pendingDraftSelection = null)
+                } else {
+                    it
+                }
             }
         }
 
@@ -781,7 +816,72 @@ class PostComposerViewModel
         }
 
         fun selectDraft(summary: DraftSummary) {
-            if (_uiState.value.threadState.hasUnresolvedPhotos) return
+            val current = _uiState.value
+            if (current.threadState.hasUnresolvedPhotos) return
+            if (current.hasUnsavedDraftEdits) {
+                _uiState.update { it.copy(pendingDraftSelection = summary) }
+                return
+            }
+            loadAndReplaceDraft(summary)
+        }
+
+        fun saveAndSwitchDraft() {
+            val current = _uiState.value
+            val pending = current.pendingDraftSelection
+            val blocked =
+                pending == null ||
+                    current.isSavingDraft ||
+                    draftLoadJob?.isActive == true ||
+                    current.threadState.hasUnresolvedPhotos
+            if (blocked) return
+            autosaveJob?.cancel()
+            draftLoadJob =
+                viewModelScope.launch {
+                    activeSaveJob?.join()
+                    val saved =
+                        if (!_uiState.value.hasUnsavedDraftEdits) {
+                            true
+                        } else {
+                            performDraftSave(isAutosave = false, closeOnSuccess = false)
+                        }
+                    if (!saved) {
+                        _uiState.update {
+                            it.copy(
+                                pendingDraftSelection = null,
+                                activePanel = ComposerPanel.NONE,
+                            )
+                        }
+                        return@launch
+                    }
+                    _uiState.update { it.copy(pendingDraftSelection = null) }
+                    val restored =
+                        try {
+                            draftRepository.loadDraftState(pending)
+                        } catch (_: DraftRepository.MissingDraftMediaException) {
+                            _uiState.update { it.copy(activePanel = ComposerPanel.NONE, incompleteDraft = pending) }
+                            return@launch
+                        }
+                    replaceDraft(restored)
+                }
+        }
+
+        fun discardAndSwitchDraft() {
+            val current = _uiState.value
+            val pending = current.pendingDraftSelection ?: return
+            if (current.isSavingDraft) return
+            autosaveJob?.cancel()
+            videoUploadJobs.values.forEach { it.cancel() }
+            videoUploadJobs.clear()
+            _uiState.update { it.copy(pendingDraftSelection = null) }
+            loadAndReplaceDraft(pending)
+        }
+
+        fun cancelPendingDraftSwitch() {
+            if (_uiState.value.isSavingDraft) return
+            _uiState.update { it.copy(pendingDraftSelection = null) }
+        }
+
+        private fun loadAndReplaceDraft(summary: DraftSummary) {
             draftLoadJob?.cancel()
             draftLoadJob =
                 viewModelScope.launch {
@@ -804,10 +904,13 @@ class PostComposerViewModel
             val summary = _uiState.value.incompleteDraft ?: return
             val copy = DraftRecovery.textCopy(summary.draft) ?: return
             dismissIncompleteDraft()
-            draftLoadJob = viewModelScope.launch { replaceDraft(copy) }
+            draftLoadJob = viewModelScope.launch { replaceDraft(copy, preserveDirty = true) }
         }
 
-        private suspend fun replaceDraft(restored: ComposerThreadState) {
+        private suspend fun replaceDraft(
+            restored: ComposerThreadState,
+            preserveDirty: Boolean = false,
+        ) {
             // Let a save of the previous composer finish before it can assign its id to a copy.
             activeSaveJob?.join()
             if (_uiState.value.threadState.hasUnresolvedPhotos) return
@@ -817,20 +920,27 @@ class PostComposerViewModel
             videoUploadJobs.clear()
             selections.clear()
             activeMentionToken = null
-            _uiState.update { it.copy(threadState = restored, pendingCursorSelection = null) }
-            persistState(restored)
+            val nextThread =
+                if (preserveDirty) {
+                    restored
+                } else {
+                    composerReduce(_uiState.value.threadState, ComposerAction.RestoreFromDraft(restored))
+                }
+            _uiState.update { it.copy(threadState = nextThread, pendingCursorSelection = null) }
+            persistState(nextThread)
             // Restored videos come back Idle with no job; without this Post waits forever.
             reconcileVideoUploads()
             _uiState.update {
                 it.copy(
                     activePanel = ComposerPanel.NONE,
-                    draftSaveStatus = if (restored.isDirty) DraftSaveStatus.Idle else DraftSaveStatus.Saved,
+                    pendingDraftSelection = null,
+                    draftSaveStatus = if (nextThread.isDirty) DraftSaveStatus.Idle else DraftSaveStatus.Saved,
                     mentionSuggestions = emptyList(),
                     mentionQueryActive = false,
                 )
             }
-            if (restored.isDirty) scheduleAutosave()
-            restored.posts.forEach { post ->
+            if (nextThread.isDirty) scheduleAutosave()
+            nextThread.posts.forEach { post ->
                 val uri = post.quoteUri
                 if (uri != null && post.quotePreview?.authorHandle.isNullOrBlank()) {
                     resolveQuoteMetadata(post.id, uri)
