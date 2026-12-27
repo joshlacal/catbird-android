@@ -1,20 +1,23 @@
 """
-Catbird Android 3D Adaptive Launcher Icon & Companion Sprite Generator (Blender 5.x Cycles).
+Catbird Android 3D Perched Catbird-on-a-Branch Launcher Icon & Companion Sprite Generator (Blender 5.x Cycles).
 
-Reuses the canonical iOS v5 3D Catbird rig (`Catbird/tools/bird-art/build_rig.py` +
-`render_icons.py`, read-only) so Android shares the exact studio-lit 3D Catbird look
-as iOS with zero real-time 3D GPU overhead on low-end phones.
+Renders the full-body Gray Catbird perched on the driftwood twig with two green leaves
+using the canonical iOS studio master (`Polish/Catbird.blend` + `Twig.usdz` + curled gripping
+toes from `Catbird.usdz`), keeping Android visually identical to iOS `PerchedLaunch` with zero
+real-time 3D GPU overhead on phones.
 
 Outputs (under `--android-res-dir`, defaulting to `Catbird/app/src/main/res`):
   1. Adaptive launcher icon foreground (`ic_launcher_foreground.webp`) across
      `drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}` (108/162/216/324/432 px), framed
-     strictly inside Android's 66dp inner safe circle of the 108dp adaptive canvas.
+     strictly inside Android's 66dp inner safe circle of the 108dp adaptive canvas
+     (also drives Android 12+ `windowSplashScreenAnimatedIcon`).
   2. Adaptive launcher icon background (`drawable/ic_launcher_background.xml`)
      matching iOS `AppIcon.icon/icon.json`'s rich Catbird cobalt-to-blue gradient.
   3. Material You monochrome vector (`drawable/ic_launcher_monochrome.xml`) traced
-     directly from the v5 3D rendered bird silhouette + front eye cutout.
+     from all closed contours of the lightly dilated perched-bird silhouette (preserving
+     the interior gap between the legs/belly/branch) plus an evenOdd cutout for the near eye.
   4. Legacy mipmap icons (`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png`
-     rounded-squircle and `ic_launcher_round.png` circular) Lanczos-3 resampled in
+     rounded-square and `ic_launcher_round.png` circular) Lanczos-3 resampled in
      linear light from the high-res studio composite.
   5. Seven 512x512 transparent 3D companion expression WebPs in `drawable-nodpi/`
      on a 1.4x overhang canvas (zero dark edge fringing via edge color dilation +
@@ -32,9 +35,11 @@ Outputs (under `--android-res-dir`, defaulting to `Catbird/app/src/main/res`):
      (`#FFFFFF`), Dim (`#1D1F26`), and True Black (`#000000`).
 
 Usage:
-  /opt/homebrew/bin/blender --background --python Catbird/scripts/render_android_bird_assets.py -- \\
-      --samples 192 --sprite-samples 160 \\
-      --contact-sheet /path/to/android_3d_bird_qa_contact_sheet.png
+  /opt/homebrew/bin/blender -b --factory-startup --disable-autoexec \\
+      --python-exit-code 1 \\
+      -P Catbird/scripts/render_android_bird_assets.py -- \\
+      --samples 96 --sprite-samples 96 \\
+      --contact-sheet /path/to/android_branch_logo_qa_sheet.png
 """
 
 from __future__ import annotations
@@ -46,77 +51,80 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections import deque
 
 sys.dont_write_bytecode = True
 
-import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Quaternion, Vector
-from mathutils.bvhtree import BVHTree
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Matrix, Vector
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+DEFAULT_SOURCE_BLEND = os.path.expanduser(
+    "~/Documents/Codex/2026-12-14/i-x20/outputs/Polish/Catbird.blend"
+)
+DEFAULT_CATBIRD_REPO = "/Users/joshlacalamito/Developer/Catbird+Petrel/Catbird"
+
+
+def _resolve_catbird_repo(explicit: str | None = None) -> str:
+    candidates = []
+    if explicit:
+        candidates.append(explicit)
+    for rel in (
+        os.path.join(SCRIPT_DIR, "..", "..", "Catbird"),
+        os.path.join(SCRIPT_DIR, "..", "..", "..", "Catbird"),
+        os.path.join(SCRIPT_DIR, "..", "..", "..", "..", "Catbird"),
+        DEFAULT_CATBIRD_REPO,
+    ):
+        candidates.append(os.path.normpath(rel))
+    for path in candidates:
+        if os.path.isfile(os.path.join(path, "tools", "bird-art", "render_icons.py")):
+            return path
+    return DEFAULT_CATBIRD_REPO
 
 
 def _resolve_bird_art_dir(explicit: str | None) -> str:
     candidates = []
     if explicit:
         candidates.append(explicit)
-    # Typical layouts:
-    # - android/Catbird/scripts/ -> ../../.. -> workspace root -> Catbird/tools/bird-art
-    # - .jj-ws/<name>/Catbird/scripts/ -> ../../../.. -> workspace root -> Catbird/tools/bird-art
-    # - Relative ../../Catbird/tools/bird-art from android repo root
     for rel in (
         os.path.join(SCRIPT_DIR, "..", "..", "Catbird", "tools", "bird-art"),
         os.path.join(SCRIPT_DIR, "..", "..", "..", "Catbird", "tools", "bird-art"),
         os.path.join(SCRIPT_DIR, "..", "..", "..", "..", "Catbird", "tools", "bird-art"),
-        "/Users/joshlacalamito/Developer/Catbird+Petrel/Catbird/tools/bird-art",
+        os.path.join(DEFAULT_CATBIRD_REPO, "tools", "bird-art"),
     ):
         candidates.append(os.path.normpath(rel))
     for path in candidates:
-        if os.path.isfile(os.path.join(path, "build_rig.py")) and os.path.isfile(
-            os.path.join(path, "render_icons.py")
-        ):
+        if os.path.isfile(os.path.join(path, "render_icons.py")):
             return path
     raise FileNotFoundError(
-        "Could not locate canonical iOS bird-art tools (build_rig.py + render_icons.py). "
+        "Could not locate canonical iOS bird-art helper (render_icons.py). "
         f"Searched: {candidates}. Pass --bird-art-dir explicitly."
     )
 
 
-def _resolve_fallback_usdz(bird_art_dir: str, explicit: str | None) -> str | None:
-    if explicit and os.path.isfile(explicit):
-        return explicit
-    candidate = os.path.normpath(
-        os.path.join(bird_art_dir, "..", "..", "Catbird", "Resources", "Models", "Catbird.usdz")
-    )
-    return candidate if os.path.isfile(candidate) else None
-
-
-def _preparse_bird_art_dir() -> str | None:
+def _preparse_flag(name: str) -> str | None:
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     for idx, tok in enumerate(argv):
-        if tok == "--bird-art-dir" and idx + 1 < len(argv):
+        if tok == name and idx + 1 < len(argv):
             return argv[idx + 1]
-        if tok.startswith("--bird-art-dir="):
+        if tok.startswith(f"{name}="):
             return tok.split("=", 1)[1]
     return None
 
 
-BIRD_ART_DIR = _resolve_bird_art_dir(_preparse_bird_art_dir())
+BIRD_ART_DIR = _resolve_bird_art_dir(_preparse_flag("--bird-art-dir"))
 if BIRD_ART_DIR not in sys.path:
     sys.path.insert(0, BIRD_ART_DIR)
 
-import build_rig  # noqa: E402
 import render_icons  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
-# Constants: Android Adaptive Icon & Companion Framing
+# Constants: Android Adaptive Icon & Perched Companion Framing
 # ---------------------------------------------------------------------------
 
-# Adaptive icon density table (108dp canvas -> px)
 ADAPTIVE_FG_DENSITIES: list[tuple[str, int]] = [
     ("drawable-mdpi", 108),
     ("drawable-hdpi", 162),
@@ -125,7 +133,6 @@ ADAPTIVE_FG_DENSITIES: list[tuple[str, int]] = [
     ("drawable-xxxhdpi", 432),
 ]
 
-# Legacy mipmap density table (48dp icon -> px)
 LEGACY_MIPMAP_DENSITIES: list[tuple[str, int]] = [
     ("mipmap-mdpi", 48),
     ("mipmap-hdpi", 72),
@@ -136,284 +143,341 @@ LEGACY_MIPMAP_DENSITIES: list[tuple[str, int]] = [
 
 # Android adaptive icon canvas math:
 # Full canvas = 108dp, visible mask = 72dp (radius 36dp), safe inner zone = 66dp (radius 33dp).
-# Target bird bounding-circle radius = 29.2dp (diameter 58.4dp = 81.1% of 72dp visible mask,
-# giving generous royal-blue breathing room above the dark cap inside Circle/Teardrop masks
-# while staying strictly inside the 66dp safe circle).
+# Target enclosing circle radius = 31.2dp (diameter 62.4dp = 86.7% of 72dp visible mask),
+# keeping the perched bird, tail tip, driftwood branch, and leaves crisp and strictly inside
+# Android's 66dp adaptive safe circle AND Android 12+ SplashScreen's 2/3 circular mask.
 ADAPTIVE_CANVAS_DP = 108.0
 ADAPTIVE_SAFE_RADIUS_DP = 33.0
-ADAPTIVE_TARGET_BIRD_RADIUS_DP = 29.2
-MONOCHROME_YAW_DEG = 22.0
+ADAPTIVE_TARGET_RADIUS_DP = 31.2
+ADAPTIVE_MASTER_RES = 864
 
 # Companion sprites: 512x512 on a 1.4x overhang transparent canvas
-# (rest bird height = 1 / 1.4 = 71.4% of canvas, matching iOS LaunchIcon@2x h_frac=0.722).
 COMPANION_SPRITE_RES = 512
-COMPANION_TARGET_HEIGHT_FRAC = 0.715
+COMPANION_TARGET_SPAN_FRAC = 0.78
 
-# Default studio lighting matching iOS AppIcon.icon (`DefaultLight`) & `BirdSpinnerLighting.swift`
-STUDIO_WORLD = {
-    "bottom_color": (0.22, 0.52, 1.00),
-    "top_color": (0.80, 0.90, 1.00),
-    "bottom_strength": 0.72,
-    "top_strength": 0.58,
-    "glossy_color": (0.92, 0.95, 1.00),
-    "glossy_gain_main": 0.45,
-    "glossy_gain_rim": 0.12,
-    "glossy_floor": 0.06,
-}
-
-STUDIO_SUN = {
-    "energy": 1.30,
-    "color": (1.00, 0.95, 0.88),
-    "angle": 42.0,
-    "quat": render_icons.ICON_SUN_QUAT,
-}
-
-STUDIO_EYE_GLOW = ((0.10, 0.20, 0.42), 0.50)
-
-# Rich Catbird blue gradient matching iOS AppIcon.icon/icon.json & render_icons.py DefaultLight
+# Rich Catbird blue gradient matching iOS AppIcon.icon/icon.json
 ICON_BG_STOPS = [(0.0, "#00308C"), (0.70, "#5192FF"), (1.0, "#5192FF")]
 ICON_BG_GLOW = (0.55, 0.88, 0.72, "#7EB4FF", 0.06)
 ICON_BG_VIGNETTE = 0.04
 
-# 7 Companion expression definitions (neutral studio lighting across all 7 per 10-delight.md)
+# Verified exact iOS LaunchIcon / Twig.usdz viewpoint parameters
+LAUNCH_VFOV_DEG = 7.05
+RIG_ROOT_NAME = "Gray catbird • move whole bird"
+RIG_POSE_KEYS = ("Turn", "Nod", "Lean", "Joy", "Blink", "Chirp", "Smile", "Tail flick")
+
+# 7 Companion expression definitions for the full-body perched Catbird
 COMPANION_SPRITES: list[dict] = [
     {
         "name": "bird_companion_rest",
         "label": "REST",
         "pose": {},
-        "cheek_smooth": False,
-        "throat_scale": (1.0, 1.0, 1.0),
     },
     {
         "name": "bird_companion_blink",
         "label": "BLINK",
-        "pose": {
-            "extra_pitch_deg": 0.6,
-            "scale_xyz": (1.006, 1.006, 0.992),
-            "upper_lid_deg": 82.0,
-            "lower_lid_deg": 64.0,
-            "squint_deg": 0.0,
-        },
-        "cheek_smooth": False,
-        "throat_scale": (1.0, 1.0, 1.0),
+        "pose": {"Blink": 1.0, "Nod": 1.5},
     },
     {
         "name": "bird_companion_curious",
         "label": "CURIOUS",
-        "pose": {
-            "extra_yaw_deg": -6.5,
-            "extra_pitch_deg": -3.0,
-            "extra_roll_deg": -9.0,
-            "scale_xyz": (0.994, 0.994, 1.012),
-            "glint_pitch_deg": -4.0,
-            "glint_yaw_deg": -3.0,
-        },
-        "cheek_smooth": False,
-        "throat_scale": (1.0, 1.0, 1.0),
+        "pose": {"Turn": -8.0, "Nod": -4.0, "Lean": -10.0, "Tail flick": 6.0},
     },
     {
         "name": "bird_companion_thinking",
         "label": "THINKING",
-        "pose": {
-            "extra_yaw_deg": 2.5,
-            "extra_pitch_deg": -10.0,
-            "extra_roll_deg": 4.0,
-            "glint_pitch_deg": -5.0,
-            "glint_yaw_deg": 2.5,
-        },
-        "cheek_smooth": False,
-        "throat_scale": (1.0, 1.0, 1.0),
+        "pose": {"Turn": 6.0, "Nod": -12.0, "Lean": 6.0, "Tail flick": -8.0},
     },
     {
         "name": "bird_companion_sleepy",
         "label": "SLEEPY",
-        "pose": {
-            "extra_yaw_deg": -2.0,
-            "extra_pitch_deg": 5.0,
-            "extra_roll_deg": 3.0,
-            "scale_xyz": (1.028, 1.028, 0.960),
-            "upper_lid_deg": 50.0,
-            "lower_lid_deg": 0.0,
-            "squint_deg": 0.0,
-            "glint_pitch_deg": 2.5,
-        },
-        "cheek_smooth": False,
-        "throat_scale": (1.0, 1.0, 1.0),
+        "pose": {"Blink": 0.58, "Nod": 10.0, "Lean": 4.0, "Smile": 0.1, "Tail flick": -14.0},
     },
     {
         "name": "bird_companion_happy",
         "label": "HAPPY",
-        "pose": {
-            "extra_yaw_deg": -9.0,
-            "extra_pitch_deg": -2.0,
-            "extra_roll_deg": -4.0,
-            "scale_xyz": (1.018, 1.018, 0.985),
-            "upper_lid_deg": 126.0,
-            "lower_lid_deg": 0.0,
-            "squint_deg": 86.0,
-        },
-        "cheek_smooth": True,
-        "throat_scale": (1.0, 1.0, 1.0),
+        "pose": {"Turn": -4.0, "Nod": -2.0, "Lean": -6.0, "Joy": 1.0, "Smile": 0.85, "Tail flick": 12.0},
     },
     {
         "name": "bird_companion_chirp",
         "label": "CHIRP",
         "pose": {
-            "extra_yaw_deg": -8.5,
-            "extra_pitch_deg": -4.5,
-            "extra_roll_deg": -3.0,
-            "scale_xyz": (0.986, 0.986, 1.020),
-            "beak_u_deg": -6.0,
-            "beak_l_deg": 18.5,
-            "glint_pitch_deg": -3.5,
-            "glint_yaw_deg": -2.5,
+            "Turn": -2.0,
+            "Nod": -1.0,
+            "Lean": -7.0,
+            "Joy": 1.0,
+            "Chirp": 0.79,
+            "Smile": 0.75,
+            "Tail flick": 14.0,
         },
-        "cheek_smooth": False,
-        "throat_scale": (1.06, 1.0, 0.92),
     },
 ]
 
 
 # ---------------------------------------------------------------------------
-# Rig Loading (Canonical Blend Primary + Clean Catbird.usdz Fallback)
+# Coordinate Transforms & Asset Resolution (Polish/Catbird.blend + Twig.usdz)
 # ---------------------------------------------------------------------------
 
-def load_rig_scene(source_blend: str, fallback_usdz: str | None) -> tuple[dict, str]:
-    """Load the v5 Catbird rig from canonical Catbird-realtime.blend, falling back cleanly
-    to importing Catbird.usdz if the external .blend file is absent.
+def build_alignment_matrices() -> tuple[Matrix, Matrix]:
+    """Return (M_u2b, M_p2b):
+      - M_u2b maps Twig.usdz local coordinates (q_usd) -> Polish/Catbird.blend world.
+      - M_p2b maps Catbird.usdz local coordinates (bird.npz p) -> Polish/Catbird.blend world.
     """
-    if source_blend and os.path.isfile(source_blend):
-        print(f"Loading canonical v5 rig from blend: {source_blend}")
-        rig = build_rig.build_rig_scene(source_blend=source_blend, optimize=False)
-        return rig, "blend"
+    c_mat = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    cos_y, sin_y = math.cos(math.radians(52.0)), math.sin(math.radians(52.0))
+    cos_x, sin_x = math.cos(0.1), math.sin(0.1)
+    view = np.array(
+        [
+            [cos_y, -sin_y, 0.0],
+            [sin_x * sin_y, sin_x * cos_y, cos_x],
+            [-cos_x * sin_y, -cos_x * cos_y, sin_x],
+        ],
+        dtype=np.float64,
+    )
+    offset = np.array([0.0, -0.039895102, 0.0673754], dtype=np.float64)
+    scale = 0.6228543 / 0.16
 
-    if not fallback_usdz or not os.path.isfile(fallback_usdz):
+    r_u2b = scale * (c_mat.T @ view.T)
+    t_u2b = c_mat.T @ (offset / 0.16)
+    m_u2b = Matrix((
+        (r_u2b[0, 0], r_u2b[0, 1], r_u2b[0, 2], t_u2b[0]),
+        (r_u2b[1, 0], r_u2b[1, 1], r_u2b[1, 2], t_u2b[1]),
+        (r_u2b[2, 0], r_u2b[2, 1], r_u2b[2, 2], t_u2b[2]),
+        (0.0, 0.0, 0.0, 1.0),
+    ))
+
+    r_p2b = (1.0 / 0.16) * c_mat.T
+    m_p2b = Matrix((
+        (r_p2b[0, 0], r_p2b[0, 1], r_p2b[0, 2], 0.0),
+        (r_p2b[1, 0], r_p2b[1, 1], r_p2b[1, 2], 0.0),
+        (r_p2b[2, 0], r_p2b[2, 1], r_p2b[2, 2], 0.0),
+        (0.0, 0.0, 0.0, 1.0),
+    ))
+    return m_u2b, m_p2b
+
+
+def _extract_git_usdz(catbird_repo: str, git_path: str, dest_path: str, ref: str = "origin/main") -> str:
+    res = subprocess.run(
+        ["git", "-C", catbird_repo, "show", f"{ref}:{git_path}"],
+        capture_output=True,
+        check=False,
+    )
+    if res.returncode != 0 or not res.stdout:
+        stderr = res.stderr.decode("utf-8", errors="replace").strip()
         raise FileNotFoundError(
-            f"Neither source blend ({source_blend}) nor fallback USDZ ({fallback_usdz}) exists."
+            f"Failed to extract {ref}:{git_path} from {catbird_repo}: {stderr}"
+        )
+    with open(dest_path, "wb") as f:
+        f.write(res.stdout)
+    print(f"Extracted {ref}:{git_path} -> {dest_path} ({len(res.stdout)} bytes)")
+    return dest_path
+
+
+def resolve_usdz_pair(
+    catbird_repo: str,
+    explicit_twig: str | None,
+    explicit_catbird: str | None,
+    tmp_dir: str,
+) -> tuple[str, str]:
+    """Resolve matched Twig.usdz + Catbird.usdz paths (falling back read-only to origin/main)."""
+    local_twig = os.path.join(catbird_repo, "Catbird", "Resources", "Models", "Twig.usdz")
+    local_catbird = os.path.join(catbird_repo, "Catbird", "Resources", "Models", "Catbird.usdz")
+
+    if explicit_twig:
+        if not os.path.isfile(explicit_twig):
+            raise FileNotFoundError(f"Explicit --twig-usdz not found: {explicit_twig}")
+        twig_path = explicit_twig
+    elif os.path.isfile(local_twig):
+        twig_path = local_twig
+    else:
+        twig_path = _extract_git_usdz(
+            catbird_repo,
+            "Catbird/Resources/Models/Twig.usdz",
+            os.path.join(tmp_dir, "Twig.usdz"),
         )
 
-    print(f"Source blend absent; falling back cleanly to USDZ: {fallback_usdz}")
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.wm.usd_import(filepath=fallback_usdz, import_materials=True, read_mesh_uvs=True)
+    if explicit_catbird:
+        if not os.path.isfile(explicit_catbird):
+            raise FileNotFoundError(f"Explicit --catbird-usdz not found: {explicit_catbird}")
+        catbird_path = explicit_catbird
+    elif os.path.isfile(local_twig) and os.path.isfile(local_catbird):
+        catbird_path = local_catbird
+    else:
+        catbird_path = _extract_git_usdz(
+            catbird_repo,
+            "Catbird/Resources/Models/Catbird.usdz",
+            os.path.join(tmp_dir, "Catbird.usdz"),
+        )
 
-    # Unparent Catbird from USDZ Y-up Root so local coordinates match Catbird-realtime.blend (-Y fwd, +Z up)
-    catbird = bpy.data.objects["Catbird"]
-    catbird.parent = None
-    catbird.location = (0.0, 0.0, 0.0)
-    catbird.scale = (1.0, 1.0, 1.0)
-    catbird.rotation_mode = "QUATERNION"
-    catbird.rotation_quaternion = Quaternion((1.0, 0.0, 0.0, 0.0))
-
-    root = bpy.data.objects.get("Root")
-    if root is not None:
-        bpy.data.objects.remove(root, do_unlink=True)
-
-    rig: dict = {
-        "catbird": catbird,
-        "head": bpy.data.objects["Head"],
-        "eye_l": bpy.data.objects["EyeL"],
-        "eye_r": bpy.data.objects["EyeR"],
-        "beak_pivot": bpy.data.objects["Beak"],
-        "beak_u": bpy.data.objects["BeakUpper"],
-        "beak_l": bpy.data.objects["BeakLower"],
-        "beak_throat": bpy.data.objects["BeakThroat"],
-    }
-    for side in ("L", "R"):
-        rig[f"socket_{side}"] = bpy.data.objects[f"EyeSocket{side}"]
-        rig[f"lid_u_{side}"] = bpy.data.objects[f"LidUpper{side}"]
-        rig[f"lid_l_{side}"] = bpy.data.objects[f"LidLower{side}"]
-        rig[f"squint_{side}"] = bpy.data.objects[f"SquintArc{side}"]
-        rig[f"gaze_{side}"] = bpy.data.objects[f"Eye{side}Gaze"]
-        for key in (f"lid_u_{side}", f"lid_l_{side}", f"squint_{side}", f"gaze_{side}"):
-            rig[key].rotation_mode = "XYZ"
-    rig["beak_u"].rotation_mode = "XYZ"
-    rig["beak_l"].rotation_mode = "XYZ"
-    return rig, "usdz"
+    return twig_path, catbird_path
 
 
-def polish_materials_safe(rig: dict) -> dict:
-    """Apply `render_icons.polish_icon_materials` when full Principled/Image nodes are present,
-    with safe fallbacks for USDZ-imported node graphs.
+def load_perched_scene(
+    source_blend: str,
+    twig_usdz: str,
+    catbird_usdz: str,
+) -> tuple[bpy.types.Scene, bpy.types.Object, bpy.types.Object, float]:
+    """Load Polish/Catbird.blend, attach Twig.usdz and curled gripping toes from Catbird.usdz,
+    configure Cycles Metal GPU transparent rendering, and return (scene, root, cam, base_lens).
     """
-    try:
-        return render_icons.polish_icon_materials(rig)
-    except StopIteration:
-        # USDZ fallback: still enable smooth subdivision and glossy/shadow flags
-        head = rig["head"]
-        sub = head.modifiers.new("IconSmooth", "SUBSURF")
-        sub.levels = 1
-        sub.render_levels = 1
-        for ob in bpy.data.objects:
-            if ob.type == "MESH":
-                ob.visible_glossy = False
-                if any(k in ob.name for k in ("Glint", "SquintArc", "Lid")):
-                    ob.visible_shadow = False
-        return {"eye_bsdf": None, "eye_glow_mult": None}
+    if bpy.data.objects.get(RIG_ROOT_NAME) is None:
+        if not os.path.isfile(source_blend):
+            raise FileNotFoundError(f"Source blend not found: {source_blend}")
+        print(f"Opening source blend: {source_blend}")
+        bpy.ops.wm.open_mainfile(filepath=source_blend, load_ui=False, use_scripts=False)
+    else:
+        print(f"Using already-loaded blend scene containing '{RIG_ROOT_NAME}'.")
+
+    sc = bpy.context.scene
+    ob = bpy.data.objects
+    root = ob[RIG_ROOT_NAME]
+
+    # Grab Soot material from standing toes before hiding them
+    tarsus_mat = None
+    for mat_src in ("Digit", "Cylinder", "Joint"):
+        if ob.get(mat_src) and ob[mat_src].data.materials:
+            tarsus_mat = ob[mat_src].data.materials[0]
+            break
+
+    # Hide flat standing toes and wide background perches/canopy
+    for name in list(bpy.data.objects.keys()):
+        if name.startswith(("Digit", "Hallux", "Unguis")):
+            ob[name].hide_render = True
+    for name in ("Powder perch", "Perch", "Canopy • camera backdrop"):
+        if ob.get(name):
+            ob[name].hide_render = True
+
+    m_u2b, m_p2b = build_alignment_matrices()
+
+    # Import compact driftwood Twig.usdz
+    before_twig = set(bpy.data.objects.keys())
+    bpy.ops.wm.usd_import(filepath=twig_usdz, import_materials=True, read_mesh_uvs=True)
+    twig_added = [bpy.data.objects[n] for n in bpy.data.objects.keys() if n not in before_twig]
+    twig_roots = [o for o in twig_added if o.parent is None]
+    if not twig_roots:
+        raise RuntimeError(f"No root object imported from {twig_usdz}")
+    twig_root = twig_roots[0]
+    twig_root.matrix_world = m_u2b
+    print(f"Imported Twig.usdz root '{twig_root.name}' ({len(twig_added)} objects).")
+
+    # Import Catbird.usdz solely for the curled gripping toes (Digits*)
+    before_cb = set(bpy.data.objects.keys())
+    bpy.ops.wm.usd_import(filepath=catbird_usdz, import_materials=True, read_mesh_uvs=True)
+    cb_added = [bpy.data.objects[n] for n in bpy.data.objects.keys() if n not in before_cb]
+    cb_roots = [o for o in cb_added if o.parent is None]
+    if not cb_roots:
+        raise RuntimeError(f"No root object imported from {catbird_usdz}")
+    cb_root = cb_roots[0]
+    cb_root.matrix_world = m_p2b
+    digits_count = 0
+    for o in cb_added:
+        if o.type == "MESH":
+            if o.name.startswith("Digits"):
+                o.hide_render = False
+                if tarsus_mat is not None:
+                    o.data.materials.clear()
+                    o.data.materials.append(tarsus_mat)
+                digits_count += 1
+            else:
+                o.hide_render = True
+    print(f"Imported Catbird.usdz curled toes: enabled {digits_count} Digits mesh(es).")
+
+    # Configure Cycles transparent RGBA on Metal GPU (macOS) or CPU elsewhere
+    sc.render.engine = "CYCLES"
+    sc.render.film_transparent = True
+    sc.render.image_settings.color_mode = "RGBA"
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.resolution_percentage = 100
+    sc.render.use_persistent_data = True
+    sc.cycles.use_denoising = True
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    if sys.platform == "darwin":
+        sc.cycles.device = "GPU"
+        prefs.compute_device_type = "METAL"
+        prefs.refresh_devices()
+        for dev in prefs.devices:
+            dev.use = dev.type == "METAL"
+    else:
+        sc.cycles.device = "CPU"
+
+    # Base camera matching iOS LaunchIcon / PerchedLaunch viewpoint
+    cam = sc.camera = ob["Expression"]
+    cam.data.type = "PERSP"
+    cam.data.sensor_fit = "VERTICAL"
+    cam.data.sensor_height = 36.0
+    base_lens = 18.0 / math.tan(math.radians(LAUNCH_VFOV_DEG / 2.0))
+    cam.data.lens = base_lens
+    cam.data.shift_x = 0.0
+    cam.data.shift_y = 0.0
+    cam.data.dof.use_dof = False
+
+    cam_pos = m_u2b @ Vector((0.0, 0.0, 11.0))
+    cam_tgt = m_u2b @ Vector((0.0, 0.0, 0.0))
+    cam_up = (m_u2b.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
+    z_axis = (cam_pos - cam_tgt).normalized()
+    x_axis = cam_up.cross(z_axis).normalized()
+    y_axis = z_axis.cross(x_axis).normalized()
+    cam.matrix_world = Matrix((
+        (x_axis.x, y_axis.x, z_axis.x, cam_pos.x),
+        (x_axis.y, y_axis.y, z_axis.y, cam_pos.y),
+        (x_axis.z, y_axis.z, z_axis.z, cam_pos.z),
+        (0.0, 0.0, 0.0, 1.0),
+    ))
+    bpy.context.view_layer.update()
+    return sc, root, cam, base_lens
 
 
-def apply_studio_lighting(sc, sun_ob, rim_ob, mat_handles: dict) -> None:
-    render_icons.configure_world(sc, **STUDIO_WORLD)
-    sun_ob.data.energy = STUDIO_SUN["energy"]
-    sun_ob.data.color = STUDIO_SUN["color"]
-    sun_ob.data.angle = math.radians(STUDIO_SUN["angle"])
-    sun_ob.rotation_quaternion = STUDIO_SUN["quat"].copy()
-    rim_ob.data.energy = 0.0
-    if mat_handles.get("eye_bsdf") is not None and mat_handles.get("eye_glow_mult") is not None:
-        eye_col, eye_str = STUDIO_EYE_GLOW
-        mat_handles["eye_bsdf"].inputs["Emission Color"].default_value = (*eye_col, 1.0)
-        mat_handles["eye_glow_mult"].inputs[1].default_value = eye_str / 0.21
+def pose_perched_bird(root: bpy.types.Object, **pose_overrides: float) -> None:
+    for key in RIG_POSE_KEYS:
+        root[key] = float(pose_overrides.get(key, 0.0))
+    root.update_tag()
+    bpy.context.view_layer.update()
+
+
+def render_scene_rgba(
+    sc: bpy.types.Scene,
+    res: int,
+    samples: int,
+    tmp_dir: str,
+    tag: str,
+) -> np.ndarray:
+    """Render current scene camera to float32 straight-alpha sRGB RGBA (H, W, 4)."""
+    sc.render.resolution_x = res
+    sc.render.resolution_y = res
+    sc.cycles.samples = samples
+    out_png = os.path.join(tmp_dir, f"{tag}.png")
+    sc.render.filepath = out_png
+    bpy.ops.render.render(write_still=True)
+    return render_icons.load_png_float_srgb(out_png)
 
 
 # ---------------------------------------------------------------------------
-# Camera Framing Solver (Exact World-Space Projection of Rest-Pose Bird)
+# Camera Framing Solvers (Alpha Probe + Minimum Enclosing Circle)
 # ---------------------------------------------------------------------------
-
-def measure_bird_world_xy(rig: dict) -> tuple[np.ndarray, np.ndarray]:
-    """Evaluate posed bird mesh vertices in world space (XY projected onto ortho camera plane)."""
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    xs, ys = [], []
-
-    def _collect(ob):
-        if ob.type == "MESH" and not any(k in ob.name for k in ("Lid", "SquintArc", "BeakThroat")):
-            ob_eval = ob.evaluated_get(depsgraph)
-            me = ob_eval.to_mesh()
-            mw = ob_eval.matrix_world
-            for v in me.vertices:
-                p = mw @ v.co
-                xs.append(p.x)
-                ys.append(p.y)
-            ob_eval.to_mesh_clear()
-        for ch in ob.children:
-            _collect(ch)
-
-    _collect(rig["catbird"])
-    return np.array(xs, dtype=np.float64), np.array(ys, dtype=np.float64)
-
 
 def min_enclosing_circle_approx(xs: np.ndarray, ys: np.ndarray) -> tuple[float, float, float]:
-    """Compute exact minimum enclosing circle (cx, cy, r) via convex hull + iterative refinement."""
-    # Sample boundary points along 180 angular directions for fast exact hull approximation
+    """Compute minimum enclosing circle (cx, cy, r) via angular hull sampling + coordinate descent."""
     cx = float(0.5 * (xs.min() + xs.max()))
     cy = float(0.5 * (ys.min() + ys.max()))
     angles = np.linspace(0.0, 2.0 * math.pi, 180, endpoint=False)
     hull_pts = []
-    for a in angles:
-        proj = xs * math.cos(a) + ys * math.sin(a)
+    for ang in angles:
+        proj = xs * math.cos(ang) + ys * math.sin(ang)
         i = int(np.argmax(proj))
         hull_pts.append((float(xs[i]), float(ys[i])))
     pts = np.unique(np.array(hull_pts, dtype=np.float64), axis=0)
 
-    # Coordinate-descent refinement minimizing max distance from (cx, cy) to hull points
     step = float(max(xs.max() - xs.min(), ys.max() - ys.min())) * 0.25
-    while step > 1e-6:
+    while step > 1e-4:
         improved = True
         while improved:
             improved = False
             best_r = float(np.hypot(pts[:, 0] - cx, pts[:, 1] - cy).max())
-            for dx, dy in ((step, 0), (-step, 0), (0, step), (0, -step),
-                           (step, step), (step, -step), (-step, step), (-step, -step)):
+            for dx, dy in (
+                (step, 0), (-step, 0), (0, step), (0, -step),
+                (step, step), (step, -step), (-step, step), (-step, -step),
+            ):
                 r = float(np.hypot(pts[:, 0] - (cx + dx), pts[:, 1] - (cy + dy)).max())
-                if r < best_r - 1e-9:
+                if r < best_r - 1e-6:
                     cx += dx
                     cy += dy
                     best_r = r
@@ -423,47 +487,133 @@ def min_enclosing_circle_approx(xs: np.ndarray, ys: np.ndarray) -> tuple[float, 
     return cx, cy, radius
 
 
-def solve_adaptive_camera(rig: dict, extra_yaw_deg: float = 0.0, optical_y_shift: float = 0.16) -> tuple[Vector, float]:
-    """Compute orthographic camera (loc, ortho_scale) so the posed 3D bird fits
-    strictly inside Android's 66dp inner safe circle of the 108dp adaptive canvas,
-    with a subtle optical downward nudge so the dark crown never crowds the top edge
-    of circular launcher masks.
+def solve_and_render_adaptive_icon(
+    sc: bpy.types.Scene,
+    root: bpy.types.Object,
+    cam: bpy.types.Object,
+    base_lens: float,
+    samples: int,
+    tmp_dir: str,
+) -> tuple[np.ndarray, float, float, float]:
+    """Solve perspective lens & shift so the perched bird + branch fits tightly inside
+    Android's 66dp inner safe circle (target enclosing radius 31.2dp / 108dp canvas),
+    with automatic corrective refinement if needed. Returns (fg_rgba_864, lens, shift_x, shift_y).
     """
-    render_icons.pose_bird_for_icon(rig, extra_yaw_deg=extra_yaw_deg)
-    bpy.context.view_layer.update()
-    xs, ys = measure_bird_world_xy(rig)
-    cx, cy, r_bird = min_enclosing_circle_approx(xs, ys)
-    ortho_scale = r_bird * (ADAPTIVE_CANVAS_DP / ADAPTIVE_TARGET_BIRD_RADIUS_DP)
-    cam_loc = Vector((cx, cy + optical_y_shift, 20.0))
-    tag = "monochrome" if abs(extra_yaw_deg) > 1e-3 else "adaptive icon"
+    pose_perched_bird(root)
+    probe_res = 512
+    cam.data.lens = base_lens
+    cam.data.shift_x = 0.0
+    cam.data.shift_y = 0.0
+    probe = render_scene_rgba(sc, res=probe_res, samples=16, tmp_dir=tmp_dir, tag="probe_icon")
+
+    nz = np.argwhere(probe[:, :, 3] > 0.01)
+    if len(nz) == 0:
+        raise RuntimeError("Icon probe render is completely empty!")
+    # Note: image row 0 is top (+Y in camera NDC), col 0 is left (-X in camera NDC)
+    ys, xs = nz[:, 0].astype(np.float64) + 0.5, nz[:, 1].astype(np.float64) + 0.5
+    cx_px, cy_px, r_px = min_enclosing_circle_approx(xs, ys)
+
+    target_r_px = (ADAPTIVE_TARGET_RADIUS_DP / ADAPTIVE_CANVAS_DP) * probe_res
+    zoom = target_r_px / r_px
+    lens = base_lens * zoom
+    # Convert probe offset from center (top-left origin -> Blender +X right, +Y up)
+    dx_norm = (cx_px - probe_res * 0.5) / probe_res
+    dy_norm = (probe_res * 0.5 - cy_px) / probe_res
+    shift_x = dx_norm * zoom
+    shift_y = dy_norm * zoom
+
     print(
-        f"Solved {tag} camera: center=({cam_loc.x:.4f}, {cam_loc.y:.4f}), "
-        f"bird_r={r_bird:.4f}, ortho_scale={ortho_scale:.4f} "
-        f"(target_r={ADAPTIVE_TARGET_BIRD_RADIUS_DP:.1f}dp / safe={ADAPTIVE_SAFE_RADIUS_DP:.1f}dp)"
+        f"Adaptive probe: center=({cx_px:.1f},{cy_px:.1f}) r={r_px:.1f}px -> "
+        f"lens={lens:.2f} (zoom={zoom:.3f}) shift=({shift_x:.4f},{shift_y:.4f})"
     )
-    return cam_loc, ortho_scale
+
+    fg_864 = None
+    for attempt in range(3):
+        cam.data.lens = lens
+        cam.data.shift_x = shift_x
+        cam.data.shift_y = shift_y
+        bpy.context.view_layer.update()
+        fg_864 = render_scene_rgba(
+            sc,
+            res=ADAPTIVE_MASTER_RES,
+            samples=samples,
+            tmp_dir=tmp_dir,
+            tag=f"icon_master_{attempt}",
+        )
+        nz8 = np.argwhere(fg_864[:, :, 3] > 0.01)
+        ys8 = nz8[:, 0].astype(np.float64) + 0.5
+        xs8 = nz8[:, 1].astype(np.float64) + 0.5
+        half = ADAPTIVE_MASTER_RES * 0.5
+        dp_per_px = ADAPTIVE_CANVAS_DP / float(ADAPTIVE_MASTER_RES)
+        max_r_dp = float(np.hypot(xs8 - half, ys8 - half).max()) * dp_per_px
+        cx8, cy8, r8 = min_enclosing_circle_approx(xs8, ys8)
+        drift_dp = math.hypot(cx8 - half, cy8 - half) * dp_per_px
+        enc_r_dp = r8 * dp_per_px
+        print(
+            f"Adaptive master attempt {attempt}: max_r={max_r_dp:.2f}dp "
+            f"(limit={ADAPTIVE_SAFE_RADIUS_DP:.1f}dp), enclosing_r={enc_r_dp:.2f}dp, "
+            f"center_drift={drift_dp:.2f}dp"
+        )
+        if max_r_dp <= ADAPTIVE_SAFE_RADIUS_DP and drift_dp <= 0.8 and abs(enc_r_dp - ADAPTIVE_TARGET_RADIUS_DP) <= 1.0:
+            break
+        # Refine lens & shift from exact measured 864px silhouette
+        corr_zoom = ADAPTIVE_TARGET_RADIUS_DP / enc_r_dp
+        dx8 = (cx8 - half) / ADAPTIVE_MASTER_RES
+        dy8 = (half - cy8) / ADAPTIVE_MASTER_RES
+        shift_x = (shift_x + dx8) * corr_zoom
+        shift_y = (shift_y + dy8) * corr_zoom
+        lens = lens * corr_zoom
+        print(f"  Refining -> lens={lens:.2f}, shift=({shift_x:.4f},{shift_y:.4f})")
+
+    assert fg_864 is not None
+    nz8 = np.argwhere(fg_864[:, :, 3] > 0.01)
+    half = ADAPTIVE_MASTER_RES * 0.5
+    max_r_dp = float(np.hypot(nz8[:, 1] + 0.5 - half, nz8[:, 0] + 0.5 - half).max()) * (
+        ADAPTIVE_CANVAS_DP / float(ADAPTIVE_MASTER_RES)
+    )
+    if max_r_dp > ADAPTIVE_SAFE_RADIUS_DP:
+        raise RuntimeError(
+            f"Adaptive foreground exceeds 66dp safe zone! max_r={max_r_dp:.2f}dp > {ADAPTIVE_SAFE_RADIUS_DP:.1f}dp"
+        )
+    return fg_864, lens, shift_x, shift_y
 
 
-def solve_companion_camera(rig: dict) -> tuple[Vector, float]:
-    """Compute orthographic camera (loc, ortho_scale) for the 7 companion sprites on a
-    1.4x overhang canvas (rest height ~71.5% of canvas, matching iOS LaunchIcon).
+def solve_companion_camera(
+    sc: bpy.types.Scene,
+    root: bpy.types.Object,
+    cam: bpy.types.Object,
+    base_lens: float,
+    tmp_dir: str,
+) -> tuple[float, float, float]:
+    """Solve one shared steady camera so the full perched bird + twig + leaves spans ~78%
+    of the 512x512 1.4x overhang canvas (keeping the branch locked across all 7 poses).
     """
-    render_icons.pose_bird_for_icon(rig)
-    bpy.context.view_layer.update()
-    xs, ys = measure_bird_world_xy(rig)
-    cx = float(0.5 * (xs.min() + xs.max()))
-    cy = float(0.5 * (ys.min() + ys.max()))
-    h_bird = float(ys.max() - ys.min())
-    w_bird = float(xs.max() - xs.min())
-    span = max(h_bird, w_bird)
-    ortho_scale = span / COMPANION_TARGET_HEIGHT_FRAC
-    # Keep a tiny upward bias so open-beak chirp and curious tilt stay centered
-    cam_loc = Vector((cx, cy + 0.04 * h_bird, 20.0))
+    pose_perched_bird(root)
+    probe_res = 512
+    cam.data.lens = base_lens
+    cam.data.shift_x = 0.0
+    cam.data.shift_y = 0.0
+    probe = render_scene_rgba(sc, res=probe_res, samples=16, tmp_dir=tmp_dir, tag="probe_comp")
+
+    nz = np.argwhere(probe[:, :, 3] > 0.01)
+    if len(nz) == 0:
+        raise RuntimeError("Companion probe render is completely empty!")
+    y0, x0 = float(nz[:, 0].min()), float(nz[:, 1].min())
+    y1, x1 = float(nz[:, 0].max() + 1), float(nz[:, 1].max() + 1)
+    span_px = max(x1 - x0, y1 - y0)
+    cx_px = 0.5 * (x0 + x1)
+    cy_px = 0.5 * (y0 + y1)
+
+    target_span_px = COMPANION_TARGET_SPAN_FRAC * probe_res
+    zoom = target_span_px / span_px
+    lens = base_lens * zoom
+    shift_x = ((cx_px - probe_res * 0.5) / probe_res) * zoom
+    shift_y = ((probe_res * 0.5 - cy_px) / probe_res) * zoom
     print(
-        f"Solved companion camera (1.4x overhang): center=({cam_loc.x:.4f}, {cam_loc.y:.4f}), "
-        f"span={span:.4f}, ortho_scale={ortho_scale:.4f}"
+        f"Companion camera: bbox=({x0:.0f},{y0:.0f})-({x1:.0f},{y1:.0f}) span={span_px:.1f}px -> "
+        f"lens={lens:.2f} (zoom={zoom:.3f}) shift=({shift_x:.4f},{shift_y:.4f})"
     )
-    return cam_loc, ortho_scale
+    return lens, shift_x, shift_y
 
 
 # ---------------------------------------------------------------------------
@@ -472,21 +622,15 @@ def solve_companion_camera(rig: dict) -> tuple[Vector, float]:
 
 def dilate_transparent_edges(arr_srgb: np.ndarray, bleed_passes: int = 16) -> np.ndarray:
     """Bleed valid edge RGB colors outward into transparent pixels (`alpha == 0`) while
-    keeping the alpha channel bit-exact. Eliminates dark YUV block halos in lossy WebP
-    and dark seams during Android Compose/Skia bilinear downscaling.
+    keeping the alpha channel bit-exact. Eliminates dark YUV block halos in WebP.
     """
     out = arr_srgb.astype(np.float32).copy()
     rgb = out[:, :, :3]
     alpha = out[:, :, 3]
-
-    # Pixels with alpha > 0.03 hold reliable straight-alpha RGB from Cycles;
-    # ultra-faint sub-pixel fringe (0 < alpha <= 0.03) inherits clean neighbor RGB
-    # so 8-bit unpremultiply noise can never create dark specks.
     valid = alpha > 0.03
     if not np.any(valid):
         return out
 
-    # Compute mean edge color to seed far-away transparent region for better WebP compression
     edge_band = valid & (alpha < 0.95)
     fill_rgb = rgb[edge_band].mean(axis=0) if np.any(edge_band) else rgb[valid].mean(axis=0)
 
@@ -497,7 +641,7 @@ def dilate_transparent_edges(arr_srgb: np.ndarray, bleed_passes: int = 16) -> np
         (-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
         (-1, -1, 0.707), (-1, 1, 0.707), (1, -1, 0.707), (1, 1, 0.707),
     ]
-
+    h, w = known.shape
     for _ in range(bleed_passes):
         need = known < 0.5
         if not np.any(need):
@@ -506,7 +650,6 @@ def dilate_transparent_edges(arr_srgb: np.ndarray, bleed_passes: int = 16) -> np
         acc_w = np.zeros_like(known)
         pad_rgb = np.pad(work, ((1, 1), (1, 1), (0, 0)), mode="edge")
         pad_k = np.pad(known, ((1, 1), (1, 1)), mode="edge")
-        h, w = known.shape
         for dy, dx, wt in shifts:
             y0, x0 = 1 + dy, 1 + dx
             nk = pad_k[y0 : y0 + h, x0 : x0 + w] * wt
@@ -518,10 +661,7 @@ def dilate_transparent_edges(arr_srgb: np.ndarray, bleed_passes: int = 16) -> np
         work[fillable] = acc_rgb[fillable] / acc_w[fillable, None]
         known[fillable] = 1.0
 
-    # Fill any remaining distant alpha==0 pixels with uniform edge tone so cwebp compresses tightly
-    still_empty = known < 0.5
-    work[still_empty] = fill_rgb
-
+    work[known < 0.5] = fill_rgb
     out[:, :, :3] = np.clip(work, 0.0, 1.0)
     out[:, :, 3] = np.clip(alpha, 0.0, 1.0)
     return out
@@ -533,10 +673,6 @@ def encode_webp_clean(
     quality: int = 92,
     allow_lossless_if_smaller: bool = True,
 ) -> int:
-    """Encode a straight-alpha RGBA float32 sRGB array to WebP using cwebp with edge
-    dilation + `-exact` so transparent areas never bleed black into the silhouette.
-    Returns output file size in bytes.
-    """
     cwebp = shutil.which("cwebp") or "/opt/homebrew/bin/cwebp"
     if not os.path.isfile(cwebp):
         raise RuntimeError(f"cwebp not found at {cwebp}")
@@ -553,16 +689,14 @@ def encode_webp_clean(
 
         subprocess.run(
             [
-                cwebp,
-                "-quiet",
+                cwebp, "-quiet",
                 "-q", str(quality),
                 "-alpha_q", "100",
                 "-alpha_filter", "best",
                 "-m", "6",
                 "-sharp_yuv",
                 "-exact",
-                tmp_png,
-                "-o", tmp_lossy,
+                tmp_png, "-o", tmp_lossy,
             ],
             check=True,
         )
@@ -579,9 +713,6 @@ def encode_webp_clean(
 
 
 def decode_webp_float_srgb(path: str) -> np.ndarray:
-    """Decode an actual saved WebP file via dwebp -> Blender PNG load so QA inspects
-    the exact compressed pixels Android will decode at runtime.
-    """
     dwebp = shutil.which("dwebp") or "/opt/homebrew/bin/dwebp"
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
         tmp_png = tf.name
@@ -594,14 +725,10 @@ def decode_webp_float_srgb(path: str) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# Android Adaptive Icon XML Generators (Background + Traced Monochrome)
+# Android Adaptive Icon XML Generators (Background + Multi-Contour Monochrome)
 # ---------------------------------------------------------------------------
 
 def write_adaptive_background_xml(out_path: str) -> None:
-    """Write `res/drawable/ic_launcher_background.xml` matching iOS AppIcon.icon's rich
-    cobalt-to-Catbird-blue vertical gradient across the 72dp visible viewport (y=18..90)
-    with linear-light intermediate stops so Android's sRGB interpolation stays silky-smooth.
-    """
     bg = render_icons.make_gradient_bg(
         1024,
         1024,
@@ -609,7 +736,7 @@ def write_adaptive_background_xml(out_path: str) -> None:
         radial_glow=ICON_BG_GLOW,
         vignette_strength=ICON_BG_VIGNETTE,
     )
-    mid_col = bg[:, 512, :]  # (1024, 3) sRGB float32
+    mid_col = bg[:, 512, :]
 
     def _hex_at(frac: float) -> str:
         y = int(round(max(0.0, min(1.0, frac)) * (mid_col.shape[0] - 1)))
@@ -655,18 +782,37 @@ def write_adaptive_background_xml(out_path: str) -> None:
     print(f"WROTE BACKGROUND XML  : {out_path}")
 
 
-def _trace_alpha_contour_marching_squares(alpha: np.ndarray, level: float = 0.5) -> np.ndarray:
-    """Extract the longest closed contour from a 2D float mask using marching squares.
-    Returns (N, 2) array of (x, y) coordinates in pixel units.
-    """
+def _dilate_alpha_disk(alpha: np.ndarray, radius_px: int = 2) -> np.ndarray:
+    """Light circular dilation so thin legs & sprig stem remain sturdy in monochrome icons."""
+    if radius_px <= 0:
+        return alpha.copy()
     h, w = alpha.shape
-    # Pad by 1 zero pixel so contour never touches image border
-    grid = np.pad(alpha, ((1, 1), (1, 1)), mode="constant", constant_values=0.0)
-    gh, gw = grid.shape
+    pad = np.pad(alpha, ((radius_px, radius_px), (radius_px, radius_px)), mode="constant", constant_values=0.0)
+    out = np.zeros_like(alpha)
+    r2 = radius_px * radius_px + 0.25
+    for dy in range(-radius_px, radius_px + 1):
+        for dx in range(-radius_px, radius_px + 1):
+            if dx * dx + dy * dy <= r2:
+                y0, x0 = radius_px + dy, radius_px + dx
+                np.maximum(out, pad[y0 : y0 + h, x0 : x0 + w], out=out)
+    return out
 
-    # Edge endpoints for each of the 16 marching-squares cell configurations
-    # Edges: 0=top (y, x..x+1), 1=right (x+1, y..y+1), 2=bottom (y+1, x..x+1), 3=left (x, y..y+1)
-    # Corner bits: TL=8, TR=4, BR=2, BL=1
+
+def _polygon_area_abs(pts: np.ndarray) -> float:
+    return 0.5 * abs(float(np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1])))
+
+
+def _trace_all_alpha_contours_marching_squares(
+    alpha: np.ndarray,
+    level: float = 0.5,
+    min_area_px2: float = 18.0,
+) -> list[np.ndarray]:
+    """Extract ALL closed contours (outer silhouette + interior holes such as leg-branch gap)
+    from a 2D float mask using marching squares. Returns contours sorted descending by area.
+    """
+    grid = np.pad(alpha, ((1, 1), (1, 1)), mode="constant", constant_values=0.0)
+
+    # Edges: 0=top, 1=right, 2=bottom, 3=left. Corner bits: TL=8, TR=4, BR=2, BL=1.
     ms_table = {
         1: [(3, 2)],
         2: [(2, 1)],
@@ -692,17 +838,16 @@ def _trace_alpha_contour_marching_squares(alpha: np.ndarray, level: float = 0.5)
         if edge_id == 1:
             v0, v1 = float(grid[cy, cx + 1]), float(grid[cy + 1, cx + 1])
             t = (level - v0) / (v1 - v0) if abs(v1 - v0) > 1e-8 else 0.5
-            return (cx + 1.0 - 1.0, cy + t - 1.0)
+            return (cx, cy + t - 1.0)
         if edge_id == 2:
             v0, v1 = float(grid[cy + 1, cx]), float(grid[cy + 1, cx + 1])
             t = (level - v0) / (v1 - v0) if abs(v1 - v0) > 1e-8 else 0.5
-            return (cx + t - 1.0, cy + 1.0 - 1.0)
+            return (cx + t - 1.0, cy)
         v0, v1 = float(grid[cy, cx]), float(grid[cy + 1, cx])
         t = (level - v0) / (v1 - v0) if abs(v1 - v0) > 1e-8 else 0.5
         return (cx - 1.0, cy + t - 1.0)
 
     def edge_key(cy: int, cx: int, edge_id: int) -> tuple[int, int, int]:
-        # Canonical undirected cell-edge identifier
         if edge_id == 0:
             return (0, cy, cx)
         if edge_id == 2:
@@ -711,14 +856,19 @@ def _trace_alpha_contour_marching_squares(alpha: np.ndarray, level: float = 0.5)
             return (1, cy, cx)
         return (1, cy, cx + 1)
 
-    adj: dict[tuple[int, int, int], list[tuple[tuple[int, int, int], tuple[float, float]]]] = {}
+    adj: dict[tuple[int, int, int], list[tuple[int, int, int]]] = {}
     pts_map: dict[tuple[int, int, int], tuple[float, float]] = {}
 
     tl = grid[:-1, :-1] >= level
     tr = grid[:-1, 1:] >= level
     br = grid[1:, 1:] >= level
     bl = grid[1:, :-1] >= level
-    codes = (tl.astype(np.int32) << 3) | (tr.astype(np.int32) << 2) | (br.astype(np.int32) << 1) | bl.astype(np.int32)
+    codes = (
+        (tl.astype(np.int32) << 3)
+        | (tr.astype(np.int32) << 2)
+        | (br.astype(np.int32) << 1)
+        | bl.astype(np.int32)
+    )
     active = np.argwhere((codes > 0) & (codes < 15))
 
     for cy, cx in active:
@@ -730,37 +880,39 @@ def _trace_alpha_contour_marching_squares(alpha: np.ndarray, level: float = 0.5)
                 pts_map[k0] = edge_pt(cy_i, cx_i, e0)
             if k1 not in pts_map:
                 pts_map[k1] = edge_pt(cy_i, cx_i, e1)
-            adj.setdefault(k0, []).append((k1, pts_map[k1]))
-            adj.setdefault(k1, []).append((k0, pts_map[k0]))
+            adj.setdefault(k0, []).append(k1)
+            adj.setdefault(k1, []).append(k0)
 
     visited: set[tuple[int, int, int]] = set()
-    best_loop: list[tuple[float, float]] = []
+    loops: list[np.ndarray] = []
 
     for start in adj:
         if start in visited:
             continue
-        loop = []
+        loop_pts = []
         cur = start
         prev = None
         while True:
             visited.add(cur)
-            loop.append(pts_map[cur])
+            loop_pts.append(pts_map[cur])
             nxt = None
-            for cand, _ in adj.get(cur, []):
+            for cand in adj.get(cur, []):
                 if cand != prev and cand not in visited:
                     nxt = cand
                     break
             if nxt is None:
                 break
             prev, cur = cur, nxt
-        if len(loop) > len(best_loop):
-            best_loop = loop
+        if len(loop_pts) >= 4:
+            arr = np.array(loop_pts, dtype=np.float64)
+            if _polygon_area_abs(arr) >= min_area_px2:
+                loops.append(arr)
 
-    return np.array(best_loop, dtype=np.float64)
+    loops.sort(key=_polygon_area_abs, reverse=True)
+    return loops
 
 
 def _rdp_indices(pts: np.ndarray, eps: float) -> list[int]:
-    """Ramer-Douglas-Peucker simplification returning kept indices of an open polyline."""
     if len(pts) <= 2:
         return list(range(len(pts)))
     a, b = pts[0], pts[-1]
@@ -778,24 +930,22 @@ def _rdp_indices(pts: np.ndarray, eps: float) -> list[int]:
     return [0, len(pts) - 1]
 
 
-def contour_to_smooth_svg_path(pts_dp: np.ndarray, rdp_eps: float = 0.28) -> str:
-    """Convert a closed contour in 108dp coordinates into a crisp SVG cubic Bezier path,
-    preserving sharp beak tip corners while fitting smooth Catmull-Rom cubics along the
-    rounded head and chin.
+def contour_to_smooth_svg_path(pts_dp: np.ndarray, rdp_eps: float = 0.24, precision: int = 2) -> str:
+    """Convert a closed contour in 108dp coordinates into a smooth SVG cubic Bezier path,
+    preserving sharp beak, tail, and leaf corners (turning angle > 36 deg).
     """
-    # Ensure consistent clockwise orientation in SVG Y-down space
     area2 = float(
         np.sum(pts_dp[:, 0] * np.roll(pts_dp[:, 1], -1) - np.roll(pts_dp[:, 0], -1) * pts_dp[:, 1])
     )
     if area2 < 0:
         pts_dp = pts_dp[::-1].copy()
 
-    # Roll so index 0 is the exact rightmost beak tip (guarantees razor-sharp beak apex!)
     tip_idx = int(np.argmax(pts_dp[:, 0]))
     pts_dp = np.roll(pts_dp, -tip_idx, axis=0)
 
-    # Simplify the closed loop by splitting at the beak tip and farthest opposite point
     opp_idx = int(np.argmax(np.hypot(pts_dp[:, 0] - pts_dp[0, 0], pts_dp[:, 1] - pts_dp[0, 1])))
+    if opp_idx == 0 or opp_idx >= len(pts_dp) - 1:
+        return ""
     seg1 = pts_dp[: opp_idx + 1]
     seg2 = np.vstack([pts_dp[opp_idx:], pts_dp[0:1]])
 
@@ -803,10 +953,11 @@ def contour_to_smooth_svg_path(pts_dp: np.ndarray, rdp_eps: float = 0.28) -> str
     k2 = _rdp_indices(seg2, eps=rdp_eps)
     ctrl = np.vstack([seg1[k1[:-1]], seg2[k2[:-1]]])
     n = len(ctrl)
+    if n < 3:
+        return ""
 
-    # Detect sharp corner vertices (turning angle > 36 deg, e.g. beak tip & beak-cheek creases)
     sharp = np.zeros(n, dtype=bool)
-    sharp[0] = True  # Beak tip is always crisp
+    sharp[0] = True
     for i in range(n):
         p_prev = ctrl[(i - 1) % n]
         p_cur = ctrl[i]
@@ -820,102 +971,127 @@ def contour_to_smooth_svg_path(pts_dp: np.ndarray, rdp_eps: float = 0.28) -> str
             if math.degrees(math.acos(cos_ang)) > 36.0:
                 sharp[i] = True
 
-    # Emit smooth Catmull-Rom cubic segments (clamping tangents to chord at sharp corners)
-    cmds = [f"M{ctrl[0, 0]:.2f},{ctrl[0, 1]:.2f}"]
+    def _fmt(v: float) -> str:
+        s = f"{v:.{precision}f}"
+        if "." in s:
+            s = s.rstrip("0").rstrip(".")
+        return "0" if s == "-0" else s
+
+    def _pair(x: float, y: float) -> str:
+        sx, sy = _fmt(x), _fmt(y)
+        return f"{sx},{sy}"
+
+    cmds = [f"M{_pair(ctrl[0, 0], ctrl[0, 1])}"]
     for i in range(n):
         p0 = ctrl[(i - 1) % n]
         p1 = ctrl[i]
         p2 = ctrl[(i + 1) % n]
         p3 = ctrl[(i + 2) % n]
 
-        if sharp[i]:
-            t1 = (p2 - p1) / 3.0
-        else:
-            t1 = (p2 - p0) / 6.0
+        t1 = (p2 - p1) / 3.0 if sharp[i] else (p2 - p0) / 6.0
+        t2 = (p2 - p1) / 3.0 if sharp[(i + 1) % n] else (p3 - p1) / 6.0
 
-        if sharp[(i + 1) % n]:
-            t2 = (p2 - p1) / 3.0
-        else:
-            t2 = (p3 - p1) / 6.0
-
-        # Prevent overshoot when adjacent chords differ strongly in length
         chord = float(np.hypot(*(p2 - p1)))
-        for vec_name, vec in (("t1", t1), ("t2", t2)):
+        for is_t1, vec in ((True, t1), (False, t2)):
             vlen = float(np.hypot(vec[0], vec[1]))
             if vlen > chord * 0.45 and vlen > 1e-6:
                 scaled = vec * (chord * 0.45 / vlen)
-                if vec_name == "t1":
+                if is_t1:
                     t1 = scaled
                 else:
                     t2 = scaled
 
         c1 = p1 + t1
         c2 = p2 - t2
-        cmds.append(
-            f"C{c1[0]:.2f},{c1[1]:.2f} {c2[0]:.2f},{c2[1]:.2f} {p2[0]:.2f},{p2[1]:.2f}"
-        )
+        cmds.append(f"C{_pair(c1[0], c1[1])} {_pair(c2[0], c2[1])} {_pair(p2[0], p2[1])}")
     cmds.append("Z")
-    return " ".join(cmds)
+    return "".join(cmds)
 
 
-def render_front_eye_mask_dp(
-    rig: dict,
-    cam_loc: Vector,
-    ortho_scale: float,
-    extra_yaw_deg: float = MONOCHROME_YAW_DEG,
+def project_near_eye_cutout_dp(
+    sc: bpy.types.Scene,
+    cam: bpy.types.Object,
+    root: bpy.types.Object,
+    lens: float,
+    shift_x: float,
+    shift_y: float,
 ) -> tuple[float, float, float]:
-    """Project `EyeR` (the large front viewer-facing eye when the bird faces right)
-    analytically through the monochrome orthographic camera to obtain its exact
-    (cx_dp, cy_dp, radius_dp) in 108dp coordinates.
+    """Project EyeR (the near eye facing the 52-degree camera) through Blender's perspective
+    camera into 108dp adaptive-icon coordinates for the monochrome negative-space eye cutout.
     """
-    render_icons.pose_bird_for_icon(rig, extra_yaw_deg=extra_yaw_deg)
+    pose_perched_bird(root)
+    cam.data.lens = lens
+    cam.data.shift_x = shift_x
+    cam.data.shift_y = shift_y
+    sc.render.resolution_x = ADAPTIVE_MASTER_RES
+    sc.render.resolution_y = ADAPTIVE_MASTER_RES
     bpy.context.view_layer.update()
+
+    eye = bpy.data.objects["EyeR"]
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    eye_eval = rig["eye_r"].evaluated_get(depsgraph)
+    eye_eval = eye.evaluated_get(depsgraph)
     me = eye_eval.to_mesh()
     mw = eye_eval.matrix_world
-    pts = np.array([(mw @ v.co)[:] for v in me.vertices], dtype=np.float64)
+    xs_dp, ys_dp = [], []
+    for v in me.vertices:
+        p_cam = world_to_camera_view(sc, cam, mw @ v.co)
+        xs_dp.append(float(p_cam.x) * ADAPTIVE_CANVAS_DP)
+        ys_dp.append((1.0 - float(p_cam.y)) * ADAPTIVE_CANVAS_DP)
     eye_eval.to_mesh_clear()
 
-    # Orthographic camera looks down -Z from cam_loc=(cx, cy, 20), +X right, +Y up
-    x_dp = ((pts[:, 0] - cam_loc.x) / ortho_scale + 0.5) * ADAPTIVE_CANVAS_DP
-    y_dp = (0.5 - (pts[:, 1] - cam_loc.y) / ortho_scale) * ADAPTIVE_CANVAS_DP
-    ecx = float(0.5 * (x_dp.min() + x_dp.max()))
-    ecy = float(0.5 * (y_dp.min() + y_dp.max()))
-    rx = float(0.5 * (x_dp.max() - x_dp.min()))
-    ry = float(0.5 * (y_dp.max() - y_dp.min()))
-    # Inset slightly (~70%) so the negative-space eye cutout reads crisply at 24dp-48dp Material You sizes
-    r_dp = 0.70 * 0.5 * (rx + ry)
-    print(f"Projected front EyeR for monochrome cutout: center=({ecx:.2f}dp, {ecy:.2f}dp), r={r_dp:.2f}dp")
+    ecx = 0.5 * (min(xs_dp) + max(xs_dp))
+    ecy = 0.5 * (min(ys_dp) + max(ys_dp))
+    rx = 0.5 * (max(xs_dp) - min(xs_dp))
+    ry = 0.5 * (max(ys_dp) - min(ys_dp))
+    r_raw = 0.62 * 0.5 * (rx + ry)
+    r_dp = max(1.8, min(3.2, r_raw))
+    print(
+        f"Projected near EyeR for monochrome cutout: center=({ecx:.2f}dp, {ecy:.2f}dp), "
+        f"r_raw={r_raw:.2f}dp -> clamped r={r_dp:.2f}dp"
+    )
     return ecx, ecy, r_dp
 
 
 def write_monochrome_xml(
-    fg_rgba_highres: np.ndarray,
-    eye_cx_dp: float,
-    eye_cy_dp: float,
-    eye_r_dp: float,
+    fg_rgba_864: np.ndarray,
+    eye_geom: tuple[float, float, float],
     out_path: str,
-) -> tuple[str, tuple[float, float, float]]:
-    """Trace the v5 3D bird alpha silhouette into a crisp Material You VectorDrawable."""
-    contour_px = _trace_alpha_contour_marching_squares(fg_rgba_highres[:, :, 3], level=0.5)
-    res = fg_rgba_highres.shape[0]
-    contour_dp = contour_px * (ADAPTIVE_CANVAS_DP / float(res))
-    silhouette_d = contour_to_smooth_svg_path(contour_dp, rdp_eps=0.30)
-
-    # Clean circular cutout for EyeL using SVG arc commands (evenOdd fillType)
-    eye_d = (
-        f"M{eye_cx_dp - eye_r_dp:.2f},{eye_cy_dp:.2f} "
-        f"a{eye_r_dp:.2f},{eye_r_dp:.2f} 0 1,0 {2.0 * eye_r_dp:.2f},0 "
-        f"a{eye_r_dp:.2f},{eye_r_dp:.2f} 0 1,0 {-2.0 * eye_r_dp:.2f},0 Z"
+    dilation_px: int = 2,
+    rdp_eps: float = 0.24,
+) -> tuple[np.ndarray, list[str]]:
+    """Trace ALL closed contours of the lightly dilated perched-bird alpha silhouette
+    plus the near eye cutout into a Material You VectorDrawable using evenOdd fillType.
+    Returns (dilated_alpha_864, list_of_path_strings).
+    """
+    dilated_alpha = _dilate_alpha_disk(fg_rgba_864[:, :, 3], radius_px=dilation_px)
+    contours_px = _trace_all_alpha_contours_marching_squares(
+        dilated_alpha,
+        level=0.5,
+        min_area_px2=18.0,
     )
-    full_path_data = f"{silhouette_d} {eye_d}"
+    res = dilated_alpha.shape[0]
+    scale_dp = ADAPTIVE_CANVAS_DP / float(res)
+
+    contour_paths = []
+    for loop_px in contours_px:
+        d = contour_to_smooth_svg_path(loop_px * scale_dp, rdp_eps=rdp_eps, precision=1)
+        if d:
+            contour_paths.append(d)
+
+    eye_cx_dp, eye_cy_dp, eye_r_dp = eye_geom
+    eye_d = (
+        f"M{eye_cx_dp - eye_r_dp:.1f},{eye_cy_dp:.1f}"
+        f"a{eye_r_dp:.1f},{eye_r_dp:.1f} 0 1,0 {2.0 * eye_r_dp:.1f},0"
+        f"a{eye_r_dp:.1f},{eye_r_dp:.1f} 0 1,0 {-2.0 * eye_r_dp:.1f},0Z"
+    )
+    full_path_data = "".join(contour_paths + [eye_d])
 
     xml = f"""<?xml version="1.0" encoding="utf-8"?>
 <!--
-  Catbird Material You monochrome adaptive icon: smooth vector silhouette traced
-  directly from the v5 3D Catbird Cycles render (rounded head, beak pointing right,
-  front eye cutout via evenOdd), fitting strictly inside the 66dp/72dp safe zone.
+  Catbird Material You monochrome adaptive icon: multi-contour vector silhouette
+  traced from the 3D perched Gray Catbird-on-a-branch Cycles render (preserving
+  the interior gap between legs, belly, and branch, plus the near eye cutout via
+  evenOdd), fitting strictly inside Android's 66dp/72dp safe zone.
   Generated by Catbird/scripts/render_android_bird_assets.py.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -933,8 +1109,11 @@ def write_monochrome_xml(
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(xml)
-    print(f"WROTE MONOCHROME XML  : {out_path} ({len(silhouette_d)} chars)")
-    return silhouette_d, (eye_cx_dp, eye_cy_dp, eye_r_dp)
+    print(
+        f"WROTE MONOCHROME XML  : {out_path} "
+        f"({len(contour_paths)} contours + eye cutout, {len(full_path_data)} chars, dilation={dilation_px}px)"
+    )
+    return dilated_alpha, contour_paths
 
 
 # ---------------------------------------------------------------------------
@@ -974,19 +1153,14 @@ def mask_squircle(size: int, power: float = 4.2, inset_frac: float = 0.0) -> np.
 
 
 def mask_teardrop(size: int) -> np.ndarray:
-    """Android Teardrop launcher mask: full circle in 3 quadrants, gentle rounded corner
-    in bottom-right quadrant (the strictest test for a right-facing beak!).
-    """
     coords = (np.arange(size, dtype=np.float32) + 0.5) / size * 2.0 - 1.0
     x = coords[None, :]
     y = coords[:, None]
-    # Circle SDF on top/left/bottom-left, small rounded corner (r=0.22) on bottom-right (+x, +y)
     d_circ = np.sqrt(x * x + y * y) - 1.0
     r_br = 0.24
     qx = np.maximum(x - (1.0 - r_br), 0.0)
     qy = np.maximum(y - (1.0 - r_br), 0.0)
     d_sq = np.sqrt(qx * qx + qy * qy) - r_br
-    # Inside bottom-right quadrant (x > 0 and y > 0), blend smoothly to rounded corner
     in_br = (x > 0.0) & (y > 0.0)
     dist = np.where(in_br, np.minimum(d_circ, d_sq), d_circ)
     aa = 2.2 / size
@@ -998,9 +1172,6 @@ def composite_adaptive_viewport_72dp(
     out_res: int = 512,
     with_shadow: bool = False,
 ) -> np.ndarray:
-    """Composite an adaptive foreground (108dp canvas) over the rich Catbird blue gradient
-    and crop the central 72dp visible launcher viewport (pixels 1/6 .. 5/6).
-    """
     h, _, _ = fg_108_rgba.shape
     c0 = h // 6
     c1 = h - c0
@@ -1018,25 +1189,19 @@ def composite_adaptive_viewport_72dp(
         fg_72,
         bg_72,
         shadow_hex="#001B54",
-        shadow_opacity=0.26 if with_shadow else 0.0,
-        shadow_sigma=(out_res * 0.024) if with_shadow else 0.0,
-        shadow_offset=(0, int(round(out_res * 0.012))),
+        shadow_opacity=0.24 if with_shadow else 0.0,
+        shadow_sigma=(out_res * 0.022) if with_shadow else 0.0,
+        shadow_offset=(0, int(round(out_res * 0.011))),
     )
 
 
 def write_legacy_mipmaps(fg_108_highres: np.ndarray, res_dir: str) -> None:
-    """Write legacy `mipmap-{mdpi..xxxhdpi}/ic_launcher.png` (rounded squircle RGBA so
-    Android Lint `IconLauncherShape` is satisfied cleanly) and `ic_launcher_round.png`
-    (circular RGBA), Lanczos-3 downsampled in linear light from a 768px studio master.
-    """
     master_res = 768
     comp_768 = composite_adaptive_viewport_72dp(fg_108_highres, out_res=master_res, with_shadow=True)
 
-    # Rounded-square legacy icon (3% outer margin so Android Lint IconLauncherShape passes cleanly)
     m_sq = mask_rounded_square(master_res, radius_frac=0.22, inset_frac=0.03)
     sq_rgba_master = np.concatenate([comp_768, m_sq[:, :, None]], axis=2)
 
-    # Circular round legacy icon (3% outer margin preserving full royal-blue headroom above cap)
     m_rd = mask_circle(master_res, radius_frac=0.95)
     rd_rgba_master = np.concatenate([comp_768, m_rd[:, :, None]], axis=2)
 
@@ -1055,7 +1220,6 @@ def write_legacy_mipmaps(fg_108_highres: np.ndarray, res_dir: str) -> None:
 # Studio QA Contact Sheet Builder
 # ---------------------------------------------------------------------------
 
-# Extend render_icons._FONT_5X7 with digits & punctuation needed for QA labels
 _FONT_EXTRA = {
     "0": ["01110", "10011", "10101", "11001", "10001", "10001", "01110"],
     "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
@@ -1115,25 +1279,22 @@ def composite_rgba_over_solid_srgb(rgba_srgb: np.ndarray, bg_hex: str) -> np.nda
 
 
 def render_monochrome_preview_tile(
-    fg_108_rgba: np.ndarray,
+    mono_alpha_108: np.ndarray,
     eye_geom: tuple[float, float, float],
     tile: int,
     bg_hex: str = "#D3E3FD",
     fg_hex: str = "#041E49",
 ) -> np.ndarray:
-    """Render a Material You monochrome preview using the exact silhouette + EyeL cutout
-    in the 72dp circular launcher viewport.
-    """
-    h, _, _ = fg_108_rgba.shape
+    """Render a Material You monochrome preview from the dilated perched silhouette + eye cutout."""
+    h = mono_alpha_108.shape[0]
     c0 = h // 6
     c1 = h - c0
-    a72 = fg_108_rgba[c0:c1, c0:c1, 3]
+    a72 = mono_alpha_108[c0:c1, c0:c1]
     a_tile = render_icons.resample_lanczos_srgb(
         np.repeat(a72[:, :, None], 3, axis=2), tile, tile
     )[:, :, 0]
     sil_mask = np.clip((a_tile - 0.35) / 0.30, 0.0, 1.0)
 
-    # Punch out EyeL circle in 72dp viewport coordinates (dp 18..90 -> 0..tile)
     ecx_dp, ecy_dp, er_dp = eye_geom
     px_per_dp = tile / 72.0
     ecx = (ecx_dp - 18.0) * px_per_dp
@@ -1141,7 +1302,7 @@ def render_monochrome_preview_tile(
     er = er_dp * px_per_dp
     yy, xx = np.mgrid[0:tile, 0:tile].astype(np.float32)
     eye_dist = np.sqrt((xx + 0.5 - ecx) ** 2 + (yy + 0.5 - ecy) ** 2) - er
-    eye_hole = np.clip(0.5 + eye_dist / 1.4, 0.0, 1.0)  # 0 inside eye, 1 outside
+    eye_hole = np.clip(0.5 + eye_dist / 1.4, 0.0, 1.0)
     mono_alpha = sil_mask * eye_hole
 
     bg_lin = render_icons.srgb_to_linear(render_icons.hex_to_srgb(bg_hex))
@@ -1154,18 +1315,11 @@ def render_monochrome_preview_tile(
 
 def build_android_qa_contact_sheet(
     res_dir: str,
-    mono_fg_rgba: np.ndarray,
+    mono_alpha_864: np.ndarray,
     eye_geom: tuple[float, float, float],
     sprite_sizes_kb: dict[str, float],
     out_path: str,
 ) -> None:
-    """Build studio visual QA contact sheet decoding ACTUAL saved WebP/PNG outputs:
-      Row 1: Adaptive Icon (Circle, Squircle, Rounded Sq, Teardrop, Material You Monochrome)
-             + Legacy Square & Round mipmaps
-      Row 2: 7 Companion WebPs on Light (#FFFFFF)
-      Row 3: 7 Companion WebPs on Dim (#1D1F26)
-      Row 4: 7 Companion WebPs on True Black (#000000)
-    """
     tile = 220
     pad_x = 24
     pad_y = 26
@@ -1182,20 +1336,17 @@ def build_android_qa_contact_sheet(
 
     canvas = np.ones((h, w, 3), dtype=np.float32) * np.array([0.945, 0.952, 0.965], dtype=np.float32)
 
-    # Decode ACTUAL saved xxxhdpi foreground WebP & legacy PNGs
     fg_432 = decode_webp_float_srgb(os.path.join(res_dir, "drawable-xxxhdpi", "ic_launcher_foreground.webp"))
-    # Honest Android AdaptiveIconDrawable composite (exact foreground WebP over exact background gradient)
     comp_tile = composite_adaptive_viewport_72dp(fg_432, out_res=tile, with_shadow=False)
-    mono_tile = render_monochrome_preview_tile(mono_fg_rgba, eye_geom, tile=tile)
+    mono_tile = render_monochrome_preview_tile(mono_alpha_864, eye_geom, tile=tile)
 
     leg_sq_192 = render_icons.load_png_float_srgb(os.path.join(res_dir, "mipmap-xxxhdpi", "ic_launcher.png"))
     leg_rd_192 = render_icons.load_png_float_srgb(os.path.join(res_dir, "mipmap-xxxhdpi", "ic_launcher_round.png"))
 
-    # Section A header
     y_sec_a = pad_y
     draw_text(
         canvas,
-        "A. ANDROID 3D ADAPTIVE LAUNCHER ICON MASKS AND LEGACY MIPMAPS",
+        "A. ANDROID 3D PERCHED CATBIRD LAUNCHER ICON MASKS AND LEGACY MIPMAPS",
         x=left_gutter + pad_x,
         y=y_sec_a + 14,
         scale=3,
@@ -1222,26 +1373,11 @@ def build_android_qa_contact_sheet(
     ]
 
     y_row1 = y_sec_a + header_h
-    draw_text(
-        canvas,
-        "LAUNCHER",
-        x=left_gutter // 2,
-        y=y_row1 + tile // 2 - 14,
-        scale=2,
-        color=(0.28, 0.32, 0.40),
-    )
-    draw_text(
-        canvas,
-        "MASKS",
-        x=left_gutter // 2,
-        y=y_row1 + tile // 2 + 8,
-        scale=2,
-        color=(0.28, 0.32, 0.40),
-    )
+    draw_text(canvas, "LAUNCHER", x=left_gutter // 2, y=y_row1 + tile // 2 - 14, scale=2, color=(0.28, 0.32, 0.40))
+    draw_text(canvas, "MASKS", x=left_gutter // 2, y=y_row1 + tile // 2 + 8, scale=2, color=(0.28, 0.32, 0.40))
 
     for idx, (label, rgb, alpha_m) in enumerate(row1_tiles):
         x0 = left_gutter + pad_x + idx * (tile + pad_x)
-        # Soft drop shadow under launcher icon
         sh_pad = 16
         sh_base = np.zeros((tile + 2 * sh_pad, tile + 2 * sh_pad), dtype=np.float32)
         sh_base[sh_pad : sh_pad + tile, sh_pad : sh_pad + tile] = alpha_m
@@ -1255,11 +1391,10 @@ def build_android_qa_contact_sheet(
         )
         draw_text(canvas, label, x=x0 + tile // 2, y=y_row1 + tile + 12, scale=2, color=(0.14, 0.17, 0.24))
 
-    # Section B header: 7 companion WebPs on Light / Dim / True Black
     y_sec_b = y_row1 + tile + label_h + pad_y + section_gap
     draw_text(
         canvas,
-        "B. 7 COMPANION 3D WEBP SPRITES (1.4X OVERHANG) ON LIGHT / DIM / TRUE BLACK",
+        "B. 7 PERCHED COMPANION 3D WEBP SPRITES (1.4X OVERHANG) ON LIGHT / DIM / TRUE BLACK",
         x=left_gutter + pad_x,
         y=y_sec_b + 10,
         scale=3,
@@ -1267,7 +1402,6 @@ def build_android_qa_contact_sheet(
         align="left",
     )
 
-    # Decode all 7 saved WebPs once
     decoded_sprites: list[tuple[str, str, np.ndarray]] = []
     for sp in COMPANION_SPRITES:
         wp = os.path.join(res_dir, "drawable-nodpi", f"{sp['name']}.webp")
@@ -1276,15 +1410,14 @@ def build_android_qa_contact_sheet(
         decoded_sprites.append((sp["name"], sp["label"], arr_t))
 
     themes = [
-        ("LIGHT", "#FFFFFF", (0.14, 0.16, 0.20)),
-        ("DIM", "#1D1F26", (0.86, 0.89, 0.94)),
-        ("TRUE BLACK", "#000000", (0.86, 0.89, 0.94)),
+        ("LIGHT", "#FFFFFF"),
+        ("DIM", "#1D1F26"),
+        ("TRUE BLACK", "#000000"),
     ]
 
     y_rows_start = y_sec_b + header_h
-    for r_idx, (t_name, bg_hex, _txt_col) in enumerate(themes):
+    for r_idx, (t_name, bg_hex) in enumerate(themes):
         yr = y_rows_start + r_idx * sprite_row_h
-        # Draw full-row theme strip behind the 7 tiles so edge halos jump out immediately!
         strip_bg = render_icons.hex_to_srgb(bg_hex)
         canvas[yr - 8 : yr + tile + 8, left_gutter : w - pad_x // 2] = strip_bg
 
@@ -1295,7 +1428,6 @@ def build_android_qa_contact_sheet(
             x0 = left_gutter + pad_x + c_idx * (tile + pad_x)
             comp = composite_rgba_over_solid_srgb(sp_rgba, bg_hex)
             canvas[yr : yr + tile, x0 : x0 + tile] = comp
-
             if r_idx == len(themes) - 1:
                 kb = sprite_sizes_kb.get(sp_name, 0.0)
                 draw_text(
@@ -1313,47 +1445,6 @@ def build_android_qa_contact_sheet(
 
 
 # ---------------------------------------------------------------------------
-# Cheek Normal Smoothing Helper for `bird_companion_happy`
-# ---------------------------------------------------------------------------
-
-def apply_happy_cheek_smoothing(rig: dict) -> list[tuple]:
-    """Blend LidUpper normals 100% into Head curvature when fully closed at +126 deg
-    for `bird_companion_happy` so the happy squint cheeks melt seamlessly into matte Head.
-    Returns restore list for reverting normals cleanly.
-    """
-    restore_lids = []
-    bm_h = bmesh.new()
-    bm_h.from_mesh(rig["head"].data)
-    bvh_h = BVHTree.FromBMesh(bm_h)
-    for side in ("L", "R"):
-        lid = rig[f"lid_u_{side}"]
-        sock = rig[f"socket_{side}"]
-        m_sock = Matrix.Translation(sock.location) @ sock.rotation_quaternion.to_matrix().to_4x4()
-        m_sock_3 = m_sock.to_3x3()
-        rot_pose = Matrix.Rotation(math.radians(126.0), 3, "X")
-        m_to_local_n = (m_sock_3 @ rot_pose).inverted()
-        orig_norms = [tuple(l.normal) for l in lid.data.loops]
-        restore_lids.append((lid, orig_norms))
-        new_norms = []
-        for poly in lid.data.polygons:
-            for li in poly.loop_indices:
-                v_local = lid.data.vertices[lid.data.loops[li].vertex_index].co
-                p_world = m_sock @ (rot_pose @ v_local)
-                _, n_head_w, _, _ = bvh_h.find_nearest(p_world)
-                new_norms.append((m_to_local_n @ n_head_w.normalized()).normalized())
-        lid.data.normals_split_custom_set(new_norms)
-        lid.data.update()
-    bm_h.free()
-    return restore_lids
-
-
-def restore_cheek_normals(restore_lids: list[tuple]) -> None:
-    for lid, orig_norms in restore_lids:
-        lid.data.normals_split_custom_set(orig_norms)
-        lid.data.update()
-
-
-# ---------------------------------------------------------------------------
 # CLI & Main Pipeline
 # ---------------------------------------------------------------------------
 
@@ -1361,7 +1452,7 @@ def parse_args() -> argparse.Namespace:
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     default_res = os.path.normpath(os.path.join(SCRIPT_DIR, "..", "app", "src", "main", "res"))
     parser = argparse.ArgumentParser(
-        description="Render Catbird Android 3D Adaptive Launcher Icons & 7 Companion Sprites."
+        description="Render Catbird Android 3D Perched Catbird-on-a-Branch Icons & 7 Companion Sprites."
     )
     parser.add_argument(
         "--bird-art-dir",
@@ -1369,23 +1460,35 @@ def parse_args() -> argparse.Namespace:
         help="Path to canonical read-only Catbird/tools/bird-art directory",
     )
     parser.add_argument(
-        "--source",
-        default=build_rig.DEFAULT_SOURCE_BLEND,
-        help="Path to read-only Catbird-realtime.blend (falls back to Catbird.usdz if absent)",
+        "--catbird-repo",
+        default=_resolve_catbird_repo(),
+        help="Path to Catbird iOS repo (for Twig.usdz/Catbird.usdz resolution or origin/main extraction)",
     )
     parser.add_argument(
-        "--usdz-fallback",
-        default=_resolve_fallback_usdz(BIRD_ART_DIR, None),
-        help="Fallback Catbird.usdz path when source .blend is unavailable",
+        "--source",
+        default=DEFAULT_SOURCE_BLEND,
+        help="Path to read-only Polish/Catbird.blend studio master",
+    )
+    parser.add_argument(
+        "--twig-usdz",
+        default=None,
+        help="Optional explicit path to Twig.usdz",
+    )
+    parser.add_argument(
+        "--catbird-usdz",
+        default=None,
+        help="Optional explicit path to Catbird.usdz (for curled gripping toes)",
     )
     parser.add_argument(
         "--android-res-dir",
         default=default_res,
         help="Destination Android res/ directory (default: Catbird/app/src/main/res)",
     )
-    parser.add_argument("--samples", type=int, default=192, help="Cycles samples for launcher icon master (864px)")
-    parser.add_argument("--sprite-samples", type=int, default=160, help="Cycles samples for 512px companion sprites")
-    parser.add_argument("--webp-quality", type=int, default=92, help="Lossy WebP quality for companion sprites")
+    parser.add_argument("--samples", type=int, default=96, help="Cycles samples for launcher icon master (864px)")
+    parser.add_argument("--sprite-samples", type=int, default=96, help="Cycles samples for companion sprites (1024->512px)")
+    parser.add_argument("--webp-quality", type=int, default=92, help="Lossy WebP quality for foreground & sprites")
+    parser.add_argument("--mono-dilation-px", type=int, default=2, help="Dilation radius (px at 864px) for monochrome vector")
+    parser.add_argument("--mono-rdp-eps", type=float, default=0.45, help="RDP simplification epsilon (dp) for monochrome vector")
     parser.add_argument("--contact-sheet", default=None, help="Optional path to save studio QA contact sheet PNG")
     parser.add_argument(
         "--only",
@@ -1401,169 +1504,125 @@ def main() -> None:
     only = set(args.only) if args.only else None
     res_dir = os.path.abspath(args.android_res_dir)
 
-    rig, source_kind = load_rig_scene(args.source, args.usdz_fallback)
-    print(f"Rig loaded cleanly via {source_kind} source.")
-    mat_handles = polish_materials_safe(rig)
-
-    sc = bpy.context.scene
-    cam_ob, sun_ob, rim_ob = render_icons.setup_base_cycles_scene(sc)
-    apply_studio_lighting(sc, sun_ob, rim_ob, mat_handles)
-
-    # Always compute exact camera framings from the posed v5 rig
-    icon_cam_loc, icon_ortho_scale = solve_adaptive_camera(rig, extra_yaw_deg=0.0, optical_y_shift=0.16)
-    mono_cam_loc, mono_ortho_scale = solve_adaptive_camera(rig, extra_yaw_deg=MONOCHROME_YAW_DEG, optical_y_shift=0.14)
-    comp_cam_loc, comp_ortho_scale = solve_companion_camera(rig)
-    eye_geom = render_front_eye_mask_dp(rig, mono_cam_loc, mono_ortho_scale, extra_yaw_deg=MONOCHROME_YAW_DEG)
-
-    mono_rgba_864: np.ndarray | None = None
-
-    # 1. Android Adaptive Launcher Icon + Background + Monochrome + Legacy Mipmaps
-    if only is None or "icon" in only:
-        render_icons.pose_bird_for_icon(rig)
-        rig["beak_throat"].scale = (1.0, 1.0, 1.0)
-        fg_864 = render_icons.render_rgba_array(
-            sc,
-            cam_ob,
-            res=864,
-            samples=args.samples,
-            cam_loc=icon_cam_loc,
-            ortho_scale=icon_ortho_scale,
+    with tempfile.TemporaryDirectory(prefix="catbird_branch_logo_") as tmp_dir:
+        twig_usdz, catbird_usdz = resolve_usdz_pair(
+            args.catbird_repo,
+            args.twig_usdz,
+            args.catbird_usdz,
+            tmp_dir,
         )
+        sc, root, cam, base_lens = load_perched_scene(args.source, twig_usdz, catbird_usdz)
 
-        # Verify strict Android 66dp inner safe zone compliance!
-        nz = np.argwhere(fg_864[:, :, 3] > 0.01)
-        cy_px, cx_px = 864.0 / 2.0, 864.0 / 2.0
-        dists_dp = np.hypot(nz[:, 1] + 0.5 - cx_px, nz[:, 0] + 0.5 - cy_px) * (ADAPTIVE_CANVAS_DP / 864.0)
-        max_r_dp = float(dists_dp.max())
-        print(
-            f"ADAPTIVE SAFE-ZONE CHECK: max_pixel_radius={max_r_dp:.2f}dp "
-            f"(limit={ADAPTIVE_SAFE_RADIUS_DP:.1f}dp, visible_mask=36.0dp)"
-        )
-        if max_r_dp > ADAPTIVE_SAFE_RADIUS_DP:
-            raise RuntimeError(
-                f"Adaptive foreground exceeds 66dp safe zone! max_r={max_r_dp:.2f}dp > {ADAPTIVE_SAFE_RADIUS_DP:.1f}dp"
+        fg_864 = None
+        mono_alpha_864 = None
+        eye_geom = None
+        icon_cam_state = None
+
+        # 1. Android Adaptive Launcher Icon + Background + Multi-Contour Monochrome + Legacy Mipmaps
+        if only is None or "icon" in only or "contact_sheet" in only:
+            fg_864, icon_lens, icon_sx, icon_sy = solve_and_render_adaptive_icon(
+                sc, root, cam, base_lens, samples=args.samples, tmp_dir=tmp_dir
             )
+            icon_cam_state = (icon_lens, icon_sx, icon_sy)
+            eye_geom = project_near_eye_cutout_dp(sc, cam, root, icon_lens, icon_sx, icon_sy)
 
-        # Write density-bucketed WebP foregrounds (108, 162, 216, 324, 432 px)
-        for folder, px in ADAPTIVE_FG_DENSITIES:
-            fg_d = render_icons.resample_lanczos_srgb(fg_864, px, px)
-            out_webp = os.path.join(res_dir, folder, "ic_launcher_foreground.webp")
-            sz = encode_webp_clean(fg_d, out_webp, quality=args.webp_quality, allow_lossless_if_smaller=True)
-            print(f"WROTE ADAPTIVE FG WEBP: {folder}/ic_launcher_foreground.webp ({px}x{px}, {sz / 1024:.1f} KB)")
+            if only is None or "icon" in only:
+                for folder, px in ADAPTIVE_FG_DENSITIES:
+                    fg_d = render_icons.resample_lanczos_srgb(fg_864, px, px)
+                    out_webp = os.path.join(res_dir, folder, "ic_launcher_foreground.webp")
+                    sz = encode_webp_clean(
+                        fg_d,
+                        out_webp,
+                        quality=args.webp_quality,
+                        allow_lossless_if_smaller=True,
+                    )
+                    print(f"WROTE ADAPTIVE FG WEBP: {folder}/ic_launcher_foreground.webp ({px}x{px}, {sz / 1024:.1f} KB)")
 
-        # Remove legacy flat XML foreground if still present so adaptive XML resolves the 3D WebP cleanly
-        old_fg_xml = os.path.join(res_dir, "drawable", "ic_launcher_foreground.xml")
-        if os.path.exists(old_fg_xml):
-            os.remove(old_fg_xml)
-            print(f"REMOVED OLD FLAT XML  : {old_fg_xml}")
+                write_adaptive_background_xml(os.path.join(res_dir, "drawable", "ic_launcher_background.xml"))
 
-        # Write matching rich Catbird Blue adaptive background XML
-        write_adaptive_background_xml(os.path.join(res_dir, "drawable", "ic_launcher_background.xml"))
+                mono_alpha_864, _ = write_monochrome_xml(
+                    fg_864,
+                    eye_geom,
+                    os.path.join(res_dir, "drawable", "ic_launcher_monochrome.xml"),
+                    dilation_px=args.mono_dilation_px,
+                    rdp_eps=args.mono_rdp_eps,
+                )
 
-        # Render v5 3D bird silhouette at right-facing 3/4 profile (+22 deg) for unmistakable Material You monochrome
-        render_icons.pose_bird_for_icon(rig, extra_yaw_deg=MONOCHROME_YAW_DEG)
-        mono_rgba_864 = render_icons.render_rgba_array(
-            sc,
-            cam_ob,
-            res=864,
-            samples=32,  # Only alpha silhouette needed for crisp vector tracing
-            cam_loc=mono_cam_loc,
-            ortho_scale=mono_ortho_scale,
-        )
-        mnz = np.argwhere(mono_rgba_864[:, :, 3] > 0.5)
-        mono_r_dp = float(
-            np.hypot(mnz[:, 1] + 0.5 - 432.0, mnz[:, 0] + 0.5 - 432.0).max() * (ADAPTIVE_CANVAS_DP / 864.0)
-        )
-        print(f"MONOCHROME SAFE-ZONE  : max_pixel_radius={mono_r_dp:.2f}dp (limit={ADAPTIVE_SAFE_RADIUS_DP:.1f}dp)")
-        if mono_r_dp > ADAPTIVE_SAFE_RADIUS_DP:
-            raise RuntimeError(f"Monochrome silhouette exceeds 66dp safe zone: {mono_r_dp:.2f}dp")
+                write_legacy_mipmaps(fg_864, res_dir)
+            else:
+                mono_alpha_864 = _dilate_alpha_disk(fg_864[:, :, 3], radius_px=args.mono_dilation_px)
 
-        write_monochrome_xml(
-            mono_rgba_864,
-            eye_geom[0],
-            eye_geom[1],
-            eye_geom[2],
-            os.path.join(res_dir, "drawable", "ic_launcher_monochrome.xml"),
-        )
+        # 2. Seven 512x512 Transparent 3D Perched Companion Expression WebPs (1.4x Overhang Canvas)
+        sprite_sizes_kb: dict[str, float] = {}
+        nodpi_dir = os.path.join(res_dir, "drawable-nodpi")
+        os.makedirs(nodpi_dir, exist_ok=True)
 
-        # Write Lanczos-3 resampled legacy mipmaps (rounded square + round circle)
-        write_legacy_mipmaps(fg_864, res_dir)
+        need_sprites = only is None or "sprites" in only or any(sp["name"] in only for sp in COMPANION_SPRITES)
+        if need_sprites:
+            comp_lens, comp_sx, comp_sy = solve_companion_camera(sc, root, cam, base_lens, tmp_dir)
+            cam.data.lens = comp_lens
+            cam.data.shift_x = comp_sx
+            cam.data.shift_y = comp_sy
 
-    # 2. Seven 512x512 Transparent 3D Companion Expression WebPs (1.4x Overhang Canvas)
-    sprite_sizes_kb: dict[str, float] = {}
-    nodpi_dir = os.path.join(res_dir, "drawable-nodpi")
-    os.makedirs(nodpi_dir, exist_ok=True)
+            for sp in COMPANION_SPRITES:
+                sp_name = sp["name"]
+                out_webp = os.path.join(nodpi_dir, f"{sp_name}.webp")
+                if only is not None and "sprites" not in only and sp_name not in only:
+                    if os.path.isfile(out_webp):
+                        sprite_sizes_kb[sp_name] = os.path.getsize(out_webp) / 1024.0
+                    continue
 
-    for sp in COMPANION_SPRITES:
-        sp_name = sp["name"]
-        out_webp = os.path.join(nodpi_dir, f"{sp_name}.webp")
-        if only is not None and "sprites" not in only and sp_name not in only:
-            if os.path.isfile(out_webp):
-                sprite_sizes_kb[sp_name] = os.path.getsize(out_webp) / 1024.0
-            continue
+                pose_perched_bird(root, **sp["pose"])
+                rgba_1024 = render_scene_rgba(
+                    sc,
+                    res=1024,
+                    samples=args.sprite_samples,
+                    tmp_dir=tmp_dir,
+                    tag=f"sprite_{sp_name}",
+                )
+                rgba_512 = render_icons.resample_lanczos_srgb(
+                    rgba_1024,
+                    COMPANION_SPRITE_RES,
+                    COMPANION_SPRITE_RES,
+                )
 
-        render_icons.pose_bird_for_icon(rig, **sp["pose"])
-        rig["beak_throat"].scale = sp["throat_scale"]
+                nz = np.argwhere(rgba_512[:, :, 3] > 0.01)
+                y0, x0 = int(nz[:, 0].min()), int(nz[:, 1].min())
+                y1, x1 = int(nz[:, 0].max()), int(nz[:, 1].max())
+                margin_px = min(x0, y0, COMPANION_SPRITE_RES - 1 - x1, COMPANION_SPRITE_RES - 1 - y1)
+                if margin_px < 16:
+                    raise RuntimeError(
+                        f"Companion sprite {sp_name} clipped/too close to edge: "
+                        f"margin={margin_px}px, bbox=({x0},{y0})-({x1},{y1})"
+                    )
 
-        restore_lids = apply_happy_cheek_smoothing(rig) if sp["cheek_smooth"] else []
-        try:
-            # Render at 1024px (2x supersampled) then Lanczos-3 downsample to 512px for razor-crisp edges!
-            rgba_1024 = render_icons.render_rgba_array(
-                sc,
-                cam_ob,
-                res=1024,
-                samples=args.sprite_samples,
-                cam_loc=comp_cam_loc,
-                ortho_scale=comp_ortho_scale,
+                sz = encode_webp_clean(
+                    rgba_512,
+                    out_webp,
+                    quality=args.webp_quality,
+                    allow_lossless_if_smaller=True,
+                )
+                sprite_sizes_kb[sp_name] = sz / 1024.0
+                print(
+                    f"WROTE COMPANION SPRITE: drawable-nodpi/{sp_name}.webp "
+                    f"(512x512, {sz / 1024:.1f} KB, margin={margin_px}px, bbox=({x0},{y0})-({x1},{y1}))"
+                )
+        else:
+            for sp in COMPANION_SPRITES:
+                out_webp = os.path.join(nodpi_dir, f"{sp['name']}.webp")
+                if os.path.isfile(out_webp):
+                    sprite_sizes_kb[sp["name"]] = os.path.getsize(out_webp) / 1024.0
+
+        # 3. Studio QA Contact Sheet
+        if args.contact_sheet and (only is None or "contact_sheet" in only or "icon" in only or "sprites" in only):
+            assert mono_alpha_864 is not None and eye_geom is not None
+            build_android_qa_contact_sheet(
+                res_dir=res_dir,
+                mono_alpha_864=mono_alpha_864,
+                eye_geom=eye_geom,
+                sprite_sizes_kb=sprite_sizes_kb,
+                out_path=os.path.abspath(args.contact_sheet),
             )
-        finally:
-            if restore_lids:
-                restore_cheek_normals(restore_lids)
-            rig["beak_throat"].scale = (1.0, 1.0, 1.0)
-
-        rgba_512 = render_icons.resample_lanczos_srgb(rgba_1024, COMPANION_SPRITE_RES, COMPANION_SPRITE_RES)
-
-        # Verify zero clipping on the 1.4x overhang canvas (at least 4% margin on every edge)
-        nz = np.argwhere(rgba_512[:, :, 3] > 0.01)
-        y0, x0 = int(nz[:, 0].min()), int(nz[:, 1].min())
-        y1, x1 = int(nz[:, 0].max()), int(nz[:, 1].max())
-        margin_px = min(x0, y0, COMPANION_SPRITE_RES - 1 - x1, COMPANION_SPRITE_RES - 1 - y1)
-        if margin_px < 16:
-            raise RuntimeError(
-                f"Companion sprite {sp_name} clipped/too close to edge: margin={margin_px}px, bbox=({x0},{y0})-({x1},{y1})"
-            )
-
-        sz = encode_webp_clean(
-            rgba_512,
-            out_webp,
-            quality=args.webp_quality,
-            allow_lossless_if_smaller=True,
-        )
-        sprite_sizes_kb[sp_name] = sz / 1024.0
-        print(
-            f"WROTE COMPANION SPRITE: drawable-nodpi/{sp_name}.webp "
-            f"(512x512, {sz / 1024:.1f} KB, margin={margin_px}px, bbox=({x0},{y0})-({x1},{y1}))"
-        )
-
-    # 3. Studio QA Contact Sheet
-    if args.contact_sheet and (only is None or "contact_sheet" in only or "icon" in only or "sprites" in only):
-        if mono_rgba_864 is None:
-            render_icons.pose_bird_for_icon(rig, extra_yaw_deg=MONOCHROME_YAW_DEG)
-            mono_rgba_864 = render_icons.render_rgba_array(
-                sc,
-                cam_ob,
-                res=864,
-                samples=32,
-                cam_loc=mono_cam_loc,
-                ortho_scale=mono_ortho_scale,
-            )
-        build_android_qa_contact_sheet(
-            res_dir=res_dir,
-            mono_fg_rgba=mono_rgba_864,
-            eye_geom=eye_geom,
-            sprite_sizes_kb=sprite_sizes_kb,
-            out_path=os.path.abspath(args.contact_sheet),
-        )
 
 
 if __name__ == "__main__":
