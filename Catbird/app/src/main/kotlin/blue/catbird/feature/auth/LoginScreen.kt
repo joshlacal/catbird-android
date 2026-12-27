@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -264,7 +265,7 @@ internal fun LoginContent(
                 )
             },
         ) { padding ->
-            body(Modifier.padding(padding).consumeWindowInsets(padding))
+            body(Modifier.padding(padding).consumeWindowInsets(padding).imePadding())
         }
     } else {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
