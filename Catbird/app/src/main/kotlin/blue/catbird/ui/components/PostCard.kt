@@ -720,9 +720,10 @@ fun PostCard(
                     }
 
                     // Post body with facet highlighting (@mentions, #hashtags, links)
-                    if (post.text.isNotBlank()) {
+                    val caption = post.embed.authoredCaption(post.text, post.facets)
+                    if (caption.isNotBlank()) {
                         BluemojiPostText(
-                            text = post.text,
+                            text = caption,
                             facets = post.facets,
                             postUri = post.postUri,
                             mediaUi = post.moderationMediaUi,
@@ -752,7 +753,7 @@ fun PostCard(
                             PostEmbed(
                                 embed = post.embed,
                                 postUri = post.postUri,
-                                caption = post.text,
+                                caption = caption,
                                 createdAt = post.createdAt,
                                 onQuotePostClick = onQuotePostClick,
                                 modifier = Modifier.padding(top = 12.dp),
@@ -1283,9 +1284,11 @@ private fun QuoteEmbedCard(
                     modifier = Modifier.weight(1f, fill = false),
                 )
             }
-            if (quote.text.isNotBlank()) {
+            val media = quote.embed
+            val caption = media.authoredCaption(quote.text, quote.facets)
+            if (caption.isNotBlank()) {
                 BluemojiPostText(
-                    text = quote.text,
+                    text = caption,
                     facets = quote.facets,
                     postUri = quote.uri,
                     style = MaterialTheme.typography.bodyMedium,
@@ -1294,9 +1297,8 @@ private fun QuoteEmbedCard(
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
-            val media = quote.embed
             if (media is FeedEmbed.Sticker) {
-                BluemojiSticker(media, quote.uri, Modifier.padding(top = 8.dp), compact = true, caption = quote.text)
+                BluemojiSticker(media, quote.uri, Modifier.padding(top = 8.dp), compact = true, caption = caption)
             } else {
                 QuoteMediaThumbnails(embed = media, modifier = Modifier.padding(top = 8.dp))
             }

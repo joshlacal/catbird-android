@@ -206,6 +206,12 @@ internal fun BluemojiPostText(
     Text(annotated, modifier = modifier, style = style, inlineContent = content, maxLines = maxLines, overflow = overflow)
 }
 
+/** A bare sticker alias belongs to the media fallback. Any facet makes the caption authored content. */
+internal fun FeedEmbed?.authoredCaption(
+    text: String,
+    facets: List<RichTextFacet>,
+): String = if (this is FeedEmbed.Sticker && text == name && facets.isEmpty()) "" else text
+
 @Composable
 internal fun BluemojiSticker(
     embed: FeedEmbed.Sticker,

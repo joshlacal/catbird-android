@@ -8,23 +8,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.drawable.toBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.domain.model.ThreadItemV2
@@ -41,8 +45,12 @@ import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedDefsViewerState
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.CatbirdTheme
+import blue.catbird.ui.components.BluemojiPixels
+import blue.catbird.ui.components.BluemojiReader
+import blue.catbird.ui.components.LocalBluemojiReader
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +83,44 @@ class ThreadInteractionParityTest {
                     put("createdAt", date)
                 },
         )
+    }
+
+    @Test
+    fun stickerOnlyRootAndReplyShowArtworkWithoutDuplicatingAliases() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pixels = requireNotNull(context.getDrawable(R.drawable.entry_perched_catbird)).toBitmap().asImageBitmap()
+        val reader = BluemojiReader { ref, _ -> BluemojiPixels(pixels, "Art for " + ref.name) }
+        val translation = TranslationService(context)
+
+        fun sticker(key: String): AppBskyFeedDefsPostView {
+            val base = post(key, "River", ":$key:")
+            return base.copy(
+                record =
+                    buildJsonObject {
+                        put("text", ":$key:")
+                        put("createdAt", "2026-12-08T12:30:00Z")
+                        putJsonObject("embed") {
+                            put("\$type", "blue.moji.embed.sticker")
+                            putJsonObject("sticker") {
+                                put("name", ":$key:")
+                                put("did", "did:plc:ewvi7nxzyoun6zhxrhs64oiz")
+                            }
+                        }
+                    },
+            )
+        }
+        val root = sticker("bird")
+        val reply = sticker("sunrise")
+        ui.setContent {
+            CompositionLocalProvider(LocalBluemojiReader provides reader) {
+                ThreadFixture(root, reply, translation)
+            }
+        }
+        for (alias in listOf(":bird:", ":sunrise:")) {
+            ui.onNodeWithContentDescription("Art for $alias", useUnmergedTree = true).assertExists()
+            ui.onNodeWithText(alias, useUnmergedTree = true).assertDoesNotExist()
+        }
+        captureExpressiveScreen("thread-stickers", ui.onRoot())
     }
 
     @Test
