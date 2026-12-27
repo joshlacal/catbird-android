@@ -172,9 +172,7 @@ fun BskyConversationScreen(
     val isChatUnlocked by (biometricAuthManager?.isChatUnlocked ?: remember { MutableStateFlow(false) })
         .collectAsStateWithLifecycle()
     val isConversationLocked =
-        remember(biometricAuthManager, convoId, isChatUnlocked) {
-            biometricAuthManager?.isConversationLocked(convoId, isMls = false) == true
-        }
+        !isChatUnlocked && biometricAuthManager?.isConversationLocked(convoId, isMls = false) == true
     var isAuthenticatingUnlock by remember { mutableStateOf(false) }
 
     val triggerChatUnlock: () -> Unit = {

@@ -206,9 +206,7 @@ fun ConversationDetailScreen(
     val isChatUnlocked by (biometricAuthManager?.isChatUnlocked ?: remember { MutableStateFlow(false) })
         .collectAsStateWithLifecycle()
     val isConversationLocked =
-        remember(biometricAuthManager, conversationId, isChatUnlocked) {
-            biometricAuthManager?.isConversationLocked(conversationId, isMls = true) == true
-        }
+        !isChatUnlocked && biometricAuthManager?.isConversationLocked(conversationId, isMls = true) == true
     var isAuthenticatingUnlock by remember { mutableStateOf(false) }
 
     val triggerChatUnlock: () -> Unit = {

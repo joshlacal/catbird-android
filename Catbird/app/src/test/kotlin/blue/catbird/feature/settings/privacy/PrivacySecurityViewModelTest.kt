@@ -352,4 +352,18 @@ class PrivacySecurityViewModelTest {
             assertEquals(LockScope.PRIVATE_CHATS_ONLY, state.lockScope)
             assertTrue(state.isMlsChatLockEnabled)
         }
+
+    @Test
+    fun `repeated loadData cancels prior app lock observer instead of leaking collectors`() =
+        runTest {
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+            assertEquals(1, appLockEnabledFlow.subscriptionCount.value)
+
+            viewModel.loadData()
+            viewModel.loadData()
+            advanceUntilIdle()
+
+            assertEquals(1, appLockEnabledFlow.subscriptionCount.value)
+        }
 }

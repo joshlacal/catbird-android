@@ -16,6 +16,7 @@ import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -60,17 +61,21 @@ class PrivacySecurityViewModel
         private val _toastEvents = MutableSharedFlow<String>()
         val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
 
+        private var appLockObserverJob: Job? = null
+
         init {
             loadData()
         }
 
         fun loadData() {
-            observeAppLockSettings(
-                scope = viewModelScope,
-                settingsRepository = settingsRepository,
-                biometricAuthManager = biometricAuthManager,
-                uiState = _uiState,
-            )
+            appLockObserverJob?.cancel()
+            appLockObserverJob =
+                observeAppLockSettings(
+                    scope = viewModelScope,
+                    settingsRepository = settingsRepository,
+                    biometricAuthManager = biometricAuthManager,
+                    uiState = _uiState,
+                )
 
             viewModelScope.launch {
                 accountRepository.refreshSessionInfo()
@@ -278,7 +283,7 @@ private fun observeAppLockSettings(
     settingsRepository: SettingsRepository,
     biometricAuthManager: BiometricAuthManager,
     uiState: MutableStateFlow<PrivacySecurityUiState>,
-) {
+): Job {
     uiState.update {
         it.copy(
             biometricStatus = biometricAuthManager.checkBiometricAvailability(),
@@ -289,7 +294,7 @@ private fun observeAppLockSettings(
         )
     }
 
-    scope.launch {
+    return scope.launch {
         combine(
             settingsRepository.observeIsAppLockEnabled(),
             settingsRepository.observeAppLockTimeout(),
