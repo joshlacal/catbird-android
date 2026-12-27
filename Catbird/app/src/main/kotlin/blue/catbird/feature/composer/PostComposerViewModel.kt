@@ -512,8 +512,14 @@ class PostComposerViewModel
                         if (it is CancellationException) throw it
                         Timber.w(it, "Failed to load outbox action %s", outboxId)
                     }.getOrNull()
-            if (entity == null || entity.actionType != OutboxActionType.CREATE_POST) {
-                Timber.w("Outbox action %s not found or not editable", outboxId)
+            val activeDid = sessionManager.getGatewaySession()?.did ?: sessionManager.getSession()?.did
+            val ownerDid = entity?.ownerDid
+            val belongsToAnotherAccount =
+                !activeDid.isNullOrBlank() &&
+                    !ownerDid.isNullOrBlank() &&
+                    !ownerDid.equals(activeDid, ignoreCase = true)
+            if (entity == null || entity.actionType != OutboxActionType.CREATE_POST || belongsToAnotherAccount) {
+                Timber.w("Outbox action %s not found, not editable, or belongs to another account", outboxId)
                 return null
             }
             return runCatching { json.decodeFromString<PostOutboxPayload>(entity.payloadJson) }
@@ -2322,9 +2328,6 @@ class PostComposerViewModel
                     val result = postingService.publishThread(request)
                     if (result.isSuccess) {
                         val rootUri = result.getOrThrow().first()
-                        if (request.languages.isNotEmpty()) {
-                            settingsRepository.postLanguage = request.languages.joinToString(",")
-                        }
                         settingsRepository.savePostLanguageToHistory(request.languages)
                         removeSupersededOutboxAction()
 

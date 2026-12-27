@@ -2,6 +2,7 @@ package blue.catbird.feature.composer
 
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.local.entities.OutboxEntity
 import blue.catbird.data.local.entities.OutboxStatus
@@ -33,6 +34,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -78,6 +80,7 @@ class PostComposerDefaultsAndOutboxEditTest {
     private val preferencesRepository = mockk<PreferencesRepository>(relaxed = true)
     private val outboxManager = mockk<OutboxManager>(relaxed = true)
     private val atProtoClient = mockk<ATProtoClient>(relaxed = true)
+    private val sessionManager = mockk<SessionManager>(relaxed = true)
     private val videoUploadManager = mockk<VideoUploadManager>(relaxed = true)
     private val preferencesFlow = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
     private val languageHistoryFlow = MutableStateFlow(listOf("en"))
@@ -119,7 +122,7 @@ class PostComposerDefaultsAndOutboxEditTest {
             preferencesRepository = preferencesRepository,
             languageSuggester = mockk(relaxed = true),
             atProtoClient = atProtoClient,
-            sessionManager = mockk(relaxed = true),
+            sessionManager = sessionManager,
             context = mockk(relaxed = true),
             ioDispatcher = testDispatcher,
             videoUploadManager = videoUploadManager,
@@ -226,7 +229,7 @@ class PostComposerDefaultsAndOutboxEditTest {
         }
 
     @Test
-    fun `postLanguageHistory updates reactively and publish writes postLanguage before history`() =
+    fun `postLanguageHistory updates reactively and publish preserves default postLanguage when useForNewPosts is false`() =
         runTest {
             coEvery { postingService.publishThread(any()) } returns
                 Result.success(listOf("at://did:plc:me/app.bsky.feed.post/1"))
@@ -245,10 +248,8 @@ class PostComposerDefaultsAndOutboxEditTest {
             vm.publish()
             advanceUntilIdle()
 
-            coVerifyOrder {
-                settingsRepository.postLanguage = "fr,es"
-                settingsRepository.savePostLanguageToHistory(listOf("fr", "es"))
-            }
+            verify(exactly = 0) { settingsRepository.postLanguage = any() }
+            verify(exactly = 1) { settingsRepository.savePostLanguageToHistory(listOf("fr", "es")) }
         }
 
     @Test
@@ -417,6 +418,25 @@ class PostComposerDefaultsAndOutboxEditTest {
                 outboxManager.enqueuePost(any(), any())
                 outboxManager.removeAction("outbox-requeue")
             }
+        }
+
+    @Test
+    fun `outboxId belonging to another account is rejected and not hydrated`() =
+        runTest {
+            coEvery { sessionManager.getGatewaySession() } returns null
+            coEvery { sessionManager.getSession() } returns
+                mockk(relaxed = true) {
+                    every { did } returns "did:plc:other"
+                }
+            val payload = PostOutboxPayload(text = "Private failed post from another account")
+            coEvery { outboxManager.getActionById("outbox-foreign") } returns
+                buildOutboxPostEntity("outbox-foreign", payload)
+
+            val vm = createViewModel(SavedStateHandle(mapOf("outboxId" to "outbox-foreign")))
+            advanceUntilIdle()
+
+            assertEquals("", vm.uiState.value.activePost.text)
+            coVerify(exactly = 0) { outboxManager.removeAction(any()) }
         }
 
     @Test
