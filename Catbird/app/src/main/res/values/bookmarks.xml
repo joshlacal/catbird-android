@@ -1,0 +1,21 @@
+<resources>
+    <string name="bookmarks_title">Saved Posts</string>
+    <string name="bookmarks_short_title">Saved</string>
+    <string name="bookmarks_back">Back</string>
+    <string name="bookmarks_search">Search saved posts</string>
+    <string name="bookmarks_query">Search</string>
+    <string name="bookmarks_scope">Loaded posts only</string>
+    <string name="bookmarks_close">Close search</string>
+    <string name="bookmarks_clear">Clear search</string>
+    <string name="bookmarks_no_match">No matches</string>
+    <string name="bookmarks_empty">No saved posts yet</string>
+    <string name="bookmarks_hint">Tap the bookmark on a post to save it here.</string>
+    <string name="bookmarks_failure">Couldn’t load saved posts</string>
+    <string name="bookmarks_refresh_failure">Couldn’t refresh</string>
+    <string name="bookmarks_more_failure">Couldn’t load more</string>
+    <string name="bookmarks_retry">Try again</string>
+    <string name="bookmarks_more">Load more</string>
+    <string name="bookmarks_removed">Bookmark removed</string>
+    <string name="bookmarks_undo">Undo</string>
+    <string name="bookmarks_action_failure">Couldn’t update bookmark</string>
+</resources>

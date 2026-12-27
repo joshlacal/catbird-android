@@ -395,12 +395,13 @@ class BookmarksViewModelTest {
             viewModel.loadMore()
             advanceUntilIdle()
             assertEquals(50, viewModel.uiState.value.posts.size)
-            assertEquals("boom", viewModel.uiState.value.error)
+            assertEquals(BookmarkLoadFailure.More, viewModel.uiState.value.loadFailure)
             assertEquals("c1", viewModel.uiState.value.cursor)
 
             viewModel.loadMore()
             advanceUntilIdle()
             assertEquals(52, viewModel.uiState.value.posts.size)
+            assertNull(viewModel.uiState.value.loadFailure)
         }
 
     @Test
@@ -420,5 +421,85 @@ class BookmarksViewModelTest {
             )
             assertFalse(viewModel.uiState.value.isRefreshing)
             assertFalse(viewModel.uiState.value.hasMore)
+        }
+
+    @Test
+    fun `initial retry succeeds and later refresh failure retains posts and cursor`() =
+        runTest {
+            val failure = Result.failure<BookmarksPage>(IllegalStateException("Offline"))
+            coEvery { bookmarkRepository.getBookmarks(null, any()) } returns failure andThen page(3..6, "next") andThen failure
+            val vm = newViewModel()
+            advanceUntilIdle()
+            assertEquals(BookmarkLoadFailure.Refresh, vm.uiState.value.loadFailure)
+            assertFalse(vm.uiState.value.isLoading)
+            vm.refresh()
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.loadFailure)
+            val loaded = vm.uiState.value
+            vm.refresh()
+            advanceUntilIdle()
+            assertEquals(loaded.copy(loadFailure = BookmarkLoadFailure.Refresh), vm.uiState.value)
+        }
+
+    @Test
+    fun `refresh supersedes an initial request even when cancellation is returned as a failure`() =
+        runTest {
+            val pending = CompletableDeferred<Unit>()
+            coEvery { bookmarkRepository.getBookmarks(null, any()) } coAnswers {
+                runCatching { pending.await() }.fold(
+                    onSuccess = { page(1..2, "old") },
+                    onFailure = { Result.failure(it) },
+                )
+            } andThen page(3..4, "new")
+            val vm = newViewModel()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isLoading)
+            vm.refresh()
+            advanceUntilIdle()
+            pending.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("new", vm.uiState.value.cursor)
+            assertNull(vm.uiState.value.loadFailure)
+            assertEquals(
+                listOf(uri(3), uri(4)),
+                vm.uiState.value.posts
+                    .map { it.uri },
+            )
+        }
+
+    @Test
+    fun `repeated cursor does not loop or duplicate posts`() =
+        runTest {
+            coEvery { bookmarkRepository.getBookmarks(null, any()) } returns page(1..3, "c1")
+            coEvery { bookmarkRepository.getBookmarks("c1", any()) } returns page(3..4, "c1")
+            val vm = newViewModel()
+            advanceUntilIdle()
+            vm.loadMore()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.hasMore)
+            assertEquals(
+                (1..4).map { uri(it) },
+                vm.uiState.value.posts
+                    .map { it.uri },
+            )
+        }
+
+    @Test
+    fun `filter matches post author and handle in saved order`() =
+        runTest {
+            coEvery { bookmarkRepository.getBookmarks(null, any()) } returns page(1..3, null)
+            val vm = newViewModel()
+            advanceUntilIdle()
+            val rows = vm.uiState.value.posts
+            val posts =
+                listOf(
+                    rows[1].copy(text = "a sparrow"),
+                    rows[2].copy(author = rows[2].author.copy(displayName = "Sparrow")),
+                    rows[0].copy(author = rows[0].author.copy(displayName = null, handle = "sparrow.example")),
+                )
+            assertEquals(posts, posts.matchingBookmarks("  SPARROW "))
+            assertEquals(posts, posts.matchingBookmarks(" "))
+            assertEquals(listOf(posts.last()), posts.matchingBookmarks("@sparrow"))
+            assertTrue(posts.matchingBookmarks("owL").isEmpty())
         }
 }
