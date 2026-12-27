@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -52,6 +56,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class BluemojiPickerTest {
@@ -79,6 +84,16 @@ class BluemojiPickerTest {
         return bitmap
     }
 
+    private fun artwork(
+        item: BluemojiItem,
+        sticker: Boolean,
+    ): ByteArray =
+        ByteArrayOutputStream().use { stream ->
+            // Deliberately different fixtures for the inline and sticker assets.
+            image(if (sticker) items[4] else item).compress(Bitmap.CompressFormat.PNG, 100, stream)
+            stream.toByteArray()
+        }
+
     @Test
     fun searchCollectionAndChooseSticker() {
         val chosen = mutableListOf<Pair<String, Boolean>>()
@@ -93,6 +108,7 @@ class BluemojiPickerTest {
                     },
                     onSelect = { item, sticker -> chosen.add(item.name to sticker) },
                     onDismiss = {},
+                    loadPreview = ::artwork,
                     imageModel = images::getValue,
                 )
             }
@@ -111,6 +127,13 @@ class BluemojiPickerTest {
         ui.onNode(hasSetTextAction()).performTextInput("wave")
         ui.mainClock.advanceTimeBy(500)
         ui.onNodeWithText(":wave:").performClick()
+        ui.runOnIdle { assertEquals(listOf(":swan:" to false), chosen) }
+        ui.onNodeWithText("Sticker").performScrollTo().assertIsSelected()
+        ui
+            .onNodeWithText("Attach sticker")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         ui.runOnIdle { assertEquals(listOf(":swan:" to false, ":wave:" to true), chosen) }
     }
 
@@ -129,6 +152,7 @@ class BluemojiPickerTest {
                     },
                     onSelect = { _, _ -> },
                     onDismiss = {},
+                    loadPreview = ::artwork,
                     imageModel = images::getValue,
                 )
             }
@@ -147,16 +171,19 @@ class BluemojiPickerTest {
         val second = first.copy(did = other, uri = first.uri.replace(did, other))
         val picture = image(first)
         val chosen = mutableListOf<String>()
+        val cursors = mutableListOf<String?>()
         ui.setContent {
             CatbirdTheme(dynamicColor = false) {
                 BluemojiPickerContent(
                     did = did,
                     allowSticker = false,
                     search = { _, _, cursor ->
-                        if (cursor == null) BluemojiPage(listOf(first), "next") else BluemojiPage(listOf(first, second))
+                        cursors.add(cursor)
+                        if (cursor == null) BluemojiPage(listOf(first), "next") else BluemojiPage(listOf(first, second), "third")
                     },
                     onSelect = { item, _ -> chosen.add(item.uri) },
                     onDismiss = {},
+                    loadPreview = ::artwork,
                     imageModel = { picture },
                 )
             }
@@ -165,8 +192,99 @@ class BluemojiPickerTest {
         ui.onNodeWithText("Load more").performScrollTo().performClick()
         ui.onNodeWithContentDescription("Creator $did").assertIsDisplayed()
         ui.onNodeWithContentDescription("Creator $other").assertIsDisplayed().performClick()
-        ui.runOnIdle { assertEquals(listOf(second.uri), chosen) }
+        ui.onNodeWithText("Creator $other").assertIsDisplayed()
+        ui.onNodeWithText("Attach sticker").assertDoesNotExist()
+        ui.onNodeWithText("Sticker").assertDoesNotExist()
+        captureExpressiveScreen("bluemoji-creator-preview", ui.onNode(isDialog()))
+        ui.onNodeWithText("Back").performScrollTo().performClick()
+        ui.runOnIdle { assertTrue(chosen.isEmpty()) }
+        ui.onNodeWithText("Load more").assertExists()
+        ui.onNodeWithContentDescription("Creator $other").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Insert inline").performScrollTo().performClick()
+        ui.runOnIdle {
+            assertEquals(listOf(null, "next"), cursors)
+            assertEquals(listOf(second.uri), chosen)
+        }
         captureExpressiveScreen("bluemoji-creators", ui.onRoot())
+    }
+
+    @Test
+    fun previewSwitchesArtworkWithoutChangingSearchOrInsertingEarly() {
+        val chosen = mutableListOf<Pair<String, Boolean>>()
+        val requests = mutableListOf<Pair<String, Boolean>>()
+        val images = items.associateWith(::image)
+        var searches = 0
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                BluemojiPickerContent(
+                    did = did,
+                    allowSticker = true,
+                    search = { _, _, _ ->
+                        searches++
+                        BluemojiPage(items)
+                    },
+                    onSelect = { item, sticker -> chosen.add(item.uri to sticker) },
+                    onDismiss = {},
+                    loadPreview = { item, sticker ->
+                        requests.add(item.uri to sticker)
+                        artwork(item, sticker)
+                    },
+                    imageModel = images::getValue,
+                )
+            }
+        }
+        ui.onNodeWithText(":wave:").performClick()
+        ui.onNodeWithText("Inline").performScrollTo().assertIsSelected()
+        ui.onNodeWithText("Insert inline").performScrollTo().assertIsDisplayed()
+        captureExpressiveScreen("bluemoji-inline-preview", ui.onNode(isDialog()))
+        ui
+            .onNodeWithText("Sticker")
+            .performScrollTo()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        ui.onNodeWithText("Sticker").assertIsSelected()
+        ui.onNodeWithText("Attach sticker").performScrollTo().assertIsDisplayed()
+        captureExpressiveScreen("bluemoji-sticker-preview", ui.onNode(isDialog()))
+        Espresso.pressBack()
+        val wave = items.first().uri
+        ui.runOnIdle {
+            assertEquals(listOf(wave to false, wave to true), requests)
+            assertTrue(chosen.isEmpty())
+        }
+        ui.onNodeWithText(":wave:").performClick()
+        ui.onNodeWithText("Insert inline").performScrollTo().performClick()
+        ui.runOnIdle {
+            assertEquals(1, searches)
+            assertEquals(listOf(wave to false), chosen)
+        }
+    }
+
+    @Test
+    fun longPressKeepsUnavailableInlinePreviewReversible() {
+        val item = items[1]
+        val picture = image(item)
+        var inserted = false
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                BluemojiPickerContent(
+                    did = null,
+                    allowSticker = true,
+                    search = { _, _, _ -> BluemojiPage(listOf(item)) },
+                    loadPreview = { _, _ -> error("Offline") },
+                    imageModel = { picture },
+                    onSelect = { _, _ -> inserted = true },
+                    onDismiss = {},
+                )
+            }
+        }
+        ui.onNodeWithText(item.name).performSemanticsAction(SemanticsActions.OnLongClick)
+        ui.onNodeWithText("Preview unavailable").assertIsDisplayed()
+        ui.onNodeWithText("Sticker").assertDoesNotExist()
+        ui.onNodeWithText("Back").performScrollTo().performClick()
+        ui.runOnIdle { assertTrue(!inserted) }
+        ui.onNodeWithText(item.name).performClick()
+        ui.runOnIdle { assertTrue(inserted) }
     }
 
     @Test
@@ -245,6 +363,7 @@ class BluemojiPickerTest {
                             onSelect = { _, _ -> },
                             onDismiss = {},
                             onAdd = add,
+                            loadPreview = ::artwork,
                             imageModel = images::getValue,
                         )
                     },
