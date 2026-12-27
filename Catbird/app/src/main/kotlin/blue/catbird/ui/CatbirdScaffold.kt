@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -41,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -510,6 +514,15 @@ internal fun CatbirdDestinationScaffold(
                 ),
         )
     val labels = navigationLabels(layoutType)
+    // Reserve the gutter inside Material's 80dp bar. Otherwise each item's
+    // default 80dp minimum would push the feed up. Let tall labels grow.
+    val tabModifier =
+        if (layoutType == NavigationSuiteType.NavigationBar) {
+            val bar = if (labels == NavigationLabels.Icons) Modifier.height(80.dp) else Modifier.heightIn(min = 80.dp)
+            bar.padding(vertical = 8.dp)
+        } else {
+            Modifier
+        }
     val names = TopLevelDestination.entries.map { stringResource(it.labelRes) }
     NavigationSuiteScaffold(
         layoutType = layoutType,
@@ -539,12 +552,12 @@ internal fun CatbirdDestinationScaffold(
                     colors = items,
                     modifier =
                         if (labels == NavigationLabels.Icons) {
-                            Modifier.semantics {
+                            tabModifier.semantics {
                                 contentDescription = names[destination.ordinal]
                                 if (count.isNotEmpty()) stateDescription = count
                             }
                         } else {
-                            Modifier
+                            tabModifier
                         },
                     icon = {
                         NavigationIconLabel(destination, labels) {
