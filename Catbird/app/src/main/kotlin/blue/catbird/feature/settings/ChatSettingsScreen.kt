@@ -103,13 +103,15 @@ fun ChatSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
-                    text = "Allow new messages from",
+                    text = "Bluesky direct messages",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
 
                 Text(
-                    text = "You can continue ongoing conversations regardless of which setting you choose.",
+                    text =
+                        "Allow new Bluesky direct messages from. This applies to Bluesky DMs only; " +
+                            "ongoing conversations continue regardless of your choice.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -149,6 +151,80 @@ fun ChatSettingsScreen(
                             onClick = { viewModel.setAllowIncoming(AllowIncoming.NONE) },
                         )
                     }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Encrypted chat",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+
+                Text(
+                    text =
+                        if (uiState.hasEncryptedDeclaration) {
+                            "Allow new encrypted chat requests and group invites from."
+                        } else {
+                            val recommendedLabel =
+                                if (uiState.recommendedEncryptedDefault == AllowIncoming.NONE) {
+                                    "No one"
+                                } else {
+                                    "People I follow"
+                                }
+                            "Encrypted chat is not set up on this account yet. Recommended default: $recommendedLabel."
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier =
+                            Modifier
+                                .selectableGroup()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        val effectiveEncrypted = uiState.encryptedAllowIncoming
+                        RadioOptionRow(
+                            title = "Everybody",
+                            selected = effectiveEncrypted == AllowIncoming.ALL,
+                            enabled = uiState.hasEncryptedDeclaration,
+                            onClick = { viewModel.setEncryptedAllowIncoming(AllowIncoming.ALL) },
+                        )
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        )
+                        RadioOptionRow(
+                            title = "People I follow",
+                            selected = effectiveEncrypted == AllowIncoming.FOLLOWING,
+                            enabled = uiState.hasEncryptedDeclaration,
+                            onClick = { viewModel.setEncryptedAllowIncoming(AllowIncoming.FOLLOWING) },
+                        )
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        )
+                        RadioOptionRow(
+                            title = "No one",
+                            selected = effectiveEncrypted == AllowIncoming.NONE,
+                            enabled = uiState.hasEncryptedDeclaration,
+                            onClick = { viewModel.setEncryptedAllowIncoming(AllowIncoming.NONE) },
+                        )
+                    }
+                }
+
+                uiState.encryptedError?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -229,6 +305,7 @@ fun ChatSettingsScreen(
 private fun RadioOptionRow(
     title: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Row(
@@ -237,6 +314,7 @@ private fun RadioOptionRow(
                 .fillMaxWidth()
                 .selectable(
                     selected = selected,
+                    enabled = enabled,
                     onClick = onClick,
                     role = Role.RadioButton,
                 ).padding(vertical = 10.dp),
@@ -245,11 +323,18 @@ private fun RadioOptionRow(
         RadioButton(
             selected = selected,
             onClick = null,
+            enabled = enabled,
         )
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color =
+                if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             modifier = Modifier.padding(start = 12.dp),
         )
     }
