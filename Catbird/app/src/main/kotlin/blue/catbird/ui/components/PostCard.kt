@@ -67,7 +67,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -79,8 +81,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.settings.ExternalEmbedPref
 import blue.catbird.data.settings.SettingsRepository
@@ -562,7 +568,7 @@ fun PostCard(
                             }
                             Text(
                                 text = "@${post.authorHandle}",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -718,53 +724,54 @@ fun PostCard(
                             }
                         }
                     }
+                }
+            }
 
-                    // Post body with facet highlighting (@mentions, #hashtags, links)
-                    val caption = post.embed.authoredCaption(post.text, post.facets)
-                    if (caption.isNotBlank()) {
-                        BluemojiPostText(
-                            text = caption,
-                            facets = post.facets,
-                            postUri = post.postUri,
-                            mediaUi = post.moderationMediaUi,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(top = 8.dp),
+            Column(modifier = Modifier.postBodyInset(MaterialTheme.typography.bodyLarge.fontSize)) {
+                // Post body with facet highlighting (@mentions, #hashtags, links)
+                val caption = post.embed.authoredCaption(post.text, post.facets)
+                if (caption.isNotBlank()) {
+                    BluemojiPostText(
+                        text = caption,
+                        facets = post.facets,
+                        postUri = post.postUri,
+                        mediaUi = post.moderationMediaUi,
+                        style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    if (postActionController != null && post.postUri.isNotBlank()) {
+                        val translationService = postActionController.translationService
+                        val translationFlow =
+                            remember(translationService, post.postUri) {
+                                translationService.observeState(post.postUri)
+                            }
+                        val translationState by translationFlow.collectAsStateWithLifecycle(
+                            initialValue = translationService.currentState(post.postUri),
                         )
-                        if (postActionController != null && post.postUri.isNotBlank()) {
-                            val translationService = postActionController.translationService
-                            val translationFlow =
-                                remember(translationService, post.postUri) {
-                                    translationService.observeState(post.postUri)
-                                }
-                            val translationState by translationFlow.collectAsStateWithLifecycle(
-                                initialValue = translationService.currentState(post.postUri),
-                            )
-                            InlinePostTranslation(
-                                state = translationState,
-                                onHide = { translationService.clear(post.postUri) },
-                                onRetry = { postActionController.translate(post.toPostMenuTarget()) },
-                            )
-                        }
+                        InlinePostTranslation(
+                            state = translationState,
+                            onHide = { translationService.clear(post.postUri) },
+                            onRetry = { postActionController.translate(post.toPostMenuTarget()) },
+                        )
                     }
+                }
 
-                    // Media + quote embeds
-                    if (post.embed != null) {
-                        ModeratedPostContent(post.postUri, post.moderationMediaUi?.takeUnless { it == post.moderationListUi }) {
-                            PostEmbed(
-                                embed = post.embed,
-                                postUri = post.postUri,
-                                caption = caption,
-                                createdAt = post.createdAt,
-                                onQuotePostClick = onQuotePostClick,
-                                modifier = Modifier.padding(top = 12.dp),
-                            )
-                        }
+                // Media + quote embeds
+                if (post.embed != null) {
+                    ModeratedPostContent(post.postUri, post.moderationMediaUi?.takeUnless { it == post.moderationListUi }) {
+                        PostEmbed(
+                            embed = post.embed,
+                            postUri = post.postUri,
+                            caption = caption,
+                            createdAt = post.createdAt,
+                            onQuotePostClick = onQuotePostClick,
+                            modifier = Modifier.padding(top = embedTopGap(post.embed, caption)),
+                        )
                     }
                 }
             }
 
-            // Let actions use the avatar gutter too. At 320dp the five targets
-            // fit across the post, but cannot fit in the narrower text column.
+            // Actions always use the entire width between post margins.
             PostActionRow(
                 modifier =
                     Modifier
@@ -910,6 +917,29 @@ fun PostCard(
         }
     }
 }
+
+// Compose extends inline link targets beyond short lines. Leave room before the
+// tappable quote, including a pixel-rounding allowance. Large text already has room.
+@Composable
+private fun embedTopGap(
+    embed: FeedEmbed,
+    caption: String,
+): Dp {
+    if (embed !is FeedEmbed.Record || caption.isBlank() || LocalRichTextLinkHandler.current == null) return 12.dp
+    val lineHeight = MaterialTheme.typography.bodyLarge.lineHeight
+    val line = with(LocalDensity.current) { lineHeight.toDp() }
+    return maxOf(12.dp, 9.dp + (48.dp - line) / 2)
+}
+
+// Keep the body aligned with the author unless that leaves less than 14 em to read.
+// Measure the actual card, including split panes, without subcomposing every feed item.
+private fun Modifier.postBodyInset(fontSize: TextUnit): Modifier =
+    layout { measurable, constraints ->
+        val gutter = (PostSpacing.AvatarTarget + PostSpacing.AvatarGap).roundToPx()
+        val start = if (constraints.maxWidth - gutter < 14 * fontSize.toPx()) 0 else gutter
+        val body = measurable.measure(constraints.offset(horizontal = -start))
+        layout(body.width + start, body.height) { body.placeRelative(start, 0) }
+    }
 
 @Composable
 private fun ModeratedPostColumn(
@@ -1267,22 +1297,25 @@ private fun QuoteEmbedCard(
                     displayName = quote.author.displayName ?: quote.author.handle,
                     size = 20.dp,
                 )
-                Text(
-                    text = quote.author.displayName ?: quote.author.handle,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
-                )
-                Text(
-                    text = " @${quote.author.handle}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                FlowRow(
+                    modifier = Modifier.padding(start = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    quote.author.displayName?.takeIf { it.isNotBlank() && it != quote.author.handle }?.let { name ->
+                        Text(
+                            text = name,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = "@${quote.author.handle}",
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             val media = quote.embed
             val caption = media.authoredCaption(quote.text, quote.facets)
@@ -1291,7 +1324,7 @@ private fun QuoteEmbedCard(
                     text = caption,
                     facets = quote.facets,
                     postUri = quote.uri,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     maxLines = 6,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 6.dp),
