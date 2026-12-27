@@ -161,23 +161,36 @@ internal fun renderBluemoji(
     options.inJustDecodeBounds = false
     val bitmap = requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size, options)).orientFrom(data.inputStream())
     return try {
-        bitmap.png(128, 128_000) to if (sticker) bitmap.png(512, 512_000) else null
+        val inline = bitmap.png(128_000, 128)
+        val full = if (sticker) bitmap.png(512_000, 512, 448, 384, 352) else null
+        inline to full
     } finally {
         bitmap.recycle()
     }
 }
 
+// PNG compression is lossless. Try the largest edge first and resample the upright
+// source each time, so a failed size check never degrades the next attempt.
 private fun Bitmap.png(
+    maxBytes: Int,
+    vararg edges: Int,
+): ByteArray {
+    for (edge in edges) {
+        pngIfFits(edge, maxBytes)?.let { return it }
+    }
+    throw BluemojiUploadException(BluemojiUploadFailure.IMAGE_TOO_LARGE)
+}
+
+private fun Bitmap.pngIfFits(
     edge: Int,
     maxBytes: Int,
-): ByteArray {
+): ByteArray? {
     val scale = edge.toDouble() / max(width, height)
     val scaled = scale((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
     return try {
         val bytes = ByteArrayOutputStream()
         require(scaled.compress(Bitmap.CompressFormat.PNG, 100, bytes))
-        if (bytes.size() > maxBytes) throw BluemojiUploadException(BluemojiUploadFailure.IMAGE_TOO_LARGE)
-        bytes.toByteArray()
+        if (bytes.size() <= maxBytes) bytes.toByteArray() else null
     } finally {
         if (scaled !== this) scaled.recycle()
     }
