@@ -13,4 +13,13 @@
     <string name="post_language_scope">この端末のすべてのアカウント</string>
     <string name="post_language_recent">以前の選択を使用</string>
     <string name="post_language_all">すべての言語</string>
+    <string name="post_interaction_title">交流の設定</string>
+    <string name="post_reply_everyone">誰でも返信可能</string>
+    <string name="post_reply_restricted">返信を制限中</string>
+    <string name="post_reply_everyone_short">全員</string>
+    <string name="post_reply_restricted_short">制限中</string>
+    <string name="post_language_none_short">なし</string>
+    <string name="post_language_more">%1$s +%2$d</string>
+    <string name="post_language_use">%1$sを使用</string>
+    <string name="post_language_dismiss">言語の候補を閉じる</string>
 </resources>

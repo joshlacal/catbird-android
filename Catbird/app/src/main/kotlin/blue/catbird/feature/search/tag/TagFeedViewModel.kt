@@ -4,9 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.data.repository.TopicSearchMode
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.TabPage
+import blue.catbird.navigation.Routes
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.net.URLDecoder
 import java.net.URLEncoder
 import javax.inject.Inject
 
@@ -25,11 +26,17 @@ enum class TagSort { TOP, LATEST }
 
 data class TagFeedUiState(
     val title: String = "",
-    val subtitle: String? = null,
+    val authorHandle: String? = null,
     val sort: TagSort = TagSort.TOP,
-    val page: TabPage<FeedPost> = TabPage(),
+    val top: TabPage<FeedPost> = TabPage(),
+    val latest: TabPage<FeedPost> = TabPage(),
     val isHashtag: Boolean = true,
-)
+    val topicModes: Map<TagSort, TopicSearchMode> = emptyMap(),
+) {
+    val page: TabPage<FeedPost> get() = if (sort == TagSort.TOP) top else latest
+    val showingKeywordMatches: Boolean
+        get() = !isHashtag && topicModes[sort] == TopicSearchMode.KEYWORD && page.items.isNotEmpty()
+}
 
 @HiltViewModel
 class TagFeedViewModel
@@ -51,10 +58,10 @@ class TagFeedViewModel
         private val _uiState: MutableStateFlow<TagFeedUiState>
         val uiState: StateFlow<TagFeedUiState>
 
-        private var fetchJob: Job? = null
+        private val fetchJobs = mutableMapOf<TagSort, Job>()
 
         init {
-            val (formattedTitle, computedQuery, computedFilters, subtitle) =
+            val (formattedTitle, computedQuery, computedFilters) =
                 if (isHashtag) {
                     val tag = rawTag ?: ""
                     val isCashtag = tag.startsWith("$")
@@ -63,16 +70,10 @@ class TagFeedViewModel
                     val ellipsizedTitle = ellipsizeMiddle(fullDisplay, 24)
                     val q = if (isCashtag) "#$$cleanTag" else "#$cleanTag"
                     val f = if (authorParam != null) SearchFilters(author = authorParam) else SearchFilters()
-                    val sub = if (authorParam != null) "From @$authorParam" else null
-                    Quad(ellipsizedTitle, q, f, sub)
+                    Triple(ellipsizedTitle, q, f)
                 } else {
-                    val decoded =
-                        try {
-                            URLDecoder.decode(rawTopic ?: "", "UTF-8")
-                        } catch (_: Exception) {
-                            rawTopic ?: ""
-                        }
-                    Quad(decoded, decoded, SearchFilters(), null)
+                    val decoded = Routes.decodeRouteParam(rawTopic.orEmpty())
+                    Triple(decoded, decoded, SearchFilters())
                 }
 
             query = computedQuery
@@ -82,9 +83,8 @@ class TagFeedViewModel
                 MutableStateFlow(
                     TagFeedUiState(
                         title = formattedTitle,
-                        subtitle = subtitle,
+                        authorHandle = authorParam.takeIf { isHashtag },
                         sort = TagSort.TOP,
-                        page = TabPage(),
                         isHashtag = isHashtag,
                     ),
                 )
@@ -99,15 +99,15 @@ class TagFeedViewModel
                 postShadowManager.revision.collect {
                     _uiState.update { state ->
                         state.copy(
-                            page =
-                                state.page.copy(
-                                    items = state.page.items.mapNotNull { postShadowManager.mergeInto(it) },
-                                ),
+                            top = state.top.withShadows(),
+                            latest = state.latest.withShadows(),
                         )
                     }
                 }
             }
         }
+
+        private fun TabPage<FeedPost>.withShadows() = copy(items = items.mapNotNull(postShadowManager::mergeInto))
 
         fun toggleLike(post: FeedPost) {
             viewModelScope.launch {
@@ -129,8 +129,9 @@ class TagFeedViewModel
 
         fun selectSort(sort: TagSort) {
             if (_uiState.value.sort == sort) return
-            _uiState.update { it.copy(sort = sort, page = TabPage()) }
-            fetchPosts(null)
+            _uiState.update { it.copy(sort = sort) }
+            val page = _uiState.value.page
+            if (!page.isFetched && !page.isLoading) fetchPosts(null)
         }
 
         fun loadMore() {
@@ -152,87 +153,72 @@ class TagFeedViewModel
                     "https://bsky.app/hashtag/${URLEncoder.encode(tag, "UTF-8")}"
                 }
             } else {
-                val topic = rawTopic.orEmpty()
-                "https://bsky.app/topic/${URLEncoder.encode(topic, "UTF-8")}"
+                Routes.topicShareUrl(query)
+            }
+        }
+
+        private fun updatePage(
+            sort: TagSort,
+            mode: TopicSearchMode? = null,
+            transform: (TabPage<FeedPost>) -> TabPage<FeedPost>,
+        ) {
+            _uiState.update { state ->
+                val updated =
+                    when (sort) {
+                        TagSort.TOP -> state.copy(top = transform(state.top))
+                        TagSort.LATEST -> state.copy(latest = transform(state.latest))
+                    }
+                // Publish the page and its cursor mode together, keeping both on a failed refresh.
+                if (mode == null) updated else updated.copy(topicModes = updated.topicModes + (sort to mode))
             }
         }
 
         private fun fetchPosts(cursor: String?) {
-            fetchJob?.cancel()
-            fetchJob =
+            // A tab switch must not cancel or redirect the other tab's in-flight page.
+            val sort = _uiState.value.sort
+            fetchJobs[sort]?.cancel()
+            updatePage(sort) { page ->
+                page.copy(isLoading = cursor == null, isLoadingMore = cursor != null)
+            }
+            fetchJobs[sort] =
                 viewModelScope.launch {
-                    val isLoadMore = cursor != null
-                    _uiState.update { curr ->
-                        curr.copy(
-                            page =
-                                if (isLoadMore) {
-                                    curr.page.copy(isLoadingMore = true)
-                                } else {
-                                    curr.page.copy(isLoading = true, isLoadingMore = false)
-                                },
-                        )
-                    }
-
-                    val sortStr = if (_uiState.value.sort == TagSort.LATEST) "recent" else "top"
+                    val order = if (sort == TagSort.LATEST) "recent" else "top"
                     val result =
-                        searchRepository.searchPosts(
-                            query = query,
-                            filters = filters,
-                            sort = sortStr,
-                            cursor = cursor,
-                        )
+                        if (isHashtag) {
+                            searchRepository.searchPosts(query, filters, order, cursor).map { it to null }
+                        } else {
+                            val mode = if (cursor == null) TopicSearchMode.DECLARED else _uiState.value.topicModes.getValue(sort)
+                            searchRepository.searchTopicPosts(query, order, cursor, mode).map { it.page to it.mode }
+                        }
 
                     ensureActive()
                     result
-                        .onSuccess { postPage ->
-                            _uiState.update { curr ->
-                                val newItems =
-                                    if (isLoadMore) {
-                                        (curr.page.items + postPage.posts).distinctBy { it.uri }
-                                    } else {
-                                        postPage.posts
-                                    }
-                                curr.copy(
-                                    page =
-                                        curr.page.copy(
-                                            items = newItems,
-                                            cursor = postPage.cursor,
-                                            hasMore = postPage.hasMore && postPage.cursor != cursor,
-                                            isLoading = false,
-                                            isLoadingMore = false,
-                                            error = null,
-                                            failedCursor = null,
-                                            isFetched = true,
-                                        ),
+                        .onSuccess { (response, mode) ->
+                            val posts = response.posts.mapNotNull(postShadowManager::mergeInto)
+                            updatePage(sort, mode) { page ->
+                                page.copy(
+                                    items = if (cursor == null) posts else (page.items + posts).distinctBy { it.uri },
+                                    cursor = response.cursor,
+                                    hasMore = response.hasMore && response.cursor != cursor,
+                                    isLoading = false,
+                                    isLoadingMore = false,
+                                    error = null,
+                                    failedCursor = null,
+                                    isFetched = true,
                                 )
                             }
-                        }.onFailure { err -> updateFailedPage(cursor, err) }
+                        }.onFailure { failure ->
+                            updatePage(sort) { page ->
+                                page.copy(
+                                    isLoading = false,
+                                    isLoadingMore = false,
+                                    failedCursor = cursor,
+                                    error = failure.message ?: "Failed to load posts",
+                                )
+                            }
+                        }
                 }
         }
-
-        private fun updateFailedPage(
-            cursor: String?,
-            failure: Throwable,
-        ) {
-            _uiState.update { curr ->
-                curr.copy(
-                    page =
-                        curr.page.copy(
-                            isLoading = false,
-                            isLoadingMore = false,
-                            failedCursor = cursor,
-                            error = failure.message ?: "Failed to load posts",
-                        ),
-                )
-            }
-        }
-
-        private data class Quad<A, B, C, D>(
-            val a: A,
-            val b: B,
-            val c: C,
-            val d: D,
-        )
 
         companion object {
             fun ellipsizeMiddle(
