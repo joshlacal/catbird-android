@@ -74,6 +74,7 @@ class AuthRepository(
     private val gatewaySessionStore: AndroidGatewaySessionStore,
     private val accountManager: AccountManager,
     private val mlsImageCache: MLSImageCache? = null,
+    private val sessionExpiryCoordinator: SessionExpiryCoordinator = SessionExpiryCoordinator(),
 ) {
     companion object {
         private const val TAG = "AuthRepository"
@@ -159,6 +160,14 @@ class AuthRepository(
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState
 
+    /**
+     * Emits a non-null [SessionExpiryEvent] when an active session encounters a runtime HTTP 401
+     * or [GatewayException.SessionExpired], allowing [blue.catbird.MainActivity] to present an
+     * in-app sign-in prompt without tearing down [blue.catbird.ui.AccountScopedShell] or clearing
+     * local drafts and outbox items.
+     */
+    val sessionExpired: StateFlow<SessionExpiryEvent?> = sessionExpiryCoordinator.sessionExpired
+
     private val _incompleteWipeNotice = MutableStateFlow<LocalWipeOutcome.Incomplete?>(null)
 
     /**
@@ -170,6 +179,18 @@ class AuthRepository(
 
     private val _scopeUpgradeVersion = MutableStateFlow(0L)
     val scopeUpgradeVersion: StateFlow<Long> = _scopeUpgradeVersion.asStateFlow()
+
+    private val _pdsSupportsSpacesByDid = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val pdsSupportsSpacesByDid: StateFlow<Map<String, Boolean>> = _pdsSupportsSpacesByDid.asStateFlow()
+
+    fun pdsSupportsSpaces(did: String): Boolean? = _pdsSupportsSpacesByDid.value[MlsSdkManager.normalizeAccountDid(did)]
+
+    private fun recordPdsSupportsSpaces(
+        canonicalDid: String,
+        supported: Boolean?,
+    ) {
+        if (supported != null) _pdsSupportsSpacesByDid.update { it + (canonicalDid to supported) }
+    }
 
     private val _lastScopeUpgradeError = MutableStateFlow<String?>(null)
     val lastScopeUpgradeError: StateFlow<String?> = _lastScopeUpgradeError.asStateFlow()
@@ -197,6 +218,34 @@ class AuthRepository(
     private var pendingQrAppHandoff: Pair<String, PartridgeAppHandoff>? = null
 
     fun currentAuthenticatedDidOrNull(): String? = (_authState.value as? AuthState.Authenticated)?.did
+
+    fun reportRuntimeSessionExpiry(
+        throwable: Throwable,
+        requestDid: String? = null,
+    ): Boolean =
+        sessionExpiryCoordinator.observeThrowable(
+            throwable = throwable,
+            requestDid = requestDid,
+            activeDid = currentAuthenticatedDidOrNull(),
+        )
+
+    fun reportRuntimeHttpStatus(
+        statusCode: Int,
+        hasAuthorizationHeader: Boolean,
+        requestDid: String? = null,
+    ): Boolean =
+        sessionExpiryCoordinator.observeHttpStatus(
+            statusCode = statusCode,
+            hasAuthorizationHeader = hasAuthorizationHeader,
+            requestDid = requestDid,
+            activeDid = currentAuthenticatedDidOrNull(),
+        )
+
+    fun requestReauthentication(): Boolean = sessionExpiryCoordinator.requestReauthentication(activeDid = currentAuthenticatedDidOrNull())
+
+    fun dismissSessionExpiredPrompt() {
+        sessionExpiryCoordinator.dismiss()
+    }
 
     fun clearScopeUpgradeError() {
         _lastScopeUpgradeError.value = null
@@ -270,6 +319,7 @@ class AuthRepository(
     private var inFlightDid: String? = null
 
     init {
+        sessionExpiryCoordinator.activeDidProvider = { currentAuthenticatedDidOrNull() }
         atProtoClient.onSessionInvalidated = { did ->
             synchronized(stateLock) {
                 val currentActiveDid = (_authState.value as? AuthState.Authenticated)?.did
@@ -537,6 +587,7 @@ class AuthRepository(
             if (generation != stateGeneration.get()) {
                 return false
             }
+            sessionExpiryCoordinator.dismiss()
             _authState.value = AuthState.Authenticated(did)
             true
         }
@@ -544,6 +595,7 @@ class AuthRepository(
     private fun publishUnauthenticated(generation: Long) =
         synchronized(stateLock) {
             if (generation == stateGeneration.get()) {
+                sessionExpiryCoordinator.dismiss()
                 sessionManager.clearSession()
                 resetGatewayClient()
                 _authState.value = AuthState.Unauthenticated
@@ -828,7 +880,7 @@ class AuthRepository(
             authenticatedApiEndpoint = authenticatedApiEndpoint,
             pdsSupportsSpaces = pdsSupportsSpaces,
             grantedOauthScopes = grantedScopes,
-        )
+        ).also { recordPdsSupportsSpaces(canonicalDid, it.pdsSupportsSpaces) }
     }
 
     private fun scheduleAuthenticatedMLSWork() {
@@ -1115,6 +1167,7 @@ class AuthRepository(
                 accountManager.refresh()
                 wipe
             } finally {
+                _pdsSupportsSpacesByDid.update { it - MlsSdkManager.normalizeAccountDid(did) }
                 mlsSdkManager.endAccountTeardown(did)
             }
         }
@@ -1146,6 +1199,7 @@ class AuthRepository(
                 }
                 wipe
             } finally {
+                _pdsSupportsSpacesByDid.update { it - MlsSdkManager.normalizeAccountDid(did) }
                 mlsSdkManager.endAccountTeardown(did)
             }
         }
@@ -1449,6 +1503,19 @@ class AuthRepository(
         }
 
     /**
+     * Initiates an in-place gateway OAuth re-authentication for the currently authenticated
+     * account without transitioning [_authState] to [AuthState.Unauthenticated], tearing down
+     * [blue.catbird.ui.AccountScopedShell], or clearing local drafts and outbox items.
+     */
+    suspend fun beginReauthGatewayLogin(): String =
+        withContext(Dispatchers.IO) {
+            val handle = sessionManager.getGatewaySession()?.handle?.takeIf { it.isNotBlank() }
+            atProtoClient.gatewayStartOAuthFlow(handle).also {
+                pendingGatewayLogin.set(true)
+            }
+        }
+
+    /**
      * Initiates a gateway OAuth sign-in for adding an additional account WITHOUT clearing
      * the currently active session or resetting the gateway client, so cancelling the modal
      * or browser tab leaves the user signed in to their existing account.
@@ -1636,24 +1703,36 @@ class AuthRepository(
             completeGatewayLogin(callbackUrl)
         }
 
-    suspend fun completeGatewayLogin(callbackUrl: String) =
-        withContext(Dispatchers.IO) {
+    private fun consumePendingGatewayCallback(callbackUrl: String): Boolean =
+        when {
             // Silently drop stray `catbird.blue/oauth/callback` links before touching `_authState`
             // so a forged or stale link can never throw a signed-in user out to Loading/Failed.
-            if (extractNonBlankQueryParam(callbackUrl, "code") == null) {
+            extractNonBlankQueryParam(callbackUrl, "code") == null -> {
                 Timber.w("Dropping stray gateway OAuth callback without a valid code parameter")
-                return@withContext
+                false
             }
-            if (!pendingGatewayLogin.compareAndSet(true, false)) {
+            !pendingGatewayLogin.compareAndSet(true, false) -> {
                 Timber.w("Dropping stray gateway OAuth callback with no pending gateway sign-in")
-                return@withContext
+                false
             }
+            else -> true
+        }
+
+    suspend fun completeGatewayLogin(callbackUrl: String) =
+        withContext(Dispatchers.IO) {
+            if (!consumePendingGatewayCallback(callbackUrl)) return@withContext
+            val preserveShell =
+                synchronized(stateLock) {
+                    _authState.value is AuthState.Authenticated && sessionExpired.value != null
+                }
             val generation =
                 synchronized(stateLock) {
                     val gen = stateGeneration.incrementAndGet()
                     inFlightOwner = gen
                     inFlightDid = null
-                    _authState.value = AuthState.Loading
+                    if (!preserveShell) {
+                        _authState.value = AuthState.Loading
+                    }
                     gen
                 }
             try {
@@ -1707,7 +1786,9 @@ class AuthRepository(
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Gateway login callback failed: ${e::class.simpleName}: ${e.message}")
-                publishAuthFailed(generation, e.message ?: "Gateway login failed")
+                if (!preserveShell) {
+                    publishAuthFailed(generation, e.message ?: "Gateway login failed")
+                }
             } finally {
                 clearInFlightIfOwned(generation)
             }
@@ -1992,6 +2073,7 @@ class AuthRepository(
                     resetGatewayClient()
                     _authState.value = AuthState.Unauthenticated
                 }
+                _pdsSupportsSpacesByDid.value = emptyMap()
                 currentDid?.let { mlsSdkManager.endAccountTeardown(it) }
             }
             wipe

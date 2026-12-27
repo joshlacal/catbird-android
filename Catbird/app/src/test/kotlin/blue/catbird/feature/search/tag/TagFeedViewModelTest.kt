@@ -161,7 +161,11 @@ class TagFeedViewModelTest {
             coEvery { searchRepository.searchPosts(any(), any(), any(), null) } returns Result.failure(Exception("offline"))
             vm.selectSort(TagSort.LATEST)
             advanceUntilIdle()
-            assertEquals("offline", vm.uiState.value.page.error)
+            assertEquals(
+                "Failed to load posts",
+                vm.uiState.value.page.error
+                    ?.message,
+            )
             vm.selectSort(TagSort.TOP)
             advanceUntilIdle()
             assertEquals(top, vm.uiState.value.page)
@@ -253,7 +257,11 @@ class TagFeedViewModelTest {
             vm.refresh()
             advanceUntilIdle()
             assertTrue(vm.uiState.value.showingKeywordMatches)
-            assertEquals("offline", vm.uiState.value.page.error)
+            assertEquals(
+                "Failed to load posts",
+                vm.uiState.value.page.error
+                    ?.message,
+            )
             vm.loadMore()
             advanceUntilIdle()
             assertEquals("first", vm.uiState.value.page.failedCursor)

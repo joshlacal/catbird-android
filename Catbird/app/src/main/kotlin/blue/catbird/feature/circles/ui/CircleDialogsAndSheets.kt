@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Warning
@@ -33,7 +34,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -58,6 +58,7 @@ import blue.catbird.feature.circles.data.CircleInfo
 import blue.catbird.feature.circles.data.CircleMemberProfile
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.AvatarImage
 
 @Composable
@@ -128,6 +129,60 @@ internal fun EnableCirclesConsentCard(
     }
 }
 
+@Composable
+internal fun CirclesUnavailableCard(
+    availability: CircleAvailability,
+    busy: Boolean,
+    onBackToHome: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDisabled = availability == CircleAvailability.Disabled
+    Card(
+        modifier = modifier.fillMaxWidth().padding(16.dp).testTag("circles_unavailable_card"),
+        shape = CatbirdCornerShapes.xl,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(
+                    imageVector = Icons.Default.CloudOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            if (isDisabled) R.string.circle_disabled_title else R.string.circle_unsupported_title,
+                        ),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            Text(
+                text = stringResource(if (isDisabled) R.string.circle_disabled else R.string.circle_unsupported),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick = onBackToHome,
+                shape = CatbirdCornerShapes.pill,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("circles_back_to_home_cta"),
+            ) {
+                Text(stringResource(R.string.circle_back_to_home))
+            }
+            OutlinedButton(
+                onClick = onRetry,
+                enabled = !busy,
+                shape = CatbirdCornerShapes.pill,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("circles_unavailable_retry_cta"),
+            ) {
+                Text(stringResource(R.string.circle_retry))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun CreateCircleSheet(
@@ -148,7 +203,7 @@ internal fun CreateCircleSheet(
     val willEncrypt = state.mlsEncryptionReady && state.supportsEncryptedPosts
     val valid = trimmedName.length in 1..64 && description.trim().length <= 240 && !state.busyAction
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = CatbirdCornerShapes.xl,
@@ -382,7 +437,7 @@ internal fun CircleManagementSheet(
     val existingDids = remember(state.members) { state.members.map { it.did }.toSet() }
     val semantic = LocalCatbirdSemanticColors.current
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = CatbirdCornerShapes.xl,

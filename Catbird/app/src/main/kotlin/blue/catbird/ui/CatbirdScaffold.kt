@@ -52,6 +52,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowSizeClass
+import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.home.FeedPickerDrawerContent
@@ -80,6 +81,8 @@ internal interface CatbirdScaffoldShellEntryPoint {
     fun settingsRepository(): SettingsRepository
 
     fun nuxManager(): NuxManager
+
+    fun accountManager(): AccountManager
 }
 
 /**
@@ -261,13 +264,19 @@ fun CatbirdScaffold(
         }
     }
 
-    var nuxCheckedThisSession by rememberSaveable { mutableStateOf(false) }
-    var activeNuxItem by remember { mutableStateOf<NuxItem?>(null) }
-    LaunchedEffect(isAuthenticated, currentRoute) {
+    val activeDid =
+        shellEntryPoint
+            ?.accountManager()
+            ?.currentDid
+            ?.collectAsStateWithLifecycle()
+            ?.value
+    var nuxCheckedThisSession by rememberSaveable(activeDid) { mutableStateOf(false) }
+    var activeNuxItem by remember(activeDid) { mutableStateOf<NuxItem?>(null) }
+    LaunchedEffect(isAuthenticated, currentRoute, activeDid) {
         if (isAuthenticated && currentRoute == Routes.HOME && !nuxCheckedThisSession) {
             val settingsRepo = shellEntryPoint?.settingsRepository()
             val nuxManager = shellEntryPoint?.nuxManager()
-            if (settingsRepo != null && nuxManager != null && settingsRepo.onboardingCompleted) {
+            if (settingsRepo != null && nuxManager != null && settingsRepo.isOnboardingCompleted(activeDid)) {
                 nuxCheckedThisSession = true
                 activeNuxItem = nuxManager.getNextEligibleNux()
             }
@@ -341,10 +350,15 @@ fun CatbirdScaffold(
                                 scope.launch { drawerState.close() }
                                 navController.navigate(Routes.FEED_DISCOVERY)
                             },
-                            onNavigateToCircles = {
-                                scope.launch { drawerState.close() }
-                                navController.navigate(Routes.CIRCLES)
-                            },
+                            onNavigateToCircles =
+                                if (homeUiState.circlesEntryVisible) {
+                                    {
+                                        scope.launch { drawerState.close() }
+                                        navController.navigate(Routes.CIRCLES)
+                                    }
+                                } else {
+                                    null
+                                },
                             onNavigateToBookmarks = {
                                 scope.launch { drawerState.close() }
                                 navController.navigate(Routes.BOOKMARKS)
@@ -425,6 +439,10 @@ fun CatbirdScaffold(
                         onRemoveAction = outboxStatusViewModel::removeAction,
                         onRetryAll = outboxStatusViewModel::retryAllFailed,
                         onDismiss = { showOutboxSheet = false },
+                        onEditAction = { id ->
+                            showOutboxSheet = false
+                            navController.navigate(Routes.composer(outboxId = id))
+                        },
                     )
                 }
             }
@@ -560,7 +578,7 @@ internal fun CatbirdDestinationScaffold(
                             tabModifier
                         },
                     icon = {
-                        NavigationIconLabel(destination, labels) {
+                        NavigationIconLabel(destination, labels, layoutType) {
                             BadgedBox(badge = {
                                 if (count.isNotBlank()) Badge { Text(count) }
                             }) {

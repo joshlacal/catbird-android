@@ -22,7 +22,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,11 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.composer.PostInteractionSettingsForm
+import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostInteractionDefaultsScreen(
     onNavigateBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: PostInteractionDefaultsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -43,11 +44,13 @@ fun PostInteractionDefaultsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Post Interaction Settings") },
+            CatbirdTopAppBar(
+                title = "Post Interaction Settings",
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )
@@ -56,32 +59,38 @@ fun PostInteractionDefaultsScreen(
     ) { innerPadding ->
         if (uiState.isLoading) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
         } else {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 16.dp)
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(horizontal = 16.dp)
+                        .verticalScroll(rememberScrollState()),
             ) {
                 Card(
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
                 ) {
                     Text(
-                        text = "The following settings will be used as your defaults when creating new posts. You can edit these for a specific post from the composer.",
+                        text =
+                            "The following settings will be used as your defaults when creating new posts. " +
+                                "You can edit these for a specific post from the composer.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -101,9 +110,10 @@ fun PostInteractionDefaultsScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Card(
                         shape = RoundedCornerShape(8.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                            ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -120,9 +130,10 @@ fun PostInteractionDefaultsScreen(
                 Button(
                     onClick = viewModel::save,
                     enabled = uiState.canSave && !uiState.isSaving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 32.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 32.dp),
                 ) {
                     if (uiState.isSaving) {
                         CircularProgressIndicator(

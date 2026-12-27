@@ -24,6 +24,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -116,6 +117,7 @@ class BluemojiPickerTest {
                 )
             }
         }
+        ui.onNode(hasText("Bluemoji") and isHeading()).assertIsDisplayed()
         ui.onNodeWithContentDescription("Publish new Bluemoji").assertDoesNotExist()
         ui.onNodeWithText("Searches and image requests go to moji.blue.").assertIsDisplayed()
         val first = ui.onNodeWithText(":wave:").assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -379,6 +381,7 @@ class BluemojiPickerTest {
         ui.mainClock.advanceTimeBy(500)
         ui.onNodeWithText(":wave:").assertIsDisplayed()
         ui.onNodeWithContentDescription("Publish new Bluemoji").performClick()
+        ui.onNode(hasText("New Bluemoji") and isHeading()).assertIsDisplayed()
         ui.onNodeWithText("public collection", substring = true).assertIsDisplayed()
         ui.onNodeWithText("Publish and insert").assertIsNotEnabled()
         val sticker = ui.onNodeWithText("Insert as a sticker")
@@ -517,6 +520,8 @@ class BluemojiPickerTest {
                 }
             }
         }
+        ui.onNodeWithText("Publish publicly?").assertIsDisplayed()
+        ui.onNodeWithText(":wave:", substring = true).assertIsDisplayed()
         ui.onNodeWithText("Publish publicly").assertIsDisplayed()
         ui.onNodeWithText("Cancel").performClick()
         ui.onNodeWithText("Publish publicly").assertDoesNotExist()

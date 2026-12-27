@@ -154,4 +154,110 @@ class ProfileMappersTest {
         assertNull(domain.verification)
         assertNull(domain.status)
     }
+
+    @Test
+    fun `verification toDomain maps verified state`() {
+        val state =
+            AppBskyActorDefsVerificationState(
+                verifiedStatus = "valid",
+                trustedVerifierStatus = "none",
+                verifications =
+                    listOf(
+                        AppBskyActorDefsVerificationView(
+                            issuer = DID.parse("did:plc:verifier"),
+                            issuerHandle = Handle("verifier.bsky.social"),
+                            uri = ATProtocolURI("at://did:plc:verifier/app.bsky.graph.verification/1"),
+                            isValid = true,
+                            createdAt = ATProtocolDate("2025-01-01T00:00:00Z"),
+                        ),
+                    ),
+            )
+
+        val domain = state.toDomain()
+
+        assertEquals("valid", domain.verifiedStatus)
+        assertEquals("none", domain.trustedVerifierStatus)
+        assertEquals(1, domain.verifications.size)
+        assertEquals("did:plc:verifier", domain.verifications.first().issuerDid)
+        assertEquals("verifier.bsky.social", domain.verifications.first().issuerHandle)
+        assertTrue(domain.verifications.first().isValid)
+    }
+
+    @Test
+    fun `verification toDomain maps trusted verifier state`() {
+        val state =
+            AppBskyActorDefsVerificationState(
+                verifiedStatus = "none",
+                trustedVerifierStatus = "valid",
+                verifications = emptyList(),
+            )
+
+        val domain = state.toDomain()
+
+        assertEquals("none", domain.verifiedStatus)
+        assertEquals("valid", domain.trustedVerifierStatus)
+        assertTrue(domain.verifications.isEmpty())
+    }
+
+    @Test
+    fun `verification toDomain maps invalid and null fields safely`() {
+        val invalid =
+            AppBskyActorDefsVerificationState(
+                verifiedStatus = "invalid",
+                trustedVerifierStatus = "invalid",
+                verifications =
+                    listOf(
+                        AppBskyActorDefsVerificationView(
+                            issuer = DID.parse("did:plc:revoked"),
+                            issuerHandle = null,
+                            uri = ATProtocolURI("at://did:plc:revoked/app.bsky.graph.verification/2"),
+                            isValid = false,
+                            createdAt = ATProtocolDate("2025-01-02T00:00:00Z"),
+                        ),
+                    ),
+            ).toDomain()
+
+        assertEquals("invalid", invalid.verifiedStatus)
+        assertEquals("invalid", invalid.trustedVerifierStatus)
+        assertFalse(invalid.verifications.first().isValid)
+        assertNull(invalid.verifications.first().issuerHandle)
+
+        val nullState: AppBskyActorDefsVerificationState? = null
+        assertNull(nullState?.toDomain())
+    }
+
+    @Test
+    fun `toProfileView propagates verification across ProfileView, ProfileViewDetailed, and ProfileViewBasic`() {
+        val verification =
+            AppBskyActorDefsVerificationState(
+                verifiedStatus = "valid",
+                trustedVerifierStatus = "none",
+                verifications = emptyList(),
+            )
+
+        val profileView =
+            blue.catbird.petrel.generated
+                .AppBskyActorDefsProfileView(
+                    did = DID.parse("did:plc:view"),
+                    handle = Handle("view.bsky.social"),
+                    verification = verification,
+                ).toProfileView()
+        assertEquals("valid", profileView.verification?.verifiedStatus)
+
+        val detailedView =
+            AppBskyActorDefsProfileViewDetailed(
+                did = DID.parse("did:plc:detailed"),
+                handle = Handle("detailed.bsky.social"),
+                verification = verification,
+            ).toProfileView()
+        assertEquals("valid", detailedView.verification?.verifiedStatus)
+
+        val basicView =
+            AppBskyActorDefsProfileViewBasic(
+                did = DID.parse("did:plc:basic"),
+                handle = Handle("basic.bsky.social"),
+                verification = verification,
+            ).toProfileView()
+        assertEquals("valid", basicView.verification?.verifiedStatus)
+    }
 }

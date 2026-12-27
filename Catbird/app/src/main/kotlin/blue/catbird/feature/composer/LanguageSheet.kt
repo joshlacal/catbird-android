@@ -1,11 +1,15 @@
 package blue.catbird.feature.composer
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,7 +25,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.domain.model.MAX_POST_LANGUAGES
 import blue.catbird.domain.model.postLanguageTags
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import java.text.Collator
 import java.util.Locale
 
@@ -78,7 +82,7 @@ internal fun LanguageSheet(
     onSave: (List<String>, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -121,6 +125,8 @@ internal fun PostLanguagePicker(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.95f)
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 16.dp)
                 .testTag("language-picker"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -208,6 +214,7 @@ private fun LanguageChoices(
     LazyColumn(
         modifier = modifier.fillMaxWidth().testTag("language-choices"),
         state = state,
+        contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item(key = "count") {
@@ -287,6 +294,7 @@ private fun LanguageToggle(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = if (checked) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         contentColor =
             when {
                 !enabled -> MaterialTheme.colorScheme.onSurfaceVariant

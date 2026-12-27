@@ -60,3 +60,30 @@ internal fun ComposerPostDraft.insertBluemoji(
         placement.end + trailing.length,
     )
 }
+
+/** Remove a single tracked inline Bluemoji placement while keeping surrounding text and later ranges synchronized. */
+internal fun ComposerPostDraft.removeBluemojiPlacement(placement: BluemojiPlacement): BluemojiInsertion =
+    when {
+        placement !in bluemojiPlacements -> BluemojiInsertion(this, text.length)
+        placement.start !in 0 until placement.end || placement.end > text.length || !placement.matches(text) ->
+            BluemojiInsertion(
+                copy(bluemojiPlacements = bluemojiPlacements.filterNot { it == placement }),
+                text.length,
+            )
+        else -> {
+            val start = placement.start
+            val end = placement.end
+            val before = text.substring(0, start)
+            val after = text.substring(end)
+            val (from, to) =
+                when {
+                    before.endsWith(' ') && after.startsWith(' ') -> start to (end + 1)
+                    before.isEmpty() && after.startsWith(' ') -> start to (end + 1)
+                    after.isEmpty() && before.endsWith(' ') -> (start - 1) to end
+                    else -> start to end
+                }
+            val updatedText = text.substring(0, from) + text.substring(to)
+            val replaced = replaceText(updatedText, from, to)
+            BluemojiInsertion(replaced, from.coerceIn(0, updatedText.length))
+        }
+    }

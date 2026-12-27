@@ -7,16 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,16 +25,15 @@ import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,29 +41,32 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.prefs.model.LabelPreference
-import blue.catbird.feature.moderation.inbox.moderationInboxEntryTitle
 import blue.catbird.services.moderation.LabelerView
 import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,19 +80,26 @@ fun ModerationHomeScreen(
     onNavigateToBlockedAccounts: () -> Unit = {},
     onNavigateToVerificationSettings: () -> Unit = {},
     onNavigateToLabeler: (String) -> Unit = {},
-    moderationInboxTitle: @Composable () -> String = { moderationInboxEntryTitle() },
+    showBackButton: Boolean = true,
+    moderationInboxTitle: @Composable () -> String = { stringResource(R.string.inbox_title) },
     viewModel: ModerationHomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showMutedWordsSheet by remember { mutableStateOf(false) }
 
+    RefreshModerationCountsOnResume(onResume = viewModel::refreshAsyncCounts)
+
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Moderation", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )
@@ -103,7 +110,8 @@ fun ModerationHomeScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(padding),
+                        .padding(padding)
+                        .consumeWindowInsets(padding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
@@ -116,90 +124,23 @@ fun ModerationHomeScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .consumeWindowInsets(padding)
                     .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ── Section 1: Moderation Tools ──────────────────────────
             item {
-                Text(
-                    text = "Moderation tools",
-                    style = expressiveSectionHeaderStyle(),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+                ModerationToolsSection(
+                    uiState = uiState,
+                    moderationInboxTitle = moderationInboxTitle(),
+                    onNavigateToModerationInbox = onNavigateToModerationInbox,
+                    onNavigateToInteractionSettings = onNavigateToInteractionSettings,
+                    onOpenMutedWords = { showMutedWordsSheet = true },
+                    onNavigateToModLists = onNavigateToModLists,
+                    onNavigateToMutedAccounts = onNavigateToMutedAccounts,
+                    onNavigateToBlockedAccounts = onNavigateToBlockedAccounts,
+                    onNavigateToVerificationSettings = onNavigateToVerificationSettings,
                 )
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                ) {
-                    Column {
-                        NavigationToolRow(
-                            icon = Icons.Default.Inbox,
-                            title = moderationInboxTitle(),
-                            onClick = onNavigateToModerationInbox,
-                        )
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        NavigationToolRow(
-                            icon = Icons.Default.ChatBubbleOutline,
-                            title = "Interaction settings",
-                            onClick = onNavigateToInteractionSettings,
-                        )
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        NavigationToolRow(
-                            icon = Icons.Default.Tune,
-                            title = "Muted words & tags",
-                            onClick = { showMutedWordsSheet = true },
-                        )
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        NavigationToolRow(
-                            icon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                            title = "Moderation lists",
-                            onClick = onNavigateToModLists,
-                        )
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        NavigationToolRow(
-                            icon = Icons.AutoMirrored.Filled.VolumeOff,
-                            title = "Muted accounts",
-                            onClick = onNavigateToMutedAccounts,
-                        )
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        NavigationToolRow(
-                            icon = Icons.Default.Block,
-                            title = "Blocked accounts",
-                            onClick = onNavigateToBlockedAccounts,
-                        )
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        NavigationToolRow(
-                            icon = Icons.Default.CheckCircle,
-                            title = "Verification settings",
-                            onClick = onNavigateToVerificationSettings,
-                        )
-                    }
-                }
             }
 
             // ── Section 2: Content Filters ───────────────────────────
@@ -210,52 +151,24 @@ fun ModerationHomeScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
                 )
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .toggleable(
-                                        value = uiState.adultContentEnabled,
-                                        role = Role.Switch,
-                                        onValueChange = { viewModel.setAdultContentEnabled(it) },
-                                    ),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Enable adult content",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = "Allow mature or sensitive content to appear on Bluesky.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Switch(
-                                checked = uiState.adultContentEnabled,
-                                onCheckedChange = null,
+                SettingsGroupCard {
+                    SettingsSwitchRow(
+                        title = "Enable adult content",
+                        description = "Allow mature or sensitive content to appear on Bluesky.",
+                        checked = uiState.adultContentEnabled,
+                        onCheckedChange = { viewModel.setAdultContentEnabled(it) },
+                        headlineContent = {
+                            Text(
+                                text = "Enable adult content",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                             )
-                        }
+                        },
+                    )
 
-                        if (uiState.adultContentEnabled) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-
+                    if (uiState.adultContentEnabled) {
+                        SettingsGroupDivider(verticalPadding = 0.dp)
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             for (item in uiState.globalLabelPrefs) {
                                 GlobalLabelPreferenceRow(
                                     item = item,
@@ -335,55 +248,6 @@ fun ModerationHomeScreen(
     if (showMutedWordsSheet) {
         MutedWordsScreen(
             onDismiss = { showMutedWordsSheet = false },
-        )
-    }
-}
-
-@Composable
-private fun NavigationToolRow(
-    icon: ImageVector,
-    title: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                modifier = Modifier.size(36.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -517,5 +381,108 @@ private fun LabelerItemCard(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun ModerationToolsSection(
+    uiState: ModerationHomeUiState,
+    moderationInboxTitle: String,
+    onNavigateToModerationInbox: () -> Unit,
+    onNavigateToInteractionSettings: () -> Unit,
+    onOpenMutedWords: () -> Unit,
+    onNavigateToModLists: () -> Unit,
+    onNavigateToMutedAccounts: () -> Unit,
+    onNavigateToBlockedAccounts: () -> Unit,
+    onNavigateToVerificationSettings: () -> Unit,
+) {
+    Text(
+        text = "Moderation tools",
+        style = expressiveSectionHeaderStyle(),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+    )
+    SettingsGroupCard {
+        val inboxValue = uiState.moderationInboxUnreadCount?.let { "$it unread" }
+        val mutedWordsValue = "${uiState.activeMutedWordsCount} active"
+        val modListsValue =
+            uiState.subscribedModListsCount?.let { count ->
+                if (count == 1) "1 list" else "$count lists"
+            }
+        val mutedAccountsValue =
+            uiState.mutedAccountsCount?.let { count ->
+                if (uiState.mutedAccountsHasMore) "$count+ muted" else "$count muted"
+            }
+        val blockedAccountsValue =
+            uiState.blockedAccountsCount?.let { count ->
+                if (uiState.blockedAccountsHasMore) "$count+ blocked" else "$count blocked"
+            }
+        val verificationValue =
+            if (uiState.verificationBadgesHidden) "Badges hidden" else "Badges shown"
+
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.Inbox,
+            title = moderationInboxTitle,
+            value = inboxValue,
+            onClick = onNavigateToModerationInbox,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.ChatBubbleOutline,
+            title = "Interaction settings",
+            value = uiState.interactionDefaultsSummary,
+            onClick = onNavigateToInteractionSettings,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.VisibilityOff,
+            title = "Muted words & tags",
+            value = mutedWordsValue,
+            onClick = onOpenMutedWords,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.AutoMirrored.Filled.FormatListBulleted,
+            title = "Moderation lists",
+            value = modListsValue,
+            onClick = onNavigateToModLists,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.AutoMirrored.Filled.VolumeOff,
+            title = "Muted accounts",
+            value = mutedAccountsValue,
+            onClick = onNavigateToMutedAccounts,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.Block,
+            title = "Blocked accounts",
+            value = blockedAccountsValue,
+            onClick = onNavigateToBlockedAccounts,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.VerifiedUser,
+            title = "Verification settings",
+            value = verificationValue,
+            onClick = onNavigateToVerificationSettings,
+        )
+    }
+}
+
+@Composable
+private fun RefreshModerationCountsOnResume(onResume: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnResume by rememberUpdatedState(onResume)
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    currentOnResume()
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 }

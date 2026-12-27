@@ -1,10 +1,8 @@
 package blue.catbird.services.posting
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.bluemoji.appendBluemojiFacets
@@ -79,6 +77,10 @@ import blue.catbird.petrel.generated.deleteRecord
 import blue.catbird.petrel.generated.getPosts
 import blue.catbird.petrel.generated.getRecord
 import blue.catbird.petrel.generated.uploadBlob
+import blue.catbird.services.media.ImageCompressor
+import blue.catbird.services.media.orientedDimensions
+import blue.catbird.services.media.readExifOrientation
+import blue.catbird.services.media.requiresOrientationTransform
 import blue.catbird.util.Cid
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -97,7 +99,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
 import okhttp3.OkHttpClient
 import timber.log.Timber
-import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -144,6 +145,7 @@ class PostingService
         @ApplicationContext private val context: Context,
         private val captionUploader: VideoCaptionUploader = VideoCaptionUploader(atProtoClient),
         private val videoUploader: VideoServiceUploader = VideoServiceUploader(atProtoClient, json),
+        private val imageCompressor: ImageCompressor = ImageCompressor(context, Dispatchers.Default, Dispatchers.IO),
     ) {
         private val networkSemaphore = Semaphore(MAX_CONCURRENT_NETWORK_REQUESTS)
         private val compressionSemaphore = Semaphore(MAX_CONCURRENT_IMAGE_COMPRESSIONS)
@@ -1158,35 +1160,27 @@ class PostingService
                 }
             }
 
-        private fun compressImageBytes(rawBytes: ByteArray): ByteArray {
+        internal suspend fun compressImageBytes(rawBytes: ByteArray): ByteArray {
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, options)
             val origWidth = options.outWidth
             val origHeight = options.outHeight
+            val invalidBounds = origWidth <= 0 || origHeight <= 0
+            val orientation = if (invalidBounds) 0 else readExifOrientation(rawBytes)
+            val withinLimits =
+                origWidth <= MAX_IMAGE_DIMENSION &&
+                    origHeight <= MAX_IMAGE_DIMENSION &&
+                    rawBytes.size <= MAX_IMAGE_SIZE
 
-            if (origWidth <= MAX_IMAGE_DIMENSION && origHeight <= MAX_IMAGE_DIMENSION && rawBytes.size <= MAX_IMAGE_SIZE) {
-                return rawBytes
+            return if (invalidBounds || (withinLimits && !requiresOrientationTransform(orientation))) {
+                rawBytes
+            } else {
+                imageCompressor.compressByteArray(
+                    rawBytes = rawBytes,
+                    maxDimension = MAX_IMAGE_DIMENSION,
+                    maxBytes = MAX_IMAGE_SIZE,
+                )
             }
-
-            val scale = maxOf(origWidth.toFloat() / MAX_IMAGE_DIMENSION, origHeight.toFloat() / MAX_IMAGE_DIMENSION, 1f)
-            val targetWidth = (origWidth / scale).toInt().coerceAtLeast(1)
-            val targetHeight = (origHeight / scale).toInt().coerceAtLeast(1)
-
-            val decodeOptions =
-                BitmapFactory.Options().apply {
-                    inSampleSize = scale.toInt().coerceAtLeast(1)
-                }
-            val bitmap = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOptions) ?: return rawBytes
-            val scaled =
-                if (bitmap.width != targetWidth || bitmap.height != targetHeight) {
-                    bitmap.scale(targetWidth, targetHeight)
-                } else {
-                    bitmap
-                }
-
-            val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            return out.toByteArray()
         }
 
         private suspend fun openVideoSource(uri: Uri): VideoUploadSource =
@@ -1250,8 +1244,10 @@ class PostingService
                         BitmapFactory.decodeStream(it, null, options)
                     }
                     if (options.outWidth > 0 && options.outHeight > 0) {
+                        val orientation = readExifOrientation(context.contentResolver.openInputStream(uri))
+                        val (width, height) = orientedDimensions(options.outWidth, options.outHeight, orientation)
                         blue.catbird.domain.model
-                            .AspectRatio(options.outWidth, options.outHeight)
+                            .AspectRatio(width, height)
                     } else {
                         null
                     }

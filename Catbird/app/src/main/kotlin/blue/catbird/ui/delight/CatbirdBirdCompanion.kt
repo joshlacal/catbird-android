@@ -286,9 +286,10 @@ internal fun CatbirdBirdCompanionInternal(
     onRecomposed?.let { SideEffect(it) }
     val context = LocalContext.current
     val density = LocalDensity.current
-    val reduceMotion = rememberReduceMotionEnabled()
+    val reduceMotion = rememberEffectiveBirdReduceMotion()
     val scope = rememberCoroutineScope()
     val motionState = remember { BirdCompanionMotionState() }
+    motionState.motionSpecs = rememberBirdMotionSpecs(reduceMotion)
     val spriteDrawables = rememberResolvedBirdSprites(context)
 
     val stageSize = size * BirdCompanionDefaults.STAGE_SCALE
@@ -361,6 +362,24 @@ internal fun CatbirdBirdCompanionInternal(
                         rotationZ = if (reduceMotion) 0f else posture.tiltDeg.value + motionState.impulseRotationZ.value
                     },
         )
+    }
+}
+
+@Composable
+private fun rememberEffectiveBirdReduceMotion(): Boolean =
+    LocalReduceMotionOverride.current
+        ?: (LocalAccessibilityPreferences.current.reduceMotion || rememberReduceMotionEnabled())
+
+@Composable
+private fun rememberBirdMotionSpecs(reduceMotion: Boolean): BirdCompanionMotionSpecs {
+    val fastSpatial = CatbirdMotion.spatialFast<Float>()
+    val defaultSpatial = CatbirdMotion.spatialDefault<Float>()
+    return remember(fastSpatial, defaultSpatial, reduceMotion) {
+        if (reduceMotion) {
+            BirdCompanionMotionSpecs.Reduced
+        } else {
+            BirdCompanionMotionSpecs(fastSpatial = fastSpatial, defaultSpatial = defaultSpatial)
+        }
     }
 }
 

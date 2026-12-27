@@ -8,6 +8,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.repository.BlueskyConversationRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.ApplicationScope
@@ -38,6 +39,7 @@ import javax.inject.Inject
 
 data class ConversationListUiState(
     val conversations: List<UnifiedConversation> = emptyList(),
+    val currentUserDid: String = "",
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null,
@@ -48,6 +50,8 @@ data class ConversationListUiState(
     val ownDeviceSecurityAlerts: List<OwnDeviceSecurityAlert> = emptyList(),
     val witnessAnomaly: String? = null,
     val isCurrentDevicePendingApproval: Boolean = false,
+    val blockedByMeUris: Map<String, String> = emptyMap(),
+    val snackbarMessage: String? = null,
     val spacesStatus: SpacesEligibilityStatus =
         SpacesEligibilityStatus(
             eligible = false,
@@ -68,6 +72,7 @@ class ConversationListViewModel private constructor(
     private val mlsClient: MLSClient,
     private val settingsRepository: SettingsRepository,
     private val authRepository: AuthRepository?,
+    private val profileRepository: ProfileRepository?,
     private val ioDispatcher: CoroutineDispatcher,
     private val applicationScope: CoroutineScope,
     @Suppress("UNUSED_PARAMETER") marker: Unit,
@@ -83,6 +88,7 @@ class ConversationListViewModel private constructor(
         mlsClient: MLSClient,
         settingsRepository: SettingsRepository,
         authRepository: AuthRepository,
+        profileRepository: ProfileRepository,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
         @ApplicationScope applicationScope: CoroutineScope,
     ) : this(
@@ -95,6 +101,7 @@ class ConversationListViewModel private constructor(
         mlsClient = mlsClient,
         settingsRepository = settingsRepository,
         authRepository = authRepository,
+        profileRepository = profileRepository,
         ioDispatcher = ioDispatcher,
         applicationScope = applicationScope,
         marker = Unit,
@@ -112,6 +119,7 @@ class ConversationListViewModel private constructor(
         ioDispatcher: CoroutineDispatcher,
         applicationScope: CoroutineScope,
         authRepository: AuthRepository? = null,
+        profileRepository: ProfileRepository? = null,
     ) : this(
         unifiedChatRepository = unifiedChatRepository,
         blueskyConversationRepository = blueskyConversationRepository,
@@ -122,12 +130,18 @@ class ConversationListViewModel private constructor(
         mlsClient = mlsClient,
         settingsRepository = settingsRepository,
         authRepository = authRepository,
+        profileRepository = profileRepository,
         ioDispatcher = ioDispatcher,
         applicationScope = applicationScope,
         marker = Unit,
     )
 
-    private val _uiState = MutableStateFlow(ConversationListUiState())
+    private val _uiState =
+        MutableStateFlow(
+            ConversationListUiState(
+                currentUserDid = sessionManager.getSession()?.did.orEmpty(),
+            ),
+        )
     val uiState: StateFlow<ConversationListUiState> = _uiState
 
     private var pollHandle: AutoCloseable? = null
@@ -242,8 +256,9 @@ class ConversationListViewModel private constructor(
     }
 
     private fun observeConversations() {
-        if (conversationJob?.isActive == true) return
         val userDid = sessionManager.getSession()?.did
+        _uiState.update { it.copy(currentUserDid = userDid.orEmpty()) }
+        if (conversationJob?.isActive == true) return
         if (userDid == null) {
             _uiState.update { it.copy(isLoading = false) }
             return
@@ -422,6 +437,90 @@ class ConversationListViewModel private constructor(
         viewModelScope.launch {
             unifiedChatRepository.leaveBlueskyConvo(convoId)
         }
+    }
+
+    /**
+     * Resolves the other participant's DID for a direct (non-group) Bluesky conversation,
+     * excluding the signed-in user. Returns `null` for group conversations or when no
+     * single other participant can be resolved safely.
+     */
+    fun resolveOtherMemberDid(conversation: UnifiedConversation.Bluesky): String? {
+        val currentDid = sessionManager.getSession()?.did
+        val members = conversation.convo.members
+        return if (currentDid == null || members.size > 2) {
+            null
+        } else {
+            members.filter { it.did != currentDid }.singleOrNull()?.did
+        }
+    }
+
+    fun loadBlockStateForDid(otherDid: String) {
+        val repo = profileRepository ?: return
+        val currentDid = sessionManager.getSession()?.did
+        if (otherDid == currentDid) return
+        viewModelScope.launch {
+            repo.getProfile(otherDid).onSuccess { profile ->
+                _uiState.update { state ->
+                    val updated = state.blockedByMeUris.toMutableMap()
+                    val blockUri = profile.blockUri
+                    if (profile.isBlocked && blockUri != null) {
+                        updated[otherDid] = blockUri
+                    } else {
+                        updated.remove(otherDid)
+                    }
+                    state.copy(blockedByMeUris = updated)
+                }
+            }
+        }
+    }
+
+    fun blockUser(did: String) {
+        val repo = profileRepository ?: return
+        val currentDid = sessionManager.getSession()?.did
+        if (did == currentDid) return
+        viewModelScope.launch {
+            repo.blockUser(did).fold(
+                onSuccess = { blockUri ->
+                    _uiState.update { state ->
+                        state.copy(
+                            blockedByMeUris = state.blockedByMeUris + (did to blockUri),
+                            snackbarMessage = "Account blocked",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    Timber.e(err, "Failed to block user $did")
+                    _uiState.update { it.copy(snackbarMessage = "Failed to block account") }
+                },
+            )
+        }
+    }
+
+    fun unblockUser(did: String) {
+        val repo = profileRepository
+        val currentDid = sessionManager.getSession()?.did
+        val blockUri = _uiState.value.blockedByMeUris[did]
+        if (repo == null || did == currentDid || blockUri == null) return
+        viewModelScope.launch {
+            repo.unblockUser(blockUri).fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        state.copy(
+                            blockedByMeUris = state.blockedByMeUris - did,
+                            snackbarMessage = "Account unblocked",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    Timber.e(err, "Failed to unblock user $did")
+                    _uiState.update { it.copy(snackbarMessage = "Failed to unblock account") }
+                },
+            )
+        }
+    }
+
+    fun clearSnackbar() {
+        _uiState.update { it.copy(snackbarMessage = null) }
     }
 
     override fun onCleared() {
