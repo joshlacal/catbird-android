@@ -37,16 +37,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -54,7 +48,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowSizeClass
-import blue.catbird.R
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.home.FeedPickerDrawerContent
@@ -516,6 +509,8 @@ internal fun CatbirdDestinationScaffold(
                     selectedTextColor = scheme.onPrimary,
                 ),
         )
+    val labels = navigationLabels(layoutType)
+    val names = TopLevelDestination.entries.map { stringResource(it.labelRes) }
     NavigationSuiteScaffold(
         layoutType = layoutType,
         navigationSuiteColors =
@@ -542,61 +537,36 @@ internal fun CatbirdDestinationScaffold(
                     selected = selected,
                     onClick = { onSelect(destination) },
                     colors = items,
+                    modifier =
+                        if (labels == NavigationLabels.Icons) {
+                            Modifier.semantics {
+                                contentDescription = names[destination.ordinal]
+                                if (count.isNotEmpty()) stateDescription = count
+                            }
+                        } else {
+                            Modifier
+                        },
                     icon = {
-                        BadgedBox(badge = {
-                            if (count.isNotBlank()) Badge { Text(count) }
-                        }) {
-                            Icon(
-                                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-                                contentDescription = null,
-                            )
+                        NavigationIconLabel(destination, labels) {
+                            BadgedBox(badge = {
+                                if (count.isNotBlank()) Badge { Text(count) }
+                            }) {
+                                Icon(
+                                    imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                                    contentDescription = null,
+                                )
+                            }
                         }
                     },
-                    label = {
-                        val compactNotifications =
-                            layoutType == NavigationSuiteType.NavigationBar &&
-                                destination == TopLevelDestination.Notifications
-                        val useShortLabel =
-                            compactNotifications &&
-                                (
-                                    isNarrowWindow(LocalWindowInfo.current.containerSize.width, LocalDensity.current) ||
-                                        LocalDensity.current.fontScale > 1.1f
-                                )
-                        val resolvedLabel = stringResource(destination.labelRes)
-                        val shortAlertsLabel = stringResource(R.string.nav_alerts_short)
-                        Text(
-                            text = if (useShortLabel) shortAlertsLabel else resolvedLabel,
-                            modifier =
-                                if (useShortLabel) {
-                                    Modifier.clearAndSetSemantics {
-                                        text = AnnotatedString(resolvedLabel)
-                                    }
-                                } else {
-                                    Modifier
-                                },
-                            style =
-                                if (compactNotifications && !useShortLabel) {
-                                    MaterialTheme.typography.labelSmall
-                                } else {
-                                    MaterialTheme.typography.labelMedium
-                                },
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                    label =
+                        if (labels == NavigationLabels.Icons) {
+                            null
+                        } else {
+                            { NavigationLabel(destination, selected, labels, layoutType) }
+                        },
                 )
             }
         },
         content = content,
     )
 }
-
-/**
- * True when the app window (not the whole screen) is narrower than 360dp, e.g. a phone in
- * split-screen. An unmeasured (0) container counts as wide until the first layout.
- */
-internal fun isNarrowWindow(
-    containerWidthPx: Int,
-    density: Density,
-): Boolean = containerWidthPx > 0 && with(density) { containerWidthPx.toDp() } < 360.dp
