@@ -1,11 +1,14 @@
 package blue.catbird.ui.feed
 
 import android.os.Build
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -164,7 +167,9 @@ class FeedFeedbackUiTest {
                 }
                 Scaffold(
                     snackbarHost = { FeedFeedbackSnackbarHost(hostState = snackbarHostState) },
-                ) {}
+                ) { innerPadding ->
+                    Box(modifier = Modifier.padding(innerPadding))
+                }
             }
         }
 
