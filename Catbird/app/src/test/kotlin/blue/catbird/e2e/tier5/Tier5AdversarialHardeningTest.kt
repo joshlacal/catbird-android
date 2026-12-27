@@ -14,6 +14,7 @@ import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.local.entities.OutboxEntity
 import blue.catbird.data.local.entities.OutboxStatus
 import blue.catbird.data.outbox.InteractionOutboxPayload
+import blue.catbird.data.outbox.OutboxManagerImpl
 import blue.catbird.data.outbox.PostOutboxPayload
 import blue.catbird.data.settings.AppLockTimeout
 import blue.catbird.data.settings.LockScope
@@ -22,18 +23,29 @@ import blue.catbird.e2e.infra.E2EMockData
 import blue.catbird.e2e.infra.E2ETestContext
 import blue.catbird.mls.AndroidKeyStoreBridge
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.petrel.client.gatewayAs
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricStatus
 import blue.catbird.ui.video.FeedPlaybackCoordinator
-import io.mockk.*
-import kotlinx.coroutines.*
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import org.junit.After
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,6 +155,13 @@ class Tier5AdversarialHardeningTest {
     @Test
     fun testADV1_2_AccountSwitchMidOutboxDrainIsolation() {
         runTest(testContext.testDispatcher) {
+            io.mockk.mockkStatic("blue.catbird.petrel.client.ATProtoClientGatewayExtKt")
+            coEvery {
+                testContext.atProtoClient.gatewayAs<Any?>(any(), any())
+            } coAnswers {
+                thirdArg<suspend () -> Any?>().invoke()
+            }
+            (testContext.outboxManager as OutboxManagerImpl).atProtoClient = testContext.atProtoClient
             val executedDids = mutableListOf<String>()
             coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } answers {
                 val session = testContext.sessionManager.getSession()
@@ -535,6 +554,13 @@ class Tier5AdversarialHardeningTest {
     @Test
     fun testADV3_4_ConcurrentMultiTenantOutboxQueueDraining() {
         runTest(testContext.testDispatcher) {
+            io.mockk.mockkStatic("blue.catbird.petrel.client.ATProtoClientGatewayExtKt")
+            coEvery {
+                testContext.atProtoClient.gatewayAs<Any?>(any(), any())
+            } coAnswers {
+                thirdArg<suspend () -> Any?>().invoke()
+            }
+            (testContext.outboxManager as OutboxManagerImpl).atProtoClient = testContext.atProtoClient
             coEvery { testContext.postingService.createPost(any(), any(), any(), any()) } returns Result.success("at://post/concurrent")
 
             testContext.networkMonitor.setOnline(false)
