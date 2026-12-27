@@ -1,3 +1,10 @@
 <resources>
     <string name="topic_keyword_matches">キーワードに一致する投稿を表示しています</string>
+    <string name="tag_feed_top">人気</string>
+    <string name="tag_feed_latest">最新</string>
+    <string name="tag_feed_back">戻る</string>
+    <string name="tag_feed_copy_link">リンクをコピー</string>
+    <string name="tag_feed_link">Bluesky のリンク</string>
+    <string name="tag_feed_copied">リンクをクリップボードにコピーしました</string>
+    <string name="tag_feed_author">\@%1$s の投稿</string>
 </resources>

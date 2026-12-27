@@ -26,7 +26,7 @@ enum class TagSort { TOP, LATEST }
 
 data class TagFeedUiState(
     val title: String = "",
-    val subtitle: String? = null,
+    val authorHandle: String? = null,
     val sort: TagSort = TagSort.TOP,
     val top: TabPage<FeedPost> = TabPage(),
     val latest: TabPage<FeedPost> = TabPage(),
@@ -61,7 +61,7 @@ class TagFeedViewModel
         private val fetchJobs = mutableMapOf<TagSort, Job>()
 
         init {
-            val (formattedTitle, computedQuery, computedFilters, subtitle) =
+            val (formattedTitle, computedQuery, computedFilters) =
                 if (isHashtag) {
                     val tag = rawTag ?: ""
                     val isCashtag = tag.startsWith("$")
@@ -70,11 +70,10 @@ class TagFeedViewModel
                     val ellipsizedTitle = ellipsizeMiddle(fullDisplay, 24)
                     val q = if (isCashtag) "#$$cleanTag" else "#$cleanTag"
                     val f = if (authorParam != null) SearchFilters(author = authorParam) else SearchFilters()
-                    val sub = if (authorParam != null) "From @$authorParam" else null
-                    Quad(ellipsizedTitle, q, f, sub)
+                    Triple(ellipsizedTitle, q, f)
                 } else {
                     val decoded = Routes.decodeRouteParam(rawTopic.orEmpty())
-                    Quad(decoded, decoded, SearchFilters(), null)
+                    Triple(decoded, decoded, SearchFilters())
                 }
 
             query = computedQuery
@@ -84,7 +83,7 @@ class TagFeedViewModel
                 MutableStateFlow(
                     TagFeedUiState(
                         title = formattedTitle,
-                        subtitle = subtitle,
+                        authorHandle = authorParam.takeIf { isHashtag },
                         sort = TagSort.TOP,
                         isHashtag = isHashtag,
                     ),
@@ -220,13 +219,6 @@ class TagFeedViewModel
                         }
                 }
         }
-
-        private data class Quad<A, B, C, D>(
-            val a: A,
-            val b: B,
-            val c: C,
-            val d: D,
-        )
 
         companion object {
             fun ellipsizeMiddle(

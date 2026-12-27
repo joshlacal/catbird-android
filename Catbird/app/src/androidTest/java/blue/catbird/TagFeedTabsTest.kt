@@ -1,6 +1,7 @@
 package blue.catbird
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,9 +26,11 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,11 +47,13 @@ import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.feature.search.TabPage
 import blue.catbird.feature.search.tag.TagFeedResults
+import blue.catbird.feature.search.tag.TagFeedTopBar
 import blue.catbird.feature.search.tag.TagFeedUiState
 import blue.catbird.feature.search.tag.TagSort
 import blue.catbird.theme.CatbirdTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
@@ -73,6 +79,57 @@ class TagFeedTabsTest {
     @Test
     fun keywordMatchesJapanese() = checkMatches(Locale.JAPANESE, LayoutDirection.Ltr, "キーワードに一致する投稿を表示しています")
 
+    @Test
+    fun authorFilteredTagsSpanish() = checkAuthor(Locale.forLanguageTag("es"), "De @river")
+
+    @Test
+    fun authorFilteredTagsJapanese() = checkAuthor(Locale.JAPANESE, "@river の投稿")
+
+    private fun checkAuthor(
+        locale: Locale,
+        author: String,
+    ) {
+        var state by mutableStateOf(TagFeedUiState(title = "#birds", authorHandle = "river", top = posts("Robin"), latest = posts("Lark")))
+        renderFeed(LayoutDirection.Ltr, 2f, { state }, { state = state.copy(sort = it) }, locale = locale)
+        ui.onNodeWithText(author).assertIsDisplayed()
+        val (top, latest) = localizedTabs(locale)
+        latest.performTouchInput { click() }
+        latest.assertIsSelected()
+        top.assertIsNotSelected()
+        captureExpressiveScreen("tags-${locale.language}", ui.onNodeWithTag("tag-feed"))
+    }
+
+    private fun localizedTabs(locale: Locale): Pair<SemanticsNodeInteraction, SemanticsNodeInteraction> {
+        val (top, latest, back, copy) =
+            when (locale.language) {
+                "es" -> listOf("Populares", "Nuevos", "Atrás", "Copiar enlace")
+                "ja" -> listOf("人気", "最新", "戻る", "リンクをコピー")
+                else -> listOf("Top", "Latest", "Back", "Copy link")
+            }
+        for (label in listOf(back, copy)) {
+            ui
+                .onNodeWithContentDescription(label)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+        }
+        val feed = ui.onNodeWithTag("tag-feed").getUnclippedBoundsInRoot()
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        val nodes =
+            listOf(top, latest).map { label ->
+                val node = ui.onNode(tab and hasText(label))
+                val bounds =
+                    node
+                        .assertIsDisplayed()
+                        .assertHeightIsAtLeast(48.dp)
+                        .assertWidthIsAtLeast(48.dp)
+                        .getUnclippedBoundsInRoot()
+                assertTrue("$label outside $feed at $bounds", bounds.left >= feed.left && bounds.right <= feed.right)
+                node
+            }
+        return nodes.first().assertIsSelected() to nodes.last().assertIsNotSelected()
+    }
+
     private fun checkMatches(
         locale: Locale,
         direction: LayoutDirection,
@@ -89,6 +146,7 @@ class TagFeedTabsTest {
         )
         var loads = 0
         renderFeed(direction, 2f, { state }, { state = state.copy(sort = it) }, { loads++ }, locale)
+        val (top, latest) = localizedTabs(locale)
         val notice = ui.onNodeWithText(label)
         notice.assertDoesNotExist()
         ui.runOnIdle { state = state.copy(topicModes = state.topicModes + (TagSort.TOP to TopicSearchMode.KEYWORD)) }
@@ -101,10 +159,12 @@ class TagFeedTabsTest {
         results.performScrollToIndex(9)
         ui.onNodeWithText("Robin 8", useUnmergedTree = true).assertIsDisplayed()
         notice.assertDoesNotExist()
-        ui.onNodeWithText("Latest").performClick()
+        latest.performClick().assertIsSelected()
+        top.assertIsNotSelected()
         ui.onNodeWithText("Lark 0", useUnmergedTree = true).assertIsDisplayed()
         notice.assertDoesNotExist()
-        ui.onNodeWithText("Top").performClick()
+        top.performClick().assertIsSelected()
+        latest.assertIsNotSelected()
         ui.onNodeWithText("Robin 8", useUnmergedTree = true).assertIsDisplayed()
         ui.runOnIdle { assertEquals(0, loads) }
         results.performScrollToIndex(16)
@@ -135,15 +195,20 @@ class TagFeedTabsTest {
             ) {
                 CatbirdTheme(darkTheme = direction == LayoutDirection.Rtl) {
                     Surface(modifier = Modifier.width(320.dp).testTag("tag-feed")) {
-                        TagFeedResults(
-                            uiState = state(),
-                            onSelectSort = onSelect,
-                            onPostClick = {},
-                            onAuthorClick = {},
-                            onHashtagClick = {},
-                            onLoadMore = onLoadMore,
-                            onRefresh = {},
-                        )
+                        Column {
+                            if (!state().isHashtag || state().authorHandle != null) {
+                                TagFeedTopBar(uiState = state(), onBack = {}, onCopyLink = {})
+                            }
+                            TagFeedResults(
+                                uiState = state(),
+                                onSelectSort = onSelect,
+                                onPostClick = {},
+                                onAuthorClick = {},
+                                onHashtagClick = {},
+                                onLoadMore = onLoadMore,
+                                onRefresh = {},
+                            )
+                        }
                     }
                 }
             }

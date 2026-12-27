@@ -1,3 +1,10 @@
 <resources>
     <string name="topic_keyword_matches">Mostrando resultados por palabra clave</string>
+    <string name="tag_feed_top">Populares</string>
+    <string name="tag_feed_latest">Nuevos</string>
+    <string name="tag_feed_back">Atrás</string>
+    <string name="tag_feed_copy_link">Copiar enlace</string>
+    <string name="tag_feed_link">Enlace de Bluesky</string>
+    <string name="tag_feed_copied">Enlace copiado al portapapeles</string>
+    <string name="tag_feed_author">De @%1$s</string>
 </resources>

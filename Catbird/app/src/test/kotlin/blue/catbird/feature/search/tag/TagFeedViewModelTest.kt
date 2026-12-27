@@ -85,7 +85,7 @@ class TagFeedViewModelTest {
 
             assertFalse(vm.uiState.value.showingKeywordMatches)
             assertEquals("#kotlinandroid", vm.uiState.value.title)
-            assertNull(vm.uiState.value.subtitle)
+            assertNull(vm.uiState.value.authorHandle)
             assertTrue(vm.buildShareUrl().contains("hashtag/KotlinAndroid"))
         }
 
@@ -107,7 +107,7 @@ class TagFeedViewModelTest {
             advanceUntilIdle()
 
             assertEquals("#cats", vm.uiState.value.title)
-            assertEquals("From @alice.bsky.social", vm.uiState.value.subtitle)
+            assertEquals("alice.bsky.social", vm.uiState.value.authorHandle)
             assertTrue(vm.buildShareUrl().contains("author=alice.bsky.social"))
             coVerify { searchRepository.searchPosts("#cats", SearchFilters(author = "alice.bsky.social"), "top", null) }
             coVerify(exactly = 0) { searchRepository.searchTopicPosts(any(), any(), any(), any()) }
