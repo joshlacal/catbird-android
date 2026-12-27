@@ -1,10 +1,6 @@
 package blue.catbird.feature.notifications
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -76,12 +72,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationType
+import blue.catbird.theme.CatbirdMotionTransitions
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
+import blue.catbird.ui.feed.scrollToLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -157,6 +156,7 @@ internal fun NotificationsContent(
     val mentionsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val listState = if (uiState.filter == NotificationFilter.ALL) allListState else mentionsListState
     val snackbarHostState = remember { SnackbarHostState() }
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     val coroutineScope = rememberCoroutineScope()
 
     val isScrolledDown by remember(listState) {
@@ -258,7 +258,7 @@ internal fun NotificationsContent(
                     onSelect = { tab ->
                         if (tab == uiState.filter) {
                             coroutineScope.launch {
-                                listState.animateScrollToItem(0)
+                                listState.scrollToLatest(reduceMotion)
                                 onLoadLatest()
                             }
                         } else {
@@ -499,8 +499,8 @@ internal fun NotificationsContent(
             val showPill = !uiState.isLoading && (isScrolledDown || hasNewNotifications)
             AnimatedVisibility(
                 visible = showPill,
-                enter = slideInVertically(initialOffsetY = { -it - 24 }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { -it - 24 }) + fadeOut(),
+                enter = CatbirdMotionTransitions.floatingPillEnter(withScale = false),
+                exit = CatbirdMotionTransitions.floatingPillExit(withScale = false),
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
@@ -526,7 +526,7 @@ internal fun NotificationsContent(
                             .background(pillBg)
                             .clickable {
                                 coroutineScope.launch {
-                                    listState.animateScrollToItem(0)
+                                    listState.scrollToLatest(reduceMotion)
                                     if (hasNewNotifications) {
                                         onLoadLatest()
                                     }

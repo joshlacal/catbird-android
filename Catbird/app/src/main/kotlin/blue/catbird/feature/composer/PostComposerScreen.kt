@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -115,6 +114,8 @@ import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.services.posting.PublishStage
+import blue.catbird.theme.CatbirdMotionIntent
+import blue.catbird.theme.CatbirdMotionSpecs
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.delight.FeedbackMoment
@@ -277,16 +278,17 @@ fun PostComposerScreen(
     }
 
     val predictiveProgress = remember { Animatable(0f) }
+    val gestureReturnSpec = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE)
 
     PredictiveBackHandler(enabled = requiresConfirmation) { progress ->
         try {
             progress.collect { backEvent ->
                 predictiveProgress.snapTo(backEvent.progress)
             }
-            predictiveProgress.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 600f))
+            predictiveProgress.animateTo(0f, gestureReturnSpec)
             showCancelPrompt = true
         } catch (e: kotlinx.coroutines.CancellationException) {
-            predictiveProgress.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 600f))
+            predictiveProgress.animateTo(0f, gestureReturnSpec)
         }
     }
 

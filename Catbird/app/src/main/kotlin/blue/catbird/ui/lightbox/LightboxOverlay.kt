@@ -11,8 +11,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +78,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.theme.CatbirdMotionIntent
+import blue.catbird.theme.CatbirdMotionSpecs
+import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
@@ -151,9 +152,10 @@ fun LightboxOverlay(
     val activity = context as? Activity
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val dismissResetSpec = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE)
     val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
-    val showControls = if (reduceMotion) EnterTransition.None else fadeIn()
-    val hideControls = if (reduceMotion) ExitTransition.None else fadeOut()
+    val showControls = if (reduceMotion) EnterTransition.None else CatbirdMotionTransitions.fadeInFast()
+    val hideControls = if (reduceMotion) ExitTransition.None else CatbirdMotionTransitions.fadeOutFast()
 
     val pagerState =
         rememberPagerState(
@@ -171,7 +173,7 @@ fun LightboxOverlay(
         scope.launch {
             if (!reduceMotion) {
                 offsetYAnim.snapTo(currentDragOffsetY)
-                offsetYAnim.animateTo(0f)
+                offsetYAnim.animateTo(0f, dismissResetSpec)
             } else {
                 offsetYAnim.snapTo(0f)
             }

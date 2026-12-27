@@ -92,6 +92,7 @@ import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccentColor
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.PostSpacing
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.LocalFeedDrawerState
@@ -104,6 +105,7 @@ import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
+import blue.catbird.ui.feed.scrollToLatest
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -492,7 +494,6 @@ private fun FeedPageContainer(
     val pageState by pageViewModel.state.collectAsStateWithLifecycle()
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
     val listState = rememberSaveable(feedInfo.descriptor.key, saver = LazyListState.Saver) { LazyListState() }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(pageViewModel) {
         pageViewModel.initDescriptor(
@@ -574,12 +575,10 @@ private fun FeedPageContainer(
         )
 
         LoadLatestPill(
+            listState = listState,
             visible = showPill,
             hasNewPosts = hasNew,
             onClick = {
-                scope.launch {
-                    listState.animateScrollToItem(0)
-                }
                 if (hasNew) {
                     pendingUserRefreshBeforeIds = pageState.rows.map { it.key }
                     sawUserRefreshStarted = false
@@ -602,13 +601,14 @@ private fun OnFeedRetap(
     list: LazyListState,
     loadLatest: () -> Unit,
 ) {
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     // Ignore the signal already present when a cached page is first composed.
     var observed by remember(feedKey) { mutableIntStateOf(signal) }
     LaunchedEffect(signal) {
         if (observed != signal) {
             observed = signal
             if (focused) {
-                list.animateScrollToItem(0)
+                list.scrollToLatest(reduceMotion)
                 loadLatest()
             }
         }

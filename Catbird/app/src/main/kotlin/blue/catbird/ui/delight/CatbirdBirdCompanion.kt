@@ -8,13 +8,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.CatbirdMotionSpecs
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.components.rememberHapticFeedbackController
 import kotlinx.coroutines.CoroutineScope
@@ -489,11 +486,7 @@ private fun rememberBirdBreathingScale(
     return infiniteTransition.animateFloat(
         initialValue = BirdCompanionDefaults.BREATHING_MIN_SCALE,
         targetValue = BirdCompanionDefaults.BREATHING_MAX_SCALE,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = halfCycle, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
+        animationSpec = CatbirdMotionSpecs.ambientPulse(durationMillis = halfCycle),
         label = "bird_breathing_scale",
     )
 }
@@ -514,19 +507,19 @@ private fun rememberBirdPostureTransforms(
     val tilt =
         animateFloatAsState(
             targetValue = target.tiltDeg,
-            animationSpec = if (useSlowTiltSpring) CatbirdMotion.spatialSlow() else CatbirdMotion.enter(),
+            animationSpec = if (useSlowTiltSpring) CatbirdMotion.spatialSlow() else CatbirdMotion.spatialDefault(),
             label = "bird_ambient_tilt",
         )
     val scaleX =
         animateFloatAsState(
             targetValue = target.scaleX,
-            animationSpec = CatbirdMotion.enter(),
+            animationSpec = CatbirdMotion.spatialDefault(),
             label = "bird_posture_scale_x",
         )
     val scaleY =
         animateFloatAsState(
             targetValue = target.scaleY,
-            animationSpec = CatbirdMotion.enter(),
+            animationSpec = CatbirdMotion.spatialDefault(),
             label = "bird_posture_scale_y",
         )
     return remember(tilt, scaleX, scaleY) { BirdPostureStates(tilt, scaleX, scaleY) }

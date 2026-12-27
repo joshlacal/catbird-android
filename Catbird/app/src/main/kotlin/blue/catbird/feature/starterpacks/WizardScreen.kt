@@ -55,6 +55,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.StarterPackFeed
+import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -174,8 +175,13 @@ fun WizardScreen(
                     .fillMaxSize()
                     .padding(padding),
         ) {
+            val forwardTransform = CatbirdMotionTransitions.stepContentTransform(forward = true)
+            val backwardTransform = CatbirdMotionTransitions.stepContentTransform(forward = false)
             AnimatedContent(
                 targetState = state.step,
+                transitionSpec = {
+                    if (targetState.ordinal >= initialState.ordinal) forwardTransform else backwardTransform
+                },
                 label = "WizardStepTransition",
             ) { step ->
                 when (step) {
