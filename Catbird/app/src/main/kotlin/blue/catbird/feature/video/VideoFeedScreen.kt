@@ -122,11 +122,11 @@ fun VideoFeedScreen(
         return
     }
 
-    if (uiState.error != null && uiState.items.isEmpty()) {
+    val videoError = uiState.error
+    if (videoError != null && uiState.items.isEmpty()) {
         VideoFeedDarkFallbackSurface(onBack = onBack) {
             CatbirdErrorState(
-                title = uiState.errorTitle ?: "Couldn't load videos",
-                message = uiState.error,
+                error = videoError,
                 onRetry = { viewModel.retry() },
                 secondaryActions = {
                     OutlinedButton(onClick = onBack, shape = CircleShape, modifier = Modifier.heightIn(min = 48.dp)) {

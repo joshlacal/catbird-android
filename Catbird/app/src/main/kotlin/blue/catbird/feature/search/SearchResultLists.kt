@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
@@ -52,6 +53,7 @@ import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdInlineErrorBanner
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.StarterPackCard
 import coil3.compose.AsyncImage
@@ -84,7 +86,8 @@ private fun LazyListScope.searchPageFooter(
     onLoadMore: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    if (page.isLoadingMore || page.error != null) {
+    val pageError = page.error
+    if (page.isLoadingMore || pageError != null) {
         item {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -93,15 +96,11 @@ private fun LazyListScope.searchPageFooter(
             ) {
                 if (page.isLoadingMore) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                } else {
-                    Text(
-                        text = page.error.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                } else if (pageError != null) {
+                    CatbirdInlineErrorBanner(
+                        error = pageError,
+                        onRetry = if (page.failedCursor != null) onLoadMore else onRefresh,
                     )
-                    Button(onClick = if (page.failedCursor != null) onLoadMore else onRefresh) {
-                        Text("Retry")
-                    }
                 }
             }
         }
@@ -527,15 +526,13 @@ fun SearchEmptyState(
 
 @Composable
 fun SearchErrorState(
-    error: String,
+    error: UiError,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CatbirdErrorState(
-        title = "An error occurred while searching.",
-        message = error,
+        error = error,
         onRetry = onRetry,
-        retryLabel = "Retry",
         modifier = modifier.fillMaxSize(),
     )
 }

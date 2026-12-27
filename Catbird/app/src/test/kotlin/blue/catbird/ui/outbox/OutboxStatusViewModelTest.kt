@@ -139,4 +139,68 @@ class OutboxStatusViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun `auth failures are flagged, legacy raw messages are sanitized, and retryAllFailed skips auth items`() =
+        runTest {
+            val mixedEntities =
+                MutableStateFlow(
+                    listOf(
+                        OutboxEntity(
+                            id = "auth-1",
+                            ownerDid = "did:plc:alice",
+                            actionType = OutboxActionType.CREATE_POST,
+                            payloadJson = """{"text":"Needs sign in"}""",
+                            createdAt = 1L,
+                            scheduledAt = 1L,
+                            status = OutboxStatus.FAILED_TERMINAL,
+                            retryCount = 1,
+                            errorMessage = "Your session expired. Please sign in again to continue.",
+                            idempotencyKey = "k-auth-1",
+                        ),
+                        OutboxEntity(
+                            id = "net-1",
+                            ownerDid = "did:plc:alice",
+                            actionType = OutboxActionType.CREATE_POST,
+                            payloadJson = """{"text":"Server hiccup"}""",
+                            createdAt = 2L,
+                            scheduledAt = 2L,
+                            status = OutboxStatus.FAILED_TERMINAL,
+                            retryCount = 2,
+                            errorMessage = "java.io.IOException: HTTP 500 internal error",
+                            idempotencyKey = "k-net-1",
+                        ),
+                    ),
+                )
+            every { outboxManager.observeOutbox("did:plc:alice") } returns mixedEntities
+            every { outboxManager.observePendingCount("did:plc:alice") } returns MutableStateFlow(0)
+
+            val vm =
+                OutboxStatusViewModel(
+                    outboxManager = outboxManager,
+                    networkMonitor = networkMonitor,
+                    accountManager = accountManager,
+                    json = json,
+                )
+            val collectJob = launch { vm.uiState.collect {} }
+            currentDidFlow.value = "did:plc:alice"
+            advanceUntilIdle()
+
+            val items = vm.uiState.value.items
+            val authItem = items.first { it.id == "auth-1" }
+            val netItem = items.first { it.id == "net-1" }
+
+            assertTrue(authItem.isAuthError)
+            assertFalse(netItem.isAuthError)
+            assertFalse(netItem.errorMessage!!.contains("java.io.IOException"))
+            assertFalse(netItem.errorMessage!!.contains("HTTP 500"))
+
+            vm.retryAllFailed()
+            advanceUntilIdle()
+
+            io.mockk.coVerify(exactly = 0) { outboxManager.retryAction("auth-1") }
+            io.mockk.coVerify(exactly = 1) { outboxManager.retryAction("net-1") }
+
+            collectJob.cancel()
+        }
 }

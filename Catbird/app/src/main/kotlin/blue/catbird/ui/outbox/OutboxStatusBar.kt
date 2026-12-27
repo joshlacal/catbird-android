@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.local.entities.OutboxStatus
+import blue.catbird.ui.components.LocalRequestReauthentication
 
 @Composable
 fun OutboxStatusBar(
@@ -55,43 +57,49 @@ fun OutboxStatusBar(
     if (!uiState.shouldShowBar) return
 
     val hasFailed = uiState.failedCount > 0
-    val containerColor = when {
-        hasFailed -> MaterialTheme.colorScheme.errorContainer
-        !uiState.isOnline -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val contentColor = when {
-        hasFailed -> MaterialTheme.colorScheme.onErrorContainer
-        !uiState.isOnline -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.onTertiaryContainer
-    }
-    val icon = when {
-        hasFailed -> Icons.Default.Warning
-        !uiState.isOnline -> Icons.Default.CloudOff
-        else -> Icons.Default.Sync
-    }
-    val statusText = when {
-        !uiState.isOnline && uiState.pendingCount > 0 -> "Offline · ${uiState.pendingCount} pending"
-        !uiState.isOnline && hasFailed -> "Offline · ${uiState.failedCount} failed"
-        !uiState.isOnline -> "You're offline"
-        hasFailed -> "${uiState.failedCount} queued ${if (uiState.failedCount == 1) "action" else "actions"} failed · Tap to review"
-        else -> "Sending ${uiState.pendingCount} queued ${if (uiState.pendingCount == 1) "item" else "items"}..."
-    }
+    val containerColor =
+        when {
+            hasFailed -> MaterialTheme.colorScheme.errorContainer
+            !uiState.isOnline -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.tertiaryContainer
+        }
+    val contentColor =
+        when {
+            hasFailed -> MaterialTheme.colorScheme.onErrorContainer
+            !uiState.isOnline -> MaterialTheme.colorScheme.onSecondaryContainer
+            else -> MaterialTheme.colorScheme.onTertiaryContainer
+        }
+    val icon =
+        when {
+            hasFailed -> Icons.Default.Warning
+            !uiState.isOnline -> Icons.Default.CloudOff
+            else -> Icons.Default.Sync
+        }
+    val statusText =
+        when {
+            !uiState.isOnline && uiState.pendingCount > 0 -> "Offline · ${uiState.pendingCount} pending"
+            !uiState.isOnline && hasFailed -> "Offline · ${uiState.failedCount} failed"
+            !uiState.isOnline -> "You're offline"
+            hasFailed -> "${uiState.failedCount} queued ${if (uiState.failedCount == 1) "action" else "actions"} failed · Tap to review"
+            else -> "Sending ${uiState.pendingCount} queued ${if (uiState.pendingCount == 1) "item" else "items"}..."
+        }
 
     Surface(
         color = containerColor,
         contentColor = contentColor,
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "Open offline outbox", onClick = onClick)
-            .testTag("outbox_status_bar"),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = "Open offline outbox", onClick = onClick)
+                .testTag("outbox_status_bar"),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -130,9 +138,14 @@ fun OutboxQueueSheet(
     onRemoveAction: (String) -> Unit,
     onRetryAll: () -> Unit,
     onDismiss: () -> Unit,
+    onSignInAgain: (() -> Unit)? = LocalRequestReauthentication.current,
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val hasRetryableFailures =
+        uiState.items.any {
+            (it.status == OutboxStatus.FAILED_TERMINAL || it.status == OutboxStatus.FAILED_RETRYABLE) && !it.isAuthError
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -142,14 +155,16 @@ fun OutboxQueueSheet(
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -160,16 +175,17 @@ fun OutboxQueueSheet(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = if (uiState.isOnline) {
-                            "Queued actions retry automatically."
-                        } else {
-                            "Offline — items will send automatically once reconnected."
-                        },
+                        text =
+                            if (uiState.isOnline) {
+                                "Queued actions retry automatically."
+                            } else {
+                                "Offline — items will send automatically once reconnected."
+                            },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (uiState.failedCount > 0 && uiState.isOnline) {
+                if (hasRetryableFailures && uiState.isOnline) {
                     Button(
                         onClick = onRetryAll,
                         shape = CircleShape,
@@ -182,9 +198,10 @@ fun OutboxQueueSheet(
 
             if (uiState.items.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -197,14 +214,22 @@ fun OutboxQueueSheet(
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp),
                 ) {
                     items(uiState.items, key = { it.id }) { item ->
                         OutboxQueueItemCard(
                             item = item,
                             onRetry = { onRetryAction(item.id) },
+                            onSignInAgain =
+                                onSignInAgain?.let { signIn ->
+                                    {
+                                        onDismiss()
+                                        signIn()
+                                    }
+                                },
                             onRemove = { onRemoveAction(item.id) },
                         )
                     }
@@ -218,24 +243,28 @@ fun OutboxQueueSheet(
 private fun OutboxQueueItemCard(
     item: OutboxQueueItemUi,
     onRetry: () -> Unit,
+    onSignInAgain: (() -> Unit)?,
     onRemove: () -> Unit,
 ) {
     val isFailed = item.status == OutboxStatus.FAILED_TERMINAL || item.status == OutboxStatus.FAILED_RETRYABLE
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (item.status == OutboxStatus.FAILED_TERMINAL) {
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
-        ),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    if (item.status == OutboxStatus.FAILED_TERMINAL) {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+            ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -249,37 +278,31 @@ private fun OutboxQueueItemCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = when (item.status) {
-                            OutboxStatus.PENDING -> "Waiting to send"
-                            OutboxStatus.IN_FLIGHT -> "Sending..."
-                            OutboxStatus.FAILED_RETRYABLE -> "Retrying automatically (attempt ${item.retryCount})"
-                            OutboxStatus.FAILED_TERMINAL -> "Failed to send"
-                            OutboxStatus.COMPLETED -> "Sent"
-                        },
+                        text =
+                            when (item.status) {
+                                OutboxStatus.PENDING -> "Waiting to send"
+                                OutboxStatus.IN_FLIGHT -> "Sending..."
+                                OutboxStatus.FAILED_RETRYABLE -> "Retrying automatically (attempt ${item.retryCount})"
+                                OutboxStatus.FAILED_TERMINAL -> "Failed to send"
+                                OutboxStatus.COMPLETED -> "Sent"
+                            },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (item.status == OutboxStatus.FAILED_TERMINAL) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color =
+                            if (item.status == OutboxStatus.FAILED_TERMINAL) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                     )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isFailed) {
-                        FilledTonalButton(
-                            onClick = onRetry,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Retry", style = MaterialTheme.typography.labelMedium)
-                        }
+                        OutboxItemRecoveryButton(
+                            isAuthError = item.isAuthError,
+                            onRetry = onRetry,
+                            onSignInAgain = onSignInAgain,
+                        )
                     }
                     IconButton(onClick = onRemove) {
                         Icon(
@@ -311,6 +334,45 @@ private fun OutboxQueueItemCard(
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun OutboxItemRecoveryButton(
+    isAuthError: Boolean,
+    onRetry: () -> Unit,
+    onSignInAgain: (() -> Unit)?,
+) {
+    if (isAuthError) {
+        if (onSignInAgain != null) {
+            FilledTonalButton(
+                onClick = onSignInAgain,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.Lock,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Sign in again", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    } else {
+        FilledTonalButton(
+            onClick = onRetry,
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            Icon(
+                Icons.Default.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Retry", style = MaterialTheme.typography.labelMedium)
         }
     }
 }

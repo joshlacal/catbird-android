@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchHistoryRepository
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
@@ -39,7 +40,7 @@ data class TabPage<T>(
     val hasMore: Boolean = false,
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
-    val error: String? = null,
+    val error: UiError? = null,
     val isFetched: Boolean = false,
     val failedCursor: String? = null,
 ) {
@@ -545,7 +546,7 @@ class SearchViewModel
                                                 throwable = err,
                                                 fallbackTitle = "Couldn't search posts",
                                                 fallbackMessage = "We couldn't load post results right now. Please try again.",
-                                            ).message,
+                                            ),
                                 ),
                         )
                     }
@@ -599,7 +600,7 @@ class SearchViewModel
                                                 throwable = err,
                                                 fallbackTitle = "Couldn't search posts",
                                                 fallbackMessage = "We couldn't load latest post results right now. Please try again.",
-                                            ).message,
+                                            ),
                                 ),
                         )
                     }
@@ -648,7 +649,7 @@ class SearchViewModel
                                                 throwable = err,
                                                 fallbackTitle = "Couldn't search people",
                                                 fallbackMessage = "We couldn't load people results right now. Please try again.",
-                                            ).message,
+                                            ),
                                 ),
                         )
                     }
@@ -697,7 +698,7 @@ class SearchViewModel
                                                 throwable = err,
                                                 fallbackTitle = "Couldn't search feeds",
                                                 fallbackMessage = "We couldn't load feed results right now. Please try again.",
-                                            ).message,
+                                            ),
                                 ),
                         )
                     }
@@ -746,7 +747,7 @@ class SearchViewModel
                                                 throwable = err,
                                                 fallbackTitle = "Couldn't search starter packs",
                                                 fallbackMessage = "We couldn't load starter pack results right now. Please try again.",
-                                            ).message,
+                                            ),
                                 ),
                         )
                     }

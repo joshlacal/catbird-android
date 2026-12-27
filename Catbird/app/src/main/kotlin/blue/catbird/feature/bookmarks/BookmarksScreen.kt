@@ -289,12 +289,22 @@ private fun BookmarksStatus(
     when {
         state.isLoading || state.isRefreshing || state.isLoadingMore -> CircularProgressIndicator()
         state.loadFailure == BookmarkLoadFailure.More -> PageAction(loadMore, R.string.bookmarks_more_failure)
-        state.posts.isEmpty() && state.loadFailure == BookmarkLoadFailure.Refresh ->
-            CatbirdErrorState(
-                title = stringResource(R.string.bookmarks_failure),
-                onRetry = refresh,
-                retryLabel = stringResource(R.string.bookmarks_retry),
-            )
+        state.posts.isEmpty() && state.loadFailure == BookmarkLoadFailure.Refresh -> {
+            val loadError = state.loadError
+            if (loadError != null) {
+                CatbirdErrorState(
+                    error = loadError,
+                    onRetry = refresh,
+                    retryLabel = stringResource(R.string.bookmarks_retry),
+                )
+            } else {
+                CatbirdErrorState(
+                    title = stringResource(R.string.bookmarks_failure),
+                    onRetry = refresh,
+                    retryLabel = stringResource(R.string.bookmarks_retry),
+                )
+            }
+        }
         state.posts.isEmpty() && !state.hasMore ->
             CatbirdEmptyState(
                 title = stringResource(R.string.bookmarks_empty),
@@ -469,9 +479,10 @@ private fun rememberBookmarkMessages(
     val removedLabel = stringResource(R.string.bookmarks_removed)
     val undoLabel = stringResource(R.string.bookmarks_undo)
     LaunchedEffect(uiState.error) {
-        if (uiState.error != null) {
+        val currentError = uiState.error
+        if (currentError != null) {
             snackbarHostState.showSnackbar(
-                message = updateFailure,
+                message = currentError.message.ifBlank { updateFailure },
                 duration = SnackbarDuration.Short,
             )
             clearError()

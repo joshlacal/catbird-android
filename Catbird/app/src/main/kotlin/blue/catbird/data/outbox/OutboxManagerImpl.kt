@@ -8,6 +8,8 @@ import blue.catbird.data.local.entities.OutboxStatus
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.network.NetworkMonitor
@@ -448,10 +450,16 @@ class OutboxManagerImpl
             e: Exception,
         ) {
             reconcileShadowOnTerminalFailure(action)
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = e,
+                    fallbackTitle = "Couldn't send",
+                    fallbackMessage = "This action couldn't be completed.",
+                )
             outboxDao.updateStatus(
                 id = action.id,
                 status = OutboxStatus.FAILED_TERMINAL,
-                errorMessage = e.message ?: "Terminal failure",
+                errorMessage = mapped.message,
                 lastAttemptAt = System.currentTimeMillis(),
             )
         }
@@ -463,13 +471,19 @@ class OutboxManagerImpl
             val nextRetry = action.retryCount + 1
             val backoffMs = calculateExponentialBackoff(nextRetry)
             val nextScheduledAt = System.currentTimeMillis() + backoffMs
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = e,
+                    fallbackTitle = "Couldn't send",
+                    fallbackMessage = "We couldn't reach the server. We'll try again soon.",
+                )
 
             outboxDao.updateRetry(
                 id = action.id,
                 status = OutboxStatus.FAILED_RETRYABLE,
                 retryCount = nextRetry,
                 scheduledAt = nextScheduledAt,
-                errorMessage = e.message ?: "Transient network failure",
+                errorMessage = mapped.message,
                 lastAttemptAt = System.currentTimeMillis(),
             )
         }
@@ -644,6 +658,9 @@ class OutboxManagerImpl
         }
 
         private fun isTerminalError(error: Throwable): Boolean {
+            if (UiErrorMapper.map(error).kind == UiError.Kind.AUTH) {
+                return true
+            }
             val msg = error.message?.lowercase() ?: ""
             return msg.contains("invalid_token") ||
                 msg.contains("expired_token") ||

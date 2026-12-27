@@ -511,6 +511,50 @@ class ProfileViewModelTest {
             assertFalse(negatedVm.uiState.value.showAutomatedFunnelCallout)
         }
 
+    @Test
+    fun `retryLoadLabeler reloads labeler details without toggling subscription`() =
+        runTest {
+            val labelerDid = "did:plc:labeler1"
+            val labelerProfile =
+                makeProfile(labelerDid).copy(
+                    associated = ProfileAssociated(isLabeler = true),
+                )
+            val labelerDetails =
+                blue.catbird.domain.model.LabelerDetails(
+                    did = labelerDid,
+                    likeCount = 10,
+                    likedByViewer = null,
+                    labelValues = emptyList(),
+                )
+            coEvery { profileRepository.getProfile(labelerDid) } returns Result.success(labelerProfile)
+            coEvery { profileRepository.getAuthorFeed(labelerDid, any(), any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+            coEvery { labelerRepository.getLabelerDetails(labelerDid) } returnsMany
+                listOf(
+                    Result.failure(java.net.SocketTimeoutException("timeout")),
+                    Result.success(labelerDetails),
+                )
+
+            val vm = newVm(labelerDid)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            advanceUntilIdle()
+
+            assertEquals(
+                blue.catbird.domain.error.UiError.Kind.TIMEOUT,
+                vm.uiState.value.labelerError
+                    ?.kind,
+            )
+
+            vm.retryLoadLabeler()
+            advanceUntilIdle()
+
+            assertEquals(null, vm.uiState.value.labelerError)
+            assertEquals(labelerDetails, vm.uiState.value.labelerDetails)
+            coVerify(exactly = 2) { labelerRepository.getLabelerDetails(labelerDid) }
+            coVerify(exactly = 0) { preferencesRepository.addLabeler(any()) }
+            coVerify(exactly = 0) { preferencesRepository.removeLabeler(any()) }
+        }
+
     private fun makeProfile(did: String) =
         ProfileDetailed(
             did = did,
