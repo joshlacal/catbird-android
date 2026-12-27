@@ -80,8 +80,8 @@ class SearchPeopleIdentityTest {
         }
         for ((label, profile) in cases) {
             ui.runOnIdle { result = profile }
-            checkLayout(label, profile)
             captureExpressiveScreen("people-$direction-${label.replace(' ', '-')}", ui.onNodeWithTag("people-results"))
+            checkLayout(label, profile)
             ui.onNodeWithText(label).performTouchInput { click() }
             ui.runOnIdle {
                 assertEquals(profile, toggled.single())
@@ -123,11 +123,15 @@ class SearchPeopleIdentityTest {
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val result = layouts.single()
         assertEquals(text, 1, result.lineCount)
-        assertFalse(text, result.hasVisualOverflow)
         assertFalse(text, result.isLineEllipsized(0))
         assertEquals(text, text.length, result.getLineEnd(0, visibleEnd = true))
         if (text.startsWith("@")) assertEquals(ResolvedTextDirection.Ltr, result.getParagraphDirection(0))
         val bounds = node.fetchSemanticsNode().boundsInRoot
+        // Layout reports fractional glyph positions while the measured node uses whole pixels.
+        val left = result.getLineLeft(0)
+        val right = result.getLineRight(0)
+        assertTrue("$text line [$left, $right] in $bounds", left >= -1f && right <= bounds.width + 1f)
+        assertTrue("$text height in $bounds", result.getLineBottom(0) <= bounds.height + 1f)
         assertTrue(text, bounds.width + 1f >= result.size.width && bounds.height + 1f >= result.size.height)
         return bounds
     }
