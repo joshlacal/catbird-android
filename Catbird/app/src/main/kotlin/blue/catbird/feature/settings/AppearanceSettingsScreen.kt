@@ -3,7 +3,6 @@ package blue.catbird.feature.settings
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -110,7 +114,7 @@ fun AppearanceSettingsScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                     ) {
-                        Column {
+                        Column(modifier = Modifier.selectableGroup()) {
                             ThemeOptionRow(
                                 title = "System default",
                                 subtitle = "Match system theme settings",
@@ -153,7 +157,7 @@ fun AppearanceSettingsScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp),
                         ) {
-                            Column {
+                            Column(modifier = Modifier.selectableGroup()) {
                                 ThemeOptionRow(
                                     title = "Dim",
                                     subtitle = "Softened dark blue-grey surfaces",
@@ -189,7 +193,7 @@ fun AppearanceSettingsScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                     ) {
-                        Column {
+                        Column(modifier = Modifier.selectableGroup()) {
                             ThemeOptionRow(
                                 title = "System Font",
                                 subtitle = "Default Android system typeface",
@@ -247,7 +251,10 @@ fun AppearanceSettingsScreen(
                                 .padding(horizontal = 16.dp),
                     ) {
                         LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .selectableGroup(),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -273,13 +280,17 @@ fun AppearanceSettingsScreen(
                                         Modifier
                                             .size(48.dp)
                                             .clip(swatchShape)
-                                            .clickable {
-                                                if (key == "dynamic") {
-                                                    viewModel.setAccentColor(AccentChoice.Dynamic)
-                                                } else {
-                                                    viewModel.setAccentColor(AccentChoice.Brand(key))
-                                                }
-                                            },
+                                            .selectable(
+                                                selected = isSelected,
+                                                role = Role.RadioButton,
+                                                onClick = {
+                                                    if (key == "dynamic") {
+                                                        viewModel.setAccentColor(AccentChoice.Dynamic)
+                                                    } else {
+                                                        viewModel.setAccentColor(AccentChoice.Brand(key))
+                                                    }
+                                                },
+                                            ).semantics { contentDescription = name },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Box(
@@ -303,7 +314,7 @@ fun AppearanceSettingsScreen(
                                         if (isSelected) {
                                             Icon(
                                                 imageVector = Icons.Filled.Check,
-                                                contentDescription = name,
+                                                contentDescription = null,
                                                 tint = checkTint,
                                                 modifier = Modifier.size(20.dp),
                                             )
@@ -332,7 +343,7 @@ fun AppearanceSettingsScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                     ) {
-                        Column {
+                        Column(modifier = Modifier.selectableGroup()) {
                             TextSize.entries.forEachIndexed { index, size ->
                                 val selected = uiState.textSize == size
                                 ListItem(
@@ -355,10 +366,15 @@ fun AppearanceSettingsScreen(
                                     leadingContent = {
                                         RadioButton(
                                             selected = selected,
-                                            onClick = { viewModel.setTextSize(size) },
+                                            onClick = null,
                                         )
                                     },
-                                    modifier = Modifier.clickable { viewModel.setTextSize(size) },
+                                    modifier =
+                                        Modifier.selectable(
+                                            selected = selected,
+                                            role = Role.RadioButton,
+                                            onClick = { viewModel.setTextSize(size) },
+                                        ),
                                 )
                                 if (index < TextSize.entries.lastIndex) {
                                     GroupDivider()
@@ -472,10 +488,15 @@ private fun ThemeOptionRow(
         leadingContent = {
             RadioButton(
                 selected = selected,
-                onClick = onClick,
+                onClick = null,
             )
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier =
+            Modifier.selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
     )
 }
 

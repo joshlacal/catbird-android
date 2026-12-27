@@ -3,14 +3,22 @@ package blue.catbird.feature.composer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -88,7 +96,7 @@ internal fun CaptionBadgeChip(
  * Lists a video's caption tracks and attaches new WebVTT files. The caller launches the
  * document picker from [onPickFile] with the language the user entered.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun VideoCaptionsSheet(
     captions: List<VideoCaption>,
@@ -112,6 +120,9 @@ internal fun VideoCaptionsSheet(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -145,7 +156,7 @@ internal fun VideoCaptionsSheet(
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = { onRemove(caption.lang) }) {
+                    IconButton(onClick = { onRemove(caption.lang) }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "Remove ${caption.lang} captions")
                     }
                 }
@@ -172,23 +183,23 @@ internal fun VideoCaptionsSheet(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            FlowRow(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(
                     onClick = { onPickFile(language) },
                     enabled = !atLimit && language.isNotBlank(),
                     shape = CircleShape,
-                    modifier = Modifier.testTag("caption_add_button"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("caption_add_button"),
                 ) {
                     Text("+ Add .vtt file")
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(onClick = onDismiss, shape = CircleShape) {
+                Button(onClick = onDismiss, shape = CircleShape, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Done")
                 }
             }
