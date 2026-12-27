@@ -1,0 +1,10 @@
+<resources>
+    <string name="bluemoji_picker_preview">Bluemoji をプレビュー</string>
+    <string name="bluemoji_picker_creator">作成者 %1$s</string>
+    <string name="bluemoji_picker_inline">文中</string>
+    <string name="bluemoji_picker_sticker">ステッカー</string>
+    <string name="bluemoji_picker_back">戻る</string>
+    <string name="bluemoji_picker_insert">文中に挿入</string>
+    <string name="bluemoji_picker_attach">ステッカーを添付</string>
+    <string name="bluemoji_picker_unavailable">プレビューを表示できません</string>
+</resources>
