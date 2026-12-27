@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -29,6 +30,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -52,12 +55,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import blue.catbird.data.bluemoji.BLUEMOJI_CREATE_SCOPE
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
+import blue.catbird.data.bluemoji.BluemojiPlacement
 import blue.catbird.data.bluemoji.BluemojiUploadAccess
 import blue.catbird.data.bluemoji.BluemojiUploadException
 import blue.catbird.data.bluemoji.BluemojiUploadFailure
@@ -357,21 +363,64 @@ internal fun BluemojiScopeChip(
 internal fun BluemojiDraftPreview(
     post: ComposerPostDraft,
     onRemoveSticker: () -> Unit,
-    viewModel: BluemojiPickerViewModel = hiltViewModel(),
+    modifier: Modifier = Modifier,
+    onRemoveBluemoji: (BluemojiPlacement) -> Unit = {},
+    loadImage: (suspend (BluemojiItem, Boolean) -> ByteArray)? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val loader = loadImage ?: hiltViewModel<BluemojiPickerViewModel>().catalog::imageData
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (post.bluemojiPlacements.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(post.bluemojiPlacements.map { it.item }.distinctBy { it.uri }, key = { it.uri }) { emoji ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BluemojiDraftImage(emoji, sticker = false, viewModel.catalog::imageData)
-                        Text(emoji.name, style = MaterialTheme.typography.labelMedium)
-                    }
+                items(post.bluemojiPlacements, key = { "${it.item.uri}:${it.start}" }) { placement ->
+                    InputChip(
+                        selected = false,
+                        onClick = { onRemoveBluemoji(placement) },
+                        label = {
+                            Text(
+                                text = placement.item.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        avatar = {
+                            BluemojiDraftImage(
+                                item = placement.item,
+                                sticker = false,
+                                load = loader,
+                                inlineSize = 24.dp,
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Remove ${placement.item.name}",
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors =
+                            InputChipDefaults.inputChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                trailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        border =
+                            InputChipDefaults.inputChipBorder(
+                                enabled = true,
+                                selected = false,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                        modifier =
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("bluemoji_chip_${placement.start}"),
+                    )
                 }
             }
         }
         post.bluemojiSticker?.let { sticker ->
-            BluemojiDraftSticker(sticker, onRemoveSticker, viewModel.catalog::imageData)
+            BluemojiDraftSticker(sticker, onRemoveSticker, loader)
         }
         Text(
             BLUEMOJI_DRAFT_NOTICE,
@@ -402,6 +451,7 @@ private fun BluemojiDraftImage(
     item: BluemojiItem,
     sticker: Boolean,
     load: suspend (BluemojiItem, Boolean) -> ByteArray,
+    inlineSize: Dp = 40.dp,
 ) {
     // Publication can precede indexing. The catalog already has the freshly uploaded bytes.
     val result by produceState<Result<ByteArray>?>(null, item, sticker) {
@@ -424,7 +474,7 @@ private fun BluemojiDraftImage(
             AsyncImage(
                 model = result?.getOrNull(),
                 contentDescription = item.alt ?: item.name,
-                modifier = Modifier.size(if (sticker) 120.dp else 40.dp),
+                modifier = Modifier.size(if (sticker) 120.dp else inlineSize),
             )
     }
 }

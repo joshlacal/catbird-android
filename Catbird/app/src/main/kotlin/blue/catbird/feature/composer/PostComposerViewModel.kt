@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiPlacement
 import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.outbox.AlwaysOnlineNetworkMonitor
 import blue.catbird.data.outbox.NoOpOutboxManager
@@ -47,6 +48,7 @@ import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.VideoCaptionRules
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.feature.composer.state.insertBluemoji
+import blue.catbird.feature.composer.state.removeBluemojiPlacement
 import blue.catbird.navigation.ShareIntentParser
 import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.client.ATProtoClient
@@ -1580,6 +1582,30 @@ class PostComposerViewModel
                     mentionQueryActive = false,
                     pendingCursorSelection = CursorSelectionRequest(post.id, cursor, nextCursorNonce++),
                 )
+            }
+        }
+
+        fun removeBluemoji(
+            postId: String,
+            placement: BluemojiPlacement,
+        ) {
+            if (_uiState.value.isPosting) return
+            val post =
+                _uiState.value.threadState.posts
+                    .firstOrNull { it.id == postId } ?: return
+            val (_, cursor) = post.removeBluemojiPlacement(placement)
+            dispatch(ComposerAction.RemoveBluemoji(postId, placement))
+            selections[postId] = cursor..cursor
+            if (_uiState.value.activePost.id == postId) {
+                activeMentionToken = null
+                searchJob?.cancel()
+                _uiState.update {
+                    it.copy(
+                        mentionSuggestions = emptyList(),
+                        mentionQueryActive = false,
+                        pendingCursorSelection = CursorSelectionRequest(postId, cursor, nextCursorNonce++),
+                    )
+                }
             }
         }
 
