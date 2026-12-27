@@ -18,7 +18,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
 class BiometricAuthManagerTest {
-
     private lateinit var context: Context
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var authManager: BiometricAuthManager
@@ -123,5 +122,28 @@ class BiometricAuthManagerTest {
 
         authManager.unlockChat()
         assertFalse(authManager.isConversationLocked("secret_convo", isMls = false))
+    }
+
+    @Test
+    fun testPrivateChatsOnlyScope_ReLocksAfterBackgroundTimeout() {
+        settingsRepository.isAppLockEnabled = true
+        settingsRepository.lockScope = LockScope.PRIVATE_CHATS_ONLY
+        settingsRepository.isMlsChatLockEnabled = true
+        settingsRepository.appLockTimeout = AppLockTimeout.ONE_MINUTE
+
+        authManager.unlockChat()
+        assertFalse(authManager.isConversationLocked("convo_mls_1", isMls = true))
+
+        // Within grace period -> stays unlocked
+        authManager.onAppBackgrounded(timestamp = 100_000L)
+        authManager.onAppForegrounded(timestamp = 130_000L)
+        assertFalse(authManager.isAppLocked.value)
+        assertFalse(authManager.isConversationLocked("convo_mls_1", isMls = true))
+
+        // Exceeds grace period -> re-locks private chats without locking entire app
+        authManager.onAppBackgrounded(timestamp = 100_000L)
+        authManager.onAppForegrounded(timestamp = 161_000L)
+        assertFalse(authManager.isAppLocked.value)
+        assertTrue(authManager.isConversationLocked("convo_mls_1", isMls = true))
     }
 }
