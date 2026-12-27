@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -95,27 +96,40 @@ internal fun PhotoDescriptionDialog(
                                 maxLines = if (compact) 2 else 6,
                             )
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = onDismiss,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                            ) {
-                                Text(stringResource(R.string.photo_description_cancel))
-                            }
-                            Button(
-                                onClick = {
-                                    onSave(ComposerAction.SetAlt(postId, imageId, text))
-                                    onDismiss()
-                                },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                            ) {
-                                Text(stringResource(R.string.photo_description_save))
-                            }
+                        PhotoDescriptionActions(onDismiss) {
+                            onSave(ComposerAction.SetAlt(postId, imageId, text))
+                            onDismiss()
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoDescriptionActions(
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 8.dp
+        val available = maxWidth - gap
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // Measure Cancel first so a long label can borrow space without crowding out Save.
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.widthIn(min = available / 2, max = available - 48.dp).heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Text(stringResource(R.string.photo_description_cancel))
+            }
+            Button(
+                onClick = onSave,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Text(stringResource(R.string.photo_description_save))
             }
         }
     }
@@ -127,7 +141,8 @@ private fun PhotoDescriptionHeader(
     compact: Boolean,
 ) {
     var unavailable by remember(photo.image.uri) { mutableStateOf(false) }
-    val title = stringResource(R.string.photo_description_title, photo.number, photo.count)
+    val title = stringResource(R.string.photo_description_heading, photo.number, photo.count)
+    val position = stringResource(R.string.photo_description_title, photo.number, photo.count)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (compact && !unavailable) {
             PhotoDescriptionPreview(photo.image.uri, Modifier.size(64.dp)) { unavailable = true }
@@ -135,7 +150,11 @@ private fun PhotoDescriptionHeader(
         Text(
             text = title,
             style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-            modifier = Modifier.semantics { heading() },
+            modifier =
+                Modifier.semantics {
+                    heading()
+                    if (title != position) contentDescription = position
+                },
         )
     }
     if (unavailable) {

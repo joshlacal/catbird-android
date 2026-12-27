@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bluemoji_upload_title">Nuevo Bluemoji</string>
+    <string name="bluemoji_upload_notice">Al publicar, la imagen se añade a tu colección pública aunque descartes la publicación.</string>
+    <string name="bluemoji_upload_choose">Elegir imagen</string>
+    <string name="bluemoji_upload_change">Cambiar imagen</string>
+    <string name="bluemoji_upload_selected">Imagen elegida</string>
+    <string name="bluemoji_upload_shortcode">Código corto</string>
+    <string name="bluemoji_upload_shortcode_hint">Usa de 1 a 64 letras, números, puntos, guiones o guiones bajos. Empieza y termina con una letra o un número.</string>
+    <string name="bluemoji_upload_alt">Descripción de la imagen</string>
+    <string name="bluemoji_upload_full">Publicar también un sticker de tamaño completo</string>
+    <string name="bluemoji_upload_insert">Insertar como sticker</string>
+    <string name="bluemoji_upload_inline_hint">El emoji se insertará en el texto. Se conservará el adjunto.</string>
+    <string name="bluemoji_upload_busy">Publicando…</string>
+    <string name="bluemoji_upload_submit">Publicar e insertar</string>
+    <string name="bluemoji_upload_cancel">Cancelar</string>
+    <string name="bluemoji_upload_publish">Publicar</string>
+    <string name="bluemoji_upload_confirm_title">¿Publicar para todos?</string>
+    <string name="bluemoji_upload_confirm_emoji">Cualquiera podrá ver :%1$s: y su descripción. El emoji se insertará en el texto.</string>
+    <string name="bluemoji_upload_confirm_both">Cualquiera podrá ver :%1$s:, su sticker de tamaño completo y la descripción. El emoji se insertará en el texto.</string>
+    <string name="bluemoji_upload_confirm_sticker">Cualquiera podrá ver :%1$s:, su sticker de tamaño completo y la descripción. Se insertará el sticker.</string>
+    <string name="bluemoji_upload_permission">Puede que se te pida permiso para añadirlo a tu colección.</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notifications_empty_all">Sin notificaciones</string>
+    <string name="notifications_empty_all_hint">Aquí verás los Me gusta y quién te sigue.</string>
+    <string name="notifications_empty_mentions">Sin menciones</string>
+    <string name="notifications_empty_mentions_hint">Aquí verás las respuestas, citas y menciones.</string>
+    <string name="notifications_empty_filtered">Sin resultados recientes</string>
+    <string name="notifications_empty_older">Cargar notificaciones anteriores</string>
+    <string name="notifications_empty_following">Solo verás la actividad de las personas que sigues.</string>
+    <string name="notifications_empty_loading">Buscando notificaciones anteriores…</string>
+</resources>

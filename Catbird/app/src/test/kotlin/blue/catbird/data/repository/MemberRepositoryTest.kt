@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,7 +25,6 @@ import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MemberRepositoryTest {
-
     private val testDispatcher = StandardTestDispatcher()
     private val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
     private val mlsClient: MLSClient = mockk(relaxed = true)
@@ -35,14 +33,15 @@ class MemberRepositoryTest {
 
     private lateinit var repository: MemberRepositoryImpl
 
-    private val testSession = SessionData(
-        did = "did:plc:alice",
-        accessToken = "token",
-        refreshToken = "refresh",
-        gatewaySessionId = "gw1",
-        email = "alice@test.com",
-        handle = "alice.bsky.social",
-    )
+    private val testSession =
+        SessionData(
+            did = "did:plc:alice",
+            accessToken = "token",
+            refreshToken = "refresh",
+            gatewaySessionId = "gw1",
+            email = "alice@test.com",
+            handle = "alice.bsky.social",
+        )
 
     private fun createMemberEntity(
         did: String,
@@ -66,143 +65,118 @@ class MemberRepositoryTest {
     @Before
     fun setUp() {
         every { sessionManager.getSession() } returns testSession
-        repository = MemberRepositoryImpl(
-            mlsSdkManager = mlsSdkManager,
-            mlsClient = mlsClient,
-            sessionManager = sessionManager,
-            atProtoClient = atProtoClient,
-            ioDispatcher = testDispatcher,
-        )
-    }
-
-    @Test
-    fun testObserveActiveMembers() = runTest(testDispatcher) {
-        val entities = listOf(
-            createMemberEntity("did:plc:alice", role = MemberEntity.ROLE_ADMIN),
-            createMemberEntity("did:plc:bob", role = MemberEntity.ROLE_MEMBER),
-        )
-        every { mlsSdkManager.observeActiveMembers("convo1") } returns flowOf(entities)
-
-        val members = repository.observeActiveMembers("convo1").first()
-        assertEquals(2, members.size)
-        assertEquals("did:plc:alice", members[0].did)
-        assertEquals("admin", members[0].role)
-        assertEquals("did:plc:bob", members[1].did)
-    }
-
-    @Test
-    fun testPromoteToAdminSuccess() = runTest(testDispatcher) {
-        val target = createMemberEntity("did:plc:bob", role = MemberEntity.ROLE_MEMBER)
-        every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:bob") } returns target
-
-        val result = repository.promoteToAdmin("convo1", "did:plc:bob")
-        assertTrue(result.isSuccess)
-
-        verify {
-            mlsSdkManager.updateMemberRoleLocal(
-                conversationId = "convo1",
-                memberDid = "did:plc:bob",
-                role = MemberEntity.ROLE_ADMIN,
-                actorDid = "did:plc:alice",
-                eventType = MembershipEventEntity.EVENT_PROMOTED,
+        repository =
+            MemberRepositoryImpl(
+                mlsSdkManager = mlsSdkManager,
+                mlsClient = mlsClient,
+                sessionManager = sessionManager,
+                atProtoClient = atProtoClient,
+                ioDispatcher = testDispatcher,
             )
+    }
+
+    @Test
+    fun testObserveActiveMembers() =
+        runTest(testDispatcher) {
+            val entities =
+                listOf(
+                    createMemberEntity("did:plc:alice", role = MemberEntity.ROLE_ADMIN),
+                    createMemberEntity("did:plc:bob", role = MemberEntity.ROLE_MEMBER),
+                )
+            every { mlsSdkManager.observeActiveMembers("convo1") } returns flowOf(entities)
+
+            val members = repository.observeActiveMembers("convo1").first()
+            assertEquals(2, members.size)
+            assertEquals("did:plc:alice", members[0].did)
+            assertEquals("admin", members[0].role)
+            assertEquals("did:plc:bob", members[1].did)
         }
-    }
 
     @Test
-    fun testDemoteFromAdminSuccess() = runTest(testDispatcher) {
-        val admin1 = createMemberEntity("did:plc:alice", role = MemberEntity.ROLE_ADMIN)
-        val admin2 = createMemberEntity("did:plc:bob", role = MemberEntity.ROLE_ADMIN)
-        every { mlsSdkManager.getActiveMembersSnapshot("convo1") } returns listOf(admin1, admin2)
+    fun testPromoteToAdminFailsUntilSignedRoleFfiExists() =
+        runTest(testDispatcher) {
+            val result = repository.promoteToAdmin("convo1", "did:plc:bob")
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is UnsupportedOperationException)
 
-        val result = repository.demoteFromAdmin("convo1", "did:plc:bob")
-        assertTrue(result.isSuccess)
-
-        verify {
-            mlsSdkManager.updateMemberRoleLocal(
-                conversationId = "convo1",
-                memberDid = "did:plc:bob",
-                role = MemberEntity.ROLE_MEMBER,
-                actorDid = "did:plc:alice",
-                eventType = MembershipEventEntity.EVENT_DEMOTED,
-            )
+            verify(exactly = 0) {
+                mlsSdkManager.updateMemberRoleLocal(any(), any(), any(), any(), any())
+            }
         }
-    }
 
     @Test
-    fun testDemoteFromAdminLastAdminFails() = runTest(testDispatcher) {
-        val soleAdmin = createMemberEntity("did:plc:alice", role = MemberEntity.ROLE_ADMIN)
-        val normalMember = createMemberEntity("did:plc:bob", role = MemberEntity.ROLE_MEMBER)
-        every { mlsSdkManager.getActiveMembersSnapshot("convo1") } returns listOf(soleAdmin, normalMember)
+    fun testDemoteFromAdminFailsUntilSignedRoleFfiExists() =
+        runTest(testDispatcher) {
+            val result = repository.demoteFromAdmin("convo1", "did:plc:bob")
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is UnsupportedOperationException)
 
-        val result = repository.demoteFromAdmin("convo1", "did:plc:alice")
-        assertTrue(result.isFailure)
-        val exception = result.exceptionOrNull()
-        assertNotNull(exception)
-        assertTrue(exception is IllegalStateException)
-        assertTrue(exception!!.message!!.contains("last remaining admin"))
-
-        verify(exactly = 0) {
-            mlsSdkManager.updateMemberRoleLocal("convo1", any(), MemberEntity.ROLE_MEMBER, any(), any())
+            verify(exactly = 0) {
+                mlsSdkManager.updateMemberRoleLocal(any(), any(), any(), any(), any())
+            }
         }
-    }
 
     @Test
-    fun testRemoveMemberSuccess() = runTest(testDispatcher) {
-        coEvery { mlsClient.removeMembers("convo1", listOf("did:plc:charlie")) } returns Unit
+    fun testRemoveMemberSuccess() =
+        runTest(testDispatcher) {
+            coEvery { mlsClient.removeMembers("convo1", listOf("did:plc:charlie")) } returns Unit
 
-        val result = repository.removeMember("convo1", "did:plc:charlie")
-        assertTrue(result.isSuccess)
+            val result = repository.removeMember("convo1", "did:plc:charlie")
+            assertTrue(result.isSuccess)
 
-        coVerify { mlsClient.removeMembers("convo1", listOf("did:plc:charlie")) }
-        verify {
-            mlsSdkManager.deactivateMemberLocal(
-                conversationId = "convo1",
-                memberDid = "did:plc:charlie",
-                actorDid = "did:plc:alice",
-                eventType = MembershipEventEntity.EVENT_REMOVED,
-            )
+            coVerify { mlsClient.removeMembers("convo1", listOf("did:plc:charlie")) }
+            verify {
+                mlsSdkManager.deactivateMemberLocal(
+                    conversationId = "convo1",
+                    memberDid = "did:plc:charlie",
+                    actorDid = "did:plc:alice",
+                    eventType = MembershipEventEntity.EVENT_REMOVED,
+                )
+            }
         }
-    }
 
     @Test
-    fun testRemoveMemberRosterGhostFallback() = runTest(testDispatcher) {
-        coEvery { mlsClient.removeMembers("convo1", listOf("did:plc:ghost")) } throws RuntimeException(
-            "No members found to remove from ratchet tree"
-        )
+    fun testRemoveMemberRosterGhostFallback() =
+        runTest(testDispatcher) {
+            coEvery { mlsClient.removeMembers("convo1", listOf("did:plc:ghost")) } throws
+                RuntimeException(
+                    "No members found to remove from ratchet tree",
+                )
 
-        val result = repository.removeMember("convo1", "did:plc:ghost")
-        assertTrue(result.isSuccess)
+            val result = repository.removeMember("convo1", "did:plc:ghost")
+            assertTrue(result.isSuccess)
 
-        verify {
-            mlsSdkManager.deactivateMemberLocal(
-                conversationId = "convo1",
-                memberDid = "did:plc:ghost",
-                actorDid = "did:plc:alice",
-                eventType = MembershipEventEntity.EVENT_REMOVED,
-            )
+            verify {
+                mlsSdkManager.deactivateMemberLocal(
+                    conversationId = "convo1",
+                    memberDid = "did:plc:ghost",
+                    actorDid = "did:plc:alice",
+                    eventType = MembershipEventEntity.EVENT_REMOVED,
+                )
+            }
         }
-    }
 
     @Test
-    fun testLeaveGroupSuccess() = runTest(testDispatcher) {
-        coEvery { mlsClient.leaveConversation("convo1") } returns Unit
+    fun testLeaveGroupSuccess() =
+        runTest(testDispatcher) {
+            coEvery { mlsClient.leaveConversation("convo1") } returns Unit
 
-        val result = repository.leaveGroup("convo1")
-        assertTrue(result.isSuccess)
+            val result = repository.leaveGroup("convo1")
+            assertTrue(result.isSuccess)
 
-        coVerify { mlsClient.leaveConversation("convo1") }
-        verify { mlsSdkManager.markConversationLeftLocal("convo1", "did:plc:alice") }
-    }
+            coVerify { mlsClient.leaveConversation("convo1") }
+            verify { mlsSdkManager.markConversationLeftLocal("convo1", "did:plc:alice") }
+        }
 
     @Test
-    fun testAddMembersSuccess() = runTest(testDispatcher) {
-        val dids = listOf("did:plc:user1", "did:plc:user2")
-        coEvery { mlsClient.addMembers("convo1", dids) } returns Unit
+    fun testAddMembersSuccess() =
+        runTest(testDispatcher) {
+            val dids = listOf("did:plc:user1", "did:plc:user2")
+            coEvery { mlsClient.addMembers("convo1", dids) } returns Unit
 
-        val result = repository.addMembers("convo1", dids)
-        assertTrue(result.isSuccess)
+            val result = repository.addMembers("convo1", dids)
+            assertTrue(result.isSuccess)
 
-        coVerify { mlsClient.addMembers("convo1", dids) }
-    }
+            coVerify { mlsClient.addMembers("convo1", dids) }
+        }
 }
