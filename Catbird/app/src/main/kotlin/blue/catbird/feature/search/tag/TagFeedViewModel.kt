@@ -27,13 +27,16 @@ enum class TagSort { TOP, LATEST }
 
 data class TagFeedUiState(
     val title: String = "",
-    val subtitle: String? = null,
+    val authorHandle: String? = null,
     val sort: TagSort = TagSort.TOP,
     val top: TabPage<FeedPost> = TabPage(),
     val latest: TabPage<FeedPost> = TabPage(),
     val isHashtag: Boolean = true,
+    val topicModes: Map<TagSort, TopicSearchMode> = emptyMap(),
 ) {
     val page: TabPage<FeedPost> get() = if (sort == TagSort.TOP) top else latest
+    val showingKeywordMatches: Boolean
+        get() = !isHashtag && topicModes[sort] == TopicSearchMode.KEYWORD && page.items.isNotEmpty()
 }
 
 @HiltViewModel
@@ -56,11 +59,10 @@ class TagFeedViewModel
         private val _uiState: MutableStateFlow<TagFeedUiState>
         val uiState: StateFlow<TagFeedUiState>
 
-        private val topicModes = mutableMapOf<TagSort, TopicSearchMode>()
         private val fetchJobs = mutableMapOf<TagSort, Job>()
 
         init {
-            val (formattedTitle, computedQuery, computedFilters, subtitle) =
+            val (formattedTitle, computedQuery, computedFilters) =
                 if (isHashtag) {
                     val tag = rawTag ?: ""
                     val isCashtag = tag.startsWith("$")
@@ -69,11 +71,10 @@ class TagFeedViewModel
                     val ellipsizedTitle = ellipsizeMiddle(fullDisplay, 24)
                     val q = if (isCashtag) "#$$cleanTag" else "#$cleanTag"
                     val f = if (authorParam != null) SearchFilters(author = authorParam) else SearchFilters()
-                    val sub = if (authorParam != null) "From @$authorParam" else null
-                    Quad(ellipsizedTitle, q, f, sub)
+                    Triple(ellipsizedTitle, q, f)
                 } else {
                     val decoded = Routes.decodeRouteParam(rawTopic.orEmpty())
-                    Quad(decoded, decoded, SearchFilters(), null)
+                    Triple(decoded, decoded, SearchFilters())
                 }
 
             query = computedQuery
@@ -83,7 +84,7 @@ class TagFeedViewModel
                 MutableStateFlow(
                     TagFeedUiState(
                         title = formattedTitle,
-                        subtitle = subtitle,
+                        authorHandle = authorParam.takeIf { isHashtag },
                         sort = TagSort.TOP,
                         isHashtag = isHashtag,
                     ),
@@ -159,13 +160,17 @@ class TagFeedViewModel
 
         private fun updatePage(
             sort: TagSort,
+            mode: TopicSearchMode? = null,
             transform: (TabPage<FeedPost>) -> TabPage<FeedPost>,
         ) {
             _uiState.update { state ->
-                when (sort) {
-                    TagSort.TOP -> state.copy(top = transform(state.top))
-                    TagSort.LATEST -> state.copy(latest = transform(state.latest))
-                }
+                val updated =
+                    when (sort) {
+                        TagSort.TOP -> state.copy(top = transform(state.top))
+                        TagSort.LATEST -> state.copy(latest = transform(state.latest))
+                    }
+                // Publish the page and its cursor mode together, keeping both on a failed refresh.
+                if (mode == null) updated else updated.copy(topicModes = updated.topicModes + (sort to mode))
             }
         }
 
@@ -181,22 +186,17 @@ class TagFeedViewModel
                     val order = if (sort == TagSort.LATEST) "recent" else "top"
                     val result =
                         if (isHashtag) {
-                            searchRepository.searchPosts(query, filters, order, cursor)
+                            searchRepository.searchPosts(query, filters, order, cursor).map { it to null }
                         } else {
-                            val mode = if (cursor == null) TopicSearchMode.DECLARED else topicModes.getValue(sort)
-                            searchRepository.searchTopicPosts(query, order, cursor, mode).map { response ->
-                                ensureActive()
-                                // A failed refresh leaves the old page and its cursor mode intact.
-                                topicModes[sort] = response.mode
-                                response.page
-                            }
+                            val mode = if (cursor == null) TopicSearchMode.DECLARED else _uiState.value.topicModes.getValue(sort)
+                            searchRepository.searchTopicPosts(query, order, cursor, mode).map { it.page to it.mode }
                         }
 
                     ensureActive()
                     result
-                        .onSuccess { response ->
+                        .onSuccess { (response, mode) ->
                             val posts = response.posts.mapNotNull(postShadowManager::mergeInto)
-                            updatePage(sort) { page ->
+                            updatePage(sort, mode) { page ->
                                 page.copy(
                                     items = if (cursor == null) posts else (page.items + posts).distinctBy { it.uri },
                                     cursor = response.cursor,
@@ -220,13 +220,6 @@ class TagFeedViewModel
                         }
                 }
         }
-
-        private data class Quad<A, B, C, D>(
-            val a: A,
-            val b: B,
-            val c: C,
-            val d: D,
-        )
 
         companion object {
             fun ellipsizeMiddle(

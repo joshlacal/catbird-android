@@ -83,8 +83,9 @@ class TagFeedViewModelTest {
             val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
             advanceUntilIdle()
 
+            assertFalse(vm.uiState.value.showingKeywordMatches)
             assertEquals("#kotlinandroid", vm.uiState.value.title)
-            assertNull(vm.uiState.value.subtitle)
+            assertNull(vm.uiState.value.authorHandle)
             assertTrue(vm.buildShareUrl().contains("hashtag/KotlinAndroid"))
         }
 
@@ -106,7 +107,7 @@ class TagFeedViewModelTest {
             advanceUntilIdle()
 
             assertEquals("#cats", vm.uiState.value.title)
-            assertEquals("From @alice.bsky.social", vm.uiState.value.subtitle)
+            assertEquals("alice.bsky.social", vm.uiState.value.authorHandle)
             assertTrue(vm.buildShareUrl().contains("author=alice.bsky.social"))
             coVerify { searchRepository.searchPosts("#cats", SearchFilters(author = "alice.bsky.social"), "top", null) }
             coVerify(exactly = 0) { searchRepository.searchTopicPosts(any(), any(), any(), any()) }
@@ -213,6 +214,23 @@ class TagFeedViewModelTest {
         }
 
     @Test
+    fun filteredKeywordPagesWaitForVisibleMatchesBeforeLabeling() =
+        runTest {
+            val keyword = TopicSearchMode.KEYWORD
+            every { postShadowManager.mergeInto(any()) } answers { firstArg<FeedPost>().takeUnless { it.uri == "hidden" } }
+            coEvery { searchRepository.searchTopicPosts("birds", "top", null, TopicSearchMode.DECLARED) } returns
+                page("hidden", "cursor").map { TopicPostPage(it, keyword) }
+            coEvery { searchRepository.searchTopicPosts("birds", "top", "cursor", keyword) } returns
+                page("visible").map { TopicPostPage(it, keyword) }
+            val vm = tagFeed("topic")
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.showingKeywordMatches)
+            vm.loadMore()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.showingKeywordMatches)
+        }
+
+    @Test
     fun `each topic tab keeps its cursor mode until a successful refresh`() =
         runTest {
             val declared = TopicSearchMode.DECLARED
@@ -227,14 +245,18 @@ class TagFeedViewModelTest {
 
             val vm = tagFeed("topic")
             advanceUntilIdle()
+            assertTrue(vm.uiState.value.showingKeywordMatches)
             vm.selectSort(TagSort.LATEST)
+            assertFalse(vm.uiState.value.showingKeywordMatches)
             advanceUntilIdle()
             vm.loadMore()
             advanceUntilIdle()
             coVerify { searchRepository.searchTopicPosts("birds", "recent", "cur1", declared) }
+            assertFalse(vm.uiState.value.showingKeywordMatches)
             vm.selectSort(TagSort.TOP)
             vm.refresh()
             advanceUntilIdle()
+            assertTrue(vm.uiState.value.showingKeywordMatches)
             assertEquals(
                 "Failed to load posts",
                 vm.uiState.value.page.error
@@ -250,9 +272,11 @@ class TagFeedViewModelTest {
                 vm.uiState.value.page.items
                     .map { it.uri },
             )
+            assertTrue(vm.uiState.value.showingKeywordMatches)
             coVerify(exactly = 2) { searchRepository.searchTopicPosts("birds", "top", "first", keyword) }
             vm.refresh()
             advanceUntilIdle()
+            assertFalse(vm.uiState.value.showingKeywordMatches)
             assertEquals(
                 "declared",
                 vm.uiState.value.page.items

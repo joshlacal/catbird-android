@@ -5,10 +5,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -27,10 +28,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.feature.search.PostResultsList
 import blue.catbird.ui.adaptive.adaptiveContentWidth
@@ -52,49 +55,19 @@ fun TagFeedScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val clipLabel = stringResource(R.string.tag_feed_link)
+    val copied = stringResource(R.string.tag_feed_copied)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = uiState.title,
-                            style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (!uiState.subtitle.isNullOrBlank()) {
-                            Text(
-                                text = uiState.subtitle!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            val shareUrl = viewModel.buildShareUrl()
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = ClipData.newPlainText("Bluesky Tag", shareUrl)
-                            clipboard.setPrimaryClip(clip)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Copied link to clipboard")
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = "Share tag")
-                    }
+            TagFeedTopBar(
+                uiState = uiState,
+                onBack = onBack,
+                onCopyLink = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText(clipLabel, viewModel.buildShareUrl()))
+                    scope.launch { snackbarHostState.showSnackbar(copied) }
                 },
             )
         },
@@ -117,6 +90,46 @@ fun TagFeedScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TagFeedTopBar(
+    uiState: TagFeedUiState,
+    onBack: () -> Unit,
+    onCopyLink: () -> Unit,
+) {
+    TopAppBar(
+        title = {
+            Column {
+                Text(
+                    text = uiState.title,
+                    style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                uiState.authorHandle?.let { handle ->
+                    Text(
+                        text = stringResource(R.string.tag_feed_author, handle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.tag_feed_back))
+            }
+        },
+        actions = {
+            IconButton(onClick = onCopyLink, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.tag_feed_copy_link))
+            }
+        },
+    )
+}
+
 @Composable
 internal fun TagFeedResults(
     uiState: TagFeedUiState,
@@ -137,11 +150,13 @@ internal fun TagFeedResults(
     val latestListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val listState = if (uiState.sort == TagSort.TOP) topListState else latestListState
 
+    val topLabel = stringResource(R.string.tag_feed_top)
+    val latestLabel = stringResource(R.string.tag_feed_latest)
     Column(modifier) {
         SectionTabs(
             tabs = TagSort.entries,
             selected = uiState.sort,
-            label = { if (it == TagSort.TOP) "Top" else "Latest" },
+            label = { if (it == TagSort.TOP) topLabel else latestLabel },
             onSelect = onSelectSort,
             tabSpacing = 8.dp,
         )
@@ -166,6 +181,7 @@ internal fun TagFeedResults(
                 onReplyToPost = onReplyToPost,
                 onQuotePost = onQuotePost,
                 listState = listState,
+                notice = if (uiState.showingKeywordMatches) stringResource(R.string.topic_keyword_matches) else null,
             )
         }
     }
