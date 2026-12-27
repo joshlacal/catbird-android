@@ -65,11 +65,13 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import blue.catbird.R
 import blue.catbird.domain.model.StarterPack
 import blue.catbird.ui.adaptive.AdaptiveDimensions
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
@@ -89,6 +91,9 @@ fun ShareStarterPackSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val sharePackTitle = stringResource(R.string.starter_packs_share_title)
+    val linkLabel = stringResource(R.string.starter_packs_link_label)
+    val linkCopiedMessage = stringResource(R.string.starter_packs_link_copied)
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState()
@@ -117,7 +122,7 @@ fun ShareStarterPackSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = "Share Starter Pack",
+                text = stringResource(R.string.starter_packs_share_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -160,7 +165,7 @@ fun ShareStarterPackSheet(
                                     textAlign = TextAlign.Center,
                                 )
                                 Text(
-                                    text = "by @${pack.creator.handle}",
+                                    text = stringResource(R.string.common_by_handle, pack.creator.handle),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -178,22 +183,36 @@ fun ShareStarterPackSheet(
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareUrl)
                         }
-                    context.startActivity(Intent.createChooser(intent, "Share Starter Pack"))
+                    context.startActivity(
+                        Intent.createChooser(intent, sharePackTitle),
+                    )
                 },
                 shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Default.Share, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Share link")
+                Text(stringResource(R.string.starter_packs_share_link))
             }
 
             // Copy link
             OutlinedButton(
                 onClick = {
                     coroutineScope.launch {
-                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Starter Pack Link", shareUrl)))
-                        Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
+                        clipboard.setClipEntry(
+                            ClipEntry(
+                                ClipData.newPlainText(
+                                    linkLabel,
+                                    shareUrl,
+                                ),
+                            ),
+                        )
+                        Toast
+                            .makeText(
+                                context,
+                                linkCopiedMessage,
+                                Toast.LENGTH_SHORT,
+                            ).show()
                     }
                 },
                 shape = androidx.compose.foundation.shape.CircleShape,
@@ -201,7 +220,7 @@ fun ShareStarterPackSheet(
             ) {
                 Icon(Icons.Default.ContentCopy, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Copy link")
+                Text(stringResource(R.string.starter_packs_copy_link))
             }
 
             // QR Code
@@ -212,7 +231,7 @@ fun ShareStarterPackSheet(
             ) {
                 Icon(Icons.Default.QrCode, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Create QR code")
+                Text(stringResource(R.string.starter_packs_create_qr))
             }
         }
     }
@@ -236,6 +255,8 @@ fun StarterPackQrDialog(
     onShareQr: ((Bitmap) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val linkLabel = stringResource(R.string.starter_packs_link_label)
+    val linkCopiedMessage = stringResource(R.string.starter_packs_link_copied)
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -277,7 +298,7 @@ fun StarterPackQrDialog(
                 ) {
                     Image(
                         bitmap = qrBitmap.asImageBitmap(),
-                        contentDescription = "QR Code",
+                        contentDescription = stringResource(R.string.starter_packs_qr_cd),
                         filterQuality = FilterQuality.None,
                         modifier =
                             Modifier
@@ -319,9 +340,9 @@ fun StarterPackQrDialog(
                                 } else {
                                     coroutineScope.launch {
                                         clipboard.setClipEntry(
-                                            ClipEntry(ClipData.newPlainText("Starter Pack Link", shareUrl)),
+                                            ClipEntry(ClipData.newPlainText(linkLabel, shareUrl)),
                                         )
-                                        Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, linkCopiedMessage, Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             },
@@ -329,7 +350,7 @@ fun StarterPackQrDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
-                                contentDescription = "Copy link",
+                                contentDescription = stringResource(R.string.starter_packs_copy_link),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -353,7 +374,7 @@ fun StarterPackQrDialog(
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Save")
+                        Text(stringResource(R.string.common_save))
                     }
 
                     Button(
@@ -369,7 +390,7 @@ fun StarterPackQrDialog(
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Share")
+                        Text(stringResource(R.string.common_share))
                     }
                 }
             }
@@ -380,7 +401,7 @@ fun StarterPackQrDialog(
                 shape = CircleShape,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Close")
+                Text(stringResource(R.string.common_close))
             }
         },
     )
@@ -413,9 +434,14 @@ private fun saveQrImage(
         outputStream?.use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
-        Toast.makeText(context, "QR code saved to Pictures", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.starter_packs_qr_saved), Toast.LENGTH_SHORT).show()
     } catch (e: Exception) {
-        Toast.makeText(context, "Failed to save image: ${e.message}", Toast.LENGTH_SHORT).show()
+        Toast
+            .makeText(
+                context,
+                context.getString(R.string.starter_packs_qr_save_failed, e.message.orEmpty()),
+                Toast.LENGTH_SHORT,
+            ).show()
     }
 }
 
@@ -445,8 +471,15 @@ private fun shareQrImage(
                 putExtra(Intent.EXTRA_STREAM, contentUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-        context.startActivity(Intent.createChooser(intent, "Share QR Code"))
+        context.startActivity(
+            Intent.createChooser(intent, context.getString(R.string.starter_packs_qr_share_chooser)),
+        )
     } catch (e: Exception) {
-        Toast.makeText(context, "Failed to share QR image: ${e.message}", Toast.LENGTH_SHORT).show()
+        Toast
+            .makeText(
+                context,
+                context.getString(R.string.starter_packs_qr_share_failed, e.message.orEmpty()),
+                Toast.LENGTH_SHORT,
+            ).show()
     }
 }

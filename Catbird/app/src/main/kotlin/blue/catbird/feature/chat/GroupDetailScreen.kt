@@ -25,8 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
@@ -759,29 +757,6 @@ private fun MemberRow(
                     onDismissRequest = { showMenu = false },
                 ) {
                     if (canManage) {
-                        if (isAdmin) {
-                            DropdownMenuItem(
-                                text = { Text("Demote from admin") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.ArrowDownward, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    onDemote()
-                                },
-                            )
-                        } else {
-                            DropdownMenuItem(
-                                text = { Text("Promote to admin") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.ArrowUpward, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    onPromote()
-                                },
-                            )
-                        }
                         DropdownMenuItem(
                             text = {
                                 Text(
