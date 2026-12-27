@@ -9,9 +9,12 @@ import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerGif
+import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerThreadState
+import blue.catbird.feature.composer.state.ComposerVideoState
+import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -33,6 +36,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
@@ -58,7 +62,6 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostComposerDraftsQuotesMentionsTest {
-
     private val testDispatcher = StandardTestDispatcher()
     private val postingService = mockk<PostingService>()
     private val searchRepository = mockk<SearchRepository>(relaxed = true)
@@ -468,5 +471,111 @@ class PostComposerDraftsQuotesMentionsTest {
             val restored = vm.uiState.value.activePost
             assertEquals(preview, restored.quotePreview)
             assertEquals("draft-7", vm.uiState.value.threadState.draftId)
+        }
+
+    private fun deletionSummary() =
+        DraftSummary(
+            id = "srv-1",
+            createdAt = "2026-12-09T00:00:00Z",
+            updatedAt = "2026-12-09T00:00:00Z",
+            draft = AppBskyDraftDefsDraft(posts = listOf(AppBskyDraftDefsDraftPost(text = "Saved"))),
+            postCount = 1,
+            mediaCount = 3,
+            hasMissingMedia = false,
+            isOriginatingDevice = true,
+            previewText = "Saved",
+            localRefs = setOf("image:live", "video:live", "video:live:caption:en", "image:unused"),
+        )
+
+    @Test
+    fun failedDeleteKeepsTheDraftInThePanelAndAllowsRetry() =
+        runTest {
+            val summary = deletionSummary()
+            coEvery { draftRepository.list(any()) } returns Result.success(DraftRepository.DraftPage(listOf(summary), null))
+            coEvery { draftRepository.delete(summary.id, summary.localRefs) } returns
+                Result.failure<Unit>(Exception("Delete failed")) andThen Result.success(Unit)
+            val vm = createViewModel()
+            val events = mutableListOf<ComposerEvent>()
+            val collectJob = launch { vm.events.collect { events.add(it) } }
+            vm.openDrafts()
+            advanceUntilIdle()
+            vm.deleteDraft(summary)
+            advanceUntilIdle()
+            assertEquals(listOf(summary), vm.uiState.value.draftsPanelState.drafts)
+            assertNull(vm.uiState.value.draftsPanelState.deletingDraftId)
+            assertTrue(events.contains(ComposerEvent.ShowToast("Delete failed")))
+            vm.deleteDraft(summary)
+            advanceUntilIdle()
+            assertEquals(emptyList<DraftSummary>(), vm.uiState.value.draftsPanelState.drafts)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun deletingActiveDraftKeepsLiveMediaAndDetachesSavedState() =
+        runTest {
+            val summary = deletionSummary().run { copy(localRefs = localRefs + "image:shared") }
+            val handle = SavedStateHandle()
+            val vm = createViewModel(handle)
+            val sibling = summary.copy(id = "srv-2", localRefs = setOf("image:shared"))
+            coEvery { draftRepository.list(any()) } returns Result.success(DraftRepository.DraftPage(listOf(summary, sibling), null))
+            vm.openDrafts()
+            advanceUntilIdle()
+            val image = ComposerImageRef("img", "file:///image", localRefPath = "image:live")
+            val video = ComposerVideoState.Done("file:///video", "job", "blob", captions = listOf(VideoCaption("en", "file:///vtt")))
+            val thread =
+                ComposerThreadState(
+                    draftId = summary.id,
+                    posts =
+                        listOf(
+                            ComposerPostDraft(id = "p1", images = listOf(image)),
+                            ComposerPostDraft(id = "p2", video = video, videoLocalRefPath = "video:live"),
+                        ),
+                )
+            vm.dispatch(ComposerAction.RestoreFromDraft(thread))
+            coEvery { draftRepository.delete(any(), any()) } returns Result.success(Unit)
+            vm.deleteDraft(summary)
+            advanceUntilIdle()
+            coVerify { draftRepository.delete(summary.id, setOf("image:unused")) }
+            assertNull(vm.uiState.value.threadState.draftId)
+            assertTrue(vm.uiState.value.threadState.isDirty)
+            assertEquals(DraftSaveStatus.Idle, vm.uiState.value.draftSaveStatus)
+            val restored = createViewModel(handle)
+            advanceUntilIdle()
+            assertNull(restored.uiState.value.threadState.draftId)
+            assertEquals(thread.posts, restored.uiState.value.threadState.posts)
+        }
+
+    @Test
+    fun deletingActiveDraftWaitsForAutosaveAndDoesNotRecreateIt() =
+        runTest {
+            val vm = createViewModel()
+            val summary = deletionSummary()
+            val save = CompletableDeferred<Result<String>>()
+            val deletion = CompletableDeferred<Result<Unit>>()
+            coEvery { draftRepository.save(any(), summary.id) } coAnswers { save.await() }
+            coEvery { draftRepository.delete(any(), any()) } coAnswers { deletion.await() }
+            vm.dispatch(ComposerAction.RestoreFromDraft(ComposerThreadState(draftId = summary.id)))
+            val id = vm.uiState.value.activePost.id
+            vm.dispatch(ComposerAction.UpdateText(id, "Edited"))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { draftRepository.save(any(), summary.id) }
+            vm.dispatch(ComposerAction.UpdateText(id, "Latest"))
+            vm.deleteDraft(summary)
+            advanceUntilIdle()
+            coVerify(exactly = 0) { draftRepository.delete(any(), any()) }
+            save.complete(Result.success(summary.id))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { draftRepository.delete(summary.id, summary.localRefs) }
+            vm.dispatch(ComposerAction.UpdateText(id, "More edits"))
+            advanceUntilIdle()
+            deletion.complete(Result.success(Unit))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { draftRepository.save(any(), any()) }
+            assertNull(vm.uiState.value.threadState.draftId)
+            assertEquals("More edits", vm.uiState.value.activePost.text)
+            coEvery { draftRepository.save(any(), null) } returns Result.success("fresh-id")
+            vm.saveDraft(closeOnSuccess = false)
+            advanceUntilIdle()
+            assertEquals("fresh-id", vm.uiState.value.threadState.draftId)
         }
 }

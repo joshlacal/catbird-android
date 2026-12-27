@@ -18,7 +18,10 @@ import blue.catbird.petrel.generated.deleteDraft
 import blue.catbird.petrel.generated.getDrafts
 import blue.catbird.petrel.generated.updateDraft
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.UUID
@@ -220,16 +223,20 @@ class DraftRepository
         ): Result<Unit> =
             withContext(Dispatchers.IO) {
                 runCatching {
-                    val resp =
+                    val response =
                         atProtoClient.app.bsky.draft.deleteDraft(
                             AppBskyDraftDeleteDraftInput(id = id),
                         )
-                    if (resp.responseCode !in 200..299) {
-                        Timber.w("Failed to delete draft $id from server: HTTP ${resp.responseCode}")
+                    // A cancelled transport can still return a response. Keep all local copies until confirmation.
+                    currentCoroutineContext().ensureActive()
+                    check(response.responseCode in 200..299) {
+                        Timber.w("Draft deletion failed with HTTP %d", response.responseCode)
+                        "Couldn’t delete this draft. Try again."
                     }
                     localRefs.forEach { refPath ->
+                        currentCoroutineContext().ensureActive()
                         mediaStore.delete(refPath)
                     }
-                }
+                }.onFailure { if (it is CancellationException) throw it }
             }
     }
