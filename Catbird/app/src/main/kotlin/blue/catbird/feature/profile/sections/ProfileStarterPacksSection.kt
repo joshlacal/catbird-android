@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import blue.catbird.domain.model.StarterPackView
+import blue.catbird.ui.components.CatbirdEmptyState
 
 @Composable
 fun ProfileStarterPacksSection(
@@ -21,10 +22,17 @@ fun ProfileStarterPacksSection(
         isLoading = isLoading,
         modifier = modifier,
         emptyState = { emptyModifier ->
-            ProfileEmptyState(
-                message = if (isOwnProfile) "Starter Packs let you share your favorite feeds and people with your friends." else "No Starter Packs yet.",
+            CatbirdEmptyState(
+                title = "No Starter Packs yet.",
+                message =
+                    if (isOwnProfile) {
+                        "Starter Packs let you share your favorite feeds and people with your friends."
+                    } else {
+                        null
+                    },
                 actionLabel = if (isOwnProfile && onCreateStarterPackClick != null) "Create a starter pack" else null,
                 onAction = onCreateStarterPackClick,
+                icon = Icons.Default.AutoAwesome,
                 modifier = emptyModifier,
             )
         },

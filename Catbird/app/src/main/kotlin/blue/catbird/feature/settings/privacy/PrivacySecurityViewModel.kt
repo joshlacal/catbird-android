@@ -8,6 +8,7 @@ import blue.catbird.data.account.AccountResult
 import blue.catbird.data.account.NotificationDeclarationRepository
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.feature.settings.EmailFlowState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -199,8 +200,15 @@ class PrivacySecurityViewModel @Inject constructor(
             result.onSuccess {
                 _uiState.value = _uiState.value.copy(pwiPending = false)
             }.onFailure { e ->
+                Timber.e(e, "Failed to update logged-out visibility setting")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't update visibility setting",
+                        fallbackMessage = "We couldn't update your visibility setting right now. Please try again.",
+                    )
                 _uiState.value = _uiState.value.copy(pwiOptOut = !nextValue, pwiPending = false)
-                _toastEvents.emit("Failed to update visibility setting: ${e.message}")
+                _toastEvents.emit(mapped.message)
             }
         }
     }

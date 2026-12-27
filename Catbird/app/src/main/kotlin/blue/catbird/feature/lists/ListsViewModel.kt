@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ListRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -52,7 +53,13 @@ class ListsViewModel @Inject constructor(
                 },
                 onFailure = { e ->
                     Timber.e(e, "Failed to load lists")
-                    _uiState.value = ListsUiState.Error(e.message ?: "Failed to load lists")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't load lists",
+                            fallbackMessage = "We couldn't load your lists right now. Please try again.",
+                        )
+                    _uiState.value = ListsUiState.Error(mapped.message)
                 },
             )
         }
@@ -79,7 +86,13 @@ class ListsViewModel @Inject constructor(
                     if (currentState != null) {
                         _uiState.value = currentState.copy(isRefreshing = false)
                     } else {
-                        _uiState.value = ListsUiState.Error(e.message ?: "Failed to refresh lists")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = e,
+                                fallbackTitle = "Couldn't refresh lists",
+                                fallbackMessage = "We couldn't refresh your lists right now. Please try again.",
+                            )
+                        _uiState.value = ListsUiState.Error(mapped.message)
                     }
                 },
             )
@@ -102,7 +115,13 @@ class ListsViewModel @Inject constructor(
                 },
                 onFailure = { e ->
                     Timber.e(e, "Failed to create list")
-                    onFailure(e.message ?: "Failed to create list")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't create list",
+                            fallbackMessage = "We couldn't create this list right now. Please try again.",
+                        )
+                    onFailure(mapped.message)
                 },
             )
         }
@@ -125,7 +144,13 @@ class ListsViewModel @Inject constructor(
                 },
                 onFailure = { e ->
                     Timber.e(e, "Failed to update list")
-                    onFailure(e.message ?: "Failed to update list")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't update list",
+                            fallbackMessage = "We couldn't update this list right now. Please try again.",
+                        )
+                    onFailure(mapped.message)
                 },
             )
         }
@@ -141,9 +166,15 @@ class ListsViewModel @Inject constructor(
 
             listRepository.deleteList(uri).onFailure { e ->
                 Timber.e(e, "Failed to delete list: $uri")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't delete list",
+                        fallbackMessage = "We couldn't delete this list right now. Please try again.",
+                    )
                 _uiState.value = (_uiState.value as? ListsUiState.Success)?.copy(
                     curateLists = previousLists
-                ) ?: ListsUiState.Error(e.message ?: "Failed to delete list")
+                ) ?: ListsUiState.Error(mapped.message)
             }
         }
     }

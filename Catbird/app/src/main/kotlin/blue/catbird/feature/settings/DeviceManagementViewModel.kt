@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.OwnDeviceLifecycleState
 import blue.catbird.mls.OwnDeviceSecurityAlert
@@ -260,10 +261,17 @@ class DeviceManagementViewModel
                             )
                         }
                     }.onFailure { error ->
+                        Timber.e(error, "Failed to load devices")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = error,
+                                fallbackTitle = "Couldn't load devices",
+                                fallbackMessage = "We couldn't load your devices right now. Please try again.",
+                            )
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
-                                error = error.message ?: "Unable to load devices",
+                                error = mapped.message,
                             )
                         }
                     }
@@ -310,10 +318,17 @@ class DeviceManagementViewModel
                             )
                         }
                     }.onFailure { error ->
+                        Timber.e(error, "Failed to approve device $deviceId")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = error,
+                                fallbackTitle = "Couldn't approve device",
+                                fallbackMessage = "We couldn't approve this device right now. Please try again.",
+                            )
                         _uiState.update {
                             it.copy(
                                 approvingDeviceId = null,
-                                error = error.message ?: "Unable to approve device",
+                                error = mapped.message,
                             )
                         }
                     }
@@ -349,11 +364,18 @@ class DeviceManagementViewModel
                             )
                         }
                     }.onFailure { error ->
+                        Timber.e(error, "Failed to remove device $deviceId")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = error,
+                                fallbackTitle = "Couldn't remove device",
+                                fallbackMessage = "We couldn't remove this device right now. Please try again.",
+                            )
                         _uiState.update {
                             it.copy(
                                 removingDeviceId = null,
                                 pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
-                                error = error.message ?: "Unable to remove device",
+                                error = mapped.message,
                             )
                         }
                     }
@@ -379,11 +401,18 @@ class DeviceManagementViewModel
                             )
                         }
                     }.onFailure { error ->
+                        Timber.e(error, "Failed to remove recovery method $normalized")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = error,
+                                fallbackTitle = "Couldn't remove recovery method",
+                                fallbackMessage = "We couldn't remove this recovery method right now. Please try again.",
+                            )
                         _uiState.update {
                             it.copy(
                                 removingRecoveryMethodId = null,
                                 pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
-                                error = error.message ?: "Unable to remove recovery method",
+                                error = mapped.message,
                             )
                         }
                     }
@@ -404,13 +433,18 @@ class DeviceManagementViewModel
                             )
                         }
                     }.onFailure { error ->
+                        Timber.e(error, "Failed to generate replacement recovery code")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = error,
+                                fallbackTitle = "Couldn't generate recovery code",
+                                fallbackMessage = "Unable to generate and securely save a replacement recovery code.",
+                            )
                         _uiState.update {
                             it.copy(
                                 pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                                 isGeneratingRecoveryCode = false,
-                                error =
-                                    error.message
-                                        ?: "Unable to generate and securely save a replacement recovery code.",
+                                error = mapped.message,
                             )
                         }
                     }
@@ -439,12 +473,17 @@ class DeviceManagementViewModel
                             )
                         }
                     }.onFailure { error ->
+                        Timber.e(error, "Failed to acknowledge recovery notice")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = error,
+                                fallbackTitle = "Couldn't acknowledge recovery code",
+                                fallbackMessage = "Unable to acknowledge recovery material; it remains securely stored.",
+                            )
                         _uiState.update {
                             it.copy(
                                 isAcknowledgingRecovery = false,
-                                error =
-                                    error.message
-                                        ?: "Unable to acknowledge recovery material; it remains securely stored.",
+                                error = mapped.message,
                             )
                         }
                     }

@@ -13,14 +13,18 @@ import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.util.Tid
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -29,6 +33,7 @@ data class HomeUiState(
     val selectedIndex: Int = 0,
     val isLoading: Boolean = true,
     val noFeedsPinned: Boolean = false,
+    val pinnedFeedsError: UiError? = null,
     val userAvatarUrl: String? = null,
     val currentUserDid: String = "",
 )
@@ -46,6 +51,8 @@ class HomeViewModel
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(HomeUiState())
         val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+        private var pinnedFeedsJob: Job? = null
 
         init {
             loadUserAvatar()
@@ -97,28 +104,55 @@ class HomeViewModel
         }
 
         private fun observePinnedFeeds() {
-            viewModelScope.launch {
-                hydrator.pinnedFeedInfos().collectLatest { result ->
-                    val pinned = result.getOrDefault(emptyList())
-                    val lastSelectedKey = settingsRepository.selectedFeedKey
+            pinnedFeedsJob?.cancel()
+            pinnedFeedsJob =
+                viewModelScope.launch {
+                    hydrator.pinnedFeedInfos().collectLatest { result ->
+                        result
+                            .onSuccess { pinned ->
+                                val lastSelectedKey = settingsRepository.selectedFeedKey
 
-                    val targetIndex =
-                        if (pinned.isNotEmpty()) {
-                            val matchingIndex = pinned.indexOfFirst { it.descriptor.key == lastSelectedKey }
-                            if (matchingIndex >= 0) matchingIndex else 0
-                        } else {
-                            0
-                        }
+                                val targetIndex =
+                                    if (pinned.isNotEmpty()) {
+                                        val matchingIndex = pinned.indexOfFirst { it.descriptor.key == lastSelectedKey }
+                                        if (matchingIndex >= 0) matchingIndex else 0
+                                    } else {
+                                        0
+                                    }
 
-                    _uiState.value =
-                        _uiState.value.copy(
-                            pinnedFeeds = pinned,
-                            selectedIndex = targetIndex,
-                            isLoading = false,
-                            noFeedsPinned = pinned.isEmpty(),
-                        )
+                                _uiState.value =
+                                    _uiState.value.copy(
+                                        pinnedFeeds = pinned,
+                                        selectedIndex = targetIndex,
+                                        isLoading = false,
+                                        noFeedsPinned = pinned.isEmpty(),
+                                        pinnedFeedsError = null,
+                                    )
+                            }.onFailure { e ->
+                                Timber.e(e, "Failed to load pinned feeds")
+                                _uiState.value =
+                                    _uiState.value.copy(
+                                        isLoading = false,
+                                        noFeedsPinned = false,
+                                        pinnedFeedsError =
+                                            UiErrorMapper.map(
+                                                throwable = e,
+                                                fallbackTitle = "Couldn't load feeds",
+                                                fallbackMessage = "We couldn't load your pinned feeds. Please try again.",
+                                            ),
+                                    )
+                            }
+                    }
                 }
-            }
+        }
+
+        fun retryPinnedFeeds() {
+            _uiState.value =
+                _uiState.value.copy(
+                    isLoading = true,
+                    pinnedFeedsError = null,
+                )
+            observePinnedFeeds()
         }
 
         private fun observeSavedFeeds() {

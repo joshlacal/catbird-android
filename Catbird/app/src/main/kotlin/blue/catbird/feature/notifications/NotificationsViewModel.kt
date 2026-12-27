@@ -9,6 +9,7 @@ import blue.catbird.data.repository.NotificationRepository
 import blue.catbird.data.repository.PrefCategory
 import blue.catbird.data.repository.PrefInclude
 import blue.catbird.data.repository.preferenceCategory
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationItem
@@ -34,6 +35,7 @@ data class NotificationsUiState(
     val cursor: String? = null,
     val hasMore: Boolean = false,
     val error: String? = null,
+    val errorTitle: String? = null,
     val showLoadLatestPill: Boolean = false,
     val mentionsListDisabled: Boolean = false,
     val hasUnread: Boolean = false,
@@ -88,6 +90,7 @@ class NotificationsViewModel
             val cursor: String? = null,
             val hasMore: Boolean = false,
             val error: String? = null,
+            val errorTitle: String? = null,
             val showLoadLatestPill: Boolean = false,
         )
 
@@ -136,6 +139,7 @@ class NotificationsViewModel
                         cursor = tab.cursor,
                         hasMore = tab.hasMore,
                         error = tab.error,
+                        errorTitle = tab.errorTitle,
                         showLoadLatestPill = tab.showLoadLatestPill,
                         mentionsListDisabled = mentionsDisabled,
                         hasUnread = hasUnread,
@@ -241,7 +245,7 @@ class NotificationsViewModel
             viewModelScope.launch {
                 tabStates.update { current ->
                     val tab = current[filter] ?: TabState()
-                    current + (filter to tab.copy(isLoading = true, error = null))
+                    current + (filter to tab.copy(isLoading = true, error = null, errorTitle = null))
                 }
 
                 val result =
@@ -273,13 +277,20 @@ class NotificationsViewModel
                         }
                     }.onFailure { e ->
                         Timber.e(e, "Failed to refresh notifications for filter $filter")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = e,
+                                fallbackTitle = "Couldn't load notifications",
+                                fallbackMessage = "We couldn't refresh your notifications right now. Please try again.",
+                            )
                         tabStates.update { current ->
                             val tab = current[filter] ?: TabState()
                             current + (
                                 filter to
                                     tab.copy(
                                         isLoading = false,
-                                        error = e.message ?: "Failed to load notifications",
+                                        error = mapped.message,
+                                        errorTitle = mapped.title,
                                     )
                             )
                         }
@@ -294,7 +305,7 @@ class NotificationsViewModel
             viewModelScope.launch {
                 tabStates.update { current ->
                     val tab = current[filter] ?: TabState()
-                    current + (filter to tab.copy(isLoading = true, error = null))
+                    current + (filter to tab.copy(isLoading = true, error = null, errorTitle = null))
                 }
 
                 val result =
@@ -325,13 +336,20 @@ class NotificationsViewModel
                         }
                     }.onFailure { e ->
                         Timber.e(e, "Failed to load notifications for filter $filter")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = e,
+                                fallbackTitle = "Couldn't load notifications",
+                                fallbackMessage = "We couldn't load your notifications right now. Please try again.",
+                            )
                         tabStates.update { current ->
                             val tab = current[filter] ?: TabState()
                             current + (
                                 filter to
                                     tab.copy(
                                         isLoading = false,
-                                        error = e.message ?: "Failed to load notifications",
+                                        error = mapped.message,
+                                        errorTitle = mapped.title,
                                     )
                             )
                         }
@@ -394,13 +412,22 @@ class NotificationsViewModel
                                 )
                             }
                         } else {
+                            val err = result.exceptionOrNull()
+                            Timber.e(err, "Failed to load more notifications for filter $filter")
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = err,
+                                    fallbackTitle = "Couldn't load more notifications",
+                                    fallbackMessage = "We couldn't load more notifications right now. Please try again.",
+                                )
                             tabStates.update { current ->
                                 val tab = current[filter] ?: TabState()
                                 current + (
                                     filter to
                                         tab.copy(
                                             isLoadingMore = false,
-                                            error = result.exceptionOrNull()?.message ?: "Failed to load more notifications",
+                                            error = mapped.message,
+                                            errorTitle = mapped.title,
                                         )
                                 )
                             }

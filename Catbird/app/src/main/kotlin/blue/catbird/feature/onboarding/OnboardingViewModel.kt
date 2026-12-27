@@ -7,6 +7,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.StarterPackRepository
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ProfileView
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -242,11 +243,16 @@ class OnboardingViewModel @Inject constructor(
                     )
                 }
             } else {
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = lastError ?: IllegalStateException("Couldn't load suggested accounts."),
+                        fallbackTitle = "Couldn't load suggested accounts",
+                        fallbackMessage = "We couldn't load suggested accounts right now. Please try again.",
+                    )
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = lastError?.message?.takeIf { msg -> msg.isNotBlank() }
-                            ?: "Couldn't load suggested accounts.",
+                        error = mapped.message,
                     )
                 }
             }
@@ -262,11 +268,16 @@ class OnboardingViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     Timber.w(error, "Failed to load suggested starter packs")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = error,
+                            fallbackTitle = "Couldn't load starter packs",
+                            fallbackMessage = "We couldn't load starter packs right now. Please try again.",
+                        )
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = error.message?.takeIf { msg -> msg.isNotBlank() }
-                                ?: "Couldn't load starter packs.",
+                            error = mapped.message,
                         )
                     }
                 }

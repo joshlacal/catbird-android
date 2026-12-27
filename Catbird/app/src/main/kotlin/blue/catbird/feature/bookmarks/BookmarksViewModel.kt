@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.PostInteractionRepository
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.petrel.generated.AppBskyBookmarkDefsBookmarkViewItemUnion
 import blue.catbird.services.feed.PostShadowManager
@@ -35,6 +37,7 @@ data class BookmarksUiState(
     val isLoadingMore: Boolean = false,
     val isRefreshing: Boolean = false,
     val loadFailure: BookmarkLoadFailure? = null,
+    val loadError: UiError? = null,
     val error: String? = null,
     /** One-shot: a bookmark was just removed; the screen offers Undo, then calls [BookmarksViewModel.consumeRemoval]. */
     val recentlyRemoved: FeedPost? = null,
@@ -104,9 +107,9 @@ class BookmarksViewModel
             val cursor = if (reset) null else _uiState.value.cursor
             _uiState.update {
                 when {
-                    isPullRefresh -> it.copy(isRefreshing = true, isLoadingMore = false, loadFailure = null)
-                    reset -> it.copy(isLoading = true, isLoadingMore = false, loadFailure = null)
-                    else -> it.copy(isLoadingMore = true, loadFailure = null)
+                    isPullRefresh -> it.copy(isRefreshing = true, isLoadingMore = false, loadFailure = null, loadError = null)
+                    reset -> it.copy(isLoading = true, isLoadingMore = false, loadFailure = null, loadError = null)
+                    else -> it.copy(isLoadingMore = true, loadFailure = null, loadError = null)
                 }
             }
             // A reset supersedes any page still in flight, so a stale page never appends to fresh data.
@@ -143,20 +146,35 @@ class BookmarksViewModel
                                     isLoadingMore = false,
                                     isRefreshing = false,
                                     loadFailure = null,
+                                    loadError = null,
                                 )
                             }
                         }.onFailure { e ->
-                            Timber.e(e, "Failed to load bookmarks")
-                            _uiState.update {
-                                it.copy(
-                                    isLoading = false,
-                                    isLoadingMore = false,
-                                    isRefreshing = false,
-                                    loadFailure = if (reset) BookmarkLoadFailure.Refresh else BookmarkLoadFailure.More,
-                                )
-                            }
+                            handleBookmarkLoadFailure(reset = reset, throwable = e)
                         }
                 }
+        }
+
+        private fun handleBookmarkLoadFailure(
+            reset: Boolean,
+            throwable: Throwable,
+        ) {
+            Timber.e(throwable, "Failed to load bookmarks")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = throwable,
+                    fallbackTitle = "Couldn't load bookmarks",
+                    fallbackMessage = "We couldn't load your bookmarks right now. Please try again.",
+                )
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isLoadingMore = false,
+                    isRefreshing = false,
+                    loadFailure = if (reset) BookmarkLoadFailure.Refresh else BookmarkLoadFailure.More,
+                    loadError = mapped,
+                )
+            }
         }
 
         fun removeBookmark(post: FeedPost) {
@@ -170,7 +188,13 @@ class BookmarksViewModel
                     .onSuccess { _uiState.update { it.copy(recentlyRemoved = current) } }
                     .onFailure { e ->
                         Timber.e(e, "Failed to remove bookmark")
-                        _uiState.update { it.copy(error = e.message ?: "Couldn't remove bookmark") }
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = e,
+                                fallbackTitle = "Couldn't remove bookmark",
+                                fallbackMessage = "We couldn't remove that bookmark right now. Please try again.",
+                            )
+                        _uiState.update { it.copy(error = mapped.message) }
                     }
             }
         }
@@ -183,7 +207,13 @@ class BookmarksViewModel
                     .toggleBookmark(current)
                     .onFailure { e ->
                         Timber.e(e, "Failed to restore bookmark")
-                        _uiState.update { it.copy(error = e.message ?: "Couldn't restore bookmark") }
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = e,
+                                fallbackTitle = "Couldn't restore bookmark",
+                                fallbackMessage = "We couldn't restore that bookmark right now. Please try again.",
+                            )
+                        _uiState.update { it.copy(error = mapped.message) }
                     }
             }
         }

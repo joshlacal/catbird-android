@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,6 +74,7 @@ import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
@@ -327,39 +326,11 @@ internal fun NotificationsContent(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Card(
-                                shape = RoundedCornerShape(24.dp),
-                                colors =
-                                    CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    ),
-                                modifier =
-                                    Modifier
-                                        .padding(horizontal = 24.dp)
-                                        .fillMaxWidth(),
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(24.dp),
-                                ) {
-                                    Text(
-                                        text = uiState.error ?: "Failed to load notifications",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    Button(
-                                        onClick = onRefresh,
-                                        shape = CircleShape,
-                                    ) {
-                                        Text("Retry")
-                                    }
-                                }
-                            }
+                            CatbirdErrorState(
+                                title = uiState.errorTitle ?: "Couldn't load notifications",
+                                message = uiState.error,
+                                onRetry = onRefresh,
+                            )
                         }
                     }
 

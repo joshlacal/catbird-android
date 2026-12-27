@@ -1,7 +1,6 @@
 package blue.catbird.feature.profile
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,12 +22,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -39,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -63,7 +59,6 @@ import blue.catbird.feature.lists.AddToListsSheet
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.feature.profile.live.ProfileLiveSheet
 import blue.catbird.feature.profile.live.ProfileLiveSurface
-import blue.catbird.feature.profile.sections.ProfileEmptyState
 import blue.catbird.feature.profile.sections.ProfileFeedsSection
 import blue.catbird.feature.profile.sections.ProfileLabelsSection
 import blue.catbird.feature.profile.sections.ProfileListsSection
@@ -72,6 +67,8 @@ import blue.catbird.feature.starterpacks.AddToStarterPacksSheet
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.adaptive.adaptiveContentWidth
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.FeedbackMoment
@@ -130,7 +127,8 @@ fun ProfileScreen(
     val profile = uiState.profile
     if (profile == null && uiState.error != null) {
         ProfileErrorScreen(
-            error = uiState.error ?: "Error loading profile",
+            title = uiState.errorTitle ?: if (uiState.isResolveError) "Account not found" else "Couldn't load profile",
+            error = uiState.error ?: "We couldn't load this profile right now. Please try again.",
             isResolveError = uiState.isResolveError,
             onRetry = { viewModel.loadProfile() },
             onBack = onBack,
@@ -317,10 +315,25 @@ fun ProfileScreen(
                     }
 
                     // Tab contents
+                    val tabError = uiState.currentTabError
                     when (uiState.selectedTab) {
                         ProfileTab.POSTS, ProfileTab.REPLIES, ProfileTab.MEDIA, ProfileTab.VIDEOS, ProfileTab.LIKES -> {
                             val posts = uiState.currentPosts
-                            if (posts.isEmpty() && !uiState.isLoadingMore) {
+                            if (posts.isEmpty() && !uiState.isLoadingMore && tabError != null) {
+                                item(key = "tab_error_${uiState.selectedTab.name}") {
+                                    CatbirdErrorState(
+                                        title = tabError.title,
+                                        message = tabError.message,
+                                        onRetry =
+                                            if (tabError.isRetryable) {
+                                                { viewModel.retryTab(uiState.selectedTab) }
+                                            } else {
+                                                null
+                                            },
+                                        modifier = Modifier.padding(top = 16.dp),
+                                    )
+                                }
+                            } else if (posts.isEmpty() && !uiState.isLoadingMore) {
                                 item(key = "empty_posts") {
                                     val (msg, cta) =
                                         when (uiState.selectedTab) {
@@ -331,8 +344,8 @@ fun ProfileScreen(
                                             ProfileTab.LIKES -> "No likes yet" to null
                                             else -> "No content" to null
                                         }
-                                    ProfileEmptyState(
-                                        message = msg,
+                                    CatbirdEmptyState(
+                                        title = msg,
                                         actionLabel = cta,
                                         onAction =
                                             if (cta != null) {
@@ -340,7 +353,7 @@ fun ProfileScreen(
                                             } else {
                                                 null
                                             },
-                                        modifier = Modifier.padding(top = 32.dp),
+                                        modifier = Modifier.padding(top = 16.dp),
                                     )
                                 }
                             } else if (posts.isNotEmpty()) {
@@ -394,50 +407,102 @@ fun ProfileScreen(
 
                         ProfileTab.FEEDS -> {
                             item(key = "feeds_section") {
-                                ProfileFeedsSection(
-                                    feeds = uiState.feeds,
-                                    isLoading = uiState.isLoadingMore,
-                                    isOwnProfile = uiState.isOwnProfile,
-                                    onFeedClick = onFeedClick,
-                                )
+                                if (uiState.feeds.isEmpty() && !uiState.isLoadingMore && tabError != null) {
+                                    CatbirdErrorState(
+                                        title = tabError.title,
+                                        message = tabError.message,
+                                        onRetry =
+                                            if (tabError.isRetryable) {
+                                                { viewModel.retryTab(ProfileTab.FEEDS) }
+                                            } else {
+                                                null
+                                            },
+                                    )
+                                } else {
+                                    ProfileFeedsSection(
+                                        feeds = uiState.feeds,
+                                        isLoading = uiState.isLoadingMore,
+                                        isOwnProfile = uiState.isOwnProfile,
+                                        onFeedClick = onFeedClick,
+                                    )
+                                }
                             }
                         }
 
                         ProfileTab.LISTS -> {
                             item(key = "lists_section") {
-                                ProfileListsSection(
-                                    lists = uiState.lists,
-                                    isLoading = uiState.isLoadingMore,
-                                    isOwnProfile = uiState.isOwnProfile,
-                                    onListClick = onListClick,
-                                )
+                                if (uiState.lists.isEmpty() && !uiState.isLoadingMore && tabError != null) {
+                                    CatbirdErrorState(
+                                        title = tabError.title,
+                                        message = tabError.message,
+                                        onRetry =
+                                            if (tabError.isRetryable) {
+                                                { viewModel.retryTab(ProfileTab.LISTS) }
+                                            } else {
+                                                null
+                                            },
+                                    )
+                                } else {
+                                    ProfileListsSection(
+                                        lists = uiState.lists,
+                                        isLoading = uiState.isLoadingMore,
+                                        isOwnProfile = uiState.isOwnProfile,
+                                        onListClick = onListClick,
+                                    )
+                                }
                             }
                         }
 
                         ProfileTab.STARTER_PACKS -> {
                             item(key = "starter_packs_section") {
-                                ProfileStarterPacksSection(
-                                    starterPacks = uiState.starterPacks,
-                                    isLoading = uiState.isLoadingMore,
-                                    isOwnProfile = uiState.isOwnProfile,
-                                    onStarterPackClick = { pack -> onStarterPackClick(pack.uri) },
-                                    onCreateStarterPackClick = onStarterPackCreate,
-                                )
+                                if (uiState.starterPacks.isEmpty() && !uiState.isLoadingMore && tabError != null) {
+                                    CatbirdErrorState(
+                                        title = tabError.title,
+                                        message = tabError.message,
+                                        onRetry =
+                                            if (tabError.isRetryable) {
+                                                { viewModel.retryTab(ProfileTab.STARTER_PACKS) }
+                                            } else {
+                                                null
+                                            },
+                                    )
+                                } else {
+                                    ProfileStarterPacksSection(
+                                        starterPacks = uiState.starterPacks,
+                                        isLoading = uiState.isLoadingMore,
+                                        isOwnProfile = uiState.isOwnProfile,
+                                        onStarterPackClick = { pack -> onStarterPackClick(pack.uri) },
+                                        onCreateStarterPackClick = onStarterPackCreate,
+                                    )
+                                }
                             }
                         }
 
                         ProfileTab.LABELS -> {
                             item(key = "labels_section") {
-                                ProfileLabelsSection(
-                                    labelerHandle = profile.handle,
-                                    labelerDetails = uiState.labelerDetails,
-                                    isSubscribed = uiState.isLabelerSubscribed,
-                                    labelPrefs = uiState.labelPrefs,
-                                    isLoading = uiState.isLoadingMore,
-                                    error = uiState.error,
-                                    onSubscribeClick = { viewModel.toggleLabelerSubscribe() },
-                                    onLabelPrefChange = { label, pref -> viewModel.setLabelPreference(label, pref) },
-                                )
+                                if (uiState.labelerDetails == null && !uiState.isLoadingMore && tabError != null) {
+                                    CatbirdErrorState(
+                                        title = tabError.title,
+                                        message = tabError.message,
+                                        onRetry =
+                                            if (tabError.isRetryable) {
+                                                { viewModel.retryTab(ProfileTab.LABELS) }
+                                            } else {
+                                                null
+                                            },
+                                    )
+                                } else {
+                                    ProfileLabelsSection(
+                                        labelerHandle = profile.handle,
+                                        labelerDetails = uiState.labelerDetails,
+                                        isSubscribed = uiState.isLabelerSubscribed,
+                                        labelPrefs = uiState.labelPrefs,
+                                        isLoading = uiState.isLoadingMore,
+                                        error = uiState.error,
+                                        onSubscribeClick = { viewModel.toggleLabelerSubscribe() },
+                                        onLabelPrefChange = { label, pref -> viewModel.setLabelPreference(label, pref) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -551,6 +616,7 @@ private fun ProfileLoadingSkeleton(onBack: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileErrorScreen(
+    title: String,
     error: String,
     isResolveError: Boolean,
     onRetry: () -> Unit,
@@ -578,37 +644,14 @@ private fun ProfileErrorScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .padding(24.dp),
+                    .padding(padding),
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        onClick = onRetry,
-                        shape = CircleShape,
-                    ) {
-                        Text("Try again", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
+            CatbirdErrorState(
+                title = title,
+                message = error,
+                onRetry = onRetry,
+            )
         }
     }
 }

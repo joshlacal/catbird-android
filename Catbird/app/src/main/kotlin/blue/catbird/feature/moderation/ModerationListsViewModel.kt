@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ListSubscriptionRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -66,7 +67,13 @@ class ModerationListsViewModel @Inject constructor(
             } else {
                 val err = ownListsResult.exceptionOrNull() ?: subscribedResult.exceptionOrNull()
                 Timber.e(err, "Failed to load moderation lists")
-                _uiState.value = ModerationListsUiState.Error(err?.message ?: "Failed to load moderation lists")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = err ?: IllegalStateException("Failed to load moderation lists"),
+                        fallbackTitle = "Couldn't load moderation lists",
+                        fallbackMessage = "We couldn't load your moderation lists right now. Please try again.",
+                    )
+                _uiState.value = ModerationListsUiState.Error(mapped.message)
             }
         }
     }
@@ -122,7 +129,13 @@ class ModerationListsViewModel @Inject constructor(
                 },
                 onFailure = { e ->
                     Timber.e(e, "Failed to create mod list")
-                    onFailure(e.message ?: "Failed to create mod list")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't create moderation list",
+                            fallbackMessage = "We couldn't create this moderation list right now. Please try again.",
+                        )
+                    onFailure(mapped.message)
                 },
             )
         }

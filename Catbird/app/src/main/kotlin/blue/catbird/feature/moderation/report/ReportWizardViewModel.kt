@@ -3,11 +3,11 @@ package blue.catbird.feature.moderation.report
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ModerationRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ReportModToolMeta
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.petrel.generated.ComAtprotoModerationDefsReasonType
 import blue.catbird.petrel.generated.ComAtprotoModerationDefsSubjectType
-import blue.catbird.services.moderation.BSKY_MODERATION_DID
 import blue.catbird.services.moderation.LabelerView
 import blue.catbird.services.moderation.LabelerSubscriptionService
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -204,7 +204,13 @@ class ReportWizardViewModel @Inject constructor(
                 _state.update { it.copy(isSubmitting = false, done = true) }
             }.onFailure { e ->
                 Timber.e(e, "Report submission failed")
-                _state.update { it.copy(isSubmitting = false, error = e.message ?: "Failed to submit report") }
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't submit report",
+                        fallbackMessage = "We couldn't submit your report right now. Please try again.",
+                    )
+                _state.update { it.copy(isSubmitting = false, error = mapped.message) }
             }
         }
     }

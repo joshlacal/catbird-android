@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import blue.catbird.domain.model.AppList
+import blue.catbird.ui.components.CatbirdEmptyState
 
 @Composable
 fun ProfileListsSection(
@@ -21,10 +22,11 @@ fun ProfileListsSection(
         isLoading = isLoading,
         modifier = modifier,
         emptyState = { emptyModifier ->
-            ProfileEmptyState(
-                message = if (isOwnProfile) "You have no lists." else "This user has no lists.",
+            CatbirdEmptyState(
+                title = if (isOwnProfile) "You have no lists." else "This user has no lists.",
                 actionLabel = if (isOwnProfile && onCreateListClick != null) "Create a List" else null,
                 onAction = onCreateListClick,
+                icon = Icons.AutoMirrored.Filled.List,
                 modifier = emptyModifier,
             )
         },

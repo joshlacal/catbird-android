@@ -10,6 +10,7 @@ import blue.catbird.data.repository.PostInteractionRepository
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.data.repository.toFeedPost
 import blue.catbird.di.DefaultDispatcher
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.LikeUser
 import blue.catbird.domain.model.RepostUser
@@ -187,7 +188,7 @@ class PostEngagementViewModel
                                     it.copy(
                                         isLoading = false,
                                         isLoadingMore = false,
-                                        error = e.message ?: "Failed to load likes",
+                                        error = UiErrorMapper.map(e).message,
                                     )
                                 }
                             }
@@ -221,8 +222,7 @@ class PostEngagementViewModel
                                     it.copy(
                                         isLoading = false,
                                         isLoadingMore = false,
-                                        error =
-                                            e.message ?: "Failed to load reposts",
+                                        error = UiErrorMapper.map(e).message,
                                     )
                                 }
                             }
@@ -260,7 +260,7 @@ class PostEngagementViewModel
                                     it.copy(
                                         isLoading = false,
                                         isLoadingMore = false,
-                                        error = e.message ?: "Failed to load quotes",
+                                        error = UiErrorMapper.map(e).message,
                                     )
                                 }
                             }

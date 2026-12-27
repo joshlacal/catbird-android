@@ -291,7 +291,8 @@ private fun BookmarksStatus(
         state.loadFailure == BookmarkLoadFailure.More -> PageAction(loadMore, R.string.bookmarks_more_failure)
         state.posts.isEmpty() && state.loadFailure == BookmarkLoadFailure.Refresh ->
             CatbirdErrorState(
-                title = stringResource(R.string.bookmarks_failure),
+                title = state.loadError?.title ?: stringResource(R.string.bookmarks_failure),
+                message = state.loadError?.message,
                 onRetry = refresh,
                 retryLabel = stringResource(R.string.bookmarks_retry),
             )

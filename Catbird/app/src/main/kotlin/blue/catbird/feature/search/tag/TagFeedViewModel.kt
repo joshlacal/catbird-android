@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.TabPage
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import java.net.URLDecoder
 import java.net.URLEncoder
 import javax.inject.Inject
@@ -214,6 +216,13 @@ class TagFeedViewModel
             cursor: String?,
             failure: Throwable,
         ) {
+            Timber.e(failure, "Failed to load tag feed posts")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = failure,
+                    fallbackTitle = "Couldn't load posts",
+                    fallbackMessage = "We couldn't load posts right now. Please try again.",
+                )
             _uiState.update { curr ->
                 curr.copy(
                     page =
@@ -221,7 +230,7 @@ class TagFeedViewModel
                             isLoading = false,
                             isLoadingMore = false,
                             failedCursor = cursor,
-                            error = failure.message ?: "Failed to load posts",
+                            error = mapped.message,
                         ),
                 )
             }

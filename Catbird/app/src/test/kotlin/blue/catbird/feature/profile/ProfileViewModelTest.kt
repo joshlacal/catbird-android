@@ -12,12 +12,16 @@ import blue.catbird.data.repository.ActivitySubscriptionRepository
 import blue.catbird.data.repository.LabelerRepository
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ActivitySubscription
+import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.LabelValue
 import blue.catbird.domain.model.ProfileAssociated
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileViewerState
+import blue.catbird.domain.model.SearchResults
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
@@ -42,9 +46,12 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.net.UnknownHostException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModelTest {
@@ -509,6 +516,79 @@ class ProfileViewModelTest {
             backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { negatedVm.uiState.collect() }
             advanceUntilIdle()
             assertFalse(negatedVm.uiState.value.showAutomatedFunnelCallout)
+        }
+
+    @Test
+    fun `profile load failure maps through UiErrorMapper without leaking raw exception and recovers on refresh`() =
+        runTest {
+            val did = "did:plc:error-target"
+            val profile = makeProfile(did)
+            val rawException = UnknownHostException("Unable to resolve host bsky.social token=xyz")
+            val expected = UiErrorMapper.map(rawException)
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            coEvery { profileRepository.getProfile(did) } returnsMany
+                listOf(
+                    Result.failure(rawException),
+                    Result.success(profile),
+                )
+            coEvery { profileRepository.getAuthorFeed(did, any(), any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+
+            val vm = newVm(did)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            advanceUntilIdle()
+
+            val error = vm.uiState.value.error
+            assertNotNull(error)
+            assertEquals(expected.message, error)
+            assertEquals(expected.title, vm.uiState.value.errorTitle)
+            assertFalse(error!!.contains("UnknownHostException"))
+            assertFalse(error.contains("token=xyz"))
+
+            vm.loadProfile()
+            advanceUntilIdle()
+
+            val recovered = vm.uiState.value
+            assertNull(recovered.error)
+            assertEquals(did, recovered.profile?.did)
+        }
+
+    @Test
+    fun `profile tab load failure surfaces tabError instead of silent empty state and recovers on retryTab`() =
+        runTest {
+            val did = "did:plc:tab-error"
+            val profile =
+                makeProfile(did).copy(
+                    associated = ProfileAssociated(feedgensCount = 2),
+                )
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            coEvery { profileRepository.getProfile(did) } returns Result.success(profile)
+            coEvery { profileRepository.getAuthorFeed(did, any(), any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+            coEvery { profileRepository.getActorFeeds(did, any()) } returnsMany
+                listOf(
+                    Result.failure(UnknownHostException("dns failure secret-endpoint")),
+                    Result.success(SearchResults<FeedGenerator>(emptyList(), null, false)),
+                )
+
+            val vm = newVm(did)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            advanceUntilIdle()
+
+            vm.selectTab(ProfileTab.FEEDS)
+            advanceUntilIdle()
+
+            val tabError = vm.uiState.value.currentTabError
+            assertNotNull(tabError)
+            assertEquals(UiError.Kind.OFFLINE, tabError!!.kind)
+            assertFalse(tabError.message.contains("secret-endpoint"))
+
+            vm.retryTab(ProfileTab.FEEDS)
+            advanceUntilIdle()
+
+            assertNull(vm.uiState.value.currentTabError)
         }
 
     private fun makeProfile(did: String) =

@@ -7,6 +7,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.StarterPackRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ListPurpose
@@ -183,7 +184,7 @@ class StarterPackViewModel
                     },
                     onFailure = { e ->
                         Timber.e(e, "Failed to load starter pack")
-                        _uiState.value = StarterPackUiState.Error(e.message ?: "Failed to load starter pack")
+                        _uiState.value = StarterPackUiState.Error(UiErrorMapper.map(e).message)
                     },
                 )
             }
@@ -460,7 +461,7 @@ class StarterPackViewModel
                     },
                     onFailure = { e ->
                         Timber.e(e, "Failed to load members for follow all")
-                        _events.emit(StarterPackEvent.Toast("Failed to follow accounts: ${e.message}"))
+                        _events.emit(StarterPackEvent.Toast(UiErrorMapper.map(e).message))
                         (_uiState.value as? StarterPackUiState.Success)?.let {
                             _uiState.value = it.copy(isFollowingAll = false)
                         }
@@ -492,7 +493,7 @@ class StarterPackViewModel
                     },
                     onFailure = { e ->
                         Timber.e(e, "Failed to delete starter pack")
-                        _events.emit(StarterPackEvent.Toast("Failed to delete starter pack: ${e.message}"))
+                        _events.emit(StarterPackEvent.Toast(UiErrorMapper.map(e).message))
                     },
                 )
             }
@@ -507,7 +508,7 @@ class StarterPackViewModel
                     },
                     onFailure = { e ->
                         Timber.e(e, "Failed to delete starter pack")
-                        _events.emit(StarterPackEvent.Toast("Failed to delete starter pack: ${e.message}"))
+                        _events.emit(StarterPackEvent.Toast(UiErrorMapper.map(e).message))
                     },
                 )
             }
@@ -533,13 +534,13 @@ class StarterPackViewModel
                                 },
                                 onFailure = { e ->
                                     Timber.e(e, "Failed to create list from members")
-                                    _events.emit(StarterPackEvent.Toast("Failed to create list: ${e.message}"))
+                                    _events.emit(StarterPackEvent.Toast(UiErrorMapper.map(e).message))
                                 },
                             )
                     },
                     onFailure = { e ->
                         Timber.e(e, "Failed to fetch members to clone list")
-                        _events.emit(StarterPackEvent.Toast("Failed to clone list: ${e.message}"))
+                        _events.emit(StarterPackEvent.Toast(UiErrorMapper.map(e).message))
                     },
                 )
             }

@@ -55,7 +55,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -106,6 +105,7 @@ import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.ActionButton
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.BluemojiPostText
+import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.InlinePostTranslation
 import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostActionFeedback
@@ -320,19 +320,12 @@ fun ThreadScreen(
                     CircularWavyProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 uiState.error != null && uiState.displayItems.isEmpty() -> {
-                    Column(
+                    CatbirdErrorState(
+                        title = uiState.errorTitle ?: "Couldn't load thread",
+                        message = uiState.error,
+                        onRetry = viewModel::loadThread,
                         modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = uiState.error ?: "Failed to load thread",
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                        TextButton(onClick = viewModel::loadThread) {
-                            Text("Retry")
-                        }
-                    }
+                    )
                 }
                 else -> {
                     LazyColumn(

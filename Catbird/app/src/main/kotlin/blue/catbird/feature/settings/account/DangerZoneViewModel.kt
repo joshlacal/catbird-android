@@ -9,6 +9,7 @@ import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthRepository.Companion.LOCAL_WIPE_INCOMPLETE_MESSAGE
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.auth.LocalWipeOutcome
+import blue.catbird.domain.error.UiErrorMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -159,9 +160,16 @@ class DangerZoneViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Timber.e(e, "Failed to erase encrypted chat data before account deletion")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't erase encrypted chat data",
+                        fallbackMessage = "We couldn't erase your encrypted chat data before account deletion. Please try again.",
+                    )
                 _uiState.value = _uiState.value.copy(
                     deletePending = false,
-                    error = "Failed to erase encrypted chat data before account deletion: ${e.message ?: "Please try again."}",
+                    error = mapped.message,
                 )
                 return@launch
             }

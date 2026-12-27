@@ -7,6 +7,7 @@ import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.PostgateRepository
 import blue.catbird.data.repository.ThreadgateAllowSetting
 import blue.catbird.data.repository.ThreadgateRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.petrel.generated.AppBskyFeedPostgateEmbeddingRulesUnion
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateAllowUnion
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -90,7 +91,7 @@ class PostInteractionSettingsViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 Timber.e(e, "Failed to load interaction settings")
-                _uiState.update { it.copy(isLoading = false, error = e.message ?: "Failed to load settings") }
+                _uiState.update { it.copy(isLoading = false, error = UiErrorMapper.map(e).message) }
             }
         }
     }
@@ -133,7 +134,7 @@ class PostInteractionSettingsViewModel @Inject constructor(
                 onDone()
             } catch (e: Exception) {
                 Timber.e(e, "Failed to save interaction settings")
-                _uiState.update { it.copy(isSaving = false, error = e.message ?: "Failed to save settings") }
+                _uiState.update { it.copy(isSaving = false, error = UiErrorMapper.map(e).message) }
             }
         }
     }

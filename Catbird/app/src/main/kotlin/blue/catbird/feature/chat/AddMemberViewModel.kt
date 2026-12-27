@@ -4,8 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.SearchRepository
-import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.error.UiErrorMapper
+import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsFfiPanicException
 import blue.catbird.mls.MlsSdkManager
@@ -17,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 data class AddMemberUiState(
@@ -119,9 +121,16 @@ class AddMemberViewModel @Inject constructor(
                     error = "Secure messaging engine error",
                 )
             } catch (e: Exception) {
+                Timber.e(e, "Failed to add members to conversation $conversationId")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't add members",
+                        fallbackMessage = "We couldn't add those members right now. Please try again.",
+                    )
                 _uiState.value = _uiState.value.copy(
                     isAdding = false,
-                    error = e.message ?: "Failed to add members",
+                    error = mapped.message,
                 )
             }
         }
