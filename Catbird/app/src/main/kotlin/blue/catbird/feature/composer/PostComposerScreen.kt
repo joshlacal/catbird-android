@@ -184,21 +184,11 @@ fun PostComposerScreen(
 
     var editingAltTarget by rememberSaveable(stateSaver = AltTextTarget.Saver) { mutableStateOf(null) }
     var editingAltText by rememberSaveable { mutableStateOf("") }
-    var croppingImageId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var showCancelPrompt by rememberSaveable { mutableStateOf(false) }
     var postToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val cropLauncher =
-        rememberLauncherForActivityResult(
-            contract = CropImageContract(),
-        ) { croppedUri ->
-            val imgId = croppingImageId
-            if (croppedUri != null && imgId != null) {
-                viewModel.onImageCropped(imgId, croppedUri)
-            }
-            croppingImageId = null
-        }
+    val cropImage = rememberCropImage(viewModel::onImageCropped, viewModel::reportCropFailure)
 
     val photoPickerLauncher =
         rememberLauncherForActivityResult(
@@ -627,11 +617,7 @@ fun PostComposerScreen(
                             editingAltTarget = AltTextTarget.Gif(post.id)
                             editingAltText = alt
                         },
-                        onCropImage = { imgId, uriStr ->
-                            croppingImageId = imgId
-                            val destUri = createCropDestinationUri(context)
-                            cropLauncher.launch(CropImageInput(sourceUri = uriStr.toUri(), destinationUri = destUri))
-                        },
+                        onCropImage = cropImage,
                         onRemoveVideo = { viewModel.removeVideo(post.id) },
                         onRemoveGif = { viewModel.dispatch(ComposerAction.RemoveGif(post.id)) },
                         onRemoveLink = { url -> viewModel.dispatch(ComposerAction.DismissLink(post.id, url)) },
@@ -986,7 +972,7 @@ internal fun ComposerTopBar(
 }
 
 @Composable
-private fun ComposerPostCard(
+internal fun ComposerPostCard(
     post: ComposerPostDraft,
     userAvatarUrl: String? = null,
     userHandle: String? = null,
@@ -1001,7 +987,7 @@ private fun ComposerPostCard(
     onEditVideoAlt: (String) -> Unit,
     onEditVideoCaptions: () -> Unit,
     onEditGifAlt: (String) -> Unit,
-    onCropImage: (String, String) -> Unit,
+    onCropImage: (CropTarget) -> Unit,
     onRemoveVideo: () -> Unit,
     onRemoveGif: () -> Unit,
     onRemoveLink: (String) -> Unit,
@@ -1143,7 +1129,7 @@ private fun ComposerPostCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             FilledTonalIconButton(
-                                onClick = { onCropImage(img.id, img.uri) },
+                                onClick = { onCropImage(CropTarget(post.id, img.id, img.uri)) },
                                 modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(Icons.Default.Crop, contentDescription = "Crop", modifier = Modifier.size(20.dp))

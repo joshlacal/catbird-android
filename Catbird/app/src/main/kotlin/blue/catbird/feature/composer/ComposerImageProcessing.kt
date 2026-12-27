@@ -1,0 +1,76 @@
+package blue.catbird.feature.composer
+
+import android.content.ContentResolver
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.core.graphics.scale
+import blue.catbird.services.media.orientFrom
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+
+internal fun Context.processAndSaveImage(
+    uri: Uri,
+    contentResolver: ContentResolver,
+): Triple<File, Int, Int> {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+
+    val srcWidth = options.outWidth
+    val srcHeight = options.outHeight
+    val longestEdge = maxOf(srcWidth, srcHeight)
+    val maxEdge = 2048
+
+    var sampleSize = 1
+    while (longestEdge / sampleSize > maxEdge) {
+        sampleSize *= 2
+    }
+
+    val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    val decoded =
+        contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, decodeOptions)
+        } ?: error("Failed to decode the photo")
+
+    val bitmap = decoded.orientFrom(contentResolver.openInputStream(uri))
+    val currentWidth = bitmap.width
+    val currentHeight = bitmap.height
+    val scaled =
+        if (currentWidth > maxEdge || currentHeight > maxEdge) {
+            val ratio = currentWidth.toFloat() / currentHeight.toFloat()
+            val (tw, th) =
+                if (currentWidth > currentHeight) {
+                    maxEdge to (maxEdge / ratio).toInt().coerceAtLeast(1)
+                } else {
+                    (maxEdge * ratio).toInt().coerceAtLeast(1) to maxEdge
+                }
+            bitmap.scale(tw, th).also {
+                if (it != bitmap) bitmap.recycle()
+            }
+        } else {
+            bitmap
+        }
+
+    return try {
+        val outFile = File(cacheDir, "img_${UUID.randomUUID()}.jpg")
+        scaled.writeComposerJpeg(outFile)
+        Triple(outFile, scaled.width, scaled.height)
+    } finally {
+        scaled.recycle()
+    }
+}
+
+private fun Bitmap.writeComposerJpeg(file: File) {
+    for (quality in 90 downTo 10 step 10) {
+        val buffer = ByteArrayOutputStream()
+        check(compress(Bitmap.CompressFormat.JPEG, quality, buffer))
+        if (buffer.size() <= 1_000_000 || quality == 10) {
+            FileOutputStream(file).use { buffer.writeTo(it) }
+            return
+        }
+    }
+    error("Could not encode the photo")
+}
