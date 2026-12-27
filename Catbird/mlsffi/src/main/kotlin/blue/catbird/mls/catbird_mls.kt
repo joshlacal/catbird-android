@@ -1357,6 +1357,24 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1410,6 +1428,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_apply_realtime_event_frame(`ptr`: Pointer,`frameBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_circle_member(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`did`: RustBuffer.ByValue,`includeMissedPosts`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device_with_key(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,`targetSignaturePublicKey`: RustBuffer.ByValue,`targetAuthGeneration`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1418,11 +1438,17 @@ internal interface UniffiLib : Library {
     ): Long
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_build_signed_push_gateway_registration(`ptr`: Pointer,`gatewayUrl`: RustBuffer.ByValue,`appId`: RustBuffer.ByValue,`pushKey`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_cached_circle_roster(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_cancel_otc_pairing(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_cancel_pending_group_creation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_check_circle_key_recipient(`ptr`: Pointer,`did`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_check_spaces_eligibility(`ptr`: Pointer,`grantedOauthScopes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_ids_with_roster(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_key_generate(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1436,11 +1462,17 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_post_seal(`ptr`: Pointer,`req`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_clear_circle_acl_tombstone(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`memberDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_roster(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`serverMemberDids`: RustBuffer.ByValue,`serverHighestKeyVersion`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_story_open(`ptr`: Pointer,`req`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_story_seal(`ptr`: Pointer,`req`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_close_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_complete_otc_pairing(`ptr`: Pointer,`sixDigitCode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_confirm_circle_roster(`ptr`: Pointer,`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_create_group(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`sequencerDid`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1464,8 +1496,6 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_fulfill_pending_group_leaves(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_circle_owner_state(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_group_metadata(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_read_state(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1493,8 +1523,6 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_leave_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_archived_threads(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_circle_owner_states(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_conversations(`ptr`: Pointer,`beforeUpdatedMs`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1524,8 +1552,6 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_mark_conversation_read(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`readThroughSeq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_merge_circle_owner_state(`ptr`: Pointer,`update`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_pending_group_creation_status(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_pending_group_creations(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1546,7 +1572,7 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_propose_peer_repin(`ptr`: Pointer,`peerDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_put_circle_owner_state(`ptr`: Pointer,`state`: RustBuffer.ByValue,`swapRecordCid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_record_circle_key_version(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`recordJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_redeem_invite_link(`ptr`: Pointer,`rawUrlOrFragment`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1554,16 +1580,22 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_register_passkey_prf_with_rp_id(`ptr`: Pointer,`credentialId`: RustBuffer.ByValue,`prfOutput32`: RustBuffer.ByValue,`rpId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_circle_member(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`did`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_group_member(`ptr`: Pointer,`actorRole`: RustBuffer.ByValue,`conversationId`: RustBuffer.ByValue,`targetDid`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_recovery_method(`ptr`: Pointer,`vdeviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_repin_peer(`ptr`: Pointer,`peerDid`: RustBuffer.ByValue,`confirmedHead`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_replace_circle_key(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`serverHighestKeyVersion`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_replenish_key_packages(`ptr`: Pointer,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_rescue_conversation_on_kick(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_reset_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_resolve_join_request(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`joinRequestId`: RustBuffer.ByValue,`approve`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_respond_otc_pairing(`ptr`: Pointer,`sessionIdHex`: RustBuffer.ByValue,`sixDigitCode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1588,10 +1620,14 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_send_message(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_set_circle_history_policy(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`newMembersSeeHistory`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_set_history_backup_enabled(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_set_witness_endpoint(`ptr`: Pointer,`endpoint`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_settle_circle_member(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`did`: RustBuffer.ByValue,`seq`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_setup_recovery_code(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_setup_recovery_code_with_receipt(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -1928,6 +1964,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_apply_realtime_event_frame(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_circle_member(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device_with_key(
@@ -1936,11 +1974,17 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_build_signed_push_gateway_registration(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_cached_circle_roster(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_cancel_otc_pairing(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_cancel_pending_group_creation(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_circle_key_recipient(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_spaces_eligibility(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_ids_with_roster(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_key_generate(
     ): Short
@@ -1954,11 +1998,17 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_post_seal(
     ): Short
-    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_clear_circle_acl_tombstone(
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_roster(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_story_open(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_story_seal(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_close_conversation(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_complete_otc_pairing(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_confirm_circle_roster(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_create_group(
     ): Short
@@ -1981,8 +2031,6 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue_report(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_fulfill_pending_group_leaves(
-    ): Short
-    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_circle_owner_state(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_group_metadata(
     ): Short
@@ -2012,8 +2060,6 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_archived_threads(
     ): Short
-    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_circle_owner_states(
-    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_conversations(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_devices(
@@ -2042,8 +2088,6 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_mark_conversation_read(
     ): Short
-    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_merge_circle_owner_state(
-    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_pending_group_creation_status(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_pending_group_creations(
@@ -2064,7 +2108,7 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_propose_peer_repin(
     ): Short
-    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_put_circle_owner_state(
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_record_circle_key_version(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_redeem_invite_link(
     ): Short
@@ -2072,15 +2116,21 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_register_passkey_prf_with_rp_id(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_circle_member(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_recovery_method(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_repin_peer(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_replace_circle_key(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_replenish_key_packages(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_rescue_conversation_on_kick(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_reset_conversation(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_resolve_join_request(
     ): Short
@@ -2106,9 +2156,13 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_send_message(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_circle_history_policy(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_history_backup_enabled(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_witness_endpoint(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_settle_circle_member(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_setup_recovery_code(
     ): Short
@@ -2315,6 +2369,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_apply_realtime_event_frame() != 26532.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_circle_member() != 15674.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device() != 6630.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2327,13 +2384,22 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_build_signed_push_gateway_registration() != 29444.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_cached_circle_roster() != 14550.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_cancel_otc_pairing() != 25307.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_cancel_pending_group_creation() != 51162.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_circle_key_recipient() != 36108.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_check_spaces_eligibility() != 37495.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_ids_with_roster() != 33269.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_key_generate() != 57627.toShort()) {
@@ -2354,13 +2420,22 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_post_seal() != 65419.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_clear_circle_acl_tombstone() != 14316.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_roster() != 57149.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_story_open() != 48234.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_story_seal() != 61825.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_close_conversation() != 13128.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_complete_otc_pairing() != 3518.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_confirm_circle_roster() != 64556.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_create_group() != 47677.toShort()) {
@@ -2394,9 +2469,6 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_fulfill_pending_group_leaves() != 2303.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_circle_owner_state() != 20514.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_group_metadata() != 6138.toShort()) {
@@ -2441,9 +2513,6 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_archived_threads() != 27360.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_circle_owner_states() != 56965.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_conversations() != 13709.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2486,9 +2555,6 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_mark_conversation_read() != 40550.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_merge_circle_owner_state() != 24044.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_pending_group_creation_status() != 59446.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2519,7 +2585,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_propose_peer_repin() != 54408.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_put_circle_owner_state() != 37630.toShort()) {
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_record_circle_key_version() != 51594.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_redeem_invite_link() != 46457.toShort()) {
@@ -2531,6 +2597,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_register_passkey_prf_with_rp_id() != 34098.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_circle_member() != 63303.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_remove_group_member() != 53894.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2540,10 +2609,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_repin_peer() != 60466.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_replace_circle_key() != 38776.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_replenish_key_packages() != 58152.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_rescue_conversation_on_kick() != 59676.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_reset_conversation() != 12995.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_resolve_join_request() != 63604.toShort()) {
@@ -2582,10 +2657,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_send_message() != 55190.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_circle_history_policy() != 23246.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_history_backup_enabled() != 41785.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_witness_endpoint() != 26356.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_settle_circle_member() != 33357.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_setup_recovery_code() != 11225.toShort()) {
@@ -3326,6 +3407,12 @@ public interface CatbirdMlsClientInterface {
     
     fun `applyRealtimeEventFrame`(`frameBytes`: kotlin.ByteArray): kotlin.UInt
     
+    /**
+     * Approve an account and learn what has to follow. For an account removed
+     * earlier, `include_missed_posts` also gives it the posts made meanwhile.
+     */
+    fun `approveCircleMember`(`circleId`: kotlin.String, `did`: kotlin.String, `includeMissedPosts`: kotlin.Boolean): CircleApproval
+    
     fun `approveDevice`(`targetDeviceId`: kotlin.String)
     
     fun `approveDeviceWithKey`(`targetDeviceId`: kotlin.String, `targetSignaturePublicKey`: kotlin.ByteArray, `targetAuthGeneration`: kotlin.Long)
@@ -3337,11 +3424,27 @@ public interface CatbirdMlsClientInterface {
     
     fun `buildSignedPushGatewayRegistration`(`gatewayUrl`: kotlin.String, `appId`: kotlin.String, `pushKey`: kotlin.String, `enabled`: kotlin.Boolean): SignedPushGatewayRegistration
     
+    /**
+     * The list this device verified last, for display while offline.
+     */
+    fun `cachedCircleRoster`(`circleId`: kotlin.String): CircleRoster?
+    
     fun `cancelOtcPairing`()
     
     fun `cancelPendingGroupCreation`(`conversationId`: kotlin.String): kotlin.Boolean
     
+    /**
+     * Whether `did` has verified keys a Circle key could be wrapped to.
+     * Wraps nothing.
+     */
+    fun `checkCircleKeyRecipient`(`did`: kotlin.String): CircleRecipientCheck
+    
     fun `checkSpacesEligibility`(`grantedOauthScopes`: List<kotlin.String>): SpacesEligibilityStatus
+    
+    /**
+     * Ids of all Circles this account keeps a member list for.
+     */
+    fun `circleIdsWithRoster`(): List<kotlin.String>
     
     fun `circleKeyGenerate`(): kotlin.ByteArray
     
@@ -3355,11 +3458,25 @@ public interface CatbirdMlsClientInterface {
     
     fun `circlePostSeal`(`req`: CirclePostSealRequest): kotlin.String
     
-    fun `clearCircleAclTombstone`(`circleId`: kotlin.String, `memberDid`: kotlin.String): CircleOwnerStateDto?
+    /**
+     * Read and verify a Circle's member list. Pass the server's current member
+     * list and newest key version to learn what differs.
+     */
+    fun `circleRoster`(`circleId`: kotlin.String, `serverMemberDids`: List<kotlin.String>, `serverHighestKeyVersion`: kotlin.ULong): CircleRoster
+    
+    fun `circleStoryOpen`(`req`: CircleStoryOpenRequest): CircleStoryPicture?
+    
+    fun `circleStorySeal`(`req`: CircleStorySealRequest): CircleStorySealResult
     
     fun `closeConversation`(`conversationId`: kotlin.String)
     
     fun `completeOtcPairing`(`sixDigitCode`: kotlin.String): OtcPairingCompletion
+    
+    /**
+     * Store the owner's answer. Always owes a new key version. Also the first
+     * step when creating a Circle.
+     */
+    fun `confirmCircleRoster`(`request`: CircleRosterConfirmRequest): CircleRoster
     
     fun `createGroup`(`conversationId`: kotlin.String, `sequencerDid`: kotlin.String, `memberDids`: List<kotlin.String>, `title`: kotlin.String?, `description`: kotlin.String?): ConversationRow
     
@@ -3386,8 +3503,6 @@ public interface CatbirdMlsClientInterface {
     fun `flushLabyrinthQueueReport`(): LabyrinthFlushReport
     
     fun `fulfillPendingGroupLeaves`(): kotlin.UInt
-    
-    fun `getCircleOwnerState`(`circleId`: kotlin.String): CircleOwnerStateDto?
     
     fun `getGroupMetadata`(`conversationId`: kotlin.String): GroupMetadataRow?
     
@@ -3417,8 +3532,6 @@ public interface CatbirdMlsClientInterface {
     
     fun `listArchivedThreads`(): ArchivedThreadList
     
-    fun `listCircleOwnerStates`(): List<CircleOwnerStateDto>
-    
     fun `listConversations`(`beforeUpdatedMs`: kotlin.Long?, `limit`: kotlin.UInt): List<ConversationRow>
     
     fun `listDevices`(): List<RegisteredDeviceInfo>
@@ -3447,8 +3560,6 @@ public interface CatbirdMlsClientInterface {
     
     fun `markConversationRead`(`conversationId`: kotlin.String, `readThroughSeq`: kotlin.Long): kotlin.Long
     
-    fun `mergeCircleOwnerState`(`update`: CircleOwnerStateDto): CircleOwnerStateDto
-    
     fun `pendingGroupCreationStatus`(`conversationId`: kotlin.String): PendingGroupCreationStatus?
     
     fun `pendingGroupCreations`(): List<PendingGroupCreationStatus>
@@ -3469,7 +3580,11 @@ public interface CatbirdMlsClientInterface {
     
     fun `proposePeerRepin`(`peerDid`: kotlin.String): PeerRepinProposalInfo
     
-    fun `putCircleOwnerState`(`state`: CircleOwnerStateDto, `swapRecordCid`: kotlin.String?): kotlin.String
+    /**
+     * Record a key version this device created, once its record was read back
+     * from the server. Retry at the next launch if this fails.
+     */
+    fun `recordCircleKeyVersion`(`circleId`: kotlin.String, `recordJson`: kotlin.String): CircleRoster
     
     fun `redeemInviteLink`(`rawUrlOrFragment`: kotlin.String): RedeemInviteLinkResult
     
@@ -3477,15 +3592,36 @@ public interface CatbirdMlsClientInterface {
     
     fun `registerPasskeyPrfWithRpId`(`credentialId`: kotlin.ByteArray, `prfOutput32`: kotlin.ByteArray, `rpId`: kotlin.String?): LabyrinthBackupStatus
     
+    /**
+     * Remove an account for good. Call before any network call about it.
+     */
+    fun `removeCircleMember`(`circleId`: kotlin.String, `did`: kotlin.String): CircleRoster
+    
     fun `removeGroupMember`(`actorRole`: MemberRole, `conversationId`: kotlin.String, `targetDid`: kotlin.String)
     
     fun `removeRecoveryMethod`(`vdeviceId`: kotlin.ByteArray): LabyrinthRevocationOutcome
     
     fun `repinPeer`(`peerDid`: kotlin.String, `confirmedHead`: kotlin.ByteArray)
     
+    /**
+     * Owe a new key version, for example to replace one nobody recorded.
+     * Create it with `circle_key_wrap` afterwards, passing the
+     * same `server_highest_key_version`.
+     */
+    fun `replaceCircleKey`(`circleId`: kotlin.String, `serverHighestKeyVersion`: kotlin.ULong): CircleRoster
+    
     fun `replenishKeyPackages`(`count`: kotlin.UInt): kotlin.UInt
     
     fun `rescueConversationOnKick`(`conversationId`: kotlin.String): kotlin.UInt
+    
+    /**
+     * Resets a conversation this account administers to a successor generation, in a new MLS
+     * group that this device alone starts in; the others ask to rejoin on their next sync. A
+     * member who is not an active admin is refused with `InsufficientPermissions` and nothing is
+     * requested. While this device cannot read the conversation's entries to their end, the
+     * reset fails and requests nothing.
+     */
+    fun `resetConversation`(`conversationId`: kotlin.String): ConversationRow
     
     fun `resolveJoinRequest`(`conversationId`: kotlin.String, `joinRequestId`: kotlin.String, `approve`: kotlin.Boolean): ResolveJoinRequestResult
     
@@ -3511,9 +3647,19 @@ public interface CatbirdMlsClientInterface {
     
     fun `sendMessage`(`conversationId`: kotlin.String, `messageId`: kotlin.String, `text`: kotlin.String): MessageRow
     
+    /**
+     * Set whether accounts added from now on see earlier posts.
+     */
+    fun `setCircleHistoryPolicy`(`circleId`: kotlin.String, `newMembersSeeHistory`: kotlin.Boolean): CircleRoster
+    
     fun `setHistoryBackupEnabled`(`conversationId`: kotlin.String, `enabled`: kotlin.Boolean): MessageRow
     
     fun `setWitnessEndpoint`(`endpoint`: kotlin.String?)
+    
+    /**
+     * The server's list now matches decision `seq` about `did`.
+     */
+    fun `settleCircleMember`(`circleId`: kotlin.String, `did`: kotlin.String, `seq`: kotlin.ULong): CircleRoster
     
     fun `setupRecoveryCode`(): kotlin.String
     
@@ -3746,6 +3892,23 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    /**
+     * Approve an account and learn what has to follow. For an account removed
+     * earlier, `include_missed_posts` also gives it the posts made meanwhile.
+     */
+    @Throws(CircleFfiException::class)override fun `approveCircleMember`(`circleId`: kotlin.String, `did`: kotlin.String, `includeMissedPosts`: kotlin.Boolean): CircleApproval {
+            return FfiConverterTypeCircleApproval.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_circle_member(
+        it, FfiConverterString.lower(`circleId`),FfiConverterString.lower(`did`),FfiConverterBoolean.lower(`includeMissedPosts`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `approveDevice`(`targetDeviceId`: kotlin.String)
         = 
     callWithPointer {
@@ -3799,6 +3962,22 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    /**
+     * The list this device verified last, for display while offline.
+     */
+    @Throws(CircleFfiException::class)override fun `cachedCircleRoster`(`circleId`: kotlin.String): CircleRoster? {
+            return FfiConverterOptionalTypeCircleRoster.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_cached_circle_roster(
+        it, FfiConverterString.lower(`circleId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `cancelOtcPairing`()
         = 
     callWithPointer {
@@ -3824,12 +4003,45 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    /**
+     * Whether `did` has verified keys a Circle key could be wrapped to.
+     * Wraps nothing.
+     */
+    @Throws(CircleFfiException::class)override fun `checkCircleKeyRecipient`(`did`: kotlin.String): CircleRecipientCheck {
+            return FfiConverterTypeCircleRecipientCheck.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_check_circle_key_recipient(
+        it, FfiConverterString.lower(`did`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `checkSpacesEligibility`(`grantedOauthScopes`: List<kotlin.String>): SpacesEligibilityStatus {
             return FfiConverterTypeSpacesEligibilityStatus.lift(
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_check_spaces_eligibility(
         it, FfiConverterSequenceString.lower(`grantedOauthScopes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Ids of all Circles this account keeps a member list for.
+     */
+    @Throws(CircleFfiException::class)override fun `circleIdsWithRoster`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_ids_with_roster(
+        it, _status)
 }
     }
     )
@@ -3914,12 +4126,42 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
-    @Throws(MlsException::class)override fun `clearCircleAclTombstone`(`circleId`: kotlin.String, `memberDid`: kotlin.String): CircleOwnerStateDto? {
-            return FfiConverterOptionalTypeCircleOwnerStateDto.lift(
+    /**
+     * Read and verify a Circle's member list. Pass the server's current member
+     * list and newest key version to learn what differs.
+     */
+    @Throws(CircleFfiException::class)override fun `circleRoster`(`circleId`: kotlin.String, `serverMemberDids`: List<kotlin.String>, `serverHighestKeyVersion`: kotlin.ULong): CircleRoster {
+            return FfiConverterTypeCircleRoster.lift(
     callWithPointer {
-    uniffiRustCallWithError(MlsException) { _status ->
-    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_clear_circle_acl_tombstone(
-        it, FfiConverterString.lower(`circleId`),FfiConverterString.lower(`memberDid`),_status)
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_roster(
+        it, FfiConverterString.lower(`circleId`),FfiConverterSequenceString.lower(`serverMemberDids`),FfiConverterULong.lower(`serverHighestKeyVersion`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CircleFfiException::class)override fun `circleStoryOpen`(`req`: CircleStoryOpenRequest): CircleStoryPicture? {
+            return FfiConverterOptionalTypeCircleStoryPicture.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_story_open(
+        it, FfiConverterTypeCircleStoryOpenRequest.lower(`req`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CircleFfiException::class)override fun `circleStorySeal`(`req`: CircleStorySealRequest): CircleStorySealResult {
+            return FfiConverterTypeCircleStorySealResult.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_story_seal(
+        it, FfiConverterTypeCircleStorySealRequest.lower(`req`),_status)
 }
     }
     )
@@ -3945,6 +4187,23 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_complete_otc_pairing(
         it, FfiConverterString.lower(`sixDigitCode`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Store the owner's answer. Always owes a new key version. Also the first
+     * step when creating a Circle.
+     */
+    @Throws(CircleFfiException::class)override fun `confirmCircleRoster`(`request`: CircleRosterConfirmRequest): CircleRoster {
+            return FfiConverterTypeCircleRoster.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_confirm_circle_roster(
+        it, FfiConverterTypeCircleRosterConfirmRequest.lower(`request`),_status)
 }
     }
     )
@@ -4088,19 +4347,6 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_fulfill_pending_group_leaves(
         it, _status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(MlsException::class)override fun `getCircleOwnerState`(`circleId`: kotlin.String): CircleOwnerStateDto? {
-            return FfiConverterOptionalTypeCircleOwnerStateDto.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MlsException) { _status ->
-    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_get_circle_owner_state(
-        it, FfiConverterString.lower(`circleId`),_status)
 }
     }
     )
@@ -4280,19 +4526,6 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_archived_threads(
-        it, _status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(MlsException::class)override fun `listCircleOwnerStates`(): List<CircleOwnerStateDto> {
-            return FfiConverterSequenceTypeCircleOwnerStateDto.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MlsException) { _status ->
-    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_circle_owner_states(
         it, _status)
 }
     }
@@ -4483,19 +4716,6 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
-    @Throws(MlsException::class)override fun `mergeCircleOwnerState`(`update`: CircleOwnerStateDto): CircleOwnerStateDto {
-            return FfiConverterTypeCircleOwnerStateDto.lift(
-    callWithPointer {
-    uniffiRustCallWithError(MlsException) { _status ->
-    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_merge_circle_owner_state(
-        it, FfiConverterTypeCircleOwnerStateDto.lower(`update`),_status)
-}
-    }
-    )
-    }
-    
-
-    
     @Throws(MlsException::class)override fun `pendingGroupCreationStatus`(`conversationId`: kotlin.String): PendingGroupCreationStatus? {
             return FfiConverterOptionalTypePendingGroupCreationStatus.lift(
     callWithPointer {
@@ -4625,12 +4845,16 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
-    @Throws(MlsException::class)override fun `putCircleOwnerState`(`state`: CircleOwnerStateDto, `swapRecordCid`: kotlin.String?): kotlin.String {
-            return FfiConverterString.lift(
+    /**
+     * Record a key version this device created, once its record was read back
+     * from the server. Retry at the next launch if this fails.
+     */
+    @Throws(CircleFfiException::class)override fun `recordCircleKeyVersion`(`circleId`: kotlin.String, `recordJson`: kotlin.String): CircleRoster {
+            return FfiConverterTypeCircleRoster.lift(
     callWithPointer {
-    uniffiRustCallWithError(MlsException) { _status ->
-    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_put_circle_owner_state(
-        it, FfiConverterTypeCircleOwnerStateDto.lower(`state`),FfiConverterOptionalString.lower(`swapRecordCid`),_status)
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_record_circle_key_version(
+        it, FfiConverterString.lower(`circleId`),FfiConverterString.lower(`recordJson`),_status)
 }
     }
     )
@@ -4677,6 +4901,22 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    /**
+     * Remove an account for good. Call before any network call about it.
+     */
+    @Throws(CircleFfiException::class)override fun `removeCircleMember`(`circleId`: kotlin.String, `did`: kotlin.String): CircleRoster {
+            return FfiConverterTypeCircleRoster.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_remove_circle_member(
+        it, FfiConverterString.lower(`circleId`),FfiConverterString.lower(`did`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `removeGroupMember`(`actorRole`: MemberRole, `conversationId`: kotlin.String, `targetDid`: kotlin.String)
         = 
     callWithPointer {
@@ -4714,6 +4954,24 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    /**
+     * Owe a new key version, for example to replace one nobody recorded.
+     * Create it with `circle_key_wrap` afterwards, passing the
+     * same `server_highest_key_version`.
+     */
+    @Throws(CircleFfiException::class)override fun `replaceCircleKey`(`circleId`: kotlin.String, `serverHighestKeyVersion`: kotlin.ULong): CircleRoster {
+            return FfiConverterTypeCircleRoster.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_replace_circle_key(
+        it, FfiConverterString.lower(`circleId`),FfiConverterULong.lower(`serverHighestKeyVersion`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `replenishKeyPackages`(`count`: kotlin.UInt): kotlin.UInt {
             return FfiConverterUInt.lift(
     callWithPointer {
@@ -4732,6 +4990,26 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     callWithPointer {
     uniffiRustCallWithError(MlsException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_rescue_conversation_on_kick(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resets a conversation this account administers to a successor generation, in a new MLS
+     * group that this device alone starts in; the others ask to rejoin on their next sync. A
+     * member who is not an active admin is refused with `InsufficientPermissions` and nothing is
+     * requested. While this device cannot read the conversation's entries to their end, the
+     * reset fails and requests nothing.
+     */
+    @Throws(MlsException::class)override fun `resetConversation`(`conversationId`: kotlin.String): ConversationRow {
+            return FfiConverterTypeConversationRow.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_reset_conversation(
         it, FfiConverterString.lower(`conversationId`),_status)
 }
     }
@@ -4892,6 +5170,22 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    /**
+     * Set whether accounts added from now on see earlier posts.
+     */
+    @Throws(CircleFfiException::class)override fun `setCircleHistoryPolicy`(`circleId`: kotlin.String, `newMembersSeeHistory`: kotlin.Boolean): CircleRoster {
+            return FfiConverterTypeCircleRoster.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_set_circle_history_policy(
+        it, FfiConverterString.lower(`circleId`),FfiConverterBoolean.lower(`newMembersSeeHistory`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsException::class)override fun `setHistoryBackupEnabled`(`conversationId`: kotlin.String, `enabled`: kotlin.Boolean): MessageRow {
             return FfiConverterTypeMessageRow.lift(
     callWithPointer {
@@ -4914,6 +5208,22 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
 }
     }
     
+    
+
+    
+    /**
+     * The server's list now matches decision `seq` about `did`.
+     */
+    @Throws(CircleFfiException::class)override fun `settleCircleMember`(`circleId`: kotlin.String, `did`: kotlin.String, `seq`: kotlin.ULong): CircleRoster {
+            return FfiConverterTypeCircleRoster.lift(
+    callWithPointer {
+    uniffiRustCallWithError(CircleFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_settle_circle_member(
+        it, FfiConverterString.lower(`circleId`),FfiConverterString.lower(`did`),FfiConverterULong.lower(`seq`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -8240,6 +8550,63 @@ public object FfiConverterTypeChatV2Status: FfiConverterRustBuffer<ChatV2Status>
 
 
 /**
+ * What has to happen after an account was approved.
+ */
+data class CircleApproval (
+    /**
+     * Earliest key version the account may receive.
+     */
+    var `historyFrom`: kotlin.ULong, 
+    /**
+     * True: create `key_version`, then grant. False: grant, then wrap the
+     * versions from `history_from` to `key_version` again.
+     */
+    var `needsNewKeyVersion`: kotlin.Boolean, 
+    var `keyVersion`: kotlin.ULong, 
+    /**
+     * Pass to `settle_circle_member` once the server has granted access.
+     */
+    var `seq`: kotlin.ULong, 
+    var `previouslyRemoved`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleApproval: FfiConverterRustBuffer<CircleApproval> {
+    override fun read(buf: ByteBuffer): CircleApproval {
+        return CircleApproval(
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleApproval) = (
+            FfiConverterULong.allocationSize(value.`historyFrom`) +
+            FfiConverterBoolean.allocationSize(value.`needsNewKeyVersion`) +
+            FfiConverterULong.allocationSize(value.`keyVersion`) +
+            FfiConverterULong.allocationSize(value.`seq`) +
+            FfiConverterBoolean.allocationSize(value.`previouslyRemoved`)
+    )
+
+    override fun write(value: CircleApproval, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`historyFrom`, buf)
+            FfiConverterBoolean.write(value.`needsNewKeyVersion`, buf)
+            FfiConverterULong.write(value.`keyVersion`, buf)
+            FfiConverterULong.write(value.`seq`, buf)
+            FfiConverterBoolean.write(value.`previouslyRemoved`, buf)
+    }
+}
+
+
+
+/**
  * An opened Circle key and the identity its wrap authenticated
  * (`circle_id`/`key_version` from the verified AAD, never from the record's
  * unauthenticated fields).
@@ -8281,17 +8648,28 @@ public object FfiConverterTypeCircleKeyOpenResult: FfiConverterRustBuffer<Circle
 
 
 /**
- * Inputs for wrapping a Circle key version to its members.
+ * Inputs for wrapping a Circle key version. Who receives it is decided from
+ * the owner-approved member list, not by the caller.
  */
 data class CircleKeyWrapRequest (
     var `circleId`: kotlin.String, 
-    var `keyVersion`: kotlin.ULong, 
+    /**
+     * A recorded version to wrap again, or `None` to create the next one. The
+     * result says which version that is.
+     */
+    var `keyVersion`: kotlin.ULong?, 
     var `spaceUri`: kotlin.String, 
     var `reason`: kotlin.String, 
     /**
-     * Members other than the owner; the owner's self-wrap is always added.
+     * The server's member list, unverified. It can leave accounts out but
+     * never bring one in.
      */
-    var `memberDids`: List<kotlin.String>, 
+    var `serverMemberDids`: List<kotlin.String>, 
+    /**
+     * Newest key version the server lists, 0 if none. Nothing is wrapped if
+     * it is one the member list does not mention.
+     */
+    var `serverHighestKeyVersion`: kotlin.ULong, 
     var `createdAt`: kotlin.String
 ) {
     
@@ -8305,29 +8683,32 @@ public object FfiConverterTypeCircleKeyWrapRequest: FfiConverterRustBuffer<Circl
     override fun read(buf: ByteBuffer): CircleKeyWrapRequest {
         return CircleKeyWrapRequest(
             FfiConverterString.read(buf),
-            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: CircleKeyWrapRequest) = (
             FfiConverterString.allocationSize(value.`circleId`) +
-            FfiConverterULong.allocationSize(value.`keyVersion`) +
+            FfiConverterOptionalULong.allocationSize(value.`keyVersion`) +
             FfiConverterString.allocationSize(value.`spaceUri`) +
             FfiConverterString.allocationSize(value.`reason`) +
-            FfiConverterSequenceString.allocationSize(value.`memberDids`) +
+            FfiConverterSequenceString.allocationSize(value.`serverMemberDids`) +
+            FfiConverterULong.allocationSize(value.`serverHighestKeyVersion`) +
             FfiConverterString.allocationSize(value.`createdAt`)
     )
 
     override fun write(value: CircleKeyWrapRequest, buf: ByteBuffer) {
             FfiConverterString.write(value.`circleId`, buf)
-            FfiConverterULong.write(value.`keyVersion`, buf)
+            FfiConverterOptionalULong.write(value.`keyVersion`, buf)
             FfiConverterString.write(value.`spaceUri`, buf)
             FfiConverterString.write(value.`reason`, buf)
-            FfiConverterSequenceString.write(value.`memberDids`, buf)
+            FfiConverterSequenceString.write(value.`serverMemberDids`, buf)
+            FfiConverterULong.write(value.`serverHighestKeyVersion`, buf)
             FfiConverterString.write(value.`createdAt`, buf)
     }
 }
@@ -8340,10 +8721,28 @@ public object FfiConverterTypeCircleKeyWrapRequest: FfiConverterRustBuffer<Circl
 data class CircleKeyWrapResult (
     var `recordJson`: kotlin.String, 
     var `rkey`: kotlin.String, 
+    var `keyVersion`: kotlin.ULong, 
     /**
-     * Members left out of the record because their epoch failed
-     * verification or they have none (D15); `excluded_reasons[i]` explains
-     * `excluded_dids[i]`.
+     * A new version: write the record, read it back and pass that to
+     * `record_circle_key_version`.
+     */
+    var `createsVersion`: kotlin.Boolean, 
+    /**
+     * Members the record is wrapped to, without the owner.
+     */
+    var `recipientDids`: List<kotlin.String>, 
+    /**
+     * Listed by the server without the owner's approval. Never a recipient.
+     */
+    var `unapproved`: List<CircleUnapprovedAccount>, 
+    /**
+     * Approved, but no longer on the server's list. Not a recipient.
+     */
+    var `missing`: List<kotlin.String>, 
+    /**
+     * Approved members left out of this record: their epoch failed
+     * verification, they have none (D15), or this version is not for them.
+     * `excluded_reasons[i]` explains `excluded_dids[i]`.
      */
     var `excludedDids`: List<kotlin.String>, 
     var `excludedReasons`: List<kotlin.String>
@@ -8360,6 +8759,11 @@ public object FfiConverterTypeCircleKeyWrapResult: FfiConverterRustBuffer<Circle
         return CircleKeyWrapResult(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeCircleUnapprovedAccount.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
         )
@@ -8368,6 +8772,11 @@ public object FfiConverterTypeCircleKeyWrapResult: FfiConverterRustBuffer<Circle
     override fun allocationSize(value: CircleKeyWrapResult) = (
             FfiConverterString.allocationSize(value.`recordJson`) +
             FfiConverterString.allocationSize(value.`rkey`) +
+            FfiConverterULong.allocationSize(value.`keyVersion`) +
+            FfiConverterBoolean.allocationSize(value.`createsVersion`) +
+            FfiConverterSequenceString.allocationSize(value.`recipientDids`) +
+            FfiConverterSequenceTypeCircleUnapprovedAccount.allocationSize(value.`unapproved`) +
+            FfiConverterSequenceString.allocationSize(value.`missing`) +
             FfiConverterSequenceString.allocationSize(value.`excludedDids`) +
             FfiConverterSequenceString.allocationSize(value.`excludedReasons`)
     )
@@ -8375,63 +8784,13 @@ public object FfiConverterTypeCircleKeyWrapResult: FfiConverterRustBuffer<Circle
     override fun write(value: CircleKeyWrapResult, buf: ByteBuffer) {
             FfiConverterString.write(value.`recordJson`, buf)
             FfiConverterString.write(value.`rkey`, buf)
+            FfiConverterULong.write(value.`keyVersion`, buf)
+            FfiConverterBoolean.write(value.`createsVersion`, buf)
+            FfiConverterSequenceString.write(value.`recipientDids`, buf)
+            FfiConverterSequenceTypeCircleUnapprovedAccount.write(value.`unapproved`, buf)
+            FfiConverterSequenceString.write(value.`missing`, buf)
             FfiConverterSequenceString.write(value.`excludedDids`, buf)
             FfiConverterSequenceString.write(value.`excludedReasons`, buf)
-    }
-}
-
-
-
-/**
- * Decrypted `OwnerMailbox` `circleOwnerState` record (`swapRecord` CAS).
- */
-data class CircleOwnerStateDto (
-    var `circleId`: kotlin.String, 
-    var `spaceUri`: kotlin.String, 
-    var `currentKeyVersion`: kotlin.ULong, 
-    var `joinedAtVersionJson`: kotlin.String, 
-    var `pendingOpsJson`: kotlin.String, 
-    var `updatedAt`: kotlin.String, 
-    var `recordCid`: kotlin.String?
-) {
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCircleOwnerStateDto: FfiConverterRustBuffer<CircleOwnerStateDto> {
-    override fun read(buf: ByteBuffer): CircleOwnerStateDto {
-        return CircleOwnerStateDto(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CircleOwnerStateDto) = (
-            FfiConverterString.allocationSize(value.`circleId`) +
-            FfiConverterString.allocationSize(value.`spaceUri`) +
-            FfiConverterULong.allocationSize(value.`currentKeyVersion`) +
-            FfiConverterString.allocationSize(value.`joinedAtVersionJson`) +
-            FfiConverterString.allocationSize(value.`pendingOpsJson`) +
-            FfiConverterString.allocationSize(value.`updatedAt`) +
-            FfiConverterOptionalString.allocationSize(value.`recordCid`)
-    )
-
-    override fun write(value: CircleOwnerStateDto, buf: ByteBuffer) {
-            FfiConverterString.write(value.`circleId`, buf)
-            FfiConverterString.write(value.`spaceUri`, buf)
-            FfiConverterULong.write(value.`currentKeyVersion`, buf)
-            FfiConverterString.write(value.`joinedAtVersionJson`, buf)
-            FfiConverterString.write(value.`pendingOpsJson`, buf)
-            FfiConverterString.write(value.`updatedAt`, buf)
-            FfiConverterOptionalString.write(value.`recordCid`, buf)
     }
 }
 
@@ -8566,6 +8925,671 @@ public object FfiConverterTypeCirclePostSealRequest: FfiConverterRustBuffer<Circ
             FfiConverterString.write(value.`payloadJson`, buf)
             FfiConverterOptionalString.write(value.`replyJson`, buf)
             FfiConverterSequenceString.write(value.`attachmentsJson`, buf)
+    }
+}
+
+
+
+/**
+ * Whether an account has verified keys a Circle key could be wrapped to.
+ */
+data class CircleRecipientCheck (
+    var `canReceiveKey`: kotlin.Boolean, 
+    /**
+     * Diagnostic text when it cannot.
+     */
+    var `reason`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleRecipientCheck: FfiConverterRustBuffer<CircleRecipientCheck> {
+    override fun read(buf: ByteBuffer): CircleRecipientCheck {
+        return CircleRecipientCheck(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleRecipientCheck) = (
+            FfiConverterBoolean.allocationSize(value.`canReceiveKey`) +
+            FfiConverterOptionalString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: CircleRecipientCheck, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`canReceiveKey`, buf)
+            FfiConverterOptionalString.write(value.`reason`, buf)
+    }
+}
+
+
+
+/**
+ * The member list of one Circle and what needs the owner's attention.
+ */
+data class CircleRoster (
+    var `circleId`: kotlin.String, 
+    /**
+     * Set: show the confirmation sheet. `members` is then only a proposal.
+     */
+    var `needsConfirmation`: CircleConfirmationReason?, 
+    var `members`: List<CircleRosterMember>, 
+    /**
+     * Whether accounts added from now on see earlier posts.
+     */
+    var `newMembersSeeHistory`: kotlin.Boolean, 
+    var `currentKeyVersion`: kotlin.ULong, 
+    /**
+     * A new key version is owed: create one with `circle_key_wrap`.
+     */
+    var `needsNewKeyVersion`: kotlin.Boolean, 
+    /**
+     * This device created this version but has not recorded it. Read the key
+     * record back and pass it to `record_circle_key_version`.
+     */
+    var `uncommittedKeyVersion`: kotlin.ULong?, 
+    /**
+     * The server holds this key version and no verified list mentions it.
+     */
+    var `unrecordedKeyVersion`: kotlin.ULong?, 
+    /**
+     * The wait for another device to record it is over: offer
+     * `replace_circle_key`.
+     */
+    var `askOwnerToReplaceKey`: kotlin.Boolean, 
+    var `confirmedAt`: kotlin.String?, 
+    /**
+     * On the server's list without the owner's approval.
+     */
+    var `unapproved`: List<CircleUnapprovedAccount>, 
+    /**
+     * Approved, but no longer on the server's list.
+     */
+    var `missing`: List<kotlin.String>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleRoster: FfiConverterRustBuffer<CircleRoster> {
+    override fun read(buf: ByteBuffer): CircleRoster {
+        return CircleRoster(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeCircleConfirmationReason.read(buf),
+            FfiConverterSequenceTypeCircleRosterMember.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeCircleUnapprovedAccount.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleRoster) = (
+            FfiConverterString.allocationSize(value.`circleId`) +
+            FfiConverterOptionalTypeCircleConfirmationReason.allocationSize(value.`needsConfirmation`) +
+            FfiConverterSequenceTypeCircleRosterMember.allocationSize(value.`members`) +
+            FfiConverterBoolean.allocationSize(value.`newMembersSeeHistory`) +
+            FfiConverterULong.allocationSize(value.`currentKeyVersion`) +
+            FfiConverterBoolean.allocationSize(value.`needsNewKeyVersion`) +
+            FfiConverterOptionalULong.allocationSize(value.`uncommittedKeyVersion`) +
+            FfiConverterOptionalULong.allocationSize(value.`unrecordedKeyVersion`) +
+            FfiConverterBoolean.allocationSize(value.`askOwnerToReplaceKey`) +
+            FfiConverterOptionalString.allocationSize(value.`confirmedAt`) +
+            FfiConverterSequenceTypeCircleUnapprovedAccount.allocationSize(value.`unapproved`) +
+            FfiConverterSequenceString.allocationSize(value.`missing`)
+    )
+
+    override fun write(value: CircleRoster, buf: ByteBuffer) {
+            FfiConverterString.write(value.`circleId`, buf)
+            FfiConverterOptionalTypeCircleConfirmationReason.write(value.`needsConfirmation`, buf)
+            FfiConverterSequenceTypeCircleRosterMember.write(value.`members`, buf)
+            FfiConverterBoolean.write(value.`newMembersSeeHistory`, buf)
+            FfiConverterULong.write(value.`currentKeyVersion`, buf)
+            FfiConverterBoolean.write(value.`needsNewKeyVersion`, buf)
+            FfiConverterOptionalULong.write(value.`uncommittedKeyVersion`, buf)
+            FfiConverterOptionalULong.write(value.`unrecordedKeyVersion`, buf)
+            FfiConverterBoolean.write(value.`askOwnerToReplaceKey`, buf)
+            FfiConverterOptionalString.write(value.`confirmedAt`, buf)
+            FfiConverterSequenceTypeCircleUnapprovedAccount.write(value.`unapproved`, buf)
+            FfiConverterSequenceString.write(value.`missing`, buf)
+    }
+}
+
+
+
+/**
+ * The owner's answer to "who is in this Circle?".
+ */
+data class CircleRosterConfirmRequest (
+    var `circleId`: kotlin.String, 
+    var `spaceUri`: kotlin.String, 
+    var `approvedDids`: List<kotlin.String>, 
+    var `rejectedDids`: List<kotlin.String>, 
+    /**
+     * The server's current list, to tell which changes are still to be made
+     * there. Empty for a new Circle.
+     */
+    var `serverMemberDids`: List<kotlin.String>, 
+    var `newMembersSeeHistory`: kotlin.Boolean, 
+    /**
+     * Newest key version the server lists, 0 if none.
+     */
+    var `serverHighestKeyVersion`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleRosterConfirmRequest: FfiConverterRustBuffer<CircleRosterConfirmRequest> {
+    override fun read(buf: ByteBuffer): CircleRosterConfirmRequest {
+        return CircleRosterConfirmRequest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleRosterConfirmRequest) = (
+            FfiConverterString.allocationSize(value.`circleId`) +
+            FfiConverterString.allocationSize(value.`spaceUri`) +
+            FfiConverterSequenceString.allocationSize(value.`approvedDids`) +
+            FfiConverterSequenceString.allocationSize(value.`rejectedDids`) +
+            FfiConverterSequenceString.allocationSize(value.`serverMemberDids`) +
+            FfiConverterBoolean.allocationSize(value.`newMembersSeeHistory`) +
+            FfiConverterULong.allocationSize(value.`serverHighestKeyVersion`)
+    )
+
+    override fun write(value: CircleRosterConfirmRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`circleId`, buf)
+            FfiConverterString.write(value.`spaceUri`, buf)
+            FfiConverterSequenceString.write(value.`approvedDids`, buf)
+            FfiConverterSequenceString.write(value.`rejectedDids`, buf)
+            FfiConverterSequenceString.write(value.`serverMemberDids`, buf)
+            FfiConverterBoolean.write(value.`newMembersSeeHistory`, buf)
+            FfiConverterULong.write(value.`serverHighestKeyVersion`, buf)
+    }
+}
+
+
+
+/**
+ * One account the owner approved or removed. A removed account keeps its entry.
+ */
+data class CircleRosterMember (
+    var `did`: kotlin.String, 
+    /**
+     * False once the owner removed the account.
+     */
+    var `approved`: kotlin.Boolean, 
+    /**
+     * Earliest key version the account may receive.
+     */
+    var `historyFrom`: kotlin.ULong, 
+    /**
+     * Identifies the decision; pass it to `settle_circle_member`.
+     */
+    var `seq`: kotlin.ULong, 
+    /**
+     * Whether the matching change of the server's list is done. If not, it is
+     * still to be made (grant if `approved`, removal if not).
+     */
+    var `settled`: kotlin.Boolean, 
+    var `decidedAt`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleRosterMember: FfiConverterRustBuffer<CircleRosterMember> {
+    override fun read(buf: ByteBuffer): CircleRosterMember {
+        return CircleRosterMember(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleRosterMember) = (
+            FfiConverterString.allocationSize(value.`did`) +
+            FfiConverterBoolean.allocationSize(value.`approved`) +
+            FfiConverterULong.allocationSize(value.`historyFrom`) +
+            FfiConverterULong.allocationSize(value.`seq`) +
+            FfiConverterBoolean.allocationSize(value.`settled`) +
+            FfiConverterString.allocationSize(value.`decidedAt`)
+    )
+
+    override fun write(value: CircleRosterMember, buf: ByteBuffer) {
+            FfiConverterString.write(value.`did`, buf)
+            FfiConverterBoolean.write(value.`approved`, buf)
+            FfiConverterULong.write(value.`historyFrom`, buf)
+            FfiConverterULong.write(value.`seq`, buf)
+            FfiConverterBoolean.write(value.`settled`, buf)
+            FfiConverterString.write(value.`decidedAt`, buf)
+    }
+}
+
+
+
+/**
+ * Inputs for opening a story. Pass every string exactly as it was read.
+ */
+data class CircleStoryOpenRequest (
+    /**
+     * The object that `sealed_json` was published as, without the record's
+     * other fields. Cut it out of the record's raw bytes: a model type can add
+     * a `$type` field when it encodes again, and then the story does not open.
+     */
+    var `sealedJson`: kotlin.String, 
+    var `circleId`: kotlin.String, 
+    /**
+     * In the `at:space/` form. The older `at://` form is refused.
+     */
+    var `spaceUri`: kotlin.String, 
+    /**
+     * Where the story was read from.
+     */
+    var `storyUri`: kotlin.String, 
+    /**
+     * The repo the story was read from. It must be the Circle's owner.
+     */
+    var `authorDid`: kotlin.String, 
+    /**
+     * From the record, as it stands there.
+     */
+    var `createdAt`: kotlin.String, 
+    /**
+     * From the record, as it stands there.
+     */
+    var `expiresAt`: kotlin.String, 
+    /**
+     * The service's half: 32 bytes.
+     */
+    var `serviceHalf`: kotlin.ByteArray, 
+    /**
+     * The server's time in Unix milliseconds. The user can change the
+     * device's own clock.
+     */
+    var `nowMs`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleStoryOpenRequest: FfiConverterRustBuffer<CircleStoryOpenRequest> {
+    override fun read(buf: ByteBuffer): CircleStoryOpenRequest {
+        return CircleStoryOpenRequest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleStoryOpenRequest) = (
+            FfiConverterString.allocationSize(value.`sealedJson`) +
+            FfiConverterString.allocationSize(value.`circleId`) +
+            FfiConverterString.allocationSize(value.`spaceUri`) +
+            FfiConverterString.allocationSize(value.`storyUri`) +
+            FfiConverterString.allocationSize(value.`authorDid`) +
+            FfiConverterString.allocationSize(value.`createdAt`) +
+            FfiConverterString.allocationSize(value.`expiresAt`) +
+            FfiConverterByteArray.allocationSize(value.`serviceHalf`) +
+            FfiConverterULong.allocationSize(value.`nowMs`)
+    )
+
+    override fun write(value: CircleStoryOpenRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sealedJson`, buf)
+            FfiConverterString.write(value.`circleId`, buf)
+            FfiConverterString.write(value.`spaceUri`, buf)
+            FfiConverterString.write(value.`storyUri`, buf)
+            FfiConverterString.write(value.`authorDid`, buf)
+            FfiConverterString.write(value.`createdAt`, buf)
+            FfiConverterString.write(value.`expiresAt`, buf)
+            FfiConverterByteArray.write(value.`serviceHalf`, buf)
+            FfiConverterULong.write(value.`nowMs`, buf)
+    }
+}
+
+
+
+/**
+ * The key and details of a story's one encrypted picture.
+ */
+data class CircleStoryPicture (
+    var `cid`: kotlin.String, 
+    /**
+     * AES-256-GCM: 32 bytes.
+     */
+    var `key`: kotlin.ByteArray, 
+    /**
+     * 12 bytes.
+     */
+    var `iv`: kotlin.ByteArray, 
+    /**
+     * As in a Circle post's media key.
+     */
+    var `sha256`: kotlin.String, 
+    var `mimeType`: kotlin.String, 
+    var `alt`: kotlin.String?, 
+    var `width`: kotlin.UInt?, 
+    var `height`: kotlin.UInt?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleStoryPicture: FfiConverterRustBuffer<CircleStoryPicture> {
+    override fun read(buf: ByteBuffer): CircleStoryPicture {
+        return CircleStoryPicture(
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleStoryPicture) = (
+            FfiConverterString.allocationSize(value.`cid`) +
+            FfiConverterByteArray.allocationSize(value.`key`) +
+            FfiConverterByteArray.allocationSize(value.`iv`) +
+            FfiConverterString.allocationSize(value.`sha256`) +
+            FfiConverterString.allocationSize(value.`mimeType`) +
+            FfiConverterOptionalString.allocationSize(value.`alt`) +
+            FfiConverterOptionalUInt.allocationSize(value.`width`) +
+            FfiConverterOptionalUInt.allocationSize(value.`height`)
+    )
+
+    override fun write(value: CircleStoryPicture, buf: ByteBuffer) {
+            FfiConverterString.write(value.`cid`, buf)
+            FfiConverterByteArray.write(value.`key`, buf)
+            FfiConverterByteArray.write(value.`iv`, buf)
+            FfiConverterString.write(value.`sha256`, buf)
+            FfiConverterString.write(value.`mimeType`, buf)
+            FfiConverterOptionalString.write(value.`alt`, buf)
+            FfiConverterOptionalUInt.write(value.`width`, buf)
+            FfiConverterOptionalUInt.write(value.`height`, buf)
+    }
+}
+
+
+
+/**
+ * Inputs for sealing a story as this account, which must own the Circle. Who
+ * can open it is decided from the owner-approved member list, not by the
+ * caller.
+ *
+ * The record has to be published with exactly these strings: they are part of
+ * what is signed.
+ */
+data class CircleStorySealRequest (
+    var `circleId`: kotlin.String, 
+    /**
+     * In the `at:space/` form. The older `at://` form is refused.
+     */
+    var `spaceUri`: kotlin.String, 
+    /**
+     * Where the story will be published. Use a new record key every time.
+     */
+    var `storyUri`: kotlin.String, 
+    /**
+     * UTC with milliseconds, as `2026-12-24T12:00:00.000Z`. Take it from the
+     * server's time.
+     */
+    var `createdAt`: kotlin.String, 
+    /**
+     * Same form, at most 24 hours later.
+     */
+    var `expiresAt`: kotlin.String, 
+    var `picture`: CircleStoryPicture, 
+    /**
+     * The server's member list, unverified. It can leave accounts out but
+     * never bring one in.
+     */
+    var `serverMemberDids`: List<kotlin.String>, 
+    /**
+     * Newest key version the server lists, 0 if none. Nothing is sealed if
+     * it is one the member list does not mention.
+     */
+    var `serverHighestKeyVersion`: kotlin.ULong, 
+    /**
+     * The server's time in Unix milliseconds. A story that has ended by then,
+     * or that readers would refuse as starting in the future, isn't sealed.
+     */
+    var `nowMs`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleStorySealRequest: FfiConverterRustBuffer<CircleStorySealRequest> {
+    override fun read(buf: ByteBuffer): CircleStorySealRequest {
+        return CircleStorySealRequest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCircleStoryPicture.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleStorySealRequest) = (
+            FfiConverterString.allocationSize(value.`circleId`) +
+            FfiConverterString.allocationSize(value.`spaceUri`) +
+            FfiConverterString.allocationSize(value.`storyUri`) +
+            FfiConverterString.allocationSize(value.`createdAt`) +
+            FfiConverterString.allocationSize(value.`expiresAt`) +
+            FfiConverterTypeCircleStoryPicture.allocationSize(value.`picture`) +
+            FfiConverterSequenceString.allocationSize(value.`serverMemberDids`) +
+            FfiConverterULong.allocationSize(value.`serverHighestKeyVersion`) +
+            FfiConverterULong.allocationSize(value.`nowMs`)
+    )
+
+    override fun write(value: CircleStorySealRequest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`circleId`, buf)
+            FfiConverterString.write(value.`spaceUri`, buf)
+            FfiConverterString.write(value.`storyUri`, buf)
+            FfiConverterString.write(value.`createdAt`, buf)
+            FfiConverterString.write(value.`expiresAt`, buf)
+            FfiConverterTypeCircleStoryPicture.write(value.`picture`, buf)
+            FfiConverterSequenceString.write(value.`serverMemberDids`, buf)
+            FfiConverterULong.write(value.`serverHighestKeyVersion`, buf)
+            FfiConverterULong.write(value.`nowMs`, buf)
+    }
+}
+
+
+
+/**
+ * A sealed story and who can open it.
+ *
+ * Send `service_half` to the Circle service first, along with the commitment
+ * and the epoch head, and publish `sealed_json` once the service has stored
+ * it. After a failure, seal again under a new `story_uri`.
+ *
+ * Nobody can be added later, so tell the owner who is in `excluded_dids` and
+ * `missing` before sending anything.
+ */
+data class CircleStorySealResult (
+    /**
+     * The public part. It opens for nobody without the service's half. The
+     * record also has to carry `created_at` and `expires_at`.
+     */
+    var `sealedJson`: kotlin.String, 
+    /**
+     * The secret for the service alone: 32 bytes. Don't store or log it.
+     */
+    var `serviceHalf`: kotlin.ByteArray, 
+    /**
+     * Public. The service checks the half against it: 32 bytes.
+     */
+    var `serviceHalfCommitment`: kotlin.ByteArray, 
+    /**
+     * Public. The service needs it for the same check: 32 bytes.
+     */
+    var `authorEpochHead`: kotlin.ByteArray, 
+    /**
+     * Members who can open the story, without the owner.
+     */
+    var `recipientDids`: List<kotlin.String>, 
+    /**
+     * Listed by the server but not approved; the owner decides about them.
+     */
+    var `unapproved`: List<CircleUnapprovedAccount>, 
+    /**
+     * Approved but no longer listed by the server, so left out.
+     */
+    var `missing`: List<kotlin.String>, 
+    /**
+     * Approved members left out; `excluded_reasons[i]` explains
+     * `excluded_dids[i]`.
+     */
+    var `excludedDids`: List<kotlin.String>, 
+    var `excludedReasons`: List<kotlin.String>, 
+    /**
+     * Those of `excluded_dids` whose keys could not be looked up just now.
+     * Sealing again may include them.
+     */
+    var `unreachableDids`: List<kotlin.String>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleStorySealResult: FfiConverterRustBuffer<CircleStorySealResult> {
+    override fun read(buf: ByteBuffer): CircleStorySealResult {
+        return CircleStorySealResult(
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeCircleUnapprovedAccount.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleStorySealResult) = (
+            FfiConverterString.allocationSize(value.`sealedJson`) +
+            FfiConverterByteArray.allocationSize(value.`serviceHalf`) +
+            FfiConverterByteArray.allocationSize(value.`serviceHalfCommitment`) +
+            FfiConverterByteArray.allocationSize(value.`authorEpochHead`) +
+            FfiConverterSequenceString.allocationSize(value.`recipientDids`) +
+            FfiConverterSequenceTypeCircleUnapprovedAccount.allocationSize(value.`unapproved`) +
+            FfiConverterSequenceString.allocationSize(value.`missing`) +
+            FfiConverterSequenceString.allocationSize(value.`excludedDids`) +
+            FfiConverterSequenceString.allocationSize(value.`excludedReasons`) +
+            FfiConverterSequenceString.allocationSize(value.`unreachableDids`)
+    )
+
+    override fun write(value: CircleStorySealResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sealedJson`, buf)
+            FfiConverterByteArray.write(value.`serviceHalf`, buf)
+            FfiConverterByteArray.write(value.`serviceHalfCommitment`, buf)
+            FfiConverterByteArray.write(value.`authorEpochHead`, buf)
+            FfiConverterSequenceString.write(value.`recipientDids`, buf)
+            FfiConverterSequenceTypeCircleUnapprovedAccount.write(value.`unapproved`, buf)
+            FfiConverterSequenceString.write(value.`missing`, buf)
+            FfiConverterSequenceString.write(value.`excludedDids`, buf)
+            FfiConverterSequenceString.write(value.`excludedReasons`, buf)
+            FfiConverterSequenceString.write(value.`unreachableDids`, buf)
+    }
+}
+
+
+
+/**
+ * An account on the server's list that the owner did not approve.
+ */
+data class CircleUnapprovedAccount (
+    var `did`: kotlin.String, 
+    /**
+     * The owner removed this account earlier.
+     */
+    var `previouslyRemoved`: kotlin.Boolean, 
+    /**
+     * When, if so.
+     */
+    var `removedAt`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleUnapprovedAccount: FfiConverterRustBuffer<CircleUnapprovedAccount> {
+    override fun read(buf: ByteBuffer): CircleUnapprovedAccount {
+        return CircleUnapprovedAccount(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CircleUnapprovedAccount) = (
+            FfiConverterString.allocationSize(value.`did`) +
+            FfiConverterBoolean.allocationSize(value.`previouslyRemoved`) +
+            FfiConverterOptionalString.allocationSize(value.`removedAt`)
+    )
+
+    override fun write(value: CircleUnapprovedAccount, buf: ByteBuffer) {
+            FfiConverterString.write(value.`did`, buf)
+            FfiConverterBoolean.write(value.`previouslyRemoved`, buf)
+            FfiConverterOptionalString.write(value.`removedAt`, buf)
     }
 }
 
@@ -8765,6 +9789,45 @@ public object FfiConverterTypeCommitResult: FfiConverterRustBuffer<CommitResult>
 
     override fun write(value: CommitResult, buf: ByteBuffer) {
             FfiConverterULong.write(value.`newEpoch`, buf)
+    }
+}
+
+
+
+/**
+ * Conversation participant paired with verified role and membership status.
+ */
+data class ConversationMemberInfo (
+    var `did`: kotlin.String, 
+    var `role`: MemberRole, 
+    var `status`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConversationMemberInfo: FfiConverterRustBuffer<ConversationMemberInfo> {
+    override fun read(buf: ByteBuffer): ConversationMemberInfo {
+        return ConversationMemberInfo(
+            FfiConverterString.read(buf),
+            FfiConverterTypeMemberRole.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ConversationMemberInfo) = (
+            FfiConverterString.allocationSize(value.`did`) +
+            FfiConverterTypeMemberRole.allocationSize(value.`role`) +
+            FfiConverterString.allocationSize(value.`status`)
+    )
+
+    override fun write(value: ConversationMemberInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`did`, buf)
+            FfiConverterTypeMemberRole.write(value.`role`, buf)
+            FfiConverterString.write(value.`status`, buf)
     }
 }
 
@@ -13429,6 +14492,55 @@ public object FfiConverterTypeChatV2ValidationError : FfiConverterRustBuffer<Cha
 
 
 
+/**
+ * Why the owner has to confirm the member list. Until then no key is wrapped
+ * and the list cannot be changed.
+ */
+
+enum class CircleConfirmationReason {
+    
+    /**
+     * No list was ever confirmed. The only list there is comes from the server.
+     */
+    NO_LIST,
+    /**
+     * This device was restored from a recovery method and cannot tell whether
+     * the list it was offered is the newest one.
+     */
+    RESTORED,
+    /**
+     * A device that has since been removed could have written this list.
+     */
+    REMOVED_DEVICE,
+    /**
+     * The list lacks changes this device has already seen.
+     */
+    MISSING_CHANGES;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCircleConfirmationReason: FfiConverterRustBuffer<CircleConfirmationReason> {
+    override fun read(buf: ByteBuffer) = try {
+        CircleConfirmationReason.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CircleConfirmationReason) = 4UL
+
+    override fun write(value: CircleConfirmationReason, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -13440,7 +14552,7 @@ sealed class CircleFfiException: kotlin.Exception() {
     
     /**
      * Authentic-looking input that does not open for this key: AEAD tag,
-     * signature, or wrap failure.
+     * signature, or wrap failure, or a story that has ended.
      */
     class NotOpenable(
         
@@ -13484,6 +14596,31 @@ sealed class CircleFfiException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
+    /**
+     * The owner has to confirm the member list first.
+     */
+    class NeedsConfirmation(
+        
+        val `confirmation`: CircleConfirmationReason
+        ) : CircleFfiException() {
+        override val message
+            get() = "confirmation=${ `confirmation` }"
+    }
+    
+    /**
+     * Key version `version` exists but no verified member list mentions it.
+     * Try again later; once `ask_owner`, offer `replace_circle_key`.
+     */
+    class UnrecordedKeyVersion(
+        
+        val `version`: kotlin.ULong, 
+        
+        val `askOwner`: kotlin.Boolean
+        ) : CircleFfiException() {
+        override val message
+            get() = "version=${ `version` }, askOwner=${ `askOwner` }"
+    }
+    
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CircleFfiException> {
         override fun lift(error_buf: RustBuffer.ByValue): CircleFfiException = FfiConverterTypeCircleFfiError.lift(error_buf)
@@ -13512,6 +14649,13 @@ public object FfiConverterTypeCircleFfiError : FfiConverterRustBuffer<CircleFfiE
             4 -> CircleFfiException.Unavailable(
                 FfiConverterString.read(buf),
                 )
+            5 -> CircleFfiException.NeedsConfirmation(
+                FfiConverterTypeCircleConfirmationReason.read(buf),
+                )
+            6 -> CircleFfiException.UnrecordedKeyVersion(
+                FfiConverterULong.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -13538,6 +14682,17 @@ public object FfiConverterTypeCircleFfiError : FfiConverterRustBuffer<CircleFfiE
                 4UL
                 + FfiConverterString.allocationSize(value.`reason`)
             )
+            is CircleFfiException.NeedsConfirmation -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterTypeCircleConfirmationReason.allocationSize(value.`confirmation`)
+            )
+            is CircleFfiException.UnrecordedKeyVersion -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterULong.allocationSize(value.`version`)
+                + FfiConverterBoolean.allocationSize(value.`askOwner`)
+            )
         }
     }
 
@@ -13561,6 +14716,17 @@ public object FfiConverterTypeCircleFfiError : FfiConverterRustBuffer<CircleFfiE
             is CircleFfiException.Unavailable -> {
                 buf.putInt(4)
                 FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is CircleFfiException.NeedsConfirmation -> {
+                buf.putInt(5)
+                FfiConverterTypeCircleConfirmationReason.write(value.`confirmation`, buf)
+                Unit
+            }
+            is CircleFfiException.UnrecordedKeyVersion -> {
+                buf.putInt(6)
+                FfiConverterULong.write(value.`version`, buf)
+                FfiConverterBoolean.write(value.`askOwner`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -16649,28 +17815,60 @@ public object FfiConverterOptionalTypeCircleKeyOpenResult: FfiConverterRustBuffe
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeCircleOwnerStateDto: FfiConverterRustBuffer<CircleOwnerStateDto?> {
-    override fun read(buf: ByteBuffer): CircleOwnerStateDto? {
+public object FfiConverterOptionalTypeCircleRoster: FfiConverterRustBuffer<CircleRoster?> {
+    override fun read(buf: ByteBuffer): CircleRoster? {
         if (buf.get().toInt() == 0) {
             return null
         }
-        return FfiConverterTypeCircleOwnerStateDto.read(buf)
+        return FfiConverterTypeCircleRoster.read(buf)
     }
 
-    override fun allocationSize(value: CircleOwnerStateDto?): ULong {
+    override fun allocationSize(value: CircleRoster?): ULong {
         if (value == null) {
             return 1UL
         } else {
-            return 1UL + FfiConverterTypeCircleOwnerStateDto.allocationSize(value)
+            return 1UL + FfiConverterTypeCircleRoster.allocationSize(value)
         }
     }
 
-    override fun write(value: CircleOwnerStateDto?, buf: ByteBuffer) {
+    override fun write(value: CircleRoster?, buf: ByteBuffer) {
         if (value == null) {
             buf.put(0)
         } else {
             buf.put(1)
-            FfiConverterTypeCircleOwnerStateDto.write(value, buf)
+            FfiConverterTypeCircleRoster.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCircleStoryPicture: FfiConverterRustBuffer<CircleStoryPicture?> {
+    override fun read(buf: ByteBuffer): CircleStoryPicture? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCircleStoryPicture.read(buf)
+    }
+
+    override fun allocationSize(value: CircleStoryPicture?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCircleStoryPicture.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CircleStoryPicture?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCircleStoryPicture.write(value, buf)
         }
     }
 }
@@ -17097,6 +18295,38 @@ public object FfiConverterOptionalTypeChatV2RecoveryRung: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCircleConfirmationReason: FfiConverterRustBuffer<CircleConfirmationReason?> {
+    override fun read(buf: ByteBuffer): CircleConfirmationReason? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCircleConfirmationReason.read(buf)
+    }
+
+    override fun allocationSize(value: CircleConfirmationReason?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCircleConfirmationReason.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CircleConfirmationReason?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCircleConfirmationReason.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeInviteLinkModeDto: FfiConverterRustBuffer<InviteLinkModeDto?> {
     override fun read(buf: ByteBuffer): InviteLinkModeDto? {
         if (buf.get().toInt() == 0) {
@@ -17389,24 +18619,52 @@ public object FfiConverterSequenceTypeChatV2Capability: FfiConverterRustBuffer<L
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeCircleOwnerStateDto: FfiConverterRustBuffer<List<CircleOwnerStateDto>> {
-    override fun read(buf: ByteBuffer): List<CircleOwnerStateDto> {
+public object FfiConverterSequenceTypeCircleRosterMember: FfiConverterRustBuffer<List<CircleRosterMember>> {
+    override fun read(buf: ByteBuffer): List<CircleRosterMember> {
         val len = buf.getInt()
-        return List<CircleOwnerStateDto>(len) {
-            FfiConverterTypeCircleOwnerStateDto.read(buf)
+        return List<CircleRosterMember>(len) {
+            FfiConverterTypeCircleRosterMember.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<CircleOwnerStateDto>): ULong {
+    override fun allocationSize(value: List<CircleRosterMember>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCircleOwnerStateDto.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeCircleRosterMember.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<CircleOwnerStateDto>, buf: ByteBuffer) {
+    override fun write(value: List<CircleRosterMember>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeCircleOwnerStateDto.write(it, buf)
+            FfiConverterTypeCircleRosterMember.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCircleUnapprovedAccount: FfiConverterRustBuffer<List<CircleUnapprovedAccount>> {
+    override fun read(buf: ByteBuffer): List<CircleUnapprovedAccount> {
+        val len = buf.getInt()
+        return List<CircleUnapprovedAccount>(len) {
+            FfiConverterTypeCircleUnapprovedAccount.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CircleUnapprovedAccount>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCircleUnapprovedAccount.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CircleUnapprovedAccount>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCircleUnapprovedAccount.write(it, buf)
         }
     }
 }
