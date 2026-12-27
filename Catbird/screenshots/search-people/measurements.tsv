@@ -1,0 +1,7 @@
+capture	identity_width_dp	identity_height_dp	action_width_dp	action_height_dp	gap_px	density	gap_dp
+people-Ltr-Follow-back	288.0	131.04762	156.57143	48.0	21	2.625	8.0
+people-Ltr-Follow	288.0	97.14286	99.04762	48.0	21	2.625	8.0
+people-Ltr-Following	288.0	97.14286	132.19048	48.0	21	2.625	8.0
+people-Rtl-Follow-back	288.0	131.04762	156.57143	48.0	21	2.625	8.0
+people-Rtl-Follow	288.0	97.14286	99.04762	48.0	21	2.625	8.0
+people-Rtl-Following	288.0	97.14286	132.19048	48.0	21	2.625	8.0

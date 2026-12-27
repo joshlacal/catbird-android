@@ -1,16 +1,20 @@
 package blue.catbird
 
 import android.graphics.Bitmap
+import android.view.WindowInsets.Type
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
@@ -19,6 +23,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -28,6 +33,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import blue.catbird.data.auth.AuthState
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.CatbirdScaffold
@@ -113,8 +119,7 @@ class ExpressiveNavigationJourneyTest {
         val input = awaitNode(hasTestTag("composer_input"))
         input.assertIsDisplayed()
         awaitNode(hasText("New Post")).assertIsDisplayed()
-        // Landscape exposes the same action in both the app bar and the keyboard toolbar.
-        val publish = compose.onAllNodes(hasText("Post"))
+        val publish = compose.onAllNodes(hasText("Post")).assertCountEquals(1)
         publish[0].assertIsNotEnabled()
         captureExpressiveScreen("navigation-composer")
         input.performTextInput("A draft for the navigation test")
@@ -165,6 +170,97 @@ class ExpressiveNavigationJourneyTest {
         awaitNode(hasText("Appearance")).performClick()
         awaitNode(hasText("Light")).assertIsDisplayed()
         captureExpressiveScreen("navigation-appearance")
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 30)
+    @Test
+    fun offlineRotationRetainsComposerFocus() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("offlineRotation") == "true")
+        val device = UiDevice.getInstance(instrumentation)
+        val activity = compose.activity
+        val run = requireNotNull(args.getString("screenshotRun"))
+        require(run.isNotEmpty() && run.all { it.isLetterOrDigit() || it == '-' })
+        val folder = File(instrumentation.targetContext.cacheDir, "expressive/$run")
+        val text = "Lake"
+        val field = compose.onNode(hasTestTag("composer_input"))
+        // Text selection handles can create separate popup roots when the field is tapped.
+        val editorRoot = compose.onNode(isRoot() and hasAnyDescendant(hasTestTag("composer_input")))
+
+        fun capture(
+            name: String,
+            landscape: Boolean,
+        ) {
+            compose.waitUntil(30_000) {
+                compose.runOnUiThread {
+                    val window = activity.window.decorView
+                    (window.width > window.height) == landscape &&
+                        window.height > 0 &&
+                        window.rootWindowInsets.getInsets(Type.ime()).bottom > 0
+                }
+            }
+            compose.waitForIdle()
+            device.waitForIdle(1800)
+            captureExpressiveScreen(name, editorRoot)
+            assertTrue(device.takeScreenshot(File(folder, "$name-screen.png")))
+            device.dumpWindowHierarchy(File(folder, "$name.xml"))
+            val imeHeight =
+                compose.runOnUiThread {
+                    val window = activity.window.decorView
+                    val ime = window.rootWindowInsets.getInsets(Type.ime()).bottom
+                    File(folder, "$name.txt").writeText("widthPx=${window.width} heightPx=${window.height} keyboardPx=$ime")
+                    ime
+                }
+            assertTrue("Keyboard must remain open in $name", imeHeight > 0)
+            field.assertTextContains(text).assertIsDisplayed().assertIsFocused()
+            val publish = compose.onAllNodes(hasText("Post")).assertCountEquals(1)[0]
+            publish
+                .assertIsEnabled()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertWidthIsAtLeast(48.dp)
+            if (landscape) assertEditorAboveKeyboard(field, publish, activity.window.decorView.height - imeHeight)
+        }
+
+        try {
+            device.setOrientationNatural()
+            openTab("Notifications")
+            awaitNode(hasText("Mentions")).performClick()
+            awaitNode(hasContentDescription("Compose")).performClick()
+            awaitNode(hasTestTag("composer_input")).performClick().performTextInput(text)
+            capture("portrait", false)
+            device.setOrientationLeft()
+            capture("landscape", true)
+            awaitNode(hasContentDescription("Hide keyboard")).performClick()
+            awaitNode(hasContentDescription("Add image")).assertIsDisplayed()
+            field.assertTextContains(text)
+            compose.onAllNodes(hasText("Post")).assertCountEquals(1)
+            captureExpressiveScreen("landscape-tools", editorRoot)
+            field.performClick()
+            awaitNode(hasContentDescription("Hide keyboard")).assertIsDisplayed()
+            device.setOrientationNatural()
+            capture("returned", false)
+            awaitNode(hasContentDescription("Close")).performClick()
+            awaitNode(hasText("Discard")).performClick()
+        } finally {
+            device.setOrientationNatural()
+            device.unfreezeRotation()
+        }
+    }
+
+    private fun assertEditorAboveKeyboard(
+        field: SemanticsNodeInteraction,
+        publish: SemanticsNodeInteraction,
+        keyboardTop: Int,
+    ) {
+        // A focusable field can survive with zero visible height behind the accessory row.
+        val input = field.fetchSemanticsNode().boundsInRoot
+        val action = publish.fetchSemanticsNode().boundsInRoot
+        val minimum = with(compose.density) { 48.dp.roundToPx() }
+        assertTrue("Clipped editor $input", input.height >= minimum && input.bottom <= keyboardTop + 1)
+        assertTrue("Clipped action $action", action.height >= minimum && action.bottom <= keyboardTop + 1)
+        assertTrue("Action obscures text", input.right <= action.left || action.right <= input.left)
     }
 
     private fun openSettings() {
