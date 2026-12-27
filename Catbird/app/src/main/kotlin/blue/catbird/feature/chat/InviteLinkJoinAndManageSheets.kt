@@ -40,7 +40,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -65,6 +64,7 @@ import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.RedeemInviteLinkOutcomeDto
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,7 +98,7 @@ internal fun ManageGroupInviteLinksSheet(
     val context = LocalContext.current
     var approvalRequired by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = CatbirdCornerShapes.xl,

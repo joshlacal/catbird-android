@@ -2857,43 +2857,6 @@ class MlsSdkManager private constructor(
 
     // -- Encrypted Circles (`blue.catbird.circles.*`) ------------------------
 
-    fun getCircleOwnerState(circleId: String): CircleOwnerStateDto? {
-        val client = clientOrNull() ?: return null
-        return client.getCircleOwnerState(circleId)
-    }
-
-    fun putCircleOwnerState(
-        state: CircleOwnerStateDto,
-        swapRecordCid: String? = null,
-    ): String {
-        val client =
-            clientOrNull()
-                ?: throw IllegalStateException("MLS client must be active before writing circle owner state")
-        return client.putCircleOwnerState(state, swapRecordCid)
-    }
-
-    fun mergeCircleOwnerState(update: CircleOwnerStateDto): CircleOwnerStateDto {
-        val client =
-            clientOrNull()
-                ?: throw IllegalStateException("MLS client must be active before merging circle owner state")
-        return client.mergeCircleOwnerState(update)
-    }
-
-    fun clearCircleAclTombstone(
-        circleId: String,
-        memberDid: String,
-    ): CircleOwnerStateDto? {
-        val client =
-            clientOrNull()
-                ?: throw IllegalStateException("MLS client must be active before clearing circle ACL tombstone")
-        return client.clearCircleAclTombstone(circleId, memberDid)
-    }
-
-    fun listCircleOwnerStates(): List<CircleOwnerStateDto> {
-        val client = clientOrNull() ?: return emptyList()
-        return client.listCircleOwnerStates()
-    }
-
     fun circleKeyGenerate(): ByteArray {
         val client =
             clientOrNull()

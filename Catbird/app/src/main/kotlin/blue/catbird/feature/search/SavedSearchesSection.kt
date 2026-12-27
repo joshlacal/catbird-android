@@ -24,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.search.SavedSearch
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 
 @Composable
 internal fun SaveSearchDialog(
@@ -112,7 +112,7 @@ internal fun SavedSearchesSection(
                     SavedSearchOrder.CREATED -> matches.sortedByDescending { it.createdAt }
                 }
             }
-        ModalBottomSheet(onDismissRequest = { manage = false }) {
+        CatbirdModalBottomSheet(onDismissRequest = { manage = false }) {
             LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

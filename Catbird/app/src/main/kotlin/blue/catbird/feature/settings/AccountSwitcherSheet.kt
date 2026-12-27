@@ -21,7 +21,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -48,6 +47,7 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.Account
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import coil3.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -173,7 +173,7 @@ fun AccountSwitcherSheet(
             confirmValueChange = { target -> target != SheetValue.Hidden || !viewModel.uiState.value.isSwitching },
         )
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = { if (!isSwitching) onDismiss() },
         sheetState = sheetState,
         shape =

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.prefs.model.LabelPreference
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.LabelerDetails
 import blue.catbird.services.moderation.InterpretedLabelDefinition
 import blue.catbird.ui.components.CatbirdEmptyState
@@ -36,16 +37,18 @@ fun ProfileLabelsSection(
     isSubscribed: Boolean,
     labelPrefs: Map<String, LabelPreference>,
     isLoading: Boolean,
-    error: String?,
+    error: UiError?,
+    onRetryClick: () -> Unit,
     onSubscribeClick: () -> Unit,
     onLabelPrefChange: (String, LabelPreference) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (isLoading && labelerDetails == null) {
         Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(32.dp),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(32.dp),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()
@@ -55,9 +58,8 @@ fun ProfileLabelsSection(
 
     if (error != null && labelerDetails == null) {
         CatbirdErrorState(
-            title = "Couldn't load labels",
-            message = "There was a problem communicating with the labeling service.",
-            onRetry = onSubscribeClick,
+            error = error,
+            onRetry = onRetryClick,
             modifier = modifier,
         )
         return
@@ -66,17 +68,19 @@ fun ProfileLabelsSection(
     val definitions = labelerDetails?.labelValues.orEmpty()
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ),
+            colors =
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ),
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
@@ -125,14 +129,16 @@ private fun LabelPreferenceCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
         ) {
             Text(
                 text = definition.localizedName ?: definition.identifier,
@@ -151,11 +157,12 @@ private fun LabelPreferenceCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            val options = listOf(
-                LabelPreference.IGNORE to "Off",
-                LabelPreference.WARN to "Warn",
-                LabelPreference.HIDE to "Hide",
-            )
+            val options =
+                listOf(
+                    LabelPreference.IGNORE to "Off",
+                    LabelPreference.WARN to "Warn",
+                    LabelPreference.HIDE to "Hide",
+                )
 
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier.fillMaxWidth(),

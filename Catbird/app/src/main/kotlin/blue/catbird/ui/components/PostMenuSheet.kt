@@ -34,7 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -52,7 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedPost
-import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 
 class PostMenuActions(
@@ -145,19 +144,19 @@ fun PostMenuSheet(
         )
     }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier
-                .adaptiveSheetWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .adaptiveSheetWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Optional Group 0: Feed feedback controls (when opened from a feed card)
@@ -253,7 +252,12 @@ fun PostMenuSheet(
             ) {
                 Column {
                     MenuItem(
-                        icon = if (visibility.isThreadMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeMute,
+                        icon =
+                            if (visibility.isThreadMuted) {
+                                Icons.AutoMirrored.Outlined.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Outlined.VolumeMute
+                            },
                         text = if (visibility.isThreadMuted) "Unmute thread" else "Mute thread",
                         onClick = {
                             actions.onMuteThread()
@@ -421,17 +425,19 @@ private fun MenuItem(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 12.dp, horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(badgeColor),
+            modifier =
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(badgeColor),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

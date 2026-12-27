@@ -211,18 +211,12 @@ class TagFeedViewModel
                             }
                         }.onFailure { failure ->
                             Timber.e(failure, "Failed to load tag feed posts")
-                            val mapped =
-                                UiErrorMapper.map(
-                                    throwable = failure,
-                                    fallbackTitle = "Couldn't load posts",
-                                    fallbackMessage = "We couldn't load posts right now. Please try again.",
-                                )
                             updatePage(sort) { page ->
                                 page.copy(
                                     isLoading = false,
                                     isLoadingMore = false,
                                     failedCursor = cursor,
-                                    error = mapped.message,
+                                    error = UiErrorMapper.map(failure, fallbackMessage = "Failed to load posts"),
                                 )
                             }
                         }

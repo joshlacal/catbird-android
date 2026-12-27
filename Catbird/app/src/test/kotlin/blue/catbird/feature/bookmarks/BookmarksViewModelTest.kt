@@ -6,7 +6,6 @@ import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.BookmarksPage
 import blue.catbird.data.repository.PostInteractionRepository
 import blue.catbird.domain.error.UiError
-import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -330,12 +329,10 @@ class BookmarksViewModelTest {
                 viewModel.uiState.value.posts
                     .all { it.isBookmarked },
             )
-            val errorMessage = viewModel.uiState.value.error
-            assertEquals(
-                UiErrorMapper.map(RuntimeException("deleteBookmark failed: HTTP 500")).message,
-                errorMessage,
-            )
-            assertFalse(errorMessage!!.contains("HTTP 500"))
+            val error = viewModel.uiState.value.error
+            assertNotNull(error)
+            assertEquals(blue.catbird.domain.error.UiError.Kind.SERVER, error!!.kind)
+            assertFalse(error.message.contains("deleteBookmark failed: HTTP 500"))
             assertNull(viewModel.uiState.value.recentlyRemoved)
         }
 

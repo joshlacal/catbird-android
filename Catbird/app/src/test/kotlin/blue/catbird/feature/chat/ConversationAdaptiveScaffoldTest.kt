@@ -1,18 +1,27 @@
 package blue.catbird.feature.chat
 
 import android.os.Bundle
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import blue.catbird.theme.AccessibilityPreferences
+import blue.catbird.theme.CatbirdTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class ConversationAdaptiveScaffoldTest {
+    @get:Rule
+    val composeTestRule = createComposeRule()
 
     @Test
     fun selectedConversation_mlsDataClass() {
@@ -74,5 +83,20 @@ class ConversationAdaptiveScaffoldTest {
             assertTrue("Bubble max ($bubbleMax) must be less than pane width ($w)", bubbleMax < w)
             assertEquals(w.value * 0.80f, bubbleMax.value, 0.001f)
         }
+    }
+
+    @Test
+    fun conversationDetailPlaceholder_rendersLocalizedEmptyStateWithReduceMotionAndHighContrast() {
+        composeTestRule.setContent {
+            CatbirdTheme(
+                dynamicColor = false,
+                accessibilityPreferences = AccessibilityPreferences(reduceMotion = true, systemContrast = 1f),
+            ) {
+                ConversationDetailPlaceholder()
+            }
+        }
+        composeTestRule.onNodeWithTag("conversation_detail_placeholder").assertIsDisplayed()
+        composeTestRule.onNode(hasText("Select a conversation") and isHeading()).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Choose a conversation from the list to start chatting.").assertIsDisplayed()
     }
 }

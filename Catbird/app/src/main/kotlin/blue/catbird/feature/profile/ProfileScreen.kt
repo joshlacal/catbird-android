@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,12 +38,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +75,7 @@ import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.moderation.ModerationDetailsSheet
 import blue.catbird.ui.moderation.ScreenHider
 
@@ -110,11 +113,14 @@ fun ProfileScreen(
     var showActivitySubscriptionSheet by rememberSaveable { mutableStateOf(false) }
     var showAddToStarterPacksSheet by rememberSaveable { mutableStateOf(false) }
 
+    val currentOnNavigateToChat by rememberUpdatedState(onNavigateToChat)
+
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is ProfileEvent.Toast -> snackbarHostState.showSnackbar(event.message)
                 is ProfileEvent.Error -> snackbarHostState.showSnackbar(event.message)
+                is ProfileEvent.NavigateToChat -> currentOnNavigateToChat?.invoke(event.convoId)
             }
         }
     }
@@ -187,7 +193,6 @@ fun ProfileScreen(
                             }
                         onComposerClick(mention)
                     },
-                    modifier = Modifier.displayCutoutPadding(),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     shape = MaterialTheme.shapes.large,
@@ -216,12 +221,15 @@ fun ProfileScreen(
                 }
             }
 
-            Column(
+            PullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = viewModel::refresh,
+                contentAlignment = Alignment.TopCenter,
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(padding),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                        .padding(padding)
+                        .consumeWindowInsets(padding),
             ) {
                 LazyColumn(
                     state = listState,
@@ -243,6 +251,7 @@ fun ProfileScreen(
                             labelerLikedByViewer = uiState.labelerLikedByViewer,
                             labelerLikeCount = uiState.labelerLikeCount,
                             isLabelerSubscribed = uiState.isLabelerSubscribed,
+                            isStartingChat = uiState.isStartingChat,
                             onFollow = {
                                 feedback.play(FeedbackMoment.FOLLOW, view = view)
                                 viewModel.toggleFollow()
@@ -252,7 +261,7 @@ fun ProfileScreen(
                             onEditProfile = onEditProfile,
                             onInviteFriends = onInviteFriends,
                             onMessage = {
-                                onNavigateToChat?.invoke(profile.did)
+                                viewModel.openDirectMessage()
                             },
                             onFollowersClick = { onFollowersClick(profile.did) },
                             onFollowingClick = { onFollowingClick(profile.did) },
@@ -480,29 +489,17 @@ fun ProfileScreen(
 
                         ProfileTab.LABELS -> {
                             item(key = "labels_section") {
-                                if (uiState.labelerDetails == null && !uiState.isLoadingMore && tabError != null) {
-                                    CatbirdErrorState(
-                                        title = tabError.title,
-                                        message = tabError.message,
-                                        onRetry =
-                                            if (tabError.isRetryable) {
-                                                { viewModel.retryTab(ProfileTab.LABELS) }
-                                            } else {
-                                                null
-                                            },
-                                    )
-                                } else {
-                                    ProfileLabelsSection(
-                                        labelerHandle = profile.handle,
-                                        labelerDetails = uiState.labelerDetails,
-                                        isSubscribed = uiState.isLabelerSubscribed,
-                                        labelPrefs = uiState.labelPrefs,
-                                        isLoading = uiState.isLoadingMore,
-                                        error = uiState.error,
-                                        onSubscribeClick = { viewModel.toggleLabelerSubscribe() },
-                                        onLabelPrefChange = { label, pref -> viewModel.setLabelPreference(label, pref) },
-                                    )
-                                }
+                                ProfileLabelsSection(
+                                    labelerHandle = profile.handle,
+                                    labelerDetails = uiState.labelerDetails,
+                                    isSubscribed = uiState.isLabelerSubscribed,
+                                    labelPrefs = uiState.labelPrefs,
+                                    isLoading = uiState.isLoadingMore,
+                                    error = uiState.labelerError,
+                                    onRetryClick = { viewModel.retryLoadLabeler() },
+                                    onSubscribeClick = { viewModel.toggleLabelerSubscribe() },
+                                    onLabelPrefChange = { label, pref -> viewModel.setLabelPreference(label, pref) },
+                                )
                             }
                         }
                     }
@@ -623,8 +620,10 @@ private fun ProfileErrorScreen(
     onBack: () -> Unit,
 ) {
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
                     Text(
                         text = if (isResolveError) "Oops!" else "Not Found",
@@ -644,7 +643,8 @@ private fun ProfileErrorScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
             contentAlignment = Alignment.Center,
         ) {
             CatbirdErrorState(

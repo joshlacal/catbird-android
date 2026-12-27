@@ -6,11 +6,15 @@ import blue.catbird.data.auth.AuthState
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.feature.circles.ui.CirclesViewModel
 import blue.catbird.mls.CatbirdMlsClient
+import blue.catbird.mls.CircleApproval
 import blue.catbird.mls.CircleKeyOpenResult
 import blue.catbird.mls.CircleKeyWrapRequest
 import blue.catbird.mls.CircleKeyWrapResult
-import blue.catbird.mls.CircleOwnerStateDto
 import blue.catbird.mls.CirclePostSealRequest
+import blue.catbird.mls.CircleRecipientCheck
+import blue.catbird.mls.CircleRoster
+import blue.catbird.mls.CircleRosterMember
+import blue.catbird.mls.CircleUnapprovedAccount
 import blue.catbird.mls.MLSBlobCrypto
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.core.cbor.CidV1
@@ -64,8 +68,6 @@ class CirclesSecurityHardeningTest {
         Dispatchers.resetMain()
     }
 
-    // -- M18: 2xx checks, tombstones before network, never swallow merge errors --
-
     @Test
     fun m18RequireSuccessRejectsNon2xxAndAccepts2xx() {
         CircleHttpResult(200, byteArrayOf()).requireSuccess()
@@ -76,7 +78,7 @@ class CirclesSecurityHardeningTest {
     }
 
     @Test
-    fun m18RemoveMemberPersistsTombstoneBeforeNetworkAndClearsOnlyAfter2xx() =
+    fun m18RemoveMemberPersistsRemovalBeforeNetworkAndSettlesOnlyAfter2xx() =
         runTest(dispatcher) {
             val events = mutableListOf<String>()
             var removeStatus = 500
@@ -85,18 +87,15 @@ class CirclesSecurityHardeningTest {
 
             val failed = runCatching { repo.removeMember(ownerDid, circle, aliceDid) }
             assertTrue("HTTP 500 removeMembers must fail", failed.isFailure)
-            assertTrue(
-                "Tombstone must be persisted BEFORE first network call",
-                events.first().startsWith("merge:") && events.first().contains("__acl__:$aliceDid"),
-            )
-            assertFalse("Tombstone must NOT be cleared on non-2xx removal", events.any { it.startsWith("clear:") })
+            assertEquals("removeCircleMember:$aliceDid", events.first())
+            assertFalse("Removal must NOT settle on non-2xx removal", events.any { it.startsWith("settle:") })
 
             events.clear()
             removeStatus = 200
             repo.removeMember(ownerDid, circle, aliceDid)
             val removeIdx = events.indexOf("post:com.atproto.memberspace.removeMembers")
-            val clearIdx = events.indexOf("clear:$aliceDid")
-            assertTrue("Tombstone must be cleared ONLY after confirmed 2xx removal", removeIdx in 0 until clearIdx)
+            val settleIdx = events.indexOf("settle:$aliceDid")
+            assertTrue("Removal must settle ONLY after confirmed 2xx removal", removeIdx in 0 until settleIdx)
         }
 
     private fun buildRemovalTestRepo(
@@ -122,26 +121,26 @@ class CirclesSecurityHardeningTest {
                         CircleHttpResult(200, """{"members":[{"did":"$aliceDid"},{"did":"$bobDid"}]}""".encodeToByteArray())
                     "blue.catbird.circle.getKeys" ->
                         CircleHttpResult(200, """{"latestKeyVersion":1,"keys":[{"keyVersion":1}]}""".encodeToByteArray())
+                    "com.atproto.space.getRecord" ->
+                        CircleHttpResult(200, """{"value":{"${'$'}type":"blue.catbird.circle.key","keyVersion":2}}""".encodeToByteArray())
                     else -> error("Unexpected GET $method")
                 }
             }
         val transport = mockk<CircleReadTransport>()
         every { transport.bind(ownerDid) } returns session
+        val client = buildMockClient()
+        val removedRoster = sampleRoster(listOf(CircleRosterMember(aliceDid, false, 0uL, 2uL, false, "2026-12-20T00:00:00Z")))
+        every { client.removeCircleMember(circleId, aliceDid) } answers {
+            events += "removeCircleMember:$aliceDid"
+            removedRoster
+        }
+        every { client.recordCircleKeyVersion(circleId, any()) } returns removedRoster
+        every { client.settleCircleMember(circleId, aliceDid, 2uL) } answers {
+            events += "settle:$aliceDid"
+            removedRoster
+        }
         val mls = mockk<MlsSdkManager>()
-        var storedState: CircleOwnerStateDto? =
-            CircleOwnerStateDto(circleId, spaceUri, 1uL, "{}", "{}", "2026-12-20T00:00:00Z", null)
-        every { mls.activeCircleClient(ownerDid) } returns buildMockClient()
-        every { mls.getCircleOwnerState(circleId) } answers { storedState }
-        every { mls.mergeCircleOwnerState(any()) } answers {
-            val update = firstArg<CircleOwnerStateDto>()
-            events += "merge:${update.pendingOpsJson}"
-            storedState = update
-            update
-        }
-        every { mls.clearCircleAclTombstone(circleId, aliceDid) } answers {
-            events += "clear:$aliceDid"
-            storedState
-        }
+        every { mls.activeCircleClient(ownerDid) } returns client
         return CircleWriteRepository(
             transport = transport,
             mls = mls,
@@ -154,20 +153,20 @@ class CirclesSecurityHardeningTest {
     }
 
     @Test
-    fun m18RemoveMemberDoesNotSwallowMergeFailure() =
+    fun m18RemoveMemberDoesNotSwallowRosterPersistFailure() =
         runTest(dispatcher) {
             val session =
                 CircleBoundSession(
                     did = ownerDid,
                     checkActive = {},
-                    postProcedure = { _, _ -> error("Network must not run when tombstone write fails") },
-                ) { _, _ -> error("Network must not run when tombstone write fails") }
+                    postProcedure = { _, _ -> error("Network must not run when roster removal write fails") },
+                ) { _, _ -> error("Network must not run when roster removal write fails") }
             val transport = mockk<CircleReadTransport>()
             every { transport.bind(ownerDid) } returns session
+            val client = buildMockClient()
+            every { client.removeCircleMember(circleId, aliceDid) } throws IllegalStateException("CAS write failed")
             val mls = mockk<MlsSdkManager>()
-            every { mls.activeCircleClient(ownerDid) } returns buildMockClient()
-            every { mls.getCircleOwnerState(circleId) } returns null
-            every { mls.mergeCircleOwnerState(any()) } throws IllegalStateException("CAS write failed")
+            every { mls.activeCircleClient(ownerDid) } returns client
             val repo = CircleWriteRepository(transport, mls, mockk(relaxed = true), dispatcher)
             val circle = CircleInfo(spaceUri, "Friends", true, circleId, ownerDid)
 
@@ -186,18 +185,6 @@ class CirclesSecurityHardeningTest {
                     approvedDids = setOf(aliceDid, bobDid),
                 )
             assertEquals(listOf(bobDid), filtered)
-
-            val stateWithTombstone =
-                CircleOwnerStateDto(
-                    circleId = circleId,
-                    spaceUri = spaceUri,
-                    currentKeyVersion = 1uL,
-                    joinedAtVersionJson = "{}",
-                    pendingOpsJson = """{"__acl__:$aliceDid":"aclRemovePending:rotated","__acl_cleared__:$bobDid":"1"}""",
-                    updatedAt = "2026-12-20T00:00:00Z",
-                    recordCid = null,
-                )
-            assertEquals(setOf(aliceDid), CircleRawSplice.parsePendingRemovalDids(stateWithTombstone))
 
             val failSession =
                 CircleBoundSession(
@@ -219,8 +206,6 @@ class CirclesSecurityHardeningTest {
             )
         }
 
-    // -- M19: Abort on encryption state change before submit --
-
     @Test
     fun m19CreateCircleAbortsIfMlsStopsBeforeSubmit() =
         runTest(dispatcher) {
@@ -233,7 +218,6 @@ class CirclesSecurityHardeningTest {
             coEvery { readRepo.list(ownerDid, null) } returns CirclePage(emptyList(), null)
             val writeRepo = mockk<CircleWriteRepository>(relaxed = true)
             val mls = mockk<MlsSdkManager>()
-            // MLS was ready during load, then stops before user submits.
             every { mls.activeCircleClient(ownerDid) } returnsMany listOf(buildMockClient(), buildMockClient(), null)
             val vm =
                 CirclesViewModel(
@@ -260,8 +244,6 @@ class CirclesSecurityHardeningTest {
             coVerify(exactly = 0) { writeRepo.createCircle(any(), any(), any(), any(), any()) }
         }
 
-    // -- M11: Per-account Circle pin store --
-
     @Test
     fun m11PinStoreRejectsDowngradeAndSpaceSwapButAllowsUpgrade() =
         runTest(dispatcher) {
@@ -278,15 +260,12 @@ class CirclesSecurityHardeningTest {
             val sameSpaceDowngraded = CircleInfo(spaceUri, "Friends", false, circleId, ownerDid)
             assertTrue(runCatching { pinStore.checkAndPin(ownerDid, sameSpaceDowngraded) }.exceptionOrNull() is CirclePinMismatchException)
 
-            // Account isolation: another account can pin its own record cleanly.
             pinStore.checkAndPin(aliceDid, downgraded)
-            // Unencrypted -> encrypted upgrade is allowed and updates the pin.
             val upgraded = pinStore.checkAndPin(aliceDid, encrypted)
             assertNotNull(upgraded)
             assertTrue(upgraded!!.encrypted)
             assertEquals(spaceUri, upgraded.spaceUri)
 
-            // Write repository refuses publishing on pin mismatch before calling applyWrites.
             var applyCalled = false
             val session =
                 CircleBoundSession(
@@ -314,8 +293,6 @@ class CirclesSecurityHardeningTest {
             assertFalse(applyCalled)
         }
 
-    // -- H2: Owner-approved roster intersection & warnings --
-
     @Test
     fun h2RosterIntersectionExcludesUnexpectedPdsMembersAndWarnsOwner() =
         runTest(dispatcher) {
@@ -331,42 +308,7 @@ class CirclesSecurityHardeningTest {
             assertEquals(listOf(evilDid), compared.unexpectedPdsDids)
 
             val wrapSlot = slot<CircleKeyWrapRequest>()
-            val client = buildMockClient(wrapSlot)
-            val session =
-                CircleBoundSession(
-                    did = ownerDid,
-                    checkActive = {},
-                    postProcedure = { _, _ ->
-                        CircleHttpResult(200, """{"uri":"$spaceUri/blue.catbird.circle.key/000002"}""".encodeToByteArray())
-                    },
-                ) { method, _ ->
-                    when (method) {
-                        "com.atproto.memberspace.listMembers" ->
-                            CircleHttpResult(200, """{"members":[{"did":"$aliceDid"},{"did":"$evilDid"}]}""".encodeToByteArray())
-                        "blue.catbird.circle.getKeys" ->
-                            CircleHttpResult(200, """{"latestKeyVersion":1,"keys":[{"keyVersion":1}]}""".encodeToByteArray())
-                        else -> error("Unexpected GET $method")
-                    }
-                }
-            val transport = mockk<CircleReadTransport>()
-            every { transport.bind(ownerDid) } returns session
-            val mls = mockk<MlsSdkManager>()
-            every { mls.activeCircleClient(ownerDid) } returns client
-            every { mls.getCircleOwnerState(circleId) } returns
-                CircleOwnerStateDto(circleId, spaceUri, 1uL, "{}", "{}", "2026-12-20T00:00:00Z", null)
-            every { mls.mergeCircleOwnerState(any()) } answers { firstArg() }
-            val searchRepo = mockk<SearchRepository>()
-            coEvery { searchRepo.getProfiles(any()) } returns Result.success(emptyList())
-            val repo =
-                CircleWriteRepository(
-                    transport = transport,
-                    mls = mls,
-                    searchRepository = searchRepo,
-                    io = dispatcher,
-                    pinStore = CirclePinStore(InMemoryCirclePinBacking()),
-                    rosterStore = rosterStore,
-                    mediaPrep = null,
-                )
+            val repo = buildH2RosterTestRepo(rosterStore, wrapSlot)
             val circle = CircleInfo(spaceUri, "Friends", true, circleId, ownerDid)
 
             val members = repo.listMembers(ownerDid, circle)
@@ -374,12 +316,64 @@ class CirclesSecurityHardeningTest {
             assertFalse(members.first { it.did == aliceDid }.isUnapprovedOnDevice)
 
             repo.inviteMembers(ownerDid, circle, listOf(bobDid))
-            assertTrue(aliceDid in wrapSlot.captured.memberDids)
-            assertTrue(bobDid in wrapSlot.captured.memberDids)
-            assertFalse("Unexpected PDS account must NEVER receive Circle key", evilDid in wrapSlot.captured.memberDids)
+            assertEquals(circleId, wrapSlot.captured.circleId)
+            assertTrue(bobDid in wrapSlot.captured.serverMemberDids)
         }
 
-    // -- Encrypted & plaintext Circle photo uploads --
+    private fun buildH2RosterTestRepo(
+        rosterStore: CircleApprovedRosterStore,
+        wrapSlot: io.mockk.CapturingSlot<CircleKeyWrapRequest>,
+    ): CircleWriteRepository {
+        val client = buildMockClient(wrapSlot)
+        val verifiedRoster =
+            sampleRoster(
+                members = listOf(CircleRosterMember(aliceDid, true, 1uL, 1uL, true, "2026-12-20T00:00:00Z")),
+                unapproved = listOf(CircleUnapprovedAccount(evilDid, previouslyRemoved = false, removedAt = null)),
+            )
+        every { client.circleRoster(circleId, listOf(aliceDid, evilDid), 1uL) } returns verifiedRoster
+        every { client.checkCircleKeyRecipient(bobDid) } returns CircleRecipientCheck(canReceiveKey = true, reason = null)
+        every { client.approveCircleMember(circleId, bobDid, false) } returns
+            CircleApproval(historyFrom = 2uL, needsNewKeyVersion = true, keyVersion = 2uL, seq = 2uL, previouslyRemoved = false)
+        every { client.recordCircleKeyVersion(circleId, any()) } returns verifiedRoster
+        every { client.settleCircleMember(circleId, bobDid, 2uL) } returns verifiedRoster
+
+        val session =
+            CircleBoundSession(
+                did = ownerDid,
+                checkActive = {},
+                postProcedure = { _, _ ->
+                    CircleHttpResult(200, """{"uri":"$spaceUri/blue.catbird.circle.key/000002"}""".encodeToByteArray())
+                },
+            ) { method, _ ->
+                when (method) {
+                    "com.atproto.memberspace.listMembers" ->
+                        CircleHttpResult(200, """{"members":[{"did":"$aliceDid"},{"did":"$evilDid"}]}""".encodeToByteArray())
+                    "blue.catbird.circle.getKeys" ->
+                        CircleHttpResult(200, """{"latestKeyVersion":1,"keys":[{"keyVersion":1}]}""".encodeToByteArray())
+                    "com.atproto.space.getRecord" ->
+                        CircleHttpResult(
+                            200,
+                            """{"value":{"${'$'}type":"blue.catbird.circle.key","keyVersion":2}}""".encodeToByteArray(),
+                        )
+                    else -> error("Unexpected GET $method")
+                }
+            }
+        val transport = mockk<CircleReadTransport>()
+        every { transport.bind(ownerDid) } returns session
+        val mls = mockk<MlsSdkManager>()
+        every { mls.activeCircleClient(ownerDid) } returns client
+        val searchRepo = mockk<SearchRepository>()
+        coEvery { searchRepo.getProfiles(any()) } returns Result.success(emptyList())
+        return CircleWriteRepository(
+            transport = transport,
+            mls = mls,
+            searchRepository = searchRepo,
+            io = dispatcher,
+            pinStore = CirclePinStore(InMemoryCirclePinBacking()),
+            rosterStore = rosterStore,
+            mediaPrep = null,
+        )
+    }
 
     @Test
     fun encryptedAndPlaintextPhotoUploadsMatchWireFormatAndZeroBuffers() =
@@ -488,6 +482,25 @@ class CirclesSecurityHardeningTest {
         return CircleWriteRepository(transport, mls, mockk(relaxed = true), dispatcher)
     }
 
+    private fun sampleRoster(
+        members: List<CircleRosterMember>,
+        unapproved: List<CircleUnapprovedAccount> = emptyList(),
+    ): CircleRoster =
+        CircleRoster(
+            circleId = circleId,
+            needsConfirmation = null,
+            members = members,
+            newMembersSeeHistory = true,
+            currentKeyVersion = 1uL,
+            needsNewKeyVersion = false,
+            uncommittedKeyVersion = null,
+            unrecordedKeyVersion = null,
+            askOwnerToReplaceKey = false,
+            confirmedAt = "2026-12-20T00:00:00Z",
+            unapproved = unapproved,
+            missing = emptyList(),
+        )
+
     private fun buildMockClient(
         wrapSlot: io.mockk.CapturingSlot<CircleKeyWrapRequest>? = null,
         sealSlot: io.mockk.CapturingSlot<CirclePostSealRequest>? = null,
@@ -495,10 +508,14 @@ class CirclesSecurityHardeningTest {
         val client = mockk<CatbirdMlsClient>()
         every { client.circleKeyGenerate() } returns ByteArray(32) { 5 }
         every { client.circleKeyWrap(if (wrapSlot != null) capture(wrapSlot) else any(), any()) } answers {
-            val req = firstArg<CircleKeyWrapRequest>()
             CircleKeyWrapResult(
-                recordJson = """{"${'$'}type":"blue.catbird.circle.key","keyVersion":${req.keyVersion}}""",
-                rkey = req.keyVersion.toString().padStart(6, '0'),
+                recordJson = """{"${'$'}type":"blue.catbird.circle.key","keyVersion":2}""",
+                rkey = "000002",
+                keyVersion = 2uL,
+                createsVersion = true,
+                recipientDids = listOf(aliceDid, bobDid),
+                unapproved = emptyList(),
+                missing = emptyList(),
                 excludedDids = emptyList(),
                 excludedReasons = emptyList(),
             )

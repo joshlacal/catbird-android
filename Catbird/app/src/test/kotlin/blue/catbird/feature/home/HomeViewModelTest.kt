@@ -10,6 +10,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.error.UiError
 import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.feature.circles.data.CircleReadRepository
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -40,11 +41,15 @@ class HomeViewModelTest {
     private val accountManager: AccountManager = mockk(relaxed = true)
     private val authRepository: AuthRepository = mockk(relaxed = true)
     private val profileRepository: ProfileRepository = mockk(relaxed = true)
+    private val circleReadRepository: CircleReadRepository = mockk(relaxed = true)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         every { authRepository.authState } returns MutableStateFlow(AuthState.Unauthenticated)
+        every { authRepository.scopeUpgradeVersion } returns MutableStateFlow(0L)
+        every { authRepository.pdsSupportsSpacesByDid } returns MutableStateFlow(emptyMap())
+        every { settingsRepository.observeMlsChatEnabled() } returns flowOf(false)
         every { accountManager.accounts } returns MutableStateFlow(emptyList())
         every { accountManager.currentDid } returns MutableStateFlow(null)
         every { hydrator.savedFeedInfos() } returns flowOf(Result.success(emptyList()))
@@ -90,6 +95,7 @@ class HomeViewModelTest {
                     accountManager = accountManager,
                     authRepository = authRepository,
                     profileRepository = profileRepository,
+                    circleReadRepository = circleReadRepository,
                 )
             advanceUntilIdle()
 
@@ -126,6 +132,7 @@ class HomeViewModelTest {
                     accountManager = accountManager,
                     authRepository = authRepository,
                     profileRepository = profileRepository,
+                    circleReadRepository = circleReadRepository,
                 )
             advanceUntilIdle()
 

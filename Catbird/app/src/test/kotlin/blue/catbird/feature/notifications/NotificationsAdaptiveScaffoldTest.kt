@@ -7,9 +7,16 @@ import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation.ThreePaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
+import blue.catbird.theme.AccessibilityPreferences
+import blue.catbird.theme.CatbirdTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -24,7 +31,6 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @RunWith(RobolectricTestRunner::class)
 class NotificationsAdaptiveScaffoldTest {
-
     @get:Rule
     val composeTestRule = createComposeRule()
 
@@ -33,10 +39,13 @@ class NotificationsAdaptiveScaffoldTest {
         val windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f)
         assertFalse(windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND))
 
-        val adaptiveInfo = androidx.compose.material3.adaptive.WindowAdaptiveInfo(
-            windowSizeClass = windowSizeClass,
-            windowPosture = androidx.compose.material3.adaptive.Posture(),
-        )
+        val adaptiveInfo =
+            androidx.compose.material3.adaptive.WindowAdaptiveInfo(
+                windowSizeClass = windowSizeClass,
+                windowPosture =
+                    androidx.compose.material3.adaptive
+                        .Posture(),
+            )
         val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
 
         assertEquals("Compact screen width should yield 1 horizontal partition", 1, directive.maxHorizontalPartitions)
@@ -48,10 +57,13 @@ class NotificationsAdaptiveScaffoldTest {
         assertTrue(windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND))
         assertFalse(windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND))
 
-        val adaptiveInfo = androidx.compose.material3.adaptive.WindowAdaptiveInfo(
-            windowSizeClass = windowSizeClass,
-            windowPosture = androidx.compose.material3.adaptive.Posture(),
-        )
+        val adaptiveInfo =
+            androidx.compose.material3.adaptive.WindowAdaptiveInfo(
+                windowSizeClass = windowSizeClass,
+                windowPosture =
+                    androidx.compose.material3.adaptive
+                        .Posture(),
+            )
         val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
 
         assertEquals("Medium screen width should yield 2 horizontal partitions", 2, directive.maxHorizontalPartitions)
@@ -62,10 +74,13 @@ class NotificationsAdaptiveScaffoldTest {
         val windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(1024f, 768f)
         assertTrue(windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND))
 
-        val adaptiveInfo = androidx.compose.material3.adaptive.WindowAdaptiveInfo(
-            windowSizeClass = windowSizeClass,
-            windowPosture = androidx.compose.material3.adaptive.Posture(),
-        )
+        val adaptiveInfo =
+            androidx.compose.material3.adaptive.WindowAdaptiveInfo(
+                windowSizeClass = windowSizeClass,
+                windowPosture =
+                    androidx.compose.material3.adaptive
+                        .Posture(),
+            )
         val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
 
         assertEquals("Expanded screen width should yield 2 horizontal partitions", 2, directive.maxHorizontalPartitions)
@@ -95,21 +110,25 @@ class NotificationsAdaptiveScaffoldTest {
 
     @Test
     fun notificationsNavigator_navigationAndBackClearsActivePostUri() {
-        val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
-            androidx.compose.material3.adaptive.WindowAdaptiveInfo(
-                windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f),
-                windowPosture = androidx.compose.material3.adaptive.Posture(),
-            ),
-        )
+        val directive =
+            calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
+                androidx.compose.material3.adaptive.WindowAdaptiveInfo(
+                    windowSizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(360f, 800f),
+                    windowPosture =
+                        androidx.compose.material3.adaptive
+                            .Posture(),
+                ),
+            )
         var navigator: ThreePaneScaffoldNavigator<String>? = null
         var scope: CoroutineScope? = null
 
         composeTestRule.setContent {
             scope = rememberCoroutineScope()
-            navigator = rememberListDetailPaneScaffoldNavigator<String>(
-                scaffoldDirective = directive,
-                initialDestinationHistory = calculateNotificationsInitialHistory(null),
-            )
+            navigator =
+                rememberListDetailPaneScaffoldNavigator<String>(
+                    scaffoldDirective = directive,
+                    initialDestinationHistory = calculateNotificationsInitialHistory(null),
+                )
         }
         composeTestRule.waitForIdle()
         val nav = navigator!!
@@ -134,5 +153,20 @@ class NotificationsAdaptiveScaffoldTest {
         composeTestRule.waitForIdle()
         assertEquals(ListDetailPaneScaffoldRole.List, nav.currentDestination?.pane)
         assertNull("Back navigation must clear active post URI so placeholder is shown", nav.currentDestination?.contentKey)
+    }
+
+    @Test
+    fun notificationsDetailPlaceholder_rendersLocalizedEmptyStateWithReduceMotionAndHighContrast() {
+        composeTestRule.setContent {
+            CatbirdTheme(
+                dynamicColor = false,
+                accessibilityPreferences = AccessibilityPreferences(reduceMotion = true, systemContrast = 1f),
+            ) {
+                NotificationsDetailPlaceholder()
+            }
+        }
+        composeTestRule.onNodeWithTag("notifications_detail_placeholder").assertIsDisplayed()
+        composeTestRule.onNode(hasText("Select a notification") and isHeading()).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Choose a notification from the list to view its conversation thread here.").assertIsDisplayed()
     }
 }

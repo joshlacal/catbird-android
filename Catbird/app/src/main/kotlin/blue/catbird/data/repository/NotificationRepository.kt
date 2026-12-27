@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.data.mapper.toDomain
 import blue.catbird.data.notifications.SubjectHydrator
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.domain.model.AppNotification
@@ -244,6 +245,7 @@ class NotificationRepositoryImpl
                             notif.author.labels
                                 ?.map { it.toDomainModel() }
                                 .orEmpty(),
+                        verification = notif.author.verification?.toDomain(),
                     ),
                 reason = NotificationReason.fromString(notif.reason),
                 reasonSubject = notif.reasonSubject?.value,

@@ -13,6 +13,7 @@ import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationItem
+import blue.catbird.domain.model.NotificationType
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,7 +40,15 @@ data class NotificationsUiState(
     val showLoadLatestPill: Boolean = false,
     val mentionsListDisabled: Boolean = false,
     val hasUnread: Boolean = false,
+    val hasUnreadMentions: Boolean = false,
 )
+
+private val MENTION_NOTIFICATION_TYPES =
+    setOf(
+        NotificationType.REPLY,
+        NotificationType.MENTION,
+        NotificationType.QUOTE,
+    )
 
 private fun visibleNotifications(
     groups: List<NotificationItem>,
@@ -92,6 +101,7 @@ class NotificationsViewModel
             val error: String? = null,
             val errorTitle: String? = null,
             val showLoadLatestPill: Boolean = false,
+            val hasLoaded: Boolean = false,
         )
 
         private val tabStates =
@@ -120,6 +130,17 @@ class NotificationsViewModel
                     notificationPrefsRepository.isPriorityEnabled,
                 ) { tabs, filter, hasUnread, prefs, isPriorityOnly ->
                     val tab = tabs[filter] ?: TabState()
+                    val allTab = tabs[NotificationFilter.ALL] ?: TabState()
+                    val mentionsTab = tabs[NotificationFilter.MENTIONS] ?: TabState()
+                    val allVisible = visibleNotifications(allTab.items, prefs)
+                    val mentionsVisible = visibleNotifications(mentionsTab.items, prefs)
+                    val activeVisible = if (filter == NotificationFilter.ALL) allVisible else mentionsVisible
+                    val hasUnreadMentions =
+                        if (mentionsTab.hasLoaded) {
+                            mentionsVisible.any { it.isUnread }
+                        } else {
+                            allVisible.any { it.type in MENTION_NOTIFICATION_TYPES && it.isUnread }
+                        }
                     val mentionsDisabled =
                         if (prefs != null) {
                             val replyPref = prefs[PrefCategory.REPLY]?.list ?: true
@@ -133,7 +154,7 @@ class NotificationsViewModel
                     NotificationsUiState(
                         filter = filter,
                         isPriorityOnly = isPriorityOnly,
-                        items = visibleNotifications(tab.items, prefs),
+                        items = activeVisible,
                         isLoading = tab.isLoading,
                         isLoadingMore = tab.isLoadingMore,
                         cursor = tab.cursor,
@@ -143,6 +164,7 @@ class NotificationsViewModel
                         showLoadLatestPill = tab.showLoadLatestPill,
                         mentionsListDisabled = mentionsDisabled,
                         hasUnread = hasUnread,
+                        hasUnreadMentions = hasUnreadMentions,
                     )
                 }.collect { combinedState ->
                     _uiState.value = combinedState
@@ -175,6 +197,7 @@ class NotificationsViewModel
                                     hasMore = cachedAllPage.cursor != null,
                                     isLoading = false,
                                     error = null,
+                                    hasLoaded = true,
                                 )
                         )
                     }
@@ -269,6 +292,7 @@ class NotificationsViewModel
                                         isLoading = false,
                                         error = null,
                                         showLoadLatestPill = false,
+                                        hasLoaded = true,
                                     )
                             )
                         }
@@ -328,6 +352,7 @@ class NotificationsViewModel
                                         hasMore = page.cursor != null,
                                         isLoading = false,
                                         error = null,
+                                        hasLoaded = true,
                                     )
                             )
                         }
@@ -445,6 +470,7 @@ class NotificationsViewModel
                                     isLoading = false,
                                     isLoadingMore = false,
                                     error = null,
+                                    hasLoaded = true,
                                 )
                         )
                     }

@@ -75,7 +75,7 @@ internal fun <T : Any> ATProtoResponse<T>.requireInboxData(): T {
     throw InboxException(message)
 }
 
-internal class ModerationInboxRepository
+class ModerationInboxRepository
     @Inject
     constructor(
         private val client: ATProtoClient,
@@ -96,7 +96,7 @@ internal class ModerationInboxRepository
                 inbox.getAccountStatus(ToolsOzoneInboxGetAccountStatusParameters()).requireInboxData()
             }
 
-        suspend fun page(
+        internal suspend fun page(
             did: String,
             section: InboxSection,
             cursor: String?,
@@ -124,14 +124,14 @@ internal class ModerationInboxRepository
                 }
             }
 
-        suspend fun markSeen(
+        internal suspend fun markSeen(
             did: String,
             section: InboxSection,
         ) = client.sendAs(did) {
             inbox.updateSeen(ToolsOzoneInboxUpdateSeenInput(sections = section.seenSections)).requireInboxData()
         }
 
-        suspend fun detail(
+        internal suspend fun detail(
             did: String,
             target: InboxTarget,
         ) = client.sendAs(did) {
@@ -150,7 +150,7 @@ internal class ModerationInboxRepository
             }
         }
 
-        suspend fun preview(
+        internal suspend fun preview(
             did: String,
             target: InboxContextTarget,
         ) = client.sendAs(did) {

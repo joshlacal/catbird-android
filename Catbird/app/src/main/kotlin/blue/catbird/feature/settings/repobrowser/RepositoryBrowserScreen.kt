@@ -39,7 +39,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.ui.components.CatbirdTopAppBar
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,6 +73,7 @@ import java.time.format.FormatStyle
 @Composable
 fun RepositoryBrowserScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: RepositoryBrowserViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -80,7 +82,15 @@ fun RepositoryBrowserScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) viewModel.open(uri)
         }
-    RepositoryBrowserContent(state, filter, viewModel.maxMiB, onBack, { picker.launch(arrayOf("*/*")) }, viewModel::editFilter)
+    RepositoryBrowserContent(
+        state = state,
+        filter = filter,
+        maxMiB = viewModel.maxMiB,
+        onBack = onBack,
+        onOpen = { picker.launch(arrayOf("*/*")) },
+        onFilter = viewModel::editFilter,
+        showBackButton = showBackButton,
+    )
 }
 
 @Composable
@@ -91,14 +101,23 @@ internal fun RepositoryBrowserContent(
     onBack: () -> Unit,
     onOpen: () -> Unit,
     onFilter: (ArchiveFilter) -> Unit,
+    showBackButton: Boolean = true,
 ) {
     val messages = remember { SnackbarHostState() }
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.archive_browser_title)) },
+            CatbirdTopAppBar(
+                title = stringResource(R.string.archive_browser_title),
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.profile_invite_back)) }
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                stringResource(R.string.profile_invite_back),
+                            )
+                        }
+                    }
                 },
                 actions = {
                     if (state.load is ArchiveLoad.Ready) {
