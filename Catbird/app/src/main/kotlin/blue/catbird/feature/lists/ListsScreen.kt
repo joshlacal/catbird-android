@@ -50,15 +50,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,13 +82,13 @@ fun ListsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Lists",
+                        text = stringResource(R.string.lists_title),
                         style = expressiveTopAppBarTitleStyle(),
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -96,7 +100,7 @@ fun ListsScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("New", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.lists_new), fontWeight = FontWeight.SemiBold)
                     }
                 },
             )
@@ -109,14 +113,15 @@ fun ListsScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.displayCutoutPadding(),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Create List")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.lists_create_list))
             }
         },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             when (val state = uiState) {
                 is ListsUiState.Loading -> {
@@ -129,9 +134,10 @@ fun ListsScreen(
                 }
                 is ListsUiState.Error -> {
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -145,7 +151,7 @@ fun ListsScreen(
                             onClick = { viewModel.loadLists() },
                             shape = CircleShape,
                         ) {
-                            Text("Retry")
+                            Text(stringResource(R.string.common_retry))
                         }
                     }
                 }
@@ -157,9 +163,10 @@ fun ListsScreen(
                     ) {
                         if (state.curateLists.isEmpty()) {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(24.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .padding(24.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Surface(
@@ -188,14 +195,14 @@ fun ListsScreen(
                                         }
                                         Spacer(modifier = Modifier.height(16.dp))
                                         Text(
-                                            text = "You have no lists",
+                                            text = stringResource(R.string.lists_empty_title),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
-                                            text = "Lists let you curate groups of users into custom feeds.",
+                                            text = stringResource(R.string.lists_empty_description),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center,
@@ -205,14 +212,14 @@ fun ListsScreen(
                                             onClick = { showCreateSheet = true },
                                             shape = CircleShape,
                                         ) {
-                                            Text("Create a list", fontWeight = FontWeight.SemiBold)
+                                            Text(stringResource(R.string.lists_create_a_list), fontWeight = FontWeight.SemiBold)
                                         }
                                     }
                                 }
                             }
                         } else {
                             LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.adaptiveContentWidth(),
                                 contentPadding = PaddingValues(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -276,8 +283,8 @@ fun ListsScreen(
     listToDelete?.let { list ->
         AlertDialog(
             onDismissRequest = { listToDelete = null },
-            title = { Text("Delete List") },
-            text = { Text("Are you sure you want to delete \"${list.name}\"? This action cannot be undone.") },
+            title = { Text(stringResource(R.string.lists_delete_title)) },
+            text = { Text(stringResource(R.string.lists_delete_message_named, list.name)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -285,12 +292,12 @@ fun ListsScreen(
                         listToDelete = null
                     },
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { listToDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -308,28 +315,32 @@ private fun CurateListCard(
     var showMenu by remember { mutableStateOf(false) }
 
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (list.avatarUrl != null) {
                 AsyncImage(
                     model = list.avatarUrl,
                     contentDescription = list.name,
-                    modifier = Modifier
-                        .size(50.dp)
-                        .clip(RoundedCornerShape(14.dp)),
+                    modifier =
+                        Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(14.dp)),
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -375,7 +386,7 @@ private fun CurateListCard(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Text(
-                        text = "${list.memberCount} ${if (list.memberCount == 1) "member" else "members"}",
+                        text = pluralStringResource(R.plurals.lists_member_count, list.memberCount, list.memberCount),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -388,7 +399,7 @@ private fun CurateListCard(
                 IconButton(onClick = { showMenu = true }) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Options",
+                        contentDescription = stringResource(R.string.common_options),
                     )
                 }
 
@@ -399,14 +410,14 @@ private fun CurateListCard(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Edit") },
+                        text = { Text(stringResource(R.string.common_edit)) },
                         onClick = {
                             showMenu = false
                             onEdit()
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        text = { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) },
                         onClick = {
                             showMenu = false
                             onDelete()

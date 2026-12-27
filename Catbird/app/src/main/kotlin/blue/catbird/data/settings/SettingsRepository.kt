@@ -563,6 +563,51 @@ class SettingsRepository(
 
     fun observeOnboardingCompleted(): Flow<Boolean> = observeKey(KEY_ONBOARDING_COMPLETED) { onboardingCompleted }
 
+    fun isOnboardingCompleted(did: String?): Boolean {
+        val normalizedDid = did?.trim()?.takeIf { it.isNotEmpty() }
+        return if (normalizedDid == null) {
+            onboardingCompleted
+        } else {
+            val scopedKey = scopedKey(KEY_ONBOARDING_COMPLETED, normalizedDid)
+            when {
+                prefs.contains(scopedKey) -> prefs.getBoolean(scopedKey, false)
+                prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false) &&
+                    !prefs.getBoolean(KEY_ONBOARDING_LEGACY_MIGRATED, false) -> {
+                    prefs.edit {
+                        putBoolean(scopedKey, true)
+                        putBoolean(KEY_ONBOARDING_LEGACY_MIGRATED, true)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    fun setOnboardingCompleted(
+        did: String?,
+        completed: Boolean,
+    ) {
+        val normalizedDid = did?.trim()?.takeIf { it.isNotEmpty() }
+        if (normalizedDid == null) {
+            onboardingCompleted = completed
+            return
+        }
+        val scopedKey = scopedKey(KEY_ONBOARDING_COMPLETED, normalizedDid)
+        prefs.edit {
+            putBoolean(scopedKey, completed)
+            if (completed) {
+                putBoolean(KEY_ONBOARDING_LEGACY_MIGRATED, true)
+            }
+        }
+    }
+
+    fun observeOnboardingCompleted(did: String?): Flow<Boolean> {
+        val normalizedDid = did?.trim()?.takeIf { it.isNotEmpty() } ?: return observeOnboardingCompleted()
+        val scopedKey = scopedKey(KEY_ONBOARDING_COMPLETED, normalizedDid)
+        return observeKey(scopedKey) { isOnboardingCompleted(normalizedDid) }
+    }
+
     var pendingStarterPack: PendingStarterPackContext?
         get() {
             val raw = prefs.getString(KEY_PENDING_STARTER_PACK, null) ?: return null
@@ -588,11 +633,96 @@ class SettingsRepository(
 
     fun observeCompletedNuxs(): Flow<Set<String>> = observeKey(KEY_COMPLETED_NUXS) { completedNuxs }
 
+    fun getCompletedNuxs(did: String?): Set<String> {
+        val key = scopedKeyOrLegacy(KEY_COMPLETED_NUXS, did)
+        return prefs.getStringSet(key, emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun setCompletedNuxs(
+        did: String?,
+        completed: Set<String>,
+    ) {
+        val key = scopedKeyOrLegacy(KEY_COMPLETED_NUXS, did)
+        prefs.edit { putStringSet(key, completed.toSet()) }
+    }
+
+    fun observeCompletedNuxs(did: String?): Flow<Set<String>> {
+        val key = scopedKeyOrLegacy(KEY_COMPLETED_NUXS, did)
+        return observeKey(key) { getCompletedNuxs(did) }
+    }
+
     var nuxSnoozeUntil: Long
         get() = prefs.getLong(KEY_NUX_SNOOZE_UNTIL, 0L)
         set(value) = prefs.edit { putLong(KEY_NUX_SNOOZE_UNTIL, value) }
 
     fun observeNuxSnoozeUntil(): Flow<Long> = observeKey(KEY_NUX_SNOOZE_UNTIL) { nuxSnoozeUntil }
+
+    fun getNuxSnoozeUntil(did: String?): Long {
+        val key = scopedKeyOrLegacy(KEY_NUX_SNOOZE_UNTIL, did)
+        return prefs.getLong(key, 0L)
+    }
+
+    fun setNuxSnoozeUntil(
+        did: String?,
+        untilMs: Long,
+    ) {
+        val key = scopedKeyOrLegacy(KEY_NUX_SNOOZE_UNTIL, did)
+        prefs.edit { putLong(key, untilMs) }
+    }
+
+    fun observeNuxSnoozeUntil(did: String?): Flow<Long> {
+        val key = scopedKeyOrLegacy(KEY_NUX_SNOOZE_UNTIL, did)
+        return observeKey(key) { getNuxSnoozeUntil(did) }
+    }
+
+    fun getFollowProgressCount(did: String?): Int {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_COUNT, did)
+        return prefs.getInt(key, 0).coerceAtLeast(0)
+    }
+
+    fun setFollowProgressCount(
+        did: String?,
+        count: Int,
+    ) {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_COUNT, did)
+        prefs.edit { putInt(key, count.coerceAtLeast(0)) }
+    }
+
+    fun observeFollowProgressCount(did: String?): Flow<Int> {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_COUNT, did)
+        return observeKey(key) { getFollowProgressCount(did) }
+    }
+
+    fun isFollowProgressDismissed(did: String?): Boolean {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_DISMISSED, did)
+        return prefs.getBoolean(key, false)
+    }
+
+    fun setFollowProgressDismissed(
+        did: String?,
+        dismissed: Boolean,
+    ) {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_DISMISSED, did)
+        prefs.edit { putBoolean(key, dismissed) }
+    }
+
+    fun observeFollowProgressDismissed(did: String?): Flow<Boolean> {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_DISMISSED, did)
+        return observeKey(key) { isFollowProgressDismissed(did) }
+    }
+
+    private fun scopedKey(
+        baseKey: String,
+        did: String,
+    ): String = "${baseKey}_$did"
+
+    private fun scopedKeyOrLegacy(
+        baseKey: String,
+        did: String?,
+    ): String {
+        val normalizedDid = did?.trim()?.takeIf { it.isNotEmpty() } ?: return baseKey
+        return scopedKey(baseKey, normalizedDid)
+    }
 
     var trendingVideosDisabled: Boolean
         get() = prefs.getBoolean(KEY_TRENDING_VIDEOS_DISABLED, false)
@@ -826,9 +956,12 @@ class SettingsRepository(
         private const val KEY_SELECTED_FEED = "selected_feed_key"
         private const val KEY_IN_APP_BROWSER_CONSENT_ASKED = "in_app_browser_consent_asked"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        private const val KEY_ONBOARDING_LEGACY_MIGRATED = "onboarding_completed_legacy_migrated"
         private const val KEY_PENDING_STARTER_PACK = "pending_starter_pack_context"
         private const val KEY_COMPLETED_NUXS = "completed_nuxs"
         private const val KEY_NUX_SNOOZE_UNTIL = "nux_snooze_until"
+        private const val KEY_FOLLOW_PROGRESS_COUNT = "follow_progress_count"
+        private const val KEY_FOLLOW_PROGRESS_DISMISSED = "follow_progress_dismissed"
         const val MAX_POST_LANGUAGE_HISTORY = 6
         const val MAX_POST_LANGUAGES = blue.catbird.domain.model.MAX_POST_LANGUAGES
 

@@ -81,7 +81,10 @@ object NetworkModule {
      */
     @Provides
     @Singleton
-    fun provideHttpClient(json: Json): HttpClient {
+    fun provideHttpClient(
+        json: Json,
+        sessionExpiryCoordinator: blue.catbird.data.auth.SessionExpiryCoordinator,
+    ): HttpClient {
         return HttpClient(Android) {
             // Install content negotiation for JSON
             install(ContentNegotiation) {
@@ -125,10 +128,19 @@ object NetworkModule {
             // Expect success by default (throw on 4xx/5xx)
             expectSuccess = false // We'll handle errors manually for better control
         }.also { client ->
-            if (blue.catbird.BuildConfig.DEBUG) {
-                client.monitor.subscribe(HttpResponseReceived) { response ->
+            client.monitor.subscribe(HttpResponseReceived) { response ->
+                val statusCode = response.status.value
+                if (blue.catbird.BuildConfig.DEBUG) {
                     // Query strings, headers and bodies can carry OAuth and private Spaces data.
-                    Timber.tag("HTTP").d("%s %d", response.call.request.method.value, response.status.value)
+                    Timber.tag("HTTP").d("%s %d", response.call.request.method.value, statusCode)
+                }
+                if (statusCode == 401) {
+                    val requestHeaders = response.call.request.headers
+                    val hasAuthHeader = requestHeaders.contains("Authorization")
+                    sessionExpiryCoordinator.observeHttpStatus(
+                        statusCode = statusCode,
+                        hasAuthorizationHeader = hasAuthHeader,
+                    )
                 }
             }
         }

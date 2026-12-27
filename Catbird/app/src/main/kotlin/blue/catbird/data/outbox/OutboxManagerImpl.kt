@@ -1,6 +1,7 @@
 package blue.catbird.data.outbox
 
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.auth.sendAs
 import blue.catbird.data.local.dao.OutboxDao
 import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.local.entities.OutboxEntity
@@ -8,9 +9,14 @@ import blue.catbird.data.local.entities.OutboxStatus
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.mls.MLSMessageProcessor
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.network.NetworkMonitor
+import blue.catbird.petrel.auth.gateway.GatewayException
+import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.interactions.PostInteractionService
@@ -55,6 +61,15 @@ class OutboxManagerImpl
         private val retryScheduler: OutboxRetryScheduler = OutboxRetryScheduler.None,
         private val mediaStore: OutboxMediaStore? = null,
     ) : OutboxManager {
+        /**
+         * Field-injected so existing unit-test call sites using the primary constructor remain
+         * source-compatible while production drains always run via [ATProtoClient.sendAs].
+         */
+        @Inject
+        lateinit var atProtoClient: ATProtoClient
+
+        private fun resolvedAtProtoClient(): ATProtoClient? = if (this::atProtoClient.isInitialized) atProtoClient else null
+
         companion object {
             const val MAX_RETRIES = 5
             const val BASE_BACKOFF_MS = 1_000L // 1 second
@@ -392,45 +407,30 @@ class OutboxManagerImpl
 
                 Timber.d("Starting outbox drain for $effectiveOwner (${readyActions.size} actions ready)")
 
+                var shouldContinue = true
                 for (action in readyActions) {
-                    // If device lost connectivity mid-drain, abort gracefully
-                    if (!networkMonitor.isCurrentlyOnline()) {
-                        Timber.d("Network disconnected mid-drain; pausing outbox replay")
+                    if (!shouldContinue || !networkMonitor.isCurrentlyOnline()) {
+                        Timber.d("Pausing outbox replay")
                         break
                     }
-
-                    totalProcessed++
-                    outboxDao.updateStatus(action.id, OutboxStatus.IN_FLIGHT, null, System.currentTimeMillis())
-
-                    try {
-                        val createdRecordUri = executeAction(action)
-                        reconcileShadowOnSuccess(action, createdRecordUri)
-                        // Succeeded: remove from outbox
-                        outboxDao.deleteAction(action.id)
-                        mediaStore?.delete(action.id)
-                        succeeded++
-                        Timber.d("Outbox action ${action.id} (${action.actionType}) completed successfully")
-                    } catch (e: Exception) {
-                        Timber.w(e, "Outbox action ${action.id} (${action.actionType}) failed")
-
-                        if (isIdempotencySuccess(action.actionType, e)) {
-                            // Action was already applied or redundant on server -> treat as success
-                            reconcileShadowOnSuccess(action, null)
-                            outboxDao.deleteAction(action.id)
-                            mediaStore?.delete(action.id)
+                    when (processAction(action)) {
+                        SingleActionOutcome.SUCCEEDED -> {
+                            totalProcessed++
                             succeeded++
-                            Timber.i("Outbox action ${action.id} recognized as already completed on server (idempotent)")
-                        } else if (isTerminalError(e) || action.retryCount + 1 >= MAX_RETRIES) {
-                            markTerminal(action, e)
-                            failedTerminal++
-                        } else {
-                            scheduleRetry(action, e)
+                        }
+                        SingleActionOutcome.FAILED_RETRYABLE -> {
+                            totalProcessed++
                             failedRetryable++
                         }
+                        SingleActionOutcome.FAILED_TERMINAL -> {
+                            totalProcessed++
+                            failedTerminal++
+                        }
+                        SingleActionOutcome.OWNER_UNAVAILABLE -> {
+                            shouldContinue = false
+                        }
                     }
-
-                    // Rate limiting delay between consecutive requests to prevent HTTP 429
-                    if (RATE_LIMIT_DELAY_MS > 0) {
+                    if (shouldContinue && RATE_LIMIT_DELAY_MS > 0) {
                         delay(RATE_LIMIT_DELAY_MS)
                     }
                 }
@@ -443,15 +443,79 @@ class OutboxManagerImpl
                 )
             }
 
+        private suspend fun processAction(action: OutboxEntity): SingleActionOutcome {
+            outboxDao.updateStatus(action.id, OutboxStatus.IN_FLIGHT, null, System.currentTimeMillis())
+            return try {
+                val createdRecordUri = executeActionAsOwner(action)
+                reconcileShadowOnSuccess(action, createdRecordUri)
+                outboxDao.deleteAction(action.id)
+                mediaStore?.delete(action.id)
+                Timber.d("Outbox action ${action.id} (${action.actionType}) completed successfully")
+                SingleActionOutcome.SUCCEEDED
+            } catch (e: OwnerAccountUnavailableException) {
+                revertActionForUnavailableOwner(action, e)
+                SingleActionOutcome.OWNER_UNAVAILABLE
+            } catch (e: Exception) {
+                handleActionFailure(action, e)
+            }
+        }
+
+        private suspend fun revertActionForUnavailableOwner(
+            action: OutboxEntity,
+            error: Throwable,
+        ) {
+            Timber.w(error, "Aborting outbox action ${action.id}; owner ${action.ownerDid} unavailable")
+            outboxDao.updateStatus(
+                id = action.id,
+                status = OutboxStatus.PENDING,
+                errorMessage = error.message,
+                lastAttemptAt = action.lastAttemptAt,
+            )
+        }
+
+        private suspend fun handleActionFailure(
+            action: OutboxEntity,
+            error: Exception,
+        ): SingleActionOutcome =
+            when {
+                isOwnerUnavailableError(error) -> {
+                    revertActionForUnavailableOwner(action, error)
+                    SingleActionOutcome.OWNER_UNAVAILABLE
+                }
+                isIdempotencySuccess(action.actionType, error) -> {
+                    reconcileShadowOnSuccess(action, null)
+                    outboxDao.deleteAction(action.id)
+                    mediaStore?.delete(action.id)
+                    Timber.i("Outbox action ${action.id} recognized as already completed on server (idempotent)")
+                    SingleActionOutcome.SUCCEEDED
+                }
+                isTerminalError(error) || action.retryCount + 1 >= MAX_RETRIES -> {
+                    Timber.w(error, "Outbox action ${action.id} (${action.actionType}) failed terminally")
+                    markTerminal(action, error)
+                    SingleActionOutcome.FAILED_TERMINAL
+                }
+                else -> {
+                    Timber.w(error, "Outbox action ${action.id} (${action.actionType}) failed; scheduling retry")
+                    scheduleRetry(action, error)
+                    SingleActionOutcome.FAILED_RETRYABLE
+                }
+            }
+
         private suspend fun markTerminal(
             action: OutboxEntity,
             e: Exception,
         ) {
             reconcileShadowOnTerminalFailure(action)
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = e,
+                    fallbackTitle = "Couldn't send",
+                    fallbackMessage = "This action couldn't be completed.",
+                )
             outboxDao.updateStatus(
                 id = action.id,
                 status = OutboxStatus.FAILED_TERMINAL,
-                errorMessage = e.message ?: "Terminal failure",
+                errorMessage = mapped.message,
                 lastAttemptAt = System.currentTimeMillis(),
             )
         }
@@ -463,15 +527,38 @@ class OutboxManagerImpl
             val nextRetry = action.retryCount + 1
             val backoffMs = calculateExponentialBackoff(nextRetry)
             val nextScheduledAt = System.currentTimeMillis() + backoffMs
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = e,
+                    fallbackTitle = "Couldn't send",
+                    fallbackMessage = "We couldn't reach the server. We'll try again soon.",
+                )
 
             outboxDao.updateRetry(
                 id = action.id,
                 status = OutboxStatus.FAILED_RETRYABLE,
                 retryCount = nextRetry,
                 scheduledAt = nextScheduledAt,
-                errorMessage = e.message ?: "Transient network failure",
+                errorMessage = mapped.message,
                 lastAttemptAt = System.currentTimeMillis(),
             )
+        }
+
+        private suspend fun executeActionAsOwner(action: OutboxEntity): String? {
+            val ownerDid = action.ownerDid.trim()
+            if (ownerDid.isEmpty() || ownerDid == "anonymous") {
+                throw OwnerAccountUnavailableException(action.ownerDid)
+            }
+            val client = resolvedAtProtoClient()
+            val canUseSendAs = action.actionType != OutboxActionType.SEND_MLS_MESSAGE && client != null
+            return if (canUseSendAs) {
+                client!!.sendAs(ownerDid) { executeAction(action) }
+            } else {
+                if (!MlsSdkManager.canonicalDidEquals(sessionManager.getSession()?.did, ownerDid)) {
+                    throw OwnerAccountUnavailableException(ownerDid)
+                }
+                executeAction(action)
+            }
         }
 
         private suspend fun executeAction(action: OutboxEntity): String? {
@@ -554,109 +641,12 @@ class OutboxManagerImpl
         private fun reconcileShadowOnSuccess(
             action: OutboxEntity,
             createdRecordUri: String?,
-        ) {
-            runCatching {
-                when (action.actionType) {
-                    OutboxActionType.LIKE_POST -> {
-                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                        if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
-                            postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Set(createdRecordUri)) }
-                        }
-                    }
-                    OutboxActionType.UNLIKE_POST -> {
-                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                        if (payload.postUri.isNotBlank()) {
-                            postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Cleared) }
-                        }
-                    }
-                    OutboxActionType.REPOST -> {
-                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                        if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
-                            postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Set(createdRecordUri)) }
-                        }
-                    }
-                    OutboxActionType.UNREPOST -> {
-                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                        if (payload.postUri.isNotBlank()) {
-                            postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Cleared) }
-                        }
-                    }
-                    else -> {}
-                }
-            }.onFailure { Timber.w(it, "Failed to reconcile shadow on success for ${action.id}") }
-        }
+        ) = reconcileOutboxShadowOnSuccess(json, postShadowManager, action, createdRecordUri)
 
-        private fun reconcileShadowOnTerminalFailure(action: OutboxEntity) {
-            runCatching {
-                when (action.actionType) {
-                    OutboxActionType.LIKE_POST -> {
-                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                        if (payload.postUri.isNotBlank()) {
-                            postShadowManager.update(payload.postUri) { it.copy(likeUri = null) }
-                        }
-                    }
-                    OutboxActionType.UNLIKE_POST -> {
-                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                        if (payload.postUri.isNotBlank()) {
-                            postShadowManager.update(payload.postUri) {
-                                it.copy(likeUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
-                            }
-                        }
-                    }
-                    OutboxActionType.REPOST -> {
-                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                        if (payload.postUri.isNotBlank()) {
-                            postShadowManager.update(payload.postUri) { it.copy(repostUri = null) }
-                        }
-                    }
-                    OutboxActionType.UNREPOST -> {
-                        val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
-                        if (payload.postUri.isNotBlank()) {
-                            postShadowManager.update(payload.postUri) {
-                                it.copy(repostUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
-                            }
-                        }
-                    }
-                    else -> {}
-                }
-            }.onFailure { Timber.w(it, "Failed to reconcile shadow on terminal failure for ${action.id}") }
-        }
+        private fun reconcileShadowOnTerminalFailure(action: OutboxEntity) =
+            reconcileOutboxShadowOnTerminalFailure(json, postShadowManager, action)
 
-        private fun isIdempotencySuccess(
-            actionType: OutboxActionType,
-            error: Throwable,
-        ): Boolean {
-            val msg = error.message?.lowercase() ?: ""
-            return when (actionType) {
-                OutboxActionType.LIKE_POST, OutboxActionType.REPOST -> {
-                    msg.contains("duplicaterecord") ||
-                        msg.contains("already exists") ||
-                        msg.contains("400") &&
-                        msg.contains("duplicate")
-                }
-                OutboxActionType.UNLIKE_POST, OutboxActionType.UNREPOST, OutboxActionType.DELETE_POST -> {
-                    msg.contains("recordnotfound") ||
-                        msg.contains("404") ||
-                        msg.contains("not found")
-                }
-                else -> false
-            }
-        }
-
-        private fun isTerminalError(error: Throwable): Boolean {
-            val msg = error.message?.lowercase() ?: ""
-            return msg.contains("invalid_token") ||
-                msg.contains("expired_token") ||
-                msg.contains("bad request") ||
-                (msg.contains("400") && !msg.contains("duplicate")) ||
-                msg.contains("invalidrequest")
-        }
-
-        private fun calculateExponentialBackoff(retryCount: Int): Long {
-            val shift = min(retryCount, 8)
-            val exponential = BASE_BACKOFF_MS * (1L shl shift)
-            return min(MAX_BACKOFF_MS, exponential)
-        }
+        private fun calculateExponentialBackoff(retryCount: Int): Long = calculateOutboxBackoff(retryCount, BASE_BACKOFF_MS, MAX_BACKOFF_MS)
 
         override fun observePendingCount(ownerDid: String?): Flow<Int> {
             val effectiveOwner = resolveOwnerDid(ownerDid)
@@ -667,6 +657,11 @@ class OutboxManagerImpl
             val effectiveOwner = resolveOwnerDid(ownerDid)
             return outboxDao.observeOutbox(effectiveOwner)
         }
+
+        override suspend fun getActionById(id: String): OutboxEntity? =
+            withContext(ioDispatcher) {
+                outboxDao.getActionById(id)
+            }
 
         override suspend fun removeAction(id: String): Unit =
             withContext(ioDispatcher) {
@@ -699,3 +694,139 @@ class OutboxManagerImpl
                 outboxDao.deleteCompleted(effectiveOwner)
             }
     }
+
+private enum class SingleActionOutcome {
+    SUCCEEDED,
+    FAILED_RETRYABLE,
+    FAILED_TERMINAL,
+    OWNER_UNAVAILABLE,
+}
+
+private class OwnerAccountUnavailableException(
+    ownerDid: String,
+) : IllegalStateException("Account $ownerDid is no longer signed in or available; aborting outbox item")
+
+private fun isOwnerUnavailableError(error: Throwable): Boolean =
+    error is OwnerAccountUnavailableException ||
+        error is GatewayException.MissingSession ||
+        (error is IllegalStateException && error.message?.startsWith("No session to send as ") == true)
+
+private fun reconcileOutboxShadowOnSuccess(
+    json: Json,
+    postShadowManager: PostShadowManager,
+    action: OutboxEntity,
+    createdRecordUri: String?,
+) {
+    runCatching {
+        when (action.actionType) {
+            OutboxActionType.LIKE_POST -> {
+                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
+                    postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Set(createdRecordUri)) }
+                }
+            }
+            OutboxActionType.UNLIKE_POST -> {
+                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                if (payload.postUri.isNotBlank()) {
+                    postShadowManager.update(payload.postUri) { it.copy(likeUri = ShadowUri.Cleared) }
+                }
+            }
+            OutboxActionType.REPOST -> {
+                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                if (payload.postUri.isNotBlank() && !createdRecordUri.isNullOrBlank()) {
+                    postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Set(createdRecordUri)) }
+                }
+            }
+            OutboxActionType.UNREPOST -> {
+                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                if (payload.postUri.isNotBlank()) {
+                    postShadowManager.update(payload.postUri) { it.copy(repostUri = ShadowUri.Cleared) }
+                }
+            }
+            else -> {}
+        }
+    }.onFailure { Timber.w(it, "Failed to reconcile shadow on success for ${action.id}") }
+}
+
+private fun reconcileOutboxShadowOnTerminalFailure(
+    json: Json,
+    postShadowManager: PostShadowManager,
+    action: OutboxEntity,
+) {
+    runCatching {
+        when (action.actionType) {
+            OutboxActionType.LIKE_POST -> {
+                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                if (payload.postUri.isNotBlank()) {
+                    postShadowManager.update(payload.postUri) { it.copy(likeUri = null) }
+                }
+            }
+            OutboxActionType.UNLIKE_POST -> {
+                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                if (payload.postUri.isNotBlank()) {
+                    postShadowManager.update(payload.postUri) {
+                        it.copy(likeUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
+                    }
+                }
+            }
+            OutboxActionType.REPOST -> {
+                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                if (payload.postUri.isNotBlank()) {
+                    postShadowManager.update(payload.postUri) { it.copy(repostUri = null) }
+                }
+            }
+            OutboxActionType.UNREPOST -> {
+                val payload = json.decodeFromString<InteractionOutboxPayload>(action.payloadJson)
+                if (payload.postUri.isNotBlank()) {
+                    postShadowManager.update(payload.postUri) {
+                        it.copy(repostUri = payload.recordUri?.let { uri -> ShadowUri.Set(uri) })
+                    }
+                }
+            }
+            else -> {}
+        }
+    }.onFailure { Timber.w(it, "Failed to reconcile shadow on terminal failure for ${action.id}") }
+}
+
+private fun isIdempotencySuccess(
+    actionType: OutboxActionType,
+    error: Throwable,
+): Boolean {
+    val msg = error.message?.lowercase() ?: ""
+    return when (actionType) {
+        OutboxActionType.LIKE_POST, OutboxActionType.REPOST -> {
+            msg.contains("duplicaterecord") ||
+                msg.contains("already exists") ||
+                msg.contains("400") &&
+                msg.contains("duplicate")
+        }
+        OutboxActionType.UNLIKE_POST, OutboxActionType.UNREPOST, OutboxActionType.DELETE_POST -> {
+            msg.contains("recordnotfound") ||
+                msg.contains("404") ||
+                msg.contains("not found")
+        }
+        else -> false
+    }
+}
+
+private fun isTerminalError(error: Throwable): Boolean {
+    if (UiErrorMapper.map(error).kind == UiError.Kind.AUTH) {
+        return true
+    }
+    val msg = error.message?.lowercase() ?: ""
+    return msg.contains("invalid_token") ||
+        msg.contains("expired_token") ||
+        msg.contains("bad request") ||
+        (msg.contains("400") && !msg.contains("duplicate")) ||
+        msg.contains("invalidrequest")
+}
+
+private fun calculateOutboxBackoff(
+    retryCount: Int,
+    baseMs: Long,
+    maxMs: Long,
+): Long {
+    val shift = min(retryCount, 8)
+    val exponential = baseMs * (1L shl shift)
+    return min(maxMs, exponential)
+}

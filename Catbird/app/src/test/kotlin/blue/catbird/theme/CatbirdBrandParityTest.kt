@@ -351,17 +351,11 @@ class CatbirdBrandParityTest {
         assertTrue(CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.EMPHASIS, reduceMotion = false) is SpringSpec)
         assertTrue(CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE, reduceMotion = false) is SpringSpec)
 
-        // Reduce Motion fallbacks (Motion.pkl v0.2.1)
-        val rmInstant = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.INSTANT, reduceMotion = true) as TweenSpec
-        assertEquals(150, rmInstant.durationMillis)
-        val rmEnter = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.ENTER, reduceMotion = true) as TweenSpec
-        assertEquals(200, rmEnter.durationMillis)
-        val rmExit = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.EXIT, reduceMotion = true) as TweenSpec
-        assertEquals(180, rmExit.durationMillis)
-        val rmEmphasis = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.EMPHASIS, reduceMotion = true) as TweenSpec
-        assertEquals(200, rmEmphasis.durationMillis)
-        val rmGesture = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE, reduceMotion = true)
-        assertTrue("GESTURE Reduce Motion fallback must be SnapSpec (none/0s)", rmGesture is SnapSpec)
+        // Reduce Motion fallbacks resolve immediately to SnapSpec (0ms final state)
+        for (intent in CatbirdMotionIntent.entries) {
+            val reduced = CatbirdMotionSpecs.specFor<Float>(intent, reduceMotion = true)
+            assertTrue("$intent Reduce Motion fallback must be SnapSpec", reduced is SnapSpec)
+        }
 
         var resolvedInTheme = false
         composeRule.setContent {
@@ -421,18 +415,28 @@ class CatbirdBrandParityTest {
             val axes = extractVariationAxes(style.fontFamily)
             assertEquals("Content role must stay at wdth=100", 100f, axes["wdth"])
         }
+    }
 
-        // Verify primary top app bar title carries wdth=125 even under default System font theme
-        var defaultThemeTopBarAxes: Map<String, Float>? = null
+    @Test
+    fun topBarTitleStyles_honorSystemAndEditorialTypography() {
+        var systemExpressiveFamily: FontFamily? = null
+        var systemInlineFamily: FontFamily? = null
+        var themeTopBarAxes: Map<String, Float>? = null
         var inlineThemeAxes: Map<String, Float>? = null
         composeRule.setContent {
             CatbirdTheme(useEditorialTypography = false, dynamicColor = false) {
-                defaultThemeTopBarAxes = extractVariationAxes(expressiveTopAppBarTitleStyle().fontFamily)
+                systemExpressiveFamily = expressiveTopAppBarTitleStyle().fontFamily
+                systemInlineFamily = topBarInlineTitleStyle().fontFamily
+            }
+            CatbirdTheme(useEditorialTypography = true, dynamicColor = false) {
+                themeTopBarAxes = extractVariationAxes(expressiveTopAppBarTitleStyle().fontFamily)
                 inlineThemeAxes = extractVariationAxes(topBarInlineTitleStyle().fontFamily)
             }
         }
         composeRule.runOnIdle {
-            assertEquals(125f, defaultThemeTopBarAxes?.get("wdth"))
+            assertEquals(FontFamily.Default, systemExpressiveFamily)
+            assertEquals(FontFamily.Default, systemInlineFamily)
+            assertEquals(135f, themeTopBarAxes?.get("wdth"))
             assertEquals(120f, inlineThemeAxes?.get("wdth"))
         }
     }

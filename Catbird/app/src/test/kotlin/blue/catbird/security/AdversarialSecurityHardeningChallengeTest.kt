@@ -11,7 +11,6 @@ import blue.catbird.mls.MlsSdkManager
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -30,7 +29,6 @@ import javax.crypto.KeyGenerator
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
 class AdversarialSecurityHardeningChallengeTest {
-
     private lateinit var context: Context
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var authManager: BiometricAuthManager
@@ -146,7 +144,10 @@ class AdversarialSecurityHardeningChallengeTest {
             authManager.onAppBackgrounded(currentTime)
             currentTime += 5_000L
             authManager.onAppForegrounded(currentTime)
-            assertFalse("App should stay unlocked during rapid quick switches within grace period (iteration $i)", authManager.isAppLocked.value)
+            assertFalse(
+                "App should stay unlocked during rapid quick switches within grace period (iteration $i)",
+                authManager.isAppLocked.value,
+            )
             currentTime += 2_000L
         }
 
@@ -174,7 +175,7 @@ class AdversarialSecurityHardeningChallengeTest {
         authManager.onAppForegrounded(70_000L)
         assertTrue(
             "Empirical observation: Calling onAppForegrounded without a fresh background timestamp evaluates against the old background timestamp",
-            authManager.isAppLocked.value
+            authManager.isAppLocked.value,
         )
     }
 
@@ -210,6 +211,15 @@ class AdversarialSecurityHardeningChallengeTest {
         authManager.unlockChat()
         assertFalse(authManager.isConversationLocked("mls_chat_1", isMls = true))
 
+        // User backgrounds app for 30 seconds (within 60,000 ms grace period): chat remains unlocked
+        authManager.onAppBackgrounded(100_000L)
+        authManager.onAppForegrounded(130_000L)
+        assertFalse(authManager.isAppLocked.value)
+        assertFalse(
+            "Chat should remain unlocked when returning within the grace period",
+            authManager.isConversationLocked("mls_chat_1", isMls = true),
+        )
+
         // User backgrounds app for 10 minutes (600,000 ms, well exceeding 60,000 ms grace period)
         authManager.onAppBackgrounded(100_000L)
         authManager.onAppForegrounded(700_000L)
@@ -217,15 +227,16 @@ class AdversarialSecurityHardeningChallengeTest {
         // Entire app is NOT locked
         assertFalse(authManager.isAppLocked.value)
 
-        // EMPIRICAL VERIFICATION: In PRIVATE_CHATS_ONLY scope, onAppForegrounded returns early without resetting _isChatUnlocked!
-        // Demonstrating that once unlocked, chat remains unlocked unless explicitly re-locked via lockChat() or lockApp()
+        // PRIVATE_CHATS_ONLY scope re-locks chats once background time exceeds appLockTimeout
         val isChatLockedAfterLongBackground = authManager.isConversationLocked("mls_chat_1", isMls = true)
-        assertFalse(
-            "Empirical finding: _isChatUnlocked persists across background/foreground in PRIVATE_CHATS_ONLY scope unless lockChat() is called",
-            isChatLockedAfterLongBackground
+        assertTrue(
+            "Chats must re-lock after background timeout expires in PRIVATE_CHATS_ONLY scope",
+            isChatLockedAfterLongBackground,
         )
 
-        // Calling lockChat() manually re-locks it
+        // Unlocking again and calling lockChat() manually also re-locks it
+        authManager.unlockChat()
+        assertFalse(authManager.isConversationLocked("mls_chat_1", isMls = true))
         authManager.lockChat()
         assertTrue(authManager.isConversationLocked("mls_chat_1", isMls = true))
     }
@@ -326,7 +337,7 @@ class AdversarialSecurityHardeningChallengeTest {
         // Verify no cleartextTrafficPermitted="true" anywhere in production config
         assertFalse(
             "network_security_config.xml must never permit cleartext traffic in any domain block",
-            content.contains("cleartextTrafficPermitted=\"true\"")
+            content.contains("cleartextTrafficPermitted=\"true\""),
         )
 
         // Verify base-config and all domain-config blocks have cleartextTrafficPermitted="false"
@@ -336,14 +347,15 @@ class AdversarialSecurityHardeningChallengeTest {
 
     @Test
     fun testNetworkSecurity_CleartextUrlRejectionLogic() {
-        val insecureEndpoints = listOf(
-            "http://catbird.blue/api",
-            "http://api.catbird.blue/xrpc/chat.bsky.convo.listConvos",
-            "http://bsky.social/xrpc/com.atproto.server.createSession",
-            "http://cdn.bsky.app/img/avatar.png",
-            "http://video.bsky.app/watch/123.m3u8",
-            "http://insecure.gateway.internal/auth"
-        )
+        val insecureEndpoints =
+            listOf(
+                "http://catbird.blue/api",
+                "http://api.catbird.blue/xrpc/chat.bsky.convo.listConvos",
+                "http://bsky.social/xrpc/com.atproto.server.createSession",
+                "http://cdn.bsky.app/img/avatar.png",
+                "http://video.bsky.app/watch/123.m3u8",
+                "http://insecure.gateway.internal/auth",
+            )
 
         for (url in insecureEndpoints) {
             val isHttps = url.startsWith("https://", ignoreCase = true)
@@ -359,6 +371,9 @@ class AdversarialSecurityHardeningChallengeTest {
 
         assertTrue("Manifest must explicitly set usesCleartextTraffic='false'", content.contains("android:usesCleartextTraffic=\"false\""))
         assertTrue("Manifest must explicitly set allowBackup='false'", content.contains("android:allowBackup=\"false\""))
-        assertTrue("Manifest must bind networkSecurityConfig", content.contains("android:networkSecurityConfig=\"@xml/network_security_config\""))
+        assertTrue(
+            "Manifest must bind networkSecurityConfig",
+            content.contains("android:networkSecurityConfig=\"@xml/network_security_config\""),
+        )
     }
 }

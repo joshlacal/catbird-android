@@ -13,6 +13,7 @@ import blue.catbird.feature.circles.data.CircleAvailability
 import blue.catbird.feature.circles.data.CircleImage
 import blue.catbird.feature.circles.data.CircleInfo
 import blue.catbird.feature.circles.data.CircleMemberProfile
+import blue.catbird.feature.circles.data.CirclePendingAttachment
 import blue.catbird.feature.circles.data.CirclePostItem
 import blue.catbird.feature.circles.data.CircleReadRepository
 import blue.catbird.feature.circles.data.CircleReportReason
@@ -65,6 +66,8 @@ internal data class CirclesState(
     val actionError: String? = null,
     val mutedDids: Set<String> = emptySet(),
     val blockedDids: Set<String> = emptySet(),
+    val rosterNeedsConfirmation: Boolean = false,
+    val unexpectedMemberDids: Set<String> = emptySet(),
 ) {
     val writing: Boolean get() = busyAction || CircleLikeStatus.Pending in likes.values
     val isCircleOwner: Boolean
@@ -213,23 +216,40 @@ internal class CirclesViewModel
             name: String,
             description: String?,
             members: List<CircleMemberProfile>,
+            expectedEncrypted: Boolean = state.value.mlsEncryptionReady && state.value.supportsEncryptedPosts,
             onCreated: (String) -> Unit,
         ) {
             val writer = writeRepository ?: return
             val did = state.value.ownerDid ?: return
             viewModelScope.launch(writes) {
                 mutableState.update { it.copy(busyAction = true, actionError = null) }
-                val useEncrypted = state.value.supportsEncryptedPosts && mlsSdkManager?.activeCircleClient(did) != null
+                // M19: abort instead of silently falling back to plaintext if encryption availability changed before submit.
+                val actualEncrypted = state.value.supportsEncryptedPosts && mlsSdkManager?.activeCircleClient(did) != null
+                if (actualEncrypted != expectedEncrypted) {
+                    mutableState.update {
+                        it.copy(
+                            busyAction = false,
+                            mlsEncryptionReady = mlsSdkManager?.activeCircleClient(did) != null,
+                            actionError = "Encryption status changed before creating this Circle. Please review and try again.",
+                        )
+                    }
+                    return@launch
+                }
                 val eligibleDids =
-                    if (useEncrypted) members.filter { it.isEncryptedEligible }.map { it.did } else members.map { it.did }
+                    if (actualEncrypted) members.filter { it.isEncryptedEligible }.map { it.did } else members.map { it.did }
                 runCatching {
-                    writer.createCircle(did, name, description, eligibleDids, useEncrypted)
+                    writer.createCircle(did, name, description, eligibleDids, actualEncrypted)
                 }.onSuccess { created ->
                     mutableState.update {
                         it.copy(
                             busyAction = false,
                             circles = listOf(created) + it.circles.filterNot { c -> c.space == created.space },
-                            statusMessage = "Created Circle \"${created.name}\".",
+                            statusMessage =
+                                if (created.encrypted) {
+                                    "Created encrypted Circle \"${created.name}\"."
+                                } else {
+                                    "Created unencrypted Circle \"${created.name}\"."
+                                },
                         )
                     }
                     onCreated(created.space)
@@ -243,13 +263,22 @@ internal class CirclesViewModel
         fun loadMembersAndManage(
             onInvite: List<CircleMemberProfile>? = null,
             removeDid: String? = null,
+            confirmApprovedDids: List<String>? = null,
         ) {
             val writer = writeRepository
             val did = state.value.ownerDid
             val circle = if (did != null) CircleViewModelOps.currentCircleInfo(this, did) else null
             if (writer != null && did != null && circle != null) {
                 viewModelScope.launch(writes) {
-                    CircleViewModelOps.performMemberManagement(this@CirclesViewModel, writer, did, circle, onInvite, removeDid)
+                    CircleViewModelOps.performMemberManagement(
+                        vm = this@CirclesViewModel,
+                        writer = writer,
+                        did = did,
+                        circle = circle,
+                        onInvite = onInvite,
+                        removeDid = removeDid,
+                        confirmApprovedDids = confirmApprovedDids,
+                    )
                 }
             }
         }
@@ -257,6 +286,7 @@ internal class CirclesViewModel
         fun publishPost(
             text: String,
             replyTarget: CirclePostItem? = null,
+            attachments: List<CirclePendingAttachment> = emptyList(),
             onPublished: () -> Unit = {},
         ) {
             val writer = writeRepository
@@ -271,6 +301,7 @@ internal class CirclesViewModel
                         ?.takeIf { replyTarget != null }
                 val parentPost = replyTarget?.post
                 runCatching {
+                    val prepared = attachments.map { writer.prepareAttachment(it) }
                     writer.publishPost(
                         accountDid = did,
                         circle = circle,
@@ -279,9 +310,11 @@ internal class CirclesViewModel
                         replyParentCid = parentPost?.cid,
                         replyRootUri = rootPost?.uri ?: replyTarget?.uri,
                         replyRootCid = rootPost?.post?.cid ?: parentPost?.cid,
+                        attachments = prepared,
                     )
                 }.onSuccess {
-                    mutableState.update { it.copy(busyAction = false, statusMessage = "Posted to Circle.") }
+                    val message = if (circle.encrypted) "Posted encrypted message to Circle." else "Posted to Circle."
+                    mutableState.update { it.copy(busyAction = false, statusMessage = message) }
                     onPublished()
                     refresh()
                 }.onFailure { err ->
@@ -395,10 +428,12 @@ private object CircleViewModelOps {
         circle: CircleInfo,
         onInvite: List<CircleMemberProfile>?,
         removeDid: String?,
+        confirmApprovedDids: List<String>? = null,
     ) {
         vm.mutableState.update { it.copy(busyAction = true, actionError = null) }
         runCatching {
             when {
+                confirmApprovedDids != null -> writer.confirmApprovedRoster(did, circle, confirmApprovedDids)
                 onInvite != null -> {
                     val eligible = if (circle.encrypted) onInvite.filter { it.isEncryptedEligible } else onInvite
                     writer.inviteMembers(did, circle, eligible.map { it.did })
@@ -406,16 +441,30 @@ private object CircleViewModelOps {
                 removeDid != null -> writer.removeMember(did, circle, removeDid)
                 else -> circle
             }
-            writer.listMembers(did, circle)
-        }.onSuccess { members ->
+            val comparison = runCatching { writer.compareRoster(did, circle) }.getOrNull()
+            comparison to writer.listMembers(did, circle)
+        }.onSuccess { (comparison, members) ->
             vm.mutableState.update {
                 it.copy(
                     busyAction = false,
                     members = members,
+                    rosterNeedsConfirmation = comparison?.needsConfirmation == true,
+                    unexpectedMemberDids = comparison?.unexpectedPdsDids.orEmpty().toSet(),
                     statusMessage =
                         when {
-                            onInvite != null -> "Invited member(s) and wrapped Circle keys."
-                            removeDid != null -> "Removed member and rotated Circle encryption key."
+                            confirmApprovedDids != null -> "Confirmed Circle member list on this device."
+                            onInvite != null ->
+                                if (circle.encrypted) {
+                                    "Invited member(s) and wrapped Circle keys."
+                                } else {
+                                    "Invited member(s) to Circle."
+                                }
+                            removeDid != null ->
+                                if (circle.encrypted) {
+                                    "Removed member and rotated Circle encryption key."
+                                } else {
+                                    "Removed member from Circle."
+                                }
                             else -> it.statusMessage
                         },
                 )

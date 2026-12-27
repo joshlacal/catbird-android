@@ -1,0 +1,12 @@
+capture	left	right	left_width_dp	right_width_dp	height_dp	density	gap_px	gap_dp	clipped
+keyword-en-Ltr	Top	Latest	77.333336	107.04762	48.0	2.625	21	8.0	0
+keyword-es-Rtl	Nuevos	Populares	121.90476	151.61905	48.0	2.625	21	8.0	0
+keyword-ja-Ltr	人気	最新	86.09524	86.09524	53.714287	2.625	21	8.0	0
+tabs-Ltr-1-latest	Top	Latest	64.0	72.38095	48.0	2.625	21	8.0	0
+tabs-Ltr-1-restored	Top	Latest	64.0	72.38095	48.0	2.625	21	8.0	0
+tabs-Ltr-2-latest	Top	Latest	77.71429	107.04762	48.0	2.625	21	8.0	0
+tabs-Ltr-2-restored	Top	Latest	77.333336	107.04762	48.0	2.625	21	8.0	0
+tabs-Rtl-2-latest	Latest	Top	107.04762	77.71429	48.0	2.625	21	8.0	0
+tabs-Rtl-2-restored	Latest	Top	107.04762	77.333336	48.0	2.625	21	8.0	0
+tags-es	Populares	Nuevos	150.85715	121.90476	48.0	2.625	21	8.0	0
+tags-ja	人気	最新	86.09524	86.09524	53.714287	2.625	21	8.0	0

@@ -28,7 +28,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +45,7 @@ import blue.catbird.feature.chat.components.ParticipantSearchField
 import blue.catbird.feature.chat.components.ParticipantSearchResults
 import blue.catbird.feature.chat.components.SelectedParticipantChips
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -76,8 +76,8 @@ fun NewConversationScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("New Conversation", style = MaterialTheme.typography.titleLarge) },
+            CatbirdTopAppBar(
+                title = "New Conversation",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

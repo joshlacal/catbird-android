@@ -39,6 +39,20 @@ class CatbirdThemeContrastTest {
                 assertTrue(contrastRatio(high.primary, high.surface) >= 6.99)
                 assertTrue(contrastRatio(high.outlineVariant, high.surface) >= 2.99)
                 assertTrue(contrastRatio(high.onPrimary, high.primary) >= 4.5)
+
+                val highContrastBorders = CatbirdBorders(high.outlineVariant, high.outline)
+                val highContrastMaterials =
+                    catbirdMaterialsFor(
+                        colorScheme = high,
+                        borders = highContrastBorders,
+                        isTrueBlack = base == TrueBlackScheme,
+                        isHighContrast = true,
+                    )
+                assertTrue(highContrastMaterials.glassSubtle.isOpaqueFallback)
+                assertTrue(
+                    "High-contrast glassSubtle border must meet 3:1 boundary contrast",
+                    contrastRatio(highContrastMaterials.glassSubtle.borderColor, high.surface) >= 2.99,
+                )
             }
         }
     }

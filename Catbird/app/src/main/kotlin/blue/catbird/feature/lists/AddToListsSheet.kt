@@ -10,7 +10,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -22,12 +21,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.MembershipPickerRowItem
 import blue.catbird.ui.components.MembershipPickerSheetContent
 import coil3.compose.AsyncImage
@@ -43,15 +45,15 @@ fun AddToListsSheet(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateSheet by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         MembershipPickerSheetContent(
-            title = "Add to Lists",
-            createLabel = "New list",
+            title = stringResource(R.string.lists_add_to_lists),
+            createLabel = stringResource(R.string.lists_new_list),
             onCreate = { showCreateSheet = true },
             uiState = uiState,
             rowKey = AppList::uri,
@@ -59,7 +61,7 @@ fun AddToListsSheet(
             createIconSpacing = 6.dp,
             emptyContent = {
                 Text(
-                    text = "You have no lists yet.",
+                    text = stringResource(R.string.lists_empty_sheet),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

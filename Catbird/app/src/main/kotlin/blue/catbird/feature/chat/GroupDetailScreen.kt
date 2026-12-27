@@ -25,8 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
@@ -55,7 +53,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +69,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.Member
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 import com.yalantis.ucrop.UCrop
 import java.io.File
 import java.util.UUID
@@ -186,8 +184,8 @@ fun GroupDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Group Info", style = MaterialTheme.typography.titleLarge) },
+            CatbirdTopAppBar(
+                title = "Group Info",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -759,29 +757,6 @@ private fun MemberRow(
                     onDismissRequest = { showMenu = false },
                 ) {
                     if (canManage) {
-                        if (isAdmin) {
-                            DropdownMenuItem(
-                                text = { Text("Demote from admin") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.ArrowDownward, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    onDemote()
-                                },
-                            )
-                        } else {
-                            DropdownMenuItem(
-                                text = { Text("Promote to admin") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.ArrowUpward, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    onPromote()
-                                },
-                            )
-                        }
                         DropdownMenuItem(
                             text = {
                                 Text(

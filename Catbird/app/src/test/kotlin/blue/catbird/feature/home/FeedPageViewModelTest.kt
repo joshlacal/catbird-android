@@ -1,11 +1,13 @@
 package blue.catbird.feature.home
 
+import blue.catbird.data.feed.FeedFeedbackError
 import blue.catbird.data.feed.FeedFeedbackManager
 import blue.catbird.data.feed.FeedFeedbackSession
 import blue.catbird.data.feed.FeedInteractionEvent
 import blue.catbird.data.feed.FeedPageState
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
+import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.FeedAuthor
@@ -20,10 +22,15 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -192,5 +199,158 @@ class FeedPageViewModelTest {
             coVerify { postInteractionService.toggleLike(post) }
             coVerify { postInteractionService.toggleRepost(post) }
             verify(exactly = 0) { feedbackManager.sessionFor(any()) }
+        }
+
+    @Test
+    fun `showLess and showMore forward feedContext and reqId and flush session`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val feedbackSession = mockk<FeedFeedbackSession>(relaxed = true)
+            every { pager.state } returns MutableStateFlow(FeedPageState(isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+            every { feedbackManager.sessionFor(any()) } returns feedbackSession
+
+            val vm =
+                FeedPageViewModel(
+                    pagerFactory = pagerFactory,
+                    feedbackManager = feedbackManager,
+                    postInteractionService = postInteractionService,
+                    preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
+                )
+            vm.initDescriptor(FeedDescriptor.Feedgen("at://did:plc:gen/app.bsky.feed.generator/custom"))
+
+            vm.showLess("at://did:plc:alice/app.bsky.feed.post/1", "ctx-less", "req-less")
+            vm.showMore("at://did:plc:alice/app.bsky.feed.post/2", "ctx-more", "req-more")
+
+            verify { pager.showLess("at://did:plc:alice/app.bsky.feed.post/1") }
+            verify {
+                feedbackSession.send(
+                    event = FeedInteractionEvent.REQUEST_LESS,
+                    postUri = "at://did:plc:alice/app.bsky.feed.post/1",
+                    feedContext = "ctx-less",
+                    reqId = "req-less",
+                )
+            }
+            verify {
+                feedbackSession.send(
+                    event = FeedInteractionEvent.REQUEST_MORE,
+                    postUri = "at://did:plc:alice/app.bsky.feed.post/2",
+                    feedContext = "ctx-more",
+                    reqId = "req-more",
+                )
+            }
+            verify(exactly = 2) { feedbackSession.flush() }
+        }
+
+    private fun sampleSourceInfo(
+        uri: String = "at://did:plc:gen/app.bsky.feed.generator/custom",
+        acceptsInteractions: Boolean = true,
+        generatorDid: String? = "did:plc:gen",
+    ) = FeedSourceInfo(
+        savedFeed = null,
+        descriptor = FeedDescriptor.Feedgen(uri),
+        uri = uri,
+        displayName = "Custom",
+        avatarUrl = null,
+        creatorDid = "did:plc:gen",
+        creatorHandle = "gen.bsky.social",
+        likeCount = 5,
+        acceptsInteractions = acceptsInteractions,
+        generatorDid = generatorDid,
+        contentMode = null,
+    )
+
+    @Test
+    fun `updateSourceInfo attaches live session asynchronously, surfaces errors, and flushes on clear`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val noOpSession = mockk<FeedFeedbackSession>(relaxed = true)
+            every { noOpSession.enabled } returns false
+            val errorsFlow = MutableSharedFlow<FeedFeedbackError>(extraBufferCapacity = 4)
+            val liveSession = mockk<FeedFeedbackSession>(relaxed = true)
+            every { liveSession.enabled } returns true
+            every { liveSession.errors } returns errorsFlow
+            every { pager.state } returns MutableStateFlow(FeedPageState(isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+            val sourceInfo = sampleSourceInfo()
+            every { feedbackManager.sessionFor(null) } returns noOpSession
+            every { feedbackManager.sessionFor(sourceInfo) } returns liveSession
+
+            val vm =
+                FeedPageViewModel(
+                    pagerFactory = pagerFactory,
+                    feedbackManager = feedbackManager,
+                    postInteractionService = postInteractionService,
+                    preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
+                )
+            val messages = mutableListOf<String>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.messages.toList(messages)
+            }
+
+            vm.initDescriptor(FeedDescriptor.Feedgen(sourceInfo.uri))
+            assertFalse(vm.feedbackEnabled.value)
+            vm.updateSourceInfo(sourceInfo)
+            assertTrue(vm.feedbackEnabled.value)
+            advanceUntilIdle()
+
+            vm.showMore("at://did:plc:alice/app.bsky.feed.post/2", "ctx-2", "req-2")
+            errorsFlow.tryEmit(
+                FeedFeedbackError(
+                    event = FeedInteractionEvent.REQUEST_LESS,
+                    postUri = "at://did:plc:alice/app.bsky.feed.post/1",
+                    statusCode = 500,
+                    message = "boom",
+                ),
+            )
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(
+                    FeedPageViewModel.SHOW_MORE_CONFIRMATION_MESSAGE,
+                    "Couldn't send Show less feedback",
+                ),
+                messages,
+            )
+
+            val onClearedMethod = FeedPageViewModel::class.java.getDeclaredMethod("onCleared")
+            onClearedMethod.isAccessible = true
+            onClearedMethod.invoke(vm)
+
+            verify(atLeast = 1) { liveSession.flush() }
+        }
+
+    @Test
+    fun `initDescriptor refreshes feedback session when called again with hydrated sourceInfo`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val disabledSession = mockk<FeedFeedbackSession>(relaxed = true)
+            every { disabledSession.enabled } returns false
+            val enabledSession = mockk<FeedFeedbackSession>(relaxed = true)
+            every { enabledSession.enabled } returns true
+            every { enabledSession.errors } returns MutableSharedFlow()
+            every { pager.state } returns MutableStateFlow(FeedPageState(isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+            val initialInfo = sampleSourceInfo(acceptsInteractions = false, generatorDid = null)
+            val hydratedInfo = sampleSourceInfo(acceptsInteractions = true, generatorDid = "did:plc:gen")
+            every { feedbackManager.sessionFor(initialInfo) } returns disabledSession
+            every { feedbackManager.sessionFor(hydratedInfo) } returns enabledSession
+
+            val vm =
+                FeedPageViewModel(
+                    pagerFactory = pagerFactory,
+                    feedbackManager = feedbackManager,
+                    postInteractionService = postInteractionService,
+                    preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
+                )
+
+            vm.initDescriptor(descriptor = initialInfo.descriptor, sourceInfo = initialInfo)
+            assertFalse(vm.feedbackEnabled.value)
+
+            vm.initDescriptor(descriptor = hydratedInfo.descriptor, sourceInfo = hydratedInfo)
+            assertTrue(vm.feedbackEnabled.value)
         }
 }

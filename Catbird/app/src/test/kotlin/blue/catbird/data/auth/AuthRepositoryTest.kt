@@ -2281,6 +2281,50 @@ class AuthRepositoryTest {
             assertFalse(repo.isCircleAppViewAuthorized("did:plc:alice"))
             assertEquals(version, repo.scopeUpgradeVersion.value)
         }
+
+    @Test
+    fun `runtime 401 and SessionExpired emit sessionExpired without tearing down Authenticated state`() =
+        runTest {
+            val (repo, _) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "session-token"
+            every { sessionManager.getSession() } returns
+                SessionData(
+                    did = "did:plc:alice",
+                    accessToken = "",
+                    refreshToken = "",
+                    gatewaySessionId = "session-token",
+                    email = "",
+                    handle = "alice.bsky.social",
+                )
+
+            repo.restoreSession()
+            assertTrue(repo.authState.value is AuthState.Authenticated)
+
+            // 403 must be ignored
+            repo.reportRuntimeHttpStatus(statusCode = 403, hasAuthorizationHeader = true, requestDid = "did:plc:alice")
+            assertNull(repo.sessionExpired.value)
+
+            // Non-active DID must be ignored
+            repo.reportRuntimeHttpStatus(statusCode = 401, hasAuthorizationHeader = true, requestDid = "did:plc:bob")
+            assertNull(repo.sessionExpired.value)
+
+            // Active DID 401 emits sessionExpired while keeping Authenticated state intact
+            repo.reportRuntimeHttpStatus(statusCode = 401, hasAuthorizationHeader = true, requestDid = "did:plc:alice")
+            assertNotNull(repo.sessionExpired.value)
+            assertEquals("did:plc:alice", repo.sessionExpired.value?.did)
+            assertTrue(repo.authState.value is AuthState.Authenticated)
+            verify(exactly = 0) { sessionManager.clearSession() }
+
+            // Dismissing clears the prompt
+            repo.dismissSessionExpiredPrompt()
+            assertNull(repo.sessionExpired.value)
+
+            // GatewayException.SessionExpired also emits sessionExpired
+            repo.reportRuntimeSessionExpiry(GatewayException.SessionExpired(), requestDid = "did:plc:alice")
+            assertNotNull(repo.sessionExpired.value)
+            assertTrue(repo.authState.value is AuthState.Authenticated)
+        }
 }
 
 /**

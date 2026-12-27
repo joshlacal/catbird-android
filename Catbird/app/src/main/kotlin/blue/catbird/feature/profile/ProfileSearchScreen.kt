@@ -29,7 +29,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.insets.nestedScaffoldImePadding
 
@@ -84,7 +84,7 @@ fun ProfileSearchScreen(
     Scaffold(
         modifier = Modifier.nestedScaffoldImePadding(),
         topBar = {
-            TopAppBar(
+            CatbirdTopAppBar(
                 title = {
                     OutlinedTextField(
                         value = state.query,

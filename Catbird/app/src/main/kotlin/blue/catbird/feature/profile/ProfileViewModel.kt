@@ -7,9 +7,12 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.data.repository.ActivitySubscriptionRepository
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.LabelerRepository
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedGenerator
@@ -22,6 +25,7 @@ import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.ResolvedLiveStatus
 import blue.catbird.domain.model.StarterPackView
 import blue.catbird.domain.model.adjustDisplayCount
+import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
@@ -96,6 +100,10 @@ sealed interface ProfileEvent {
     data class Error(
         val message: String,
     ) : ProfileEvent
+
+    data class NavigateToChat(
+        val convoId: String,
+    ) : ProfileEvent
 }
 
 /**
@@ -127,6 +135,7 @@ data class ProfileUiState(
     val lists: List<AppList> = emptyList(),
     val starterPacks: List<StarterPackView> = emptyList(),
     val labelerDetails: LabelerDetails? = null,
+    val labelerError: UiError? = null,
     val labelPrefs: Map<String, LabelPreference> = emptyMap(),
     val isLabelerSubscribed: Boolean = false,
     val canSubscribeToActivity: Boolean = false,
@@ -139,6 +148,8 @@ data class ProfileUiState(
     val liveStatus: ResolvedLiveStatus = ResolvedLiveStatus.NOT_LIVE,
     val hideBadgesPref: Boolean = false,
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val isStartingChat: Boolean = false,
     val tabLoadStates: Map<ProfileTab, Boolean> = emptyMap(),
     val tabHasMore: Map<ProfileTab, Boolean> = emptyMap(),
     val error: String? = null,
@@ -167,7 +178,15 @@ class ProfileViewModel
         private val sessionManager: SessionManager,
         private val liveStatusResolver: LiveStatusResolver,
         private val activitySubscriptionRepository: ActivitySubscriptionRepository,
+        private val blueskyConversationRepository: BlueskyConversationRepository,
     ) : ViewModel() {
+        /**
+         * Field-injected so existing test call sites remain compatible while production
+         * profile blocks always route through [MLSBlockCoordinator].
+         */
+        @Inject
+        lateinit var blockCoordinator: MLSBlockCoordinator
+
         private val rawActorParam: String = savedStateHandle["did"] ?: ""
         private var resolvedDid: String = if (rawActorParam.startsWith("did:")) rawActorParam else ""
 
@@ -181,6 +200,7 @@ class ProfileViewModel
         private val rawLists = MutableStateFlow<List<AppList>>(emptyList())
         private val rawStarterPacks = MutableStateFlow<List<StarterPackView>>(emptyList())
         private val rawLabelerDetails = MutableStateFlow<LabelerDetails?>(null)
+        private val rawLabelerError = MutableStateFlow<UiError?>(null)
 
         private val suggestedFollowsList = MutableStateFlow<List<ProfileView>>(emptyList())
         private val showSuggestedFollowsState = MutableStateFlow(false)
@@ -188,6 +208,8 @@ class ProfileViewModel
 
         private val selectedTabState = MutableStateFlow(ProfileTab.POSTS)
         private val isLoadingProfile = MutableStateFlow(true)
+        private val isRefreshingState = MutableStateFlow(false)
+        private val isStartingChatState = MutableStateFlow(false)
         private val profileError = MutableStateFlow<String?>(null)
         private val isResolveErrorState = MutableStateFlow(false)
 
@@ -196,6 +218,7 @@ class ProfileViewModel
 
         private var profileJob: Job? = null
         private val tabJobs = mutableMapOf<ProfileTab, Job>()
+        private var isLabelerLikeInFlight = false
 
         val myDid: String? get() = sessionManager.getSession()?.did
 
@@ -231,7 +254,7 @@ class ProfileViewModel
                 rawFeeds,
                 rawLists,
                 rawStarterPacks,
-                rawLabelerDetails,
+                combine(rawLabelerDetails, rawLabelerError) { _, _ -> Unit },
                 rawLoadingByTab,
                 rawHasMoreByTab,
                 suggestedFollowsList,
@@ -249,9 +272,12 @@ class ProfileViewModel
                 postShadowManager.revision,
                 preferencesRepository.preferences,
                 isLoadingProfile,
+                isRefreshingState,
                 profileError,
-                combine(isResolveErrorState, secondaryStateRevision) { resolveErr, _ -> resolveErr },
-            ) { p, tab, rawPosts, _, prefs, loading, err, resolveErr ->
+                combine(isResolveErrorState, isStartingChatState, secondaryStateRevision) { resolveErr, startingChat, _ ->
+                    resolveErr to startingChat
+                },
+            ) { p, tab, rawPosts, _, prefs, loading, refreshing, err, (resolveErr, startingChat) ->
                 val isMe = p != null && p.did == myDid
                 val hasSession = myDid != null
 
@@ -311,6 +337,7 @@ class ProfileViewModel
                     lists = rawLists.value,
                     starterPacks = rawStarterPacks.value,
                     labelerDetails = rawLabelerDetails.value,
+                    labelerError = rawLabelerError.value,
                     labelPrefs = labelerPrefsMap,
                     isLabelerSubscribed = isSubscribed,
                     canSubscribeToActivity = p?.let { canSubscribeToActivity(it, isMe, hasSession) } ?: false,
@@ -323,6 +350,8 @@ class ProfileViewModel
                     liveStatus = liveStatus,
                     hideBadgesPref = prefs.verificationHideBadges,
                     isLoading = loading,
+                    isRefreshing = refreshing,
+                    isStartingChat = startingChat,
                     tabLoadStates = rawLoadingByTab.value,
                     tabHasMore = rawHasMoreByTab.value,
                     error = err,
@@ -381,7 +410,7 @@ class ProfileViewModel
                                 applyPostsPrefetch(speculativePosts)
                             } else {
                                 cancelPostsPrefetch(speculativePosts)
-                                if (p.associated.isLabeler) {
+                                if (p.associated.isLabeler && initialTab != ProfileTab.LABELS) {
                                     loadLabelerDetails(p.did)
                                 }
                                 loadTab(initialTab, reset = true)
@@ -406,6 +435,55 @@ class ProfileViewModel
                             }
                         }
                 }
+        }
+
+        fun refresh() {
+            val actorToFetch = resolveRefreshActor()
+            if (isRefreshingState.value || actorToFetch == null) return
+
+            isRefreshingState.value = true
+            viewModelScope.launch {
+                try {
+                    profileRepository
+                        .getProfile(actorToFetch)
+                        .onSuccess { p ->
+                            resolvedDid = p.did
+                            rawProfile.value = p
+                            profileError.value = null
+                            isResolveErrorState.value = false
+
+                            val activeTab = selectedTabState.value
+                            val labelerDeferred =
+                                if (p.associated.isLabeler) {
+                                    async { fetchLabelerDetails(p.did) }
+                                } else {
+                                    null
+                                }
+                            if (activeTab != ProfileTab.LABELS) {
+                                loadTab(activeTab, reset = true)
+                                tabJobs[activeTab]?.join()
+                            }
+                            labelerDeferred?.await()
+                        }.onFailure { e ->
+                            _events.emit(ProfileEvent.Error(e.message ?: "Failed to refresh profile"))
+                        }
+                } finally {
+                    isRefreshingState.value = false
+                }
+            }
+        }
+
+        private fun resolveRefreshActor(): String? {
+            val candidate =
+                resolvedDid.ifBlank {
+                    rawProfile.value?.did
+                        ?: if (rawActorParam == "me" || rawActorParam.isBlank()) {
+                            myDid
+                        } else {
+                            rawActorParam
+                        }
+                }
+            return candidate?.takeIf { it.isNotBlank() }
         }
 
         private fun startPostsPrefetch(actor: String): Deferred<Result<FeedPage>> {
@@ -558,22 +636,41 @@ class ProfileViewModel
                         }
                         ProfileTab.LABELS -> {
                             loadLabelerDetails(did)
-                            rawLoadingByTab.update { it + (tab to false) }
                         }
                     }
                 }
         }
 
+        fun retryLoadLabeler() {
+            val did = uiState.value.profile?.did ?: return
+            loadLabelerDetails(did)
+        }
+
         private fun loadLabelerDetails(did: String) {
+            rawLoadingByTab.update { it + (ProfileTab.LABELS to true) }
+            rawLabelerError.value = null
             viewModelScope.launch {
-                labelerRepository
-                    .getLabelerDetails(did)
-                    .onSuccess { details ->
-                        rawLabelerDetails.value = details
-                    }.onFailure { e ->
-                        Timber.e(e, "Failed to load labeler details")
-                    }
+                fetchLabelerDetails(did)
             }
+        }
+
+        private suspend fun fetchLabelerDetails(did: String) {
+            labelerRepository
+                .getLabelerDetails(did)
+                .onSuccess { details ->
+                    rawLabelerDetails.value = details
+                    rawLabelerError.value = null
+                    rawLoadingByTab.update { it + (ProfileTab.LABELS to false) }
+                }.onFailure { e ->
+                    Timber.e(e, "Failed to load labeler details")
+                    rawLabelerError.value =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't load labels",
+                            fallbackMessage = "There was a problem communicating with the labeling service.",
+                        )
+                    rawLoadingByTab.update { it + (ProfileTab.LABELS to false) }
+                }
         }
 
         fun toggleFollow() {
@@ -681,13 +778,77 @@ class ProfileViewModel
         }
 
         fun toggleLabelerLike() {
-            rawLabelerDetails.update { details ->
-                if (details == null) return@update null
-                val wasLiked = details.likedByViewer != null
+            val current = rawLabelerDetails.value
+            val canToggle =
+                myDid != null &&
+                    current != null &&
+                    !isLabelerLikeInFlight &&
+                    current.likedByViewer != PENDING_LABELER_LIKE_URI
+            if (!canToggle) return
+
+            val previousLikeUri = current.likedByViewer
+            val wasLiked = previousLikeUri != null
+            if (!wasLiked && (current.uri.isBlank() || current.cid.isBlank())) return
+
+            isLabelerLikeInFlight = true
+            updateLabelerDetails(current.did) { details ->
                 details.copy(
-                    likedByViewer = if (wasLiked) null else "liked",
-                    likeCount = if (wasLiked) (details.likeCount - 1).coerceAtLeast(0) else details.likeCount.adjustDisplayCount(1),
+                    likedByViewer = if (wasLiked) null else PENDING_LABELER_LIKE_URI,
+                    likeCount =
+                        if (wasLiked) {
+                            (details.likeCount - 1).coerceAtLeast(0)
+                        } else {
+                            details.likeCount.adjustDisplayCount(1)
+                        },
                 )
+            }
+
+            viewModelScope.launch {
+                try {
+                    if (previousLikeUri != null) {
+                        persistLabelerUnlike(current, previousLikeUri)
+                    } else {
+                        persistLabelerLike(current)
+                    }
+                } finally {
+                    isLabelerLikeInFlight = false
+                }
+            }
+        }
+
+        private suspend fun persistLabelerLike(previous: LabelerDetails) {
+            labelerRepository
+                .likeLabeler(previous.uri, previous.cid)
+                .onSuccess { newLikeUri ->
+                    updateLabelerDetails(previous.did) { it.copy(likedByViewer = newLikeUri) }
+                }.onFailure {
+                    updateLabelerDetails(previous.did) {
+                        it.copy(likedByViewer = previous.likedByViewer, likeCount = previous.likeCount)
+                    }
+                    _events.emit(ProfileEvent.Error("Couldn't like labeler"))
+                }
+        }
+
+        private suspend fun persistLabelerUnlike(
+            previous: LabelerDetails,
+            likeUri: String,
+        ) {
+            labelerRepository
+                .unlikeLabeler(likeUri)
+                .onFailure {
+                    updateLabelerDetails(previous.did) {
+                        it.copy(likedByViewer = previous.likedByViewer, likeCount = previous.likeCount)
+                    }
+                    _events.emit(ProfileEvent.Error("Couldn't unlike labeler"))
+                }
+        }
+
+        private fun updateLabelerDetails(
+            did: String,
+            transform: (LabelerDetails) -> LabelerDetails,
+        ) {
+            rawLabelerDetails.update { details ->
+                if (details == null || details.did != did) details else transform(details)
             }
         }
 
@@ -774,15 +935,38 @@ class ProfileViewModel
             } else {
                 profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Pending) }
                 viewModelScope.launch {
-                    profileRepository
-                        .blockUser(profileDid)
-                        .onSuccess { newUri ->
-                            profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Set(newUri)) }
-                            _events.emit(ProfileEvent.Toast("Account blocked"))
+                    if (this@ProfileViewModel::blockCoordinator.isInitialized) {
+                        runCatching {
+                            val outcome = blockCoordinator.block(profileDid)
+                            val blockUri =
+                                profileRepository
+                                    .getProfile(profileDid)
+                                    .getOrNull()
+                                    ?.viewer
+                                    ?.blocking ?: "blocked"
+                            profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Set(blockUri)) }
+                            outcome
+                        }.onSuccess { outcome ->
+                            if (outcome.hasPendingOrFailedLeaves) {
+                                _events.emit(ProfileEvent.Error(outcome.summaryMessage()))
+                            } else {
+                                _events.emit(ProfileEvent.Toast(outcome.summaryMessage()))
+                            }
                         }.onFailure {
                             profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Cleared) }
                             _events.emit(ProfileEvent.Error("Failed to block account"))
                         }
+                    } else {
+                        profileRepository
+                            .blockUser(profileDid)
+                            .onSuccess { newUri ->
+                                profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Set(newUri)) }
+                                _events.emit(ProfileEvent.Toast("Account blocked"))
+                            }.onFailure {
+                                profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Cleared) }
+                                _events.emit(ProfileEvent.Error("Failed to block account"))
+                            }
+                    }
                 }
             }
         }
@@ -849,7 +1033,19 @@ class ProfileViewModel
                     preferencesRepository
                         .addLabeler(p.did)
                         .onSuccess { _events.emit(ProfileEvent.Toast("Subscribed to labeler")) }
-                        .onFailure { e -> _events.emit(ProfileEvent.Error(e.message ?: "Max 20 labelers reached")) }
+                        .onFailure { e ->
+                            _events.emit(
+                                ProfileEvent.Error(
+                                    UiErrorMapper
+                                        .map(
+                                            throwable = e,
+                                            fallbackMessage =
+                                                "Couldn't subscribe to this labeler. " +
+                                                    "You may have reached the maximum of 20 labelers.",
+                                        ).message,
+                                ),
+                            )
+                        }
                 }
             }
         }
@@ -880,5 +1076,53 @@ class ProfileViewModel
             viewModelScope.launch {
                 postInteractionService.toggleBookmark(post)
             }
+        }
+
+        fun openDirectMessage() {
+            val targetDid = uiState.value.profile?.did ?: resolvedDid.takeIf { it.isNotBlank() } ?: return
+            val canStart = myDid != null && targetDid != myDid && !isStartingChatState.value
+            if (!canStart) return
+
+            isStartingChatState.value = true
+            viewModelScope.launch {
+                try {
+                    blueskyConversationRepository.getConvoAvailability(listOf(targetDid)).fold(
+                        onSuccess = { availability ->
+                            val existingId = availability.existingConvo?.id
+                            if (existingId != null) {
+                                _events.emit(ProfileEvent.NavigateToChat(existingId))
+                            } else if (availability.canChat) {
+                                blueskyConversationRepository.getOrCreateConversation(listOf(targetDid)).fold(
+                                    onSuccess = { convo ->
+                                        _events.emit(ProfileEvent.NavigateToChat(convo.id))
+                                    },
+                                    onFailure = { err ->
+                                        Timber.e(err, "Failed to create conversation with $targetDid")
+                                        _events.emit(
+                                            ProfileEvent.Error("Couldn't start the chat. Check your connection and try again."),
+                                        )
+                                    },
+                                )
+                            } else {
+                                _events.emit(ProfileEvent.Error("This account can't receive your messages"))
+                            }
+                        },
+                        onFailure = { err ->
+                            Timber.e(err, "Failed to check DM availability for $targetDid")
+                            _events.emit(
+                                ProfileEvent.Error(
+                                    "Couldn't check whether this person can receive messages. Check your connection and try again.",
+                                ),
+                            )
+                        },
+                    )
+                } finally {
+                    isStartingChatState.value = false
+                }
+            }
+        }
+
+        private companion object {
+            private const val PENDING_LABELER_LIKE_URI = "pending"
         }
     }

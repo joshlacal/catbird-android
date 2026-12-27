@@ -22,6 +22,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.data.bluemoji.BluemojiClaim
+import blue.catbird.data.repository.stickerProjection
 import blue.catbird.domain.model.FacetFeature
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedEmbed
@@ -38,6 +39,7 @@ import blue.catbird.ui.components.PostCardData
 import blue.catbird.ui.richtext.LocalRichTextLinkHandler
 import blue.catbird.ui.richtext.RichLinkTarget
 import blue.catbird.ui.richtext.RichTextLinkHandler
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -161,6 +163,29 @@ class BluemojiPostDisplayTest {
         captureExpressiveScreen("sticker-only", ui.onRoot())
         ui.onNodeWithText(claim.name, useUnmergedTree = true).assertDoesNotExist()
         ui.onNodeWithText(quotedClaim.name, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun unanchoredStickerViewShowsOneAliasWithoutResolvingArtwork() {
+        val view =
+            """{"${'$'}type":"blue.moji.embed.sticker#view","sticker":{"name":":bird:","did":"$did","fullsize":"https://t.invalid"}}"""
+        val fallback = stickerProjection(Json.parseToJsonElement(view))
+        var requests = 0
+        val reader =
+            BluemojiReader { _, _ ->
+                requests++
+                null
+            }
+        ui.setContent {
+            CatbirdTheme {
+                CompositionLocalProvider(LocalBluemojiReader provides reader) {
+                    PostCard(stickerOnly.copy(embed = fallback))
+                }
+            }
+        }
+        ui.onAllNodesWithText(claim.name, useUnmergedTree = true).assertCountEquals(1)
+        ui.runOnIdle { assertEquals(0, requests) }
+        captureExpressiveScreen("sticker-unanchored", ui.onRoot())
     }
 
     @Test

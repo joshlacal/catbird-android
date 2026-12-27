@@ -59,6 +59,7 @@ data class ListMember(
     val isMuted: Boolean = false,
     /** Viewer's follow record for this member; needed to unfollow. */
     val followingUri: String? = null,
+    val verification: VerificationState? = null,
 )
 
 data class ListWithMembership(

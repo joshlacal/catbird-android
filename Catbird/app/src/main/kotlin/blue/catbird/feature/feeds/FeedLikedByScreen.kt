@@ -1,6 +1,7 @@
 package blue.catbird.feature.feeds
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -41,6 +42,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolURI
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileView
@@ -48,8 +51,11 @@ import blue.catbird.petrel.generated.AppBskyFeedGetLikesParameters
 import blue.catbird.petrel.generated.getLikes
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.rememberHighlightedPostText
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,67 +68,88 @@ data class FeedLikedByUiState(
     val cursor: String? = null,
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
-    val error: String? = null,
+    val error: UiError? = null,
 )
 
 @HiltViewModel
-class FeedLikedByViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
-    private val client: ATProtoClient,
-) : ViewModel() {
+class FeedLikedByViewModel
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        private val client: ATProtoClient,
+    ) : ViewModel() {
+        val feedUri: String = savedStateHandle.get<String>("feedUri") ?: ""
 
-    val feedUri: String = savedStateHandle.get<String>("feedUri") ?: ""
+        private val _uiState = MutableStateFlow(FeedLikedByUiState())
+        val uiState: StateFlow<FeedLikedByUiState> = _uiState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(FeedLikedByUiState())
-    val uiState: StateFlow<FeedLikedByUiState> = _uiState.asStateFlow()
-
-    init {
-        if (feedUri.isNotBlank()) {
-            loadLikes(initial = true)
-        } else {
-            _uiState.value = FeedLikedByUiState(isLoading = false, error = "No feed URI provided")
-        }
-    }
-
-    fun loadLikes(initial: Boolean) {
-        viewModelScope.launch {
-            val current = _uiState.value
-            if (initial) {
-                _uiState.value = current.copy(isLoading = true, error = null)
+        init {
+            if (feedUri.isNotBlank()) {
+                loadLikes(initial = true)
             } else {
-                if (current.isLoadingMore || current.cursor == null) return@launch
-                _uiState.value = current.copy(isLoadingMore = true)
-            }
-
-            try {
-                val response = client.app.bsky.feed.getLikes(
-                    AppBskyFeedGetLikesParameters(
-                        uri = ATProtocolURI(feedUri),
-                        limit = 30,
-                        cursor = if (initial) null else current.cursor,
+                _uiState.value =
+                    FeedLikedByUiState(
+                        isLoading = false,
+                        error =
+                            UiError(
+                                title = "Couldn't load likes",
+                                message = "This feed link isn't valid.",
+                                isRetryable = false,
+                                kind = UiError.Kind.UNKNOWN,
+                            ),
                     )
-                )
-                val likes = response.data?.likes ?: emptyList()
-                val newProfiles = likes.map { it.actor }
-                val nextCursor = response.data?.cursor
+            }
+        }
 
-                _uiState.value = _uiState.value.copy(
-                    profiles = if (initial) newProfiles else _uiState.value.profiles + newProfiles,
-                    cursor = nextCursor,
-                    isLoading = false,
-                    isLoadingMore = false,
-                )
-            } catch (e: Exception) {
-                Timber.w(e, "Failed to load feed likes")
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    isLoadingMore = false,
-                    error = e.message ?: "Failed to load likes",
-                )
+        fun loadLikes(initial: Boolean) {
+            viewModelScope.launch {
+                val current = _uiState.value
+                if (initial) {
+                    _uiState.value = current.copy(isLoading = true, error = null)
+                } else {
+                    if (current.isLoadingMore || current.cursor == null) return@launch
+                    _uiState.value = current.copy(isLoadingMore = true)
+                }
+
+                try {
+                    val response =
+                        client.app.bsky.feed.getLikes(
+                            AppBskyFeedGetLikesParameters(
+                                uri = ATProtocolURI(feedUri),
+                                limit = 30,
+                                cursor = if (initial) null else current.cursor,
+                            ),
+                        )
+                    val likes = response.data?.likes ?: emptyList()
+                    val newProfiles = likes.map { it.actor }
+                    val nextCursor = response.data?.cursor
+
+                    _uiState.value =
+                        _uiState.value.copy(
+                            profiles = if (initial) newProfiles else _uiState.value.profiles + newProfiles,
+                            cursor = nextCursor,
+                            isLoading = false,
+                            isLoadingMore = false,
+                        )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "Failed to load feed likes")
+                    _uiState.value =
+                        _uiState.value.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            error =
+                                UiErrorMapper.map(
+                                    throwable = e,
+                                    fallbackTitle = "Couldn't load likes",
+                                    fallbackMessage = "We couldn't load likes right now. Please try again.",
+                                ),
+                        )
+                }
             }
         }
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,7 +165,10 @@ fun FeedLikedByScreen(
     LaunchedEffect(listState) {
         snapshotFlow {
             val total = listState.layoutInfo.totalItemsCount
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val last =
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: 0
             total > 0 && last >= total - 3
         }.collect { nearEnd ->
             if (nearEnd && !uiState.isLoadingMore && uiState.cursor != null) {
@@ -162,26 +192,30 @@ fun FeedLikedByScreen(
         PullToRefreshBox(
             isRefreshing = uiState.isLoading,
             onRefresh = { viewModel.loadLikes(initial = true) },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             if (uiState.profiles.isEmpty() && !uiState.isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Text(
-                            text = uiState.error ?: "No likes yet",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    val error = uiState.error
+                    if (error != null) {
+                        CatbirdErrorState(
+                            error = error,
+                            onRetry = { viewModel.loadLikes(initial = true) },
+                        )
+                    } else {
+                        CatbirdEmptyState(
+                            title = "No likes yet",
+                            message = "When people like this feed, they'll appear here.",
                         )
                     }
                 }
@@ -193,10 +227,11 @@ fun FeedLikedByScreen(
                     items(uiState.profiles, key = { it.did.toString() }) { profile ->
                         val label = profile.displayName?.takeIf { it.isNotBlank() } ?: profile.handle.toString()
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onProfileClick(profile.did.toString()) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onProfileClick(profile.did.toString()) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AvatarImage(
@@ -244,9 +279,10 @@ fun FeedLikedByScreen(
                     if (uiState.isLoadingMore) {
                         item(key = "loading-more") {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp))

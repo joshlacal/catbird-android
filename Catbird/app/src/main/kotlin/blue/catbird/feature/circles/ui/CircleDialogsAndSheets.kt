@@ -18,9 +18,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,11 +34,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
@@ -55,6 +58,7 @@ import blue.catbird.feature.circles.data.CircleInfo
 import blue.catbird.feature.circles.data.CircleMemberProfile
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.AvatarImage
 
 @Composable
@@ -125,6 +129,60 @@ internal fun EnableCirclesConsentCard(
     }
 }
 
+@Composable
+internal fun CirclesUnavailableCard(
+    availability: CircleAvailability,
+    busy: Boolean,
+    onBackToHome: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDisabled = availability == CircleAvailability.Disabled
+    Card(
+        modifier = modifier.fillMaxWidth().padding(16.dp).testTag("circles_unavailable_card"),
+        shape = CatbirdCornerShapes.xl,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(
+                    imageVector = Icons.Default.CloudOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            if (isDisabled) R.string.circle_disabled_title else R.string.circle_unsupported_title,
+                        ),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            Text(
+                text = stringResource(if (isDisabled) R.string.circle_disabled else R.string.circle_unsupported),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick = onBackToHome,
+                shape = CatbirdCornerShapes.pill,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("circles_back_to_home_cta"),
+            ) {
+                Text(stringResource(R.string.circle_back_to_home))
+            }
+            OutlinedButton(
+                onClick = onRetry,
+                enabled = !busy,
+                shape = CatbirdCornerShapes.pill,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("circles_unavailable_retry_cta"),
+            ) {
+                Text(stringResource(R.string.circle_retry))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun CreateCircleSheet(
@@ -132,17 +190,20 @@ internal fun CreateCircleSheet(
     onDismiss: () -> Unit,
     onSearchCandidates: (String) -> Unit,
     onOpenEncryptedSetup: (() -> Unit)?,
-    onCreate: (String, String?, List<CircleMemberProfile>) -> Unit,
+    onCreate: (String, String?, List<CircleMemberProfile>, Boolean) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
+    var confirmUnencrypted by remember { mutableStateOf(false) }
     val selected = remember { mutableStateListOf<CircleMemberProfile>() }
     val semantic = LocalCatbirdSemanticColors.current
     val trimmedName = name.trim()
+    // M19: compute ONE explicit encryption decision before creation and show it clearly.
+    val willEncrypt = state.mlsEncryptionReady && state.supportsEncryptedPosts
     val valid = trimmedName.length in 1..64 && description.trim().length <= 240 && !state.busyAction
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = CatbirdCornerShapes.xl,
@@ -152,45 +213,12 @@ internal fun CreateCircleSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text("New Private Circle", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(4.dp))
-                Surface(
-                    color = semantic.encryptionShield.copy(alpha = 0.14f),
-                    shape = CatbirdCornerShapes.pill,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = semantic.encryptionShield,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text =
-                                if (state.mlsEncryptionReady) {
-                                    "End-to-end encrypted Circle"
-                                } else {
-                                    "Enable Encrypted Chat & Backup to seal Circle keys"
-                                },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = semantic.encryptionText,
-                        )
-                    }
-                }
-                if (!state.mlsEncryptionReady && onOpenEncryptedSetup != null) {
-                    Spacer(Modifier.height(8.dp))
-                    FilledTonalButton(
-                        onClick = onOpenEncryptedSetup,
-                        shape = CatbirdCornerShapes.pill,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text("Set Up Encrypted Backup")
-                    }
-                }
+                CreateCircleHeader(
+                    willEncrypt = willEncrypt,
+                    supportsEncryptedPosts = state.supportsEncryptedPosts,
+                    mlsReady = state.mlsEncryptionReady,
+                    onOpenEncryptedSetup = onOpenEncryptedSetup,
+                )
             }
             item {
                 OutlinedTextField(
@@ -255,7 +283,7 @@ internal fun CreateCircleSheet(
                 CandidateMemberRow(
                     candidate = candidate,
                     isSelected = isPicked,
-                    requireEncrypted = state.mlsEncryptionReady && state.supportsEncryptedPosts,
+                    requireEncrypted = willEncrypt,
                     onToggle = {
                         if (isPicked) {
                             selected.removeAll { it.did == candidate.did }
@@ -278,7 +306,18 @@ internal fun CreateCircleSheet(
                         Text("Cancel")
                     }
                     Button(
-                        onClick = { onCreate(trimmedName, description.trim().takeIf { it.isNotEmpty() }, selected.toList()) },
+                        onClick = {
+                            if (willEncrypt) {
+                                onCreate(
+                                    trimmedName,
+                                    description.trim().takeIf { it.isNotEmpty() },
+                                    selected.toList(),
+                                    true,
+                                )
+                            } else {
+                                confirmUnencrypted = true
+                            }
+                        },
                         enabled = valid,
                         shape = CatbirdCornerShapes.pill,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("create_circle_submit"),
@@ -290,6 +329,96 @@ internal fun CreateCircleSheet(
             }
         }
     }
+
+    if (confirmUnencrypted) {
+        UnencryptedCircleConfirmDialog(
+            onDismiss = { confirmUnencrypted = false },
+            onConfirm = {
+                confirmUnencrypted = false
+                onCreate(
+                    trimmedName,
+                    description.trim().takeIf { it.isNotEmpty() },
+                    selected.toList(),
+                    false,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun CreateCircleHeader(
+    willEncrypt: Boolean,
+    supportsEncryptedPosts: Boolean,
+    mlsReady: Boolean,
+    onOpenEncryptedSetup: (() -> Unit)?,
+) {
+    val semantic = LocalCatbirdSemanticColors.current
+    Text(
+        if (willEncrypt) "New Private Circle" else "New Unencrypted Circle",
+        style = MaterialTheme.typography.headlineSmall,
+    )
+    Spacer(Modifier.height(4.dp))
+    Surface(
+        color = (if (willEncrypt) semantic.encryptionShield else semantic.warning).copy(alpha = 0.14f),
+        shape = CatbirdCornerShapes.pill,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = if (willEncrypt) Icons.Default.Lock else Icons.Default.Warning,
+                contentDescription = null,
+                tint = if (willEncrypt) semantic.encryptionShield else semantic.warning,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text =
+                    when {
+                        willEncrypt -> "End-to-end encrypted Circle"
+                        !supportsEncryptedPosts -> "Unencrypted Circle — encryption unavailable on this service"
+                        else -> "Unencrypted Circle — enable Encrypted Chat & Backup to encrypt"
+                    },
+                style = MaterialTheme.typography.labelMedium,
+                color = if (willEncrypt) semantic.encryptionText else semantic.warning,
+            )
+        }
+    }
+    if (!mlsReady && onOpenEncryptedSetup != null) {
+        Spacer(Modifier.height(8.dp))
+        FilledTonalButton(
+            onClick = onOpenEncryptedSetup,
+            shape = CatbirdCornerShapes.pill,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text("Set Up Encrypted Backup")
+        }
+    }
+}
+
+@Composable
+private fun UnencryptedCircleConfirmDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val semantic = LocalCatbirdSemanticColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.circle_unencrypted_confirm_title)) },
+        text = { Text(stringResource(R.string.circle_unencrypted_confirm_body)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.circle_unencrypted_confirm_action), color = semantic.warning)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -301,12 +430,14 @@ internal fun CircleManagementSheet(
     onSearchCandidates: (String, Set<String>) -> Unit,
     onInviteMembers: (List<CircleMemberProfile>) -> Unit,
     onRemoveMember: (String) -> Unit,
+    onConfirmRoster: (List<String>) -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
     val pendingInvites = remember { mutableStateListOf<CircleMemberProfile>() }
     val existingDids = remember(state.members) { state.members.map { it.did }.toSet() }
+    val semantic = LocalCatbirdSemanticColors.current
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = CatbirdCornerShapes.xl,
@@ -316,20 +447,15 @@ internal fun CircleManagementSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Text(
-                    text = circle?.name?.let { "Manage \"$it\"" } ?: stringResource(R.string.circle_manage_members),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    text =
-                        if (circle?.encrypted != false) {
-                            "Removing a member rotates the Circle encryption key so new posts remain private."
-                        } else {
-                            "Manage members who can read and post in this Circle."
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                CircleManagementHeader(circle = circle)
+            }
+            if (state.isCircleOwner && circle?.encrypted == true) {
+                item {
+                    CircleManagementRosterNotice(
+                        state = state,
+                        onConfirmRoster = onConfirmRoster,
+                    )
+                }
             }
             if (state.isCircleOwner) {
                 item {
@@ -396,6 +522,13 @@ internal fun CircleManagementSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (member.isUnapprovedOnDevice) {
+                            Text(
+                                text = stringResource(R.string.circle_roster_unexpected_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = semantic.warning,
+                            )
+                        }
                     }
                     if (state.isCircleOwner && !member.isOwner) {
                         IconButton(
@@ -413,6 +546,76 @@ internal fun CircleManagementSheet(
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun CircleManagementHeader(circle: CircleInfo?) {
+    Text(
+        text = circle?.name?.let { "Manage \"$it\"" } ?: stringResource(R.string.circle_manage_members),
+        style = MaterialTheme.typography.headlineSmall,
+    )
+    Text(
+        text =
+            if (circle?.encrypted != false) {
+                "Removing a member rotates the Circle encryption key so new posts remain private."
+            } else {
+                "Manage members who can read and post in this Circle."
+            },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun CircleManagementRosterNotice(
+    state: CirclesState,
+    onConfirmRoster: (List<String>) -> Unit,
+) {
+    val semantic = LocalCatbirdSemanticColors.current
+    if (state.rosterNeedsConfirmation) {
+        Card(
+            shape = CatbirdCornerShapes.lg,
+            colors = CardDefaults.cardColors(containerColor = semantic.warning.copy(alpha = 0.12f)),
+            modifier = Modifier.fillMaxWidth().testTag("circle_roster_confirm_card"),
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.circle_roster_confirm_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.circle_roster_confirm_body), style = MaterialTheme.typography.bodySmall)
+                Button(
+                    onClick = { onConfirmRoster(state.members.filterNot { it.isOwner }.map { it.did }) },
+                    enabled = !state.busyAction,
+                    shape = CatbirdCornerShapes.pill,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.circle_roster_confirm_action))
+                }
+            }
+        }
+    } else if (state.unexpectedMemberDids.isNotEmpty()) {
+        Surface(
+            shape = CatbirdCornerShapes.lg,
+            color = semantic.warning.copy(alpha = 0.14f),
+            modifier = Modifier.fillMaxWidth().testTag("circle_roster_unexpected_banner"),
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Default.Warning, contentDescription = null, tint = semantic.warning)
+                Text(
+                    text =
+                        pluralStringResource(
+                            R.plurals.circle_roster_unexpected_warning,
+                            state.unexpectedMemberDids.size,
+                            state.unexpectedMemberDids.size,
+                        ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = semantic.warning,
+                )
+            }
         }
     }
 }
