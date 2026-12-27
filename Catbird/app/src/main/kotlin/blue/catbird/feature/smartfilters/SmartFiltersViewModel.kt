@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.feed.SmartFilterRule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import java.io.IOException
 import javax.inject.Inject
 
@@ -72,9 +74,18 @@ internal class SmartFiltersViewModel
                             val profile =
                                 profiles.getProfile(input).getOrElse {
                                     if (it is CancellationException) throw it
-                                    throw IllegalStateException("Could not find this account", it)
+                                    Timber.w(it, "Failed to resolve smart filter account")
+                                    if (did == accounts.currentDid.value) {
+                                        _error.value = "Could not find this account"
+                                    }
+                                    return@mutate
                                 }
-                            require(profile.did != did) { "Leave the account blank for a Home-wide filter" }
+                            if (profile.did == did) {
+                                if (did == accounts.currentDid.value) {
+                                    _error.value = "Leave the account blank for a Home-wide filter"
+                                }
+                                return@mutate
+                            }
                             rule.copy(targetDid = profile.did, targetHandle = profile.handle)
                         }
                     }
@@ -102,7 +113,8 @@ internal class SmartFiltersViewModel
             did: String,
             failure: Exception,
         ) {
-            if (did == accounts.currentDid.value) _error.value = failure.message ?: "Could not update the filter"
+            Timber.e(failure, "Failed to update smart filter")
+            if (did == accounts.currentDid.value) _error.value = UiErrorMapper.map(failure).message
         }
 
         private fun mutate(

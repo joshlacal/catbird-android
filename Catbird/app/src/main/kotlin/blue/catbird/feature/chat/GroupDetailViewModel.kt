@@ -12,6 +12,7 @@ import blue.catbird.data.repository.MemberRepository
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.Member
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.toDomain
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -215,10 +217,17 @@ class GroupDetailViewModel
                             error = "Secure messaging engine error",
                         )
                 } catch (e: Exception) {
+                    Timber.e(e, "Failed to update group information")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't update group",
+                            fallbackMessage = "We couldn't update the group information right now. Please try again.",
+                        )
                     _uiState.value =
                         _uiState.value.copy(
                             isSavingMetadata = false,
-                            error = e.message ?: "Failed to update group information",
+                            error = mapped.message,
                         )
                 }
             }
@@ -284,11 +293,9 @@ class GroupDetailViewModel
                             error = "Secure messaging engine error",
                         )
                 } catch (e: Exception) {
-                    _uiState.value =
-                        _uiState.value.copy(
-                            isUploadingAvatar = false,
-                            error = e.message ?: "Failed to update group avatar",
-                        )
+                    Timber.e(e, "Failed to update group avatar")
+                    val message = UiErrorMapper.map(e, fallbackTitle = "Couldn't update group photo").message
+                    _uiState.value = _uiState.value.copy(isUploadingAvatar = false, error = message)
                 }
             }
         }
@@ -314,13 +321,19 @@ class GroupDetailViewModel
                         }
                     }
                 result.onFailure { e ->
+                    Timber.e(e, "Failed to remove member $did")
                     _uiState.value =
                         _uiState.value.copy(
                             error =
                                 if (e is MlsFfiPanicException) {
                                     "Secure messaging engine error"
                                 } else {
-                                    (e.message ?: "Failed to remove member")
+                                    UiErrorMapper
+                                        .map(
+                                            throwable = e,
+                                            fallbackTitle = "Couldn't remove member",
+                                            fallbackMessage = "We couldn't remove that member right now. Please try again.",
+                                        ).message
                                 },
                         )
                 }
@@ -344,13 +357,19 @@ class GroupDetailViewModel
                     .onSuccess {
                         _uiState.value = _uiState.value.copy(didLeave = true)
                     }.onFailure { e ->
+                        Timber.e(e, "Failed to leave group")
                         _uiState.value =
                             _uiState.value.copy(
                                 error =
                                     if (e is MlsFfiPanicException) {
                                         "Secure messaging engine error"
                                     } else {
-                                        (e.message ?: "Failed to leave group")
+                                        UiErrorMapper
+                                            .map(
+                                                throwable = e,
+                                                fallbackTitle = "Couldn't leave group",
+                                                fallbackMessage = "We couldn't leave this group right now. Please try again.",
+                                            ).message
                                     },
                             )
                     }
@@ -380,9 +399,16 @@ class GroupDetailViewModel
                         }
                     }
                 result.onFailure { e ->
+                    Timber.e(e, "Failed to promote member $memberDid to admin")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't promote member",
+                            fallbackMessage = "We couldn't promote this member to admin right now. Please try again.",
+                        )
                     _uiState.value =
                         _uiState.value.copy(
-                            error = e.message ?: "Failed to promote member to admin",
+                            error = mapped.message,
                         )
                 }
             }
@@ -407,9 +433,16 @@ class GroupDetailViewModel
                         }
                     }
                 result.onFailure { e ->
+                    Timber.e(e, "Failed to demote admin $memberDid")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't update role",
+                            fallbackMessage = "We couldn't demote this admin right now. Please try again.",
+                        )
                     _uiState.value =
                         _uiState.value.copy(
-                            error = e.message ?: "Failed to demote admin",
+                            error = mapped.message,
                         )
                 }
             }
@@ -430,9 +463,16 @@ class GroupDetailViewModel
                     blockCoordinator.block(memberDid)
                     _uiState.value = _uiState.value.copy(blockSuccess = true)
                 } catch (e: Exception) {
+                    Timber.e(e, "Failed to block user $memberDid")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't block user",
+                            fallbackMessage = "We couldn't block this user right now. Please try again.",
+                        )
                     _uiState.value =
                         _uiState.value.copy(
-                            error = e.message ?: "Failed to block user",
+                            error = mapped.message,
                         )
                 }
             }
@@ -444,9 +484,16 @@ class GroupDetailViewModel
                 try {
                     blockCoordinator.unblock(memberDid)
                 } catch (e: Exception) {
+                    Timber.e(e, "Failed to unblock user $memberDid")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't unblock user",
+                            fallbackMessage = "We couldn't unblock this user right now. Please try again.",
+                        )
                     _uiState.value =
                         _uiState.value.copy(
-                            error = e.message ?: "Failed to unblock user",
+                            error = mapped.message,
                         )
                 }
             }
@@ -492,10 +539,17 @@ class GroupDetailViewModel
                 }.onSuccess { links ->
                     _uiState.value = _uiState.value.copy(isManagingInviteLinks = false, inviteLinks = links)
                 }.onFailure { err ->
+                    Timber.e(err, "Failed to create invite link")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't create invite link",
+                            fallbackMessage = "We couldn't create an invite link right now. Please try again.",
+                        )
                     _uiState.value =
                         _uiState.value.copy(
                             isManagingInviteLinks = false,
-                            error = err.message ?: "Failed to create invite link",
+                            error = mapped.message,
                         )
                 }
             }
@@ -511,10 +565,17 @@ class GroupDetailViewModel
                 }.onSuccess { links ->
                     _uiState.value = _uiState.value.copy(isManagingInviteLinks = false, inviteLinks = links)
                 }.onFailure { err ->
+                    Timber.e(err, "Failed to revoke invite link")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't revoke invite link",
+                            fallbackMessage = "We couldn't revoke this invite link right now. Please try again.",
+                        )
                     _uiState.value =
                         _uiState.value.copy(
                             isManagingInviteLinks = false,
-                            error = err.message ?: "Failed to revoke invite link",
+                            error = mapped.message,
                         )
                 }
             }
@@ -548,7 +609,16 @@ class GroupDetailViewModel
                         labelerDid = ModerationRepository.CATBIRD_FIRST_PARTY_LABELER_DID,
                     ).fold(
                         onSuccess = { _uiState.value = _uiState.value.copy(reportSuccess = true) },
-                        onFailure = { e -> _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to submit report") },
+                        onFailure = { e ->
+                            Timber.e(e, "Failed to submit group/member report")
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = e,
+                                    fallbackTitle = "Couldn't submit report",
+                                    fallbackMessage = "We couldn't submit your report right now. Please try again.",
+                                )
+                            _uiState.value = _uiState.value.copy(error = mapped.message)
+                        },
                     )
             }
         }

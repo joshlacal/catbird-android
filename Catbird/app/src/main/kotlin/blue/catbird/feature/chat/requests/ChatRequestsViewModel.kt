@@ -8,6 +8,7 @@ import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.ReportSubject
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -82,11 +83,17 @@ class ChatRequestsViewModel
                     },
                     onFailure = { err ->
                         Timber.e(err, "Failed to load chat requests")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = err,
+                                fallbackTitle = "Couldn't load requests",
+                                fallbackMessage = "We couldn't load your message requests right now. Please try again.",
+                            )
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
                                 isRefreshing = false,
-                                error = err.message ?: "Failed to load requests",
+                                error = mapped.message,
                             )
                         }
                     },

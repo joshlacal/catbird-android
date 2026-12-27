@@ -13,12 +13,15 @@ import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.feature.circles.data.CircleAvailability
 import blue.catbird.feature.circles.data.CircleReadRepository
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.util.Tid
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -35,6 +39,7 @@ data class HomeUiState(
     val selectedIndex: Int = 0,
     val isLoading: Boolean = true,
     val noFeedsPinned: Boolean = false,
+    val pinnedFeedsError: UiError? = null,
     val userAvatarUrl: String? = null,
     val currentUserDid: String = "",
     val circlesEntryVisible: Boolean = false,
@@ -61,6 +66,8 @@ class HomeViewModel
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(HomeUiState())
         val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+        private var pinnedFeedsJob: Job? = null
 
         init {
             loadUserAvatar()
@@ -160,7 +167,7 @@ class HomeViewModel
                         } catch (_: Exception) {
                             null
                         }
-                    if (!isActiveAccountDid(did)) return
+                    if (!authRepository.isActiveAccountDid(did)) return
                     _uiState.update {
                         it.copy(circlesEntryVisible = resolved?.availability?.isCirclesEntryVisible() == true)
                     }
@@ -171,14 +178,9 @@ class HomeViewModel
 
         private suspend fun collectCachedCirclesAvailability(did: String) {
             circleReadRepository.observeCapabilities(did).collect { cached ->
-                if (!isActiveAccountDid(did)) return@collect
+                if (!authRepository.isActiveAccountDid(did)) return@collect
                 _uiState.update { it.copy(circlesEntryVisible = cached?.availability?.isCirclesEntryVisible() == true) }
             }
-        }
-
-        private fun isActiveAccountDid(did: String): Boolean {
-            val activeDid = (authRepository.authState.value as? AuthState.Authenticated)?.did
-            return MlsSdkManager.canonicalDidEquals(activeDid, did)
         }
 
         private fun loadUserAvatar() {
@@ -225,28 +227,55 @@ class HomeViewModel
         }
 
         private fun observePinnedFeeds() {
-            viewModelScope.launch {
-                hydrator.pinnedFeedInfos().collectLatest { result ->
-                    val pinned = result.getOrDefault(emptyList())
-                    val lastSelectedKey = settingsRepository.selectedFeedKey
+            pinnedFeedsJob?.cancel()
+            pinnedFeedsJob =
+                viewModelScope.launch {
+                    hydrator.pinnedFeedInfos().collectLatest { result ->
+                        result
+                            .onSuccess { pinned ->
+                                val lastSelectedKey = settingsRepository.selectedFeedKey
 
-                    val targetIndex =
-                        if (pinned.isNotEmpty()) {
-                            val matchingIndex = pinned.indexOfFirst { it.descriptor.key == lastSelectedKey }
-                            if (matchingIndex >= 0) matchingIndex else 0
-                        } else {
-                            0
-                        }
+                                val targetIndex =
+                                    if (pinned.isNotEmpty()) {
+                                        val matchingIndex = pinned.indexOfFirst { it.descriptor.key == lastSelectedKey }
+                                        if (matchingIndex >= 0) matchingIndex else 0
+                                    } else {
+                                        0
+                                    }
 
-                    _uiState.value =
-                        _uiState.value.copy(
-                            pinnedFeeds = pinned,
-                            selectedIndex = targetIndex,
-                            isLoading = false,
-                            noFeedsPinned = pinned.isEmpty(),
-                        )
+                                _uiState.value =
+                                    _uiState.value.copy(
+                                        pinnedFeeds = pinned,
+                                        selectedIndex = targetIndex,
+                                        isLoading = false,
+                                        noFeedsPinned = pinned.isEmpty(),
+                                        pinnedFeedsError = null,
+                                    )
+                            }.onFailure { e ->
+                                Timber.e(e, "Failed to load pinned feeds")
+                                _uiState.value =
+                                    _uiState.value.copy(
+                                        isLoading = false,
+                                        noFeedsPinned = false,
+                                        pinnedFeedsError =
+                                            UiErrorMapper.map(
+                                                throwable = e,
+                                                fallbackTitle = "Couldn't load feeds",
+                                                fallbackMessage = "We couldn't load your pinned feeds. Please try again.",
+                                            ),
+                                    )
+                            }
+                    }
                 }
-            }
+        }
+
+        fun retryPinnedFeeds() {
+            _uiState.value =
+                _uiState.value.copy(
+                    isLoading = true,
+                    pinnedFeedsError = null,
+                )
+            observePinnedFeeds()
         }
 
         private fun observeSavedFeeds() {
@@ -294,6 +323,11 @@ class HomeViewModel
             }
         }
     }
+
+private fun AuthRepository.isActiveAccountDid(did: String): Boolean {
+    val activeDid = (authState.value as? AuthState.Authenticated)?.did
+    return MlsSdkManager.canonicalDidEquals(activeDid, did)
+}
 
 internal fun CircleAvailability.isCirclesEntryVisible(): Boolean =
     this != CircleAvailability.Unsupported && this != CircleAvailability.Disabled

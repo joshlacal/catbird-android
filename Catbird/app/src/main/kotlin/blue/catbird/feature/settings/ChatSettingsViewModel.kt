@@ -6,6 +6,7 @@ import blue.catbird.data.repository.AllowIncoming
 import blue.catbird.data.repository.ChatNotificationPrefs
 import blue.catbird.data.repository.ChatSettingsRepository
 import blue.catbird.data.repository.defaultEncryptedAllowIncoming
+import blue.catbird.domain.error.UiErrorMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,10 +70,18 @@ class ChatSettingsViewModel
                         )
                     }
                 } else {
+                    val failure = declResult.exceptionOrNull()
+                    Timber.e(failure, "Failed to load chat settings")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = failure ?: IllegalStateException("Failed to load chat settings"),
+                            fallbackTitle = "Couldn't load chat settings",
+                            fallbackMessage = "We couldn't load your chat settings right now. Please try again.",
+                        )
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = declResult.exceptionOrNull()?.message ?: "Failed to load chat settings",
+                            error = mapped.message,
                         )
                     }
                 }
@@ -123,11 +132,17 @@ class ChatSettingsViewModel
                     },
                     onFailure = { err ->
                         Timber.e(err, "Failed to update encrypted chat declaration")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = err,
+                                fallbackTitle = "Couldn't update encrypted chat setting",
+                                fallbackMessage = "We couldn't update your encrypted chat setting right now. Please try again.",
+                            )
                         _uiState.update {
                             it.copy(
                                 encryptedAllowIncoming = prior,
-                                encryptedError = err.message ?: "Failed to update encrypted chat setting",
-                                snackbarMessage = err.message ?: "Failed to update encrypted chat setting",
+                                encryptedError = mapped.message,
+                                snackbarMessage = mapped.message,
                             )
                         }
                     },

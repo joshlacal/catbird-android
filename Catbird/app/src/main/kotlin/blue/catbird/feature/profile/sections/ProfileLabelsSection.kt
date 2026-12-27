@@ -26,6 +26,7 @@ import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.LabelerDetails
 import blue.catbird.services.moderation.InterpretedLabelDefinition
+import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,7 +101,8 @@ fun ProfileLabelsSection(
         }
 
         if (definitions.isEmpty()) {
-            ProfileEmptyState(
+            CatbirdEmptyState(
+                title = "No custom labels",
                 message = "This labeler has not defined any custom labels.",
             )
         } else {

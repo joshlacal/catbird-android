@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.repository.ModerationRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.circles.data.CircleAccessRequiredException
 import blue.catbird.feature.circles.data.CircleAvailability
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 internal enum class CircleLikeStatus { Pending, Failed }
@@ -255,7 +257,14 @@ internal class CirclesViewModel
                     onCreated(created.space)
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
-                    mutableState.update { it.copy(busyAction = false, actionError = err.message ?: "Could not create Circle.") }
+                    Timber.e(err, "Failed to create Circle")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't create Circle",
+                            fallbackMessage = "We couldn't create this Circle right now. Please try again.",
+                        )
+                    mutableState.update { it.copy(busyAction = false, actionError = mapped.message) }
                 }
             }
         }
@@ -319,7 +328,14 @@ internal class CirclesViewModel
                     refresh()
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
-                    mutableState.update { it.copy(busyAction = false, actionError = err.message ?: "Could not publish post.") }
+                    Timber.e(err, "Failed to publish Circle post")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't publish post",
+                            fallbackMessage = "We couldn't publish your post right now. Please try again.",
+                        )
+                    mutableState.update { it.copy(busyAction = false, actionError = mapped.message) }
                 }
             }
         }
@@ -412,8 +428,15 @@ private object CircleViewModelOps {
                 .onSuccess { url ->
                     vm.mutableState.update { it.copy(busyAction = false, pendingAuthUrl = url) }
                 }.onFailure { err ->
+                    Timber.e(err, "Failed to start Circle permission upgrade")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't start permission upgrade",
+                            fallbackMessage = "We couldn't start the Circle permission upgrade right now. Please try again.",
+                        )
                     vm.mutableState.update {
-                        it.copy(busyAction = false, actionError = err.message ?: "Could not start Circle permission upgrade.")
+                        it.copy(busyAction = false, actionError = mapped.message)
                     }
                 }
         } else {
@@ -471,7 +494,14 @@ private object CircleViewModelOps {
             }
         }.onFailure { err ->
             if (err is CancellationException) throw err
-            vm.mutableState.update { it.copy(busyAction = false, actionError = err.message ?: "Could not update members.") }
+            Timber.e(err, "Failed to update Circle members")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = err,
+                    fallbackTitle = "Couldn't update members",
+                    fallbackMessage = "We couldn't update Circle members right now. Please try again.",
+                )
+            vm.mutableState.update { it.copy(busyAction = false, actionError = mapped.message) }
         }
     }
 
@@ -506,7 +536,14 @@ private object CircleViewModelOps {
             }
         }.onFailure { err ->
             if (err is CancellationException) throw err
-            vm.mutableState.update { it.copy(busyAction = false, actionError = err.message ?: "Moderation action failed.") }
+            Timber.e(err, "Circle moderation action failed")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = err,
+                    fallbackTitle = "Moderation action failed",
+                    fallbackMessage = "We couldn't complete that action right now. Please try again.",
+                )
+            vm.mutableState.update { it.copy(busyAction = false, actionError = mapped.message) }
         }
     }
 

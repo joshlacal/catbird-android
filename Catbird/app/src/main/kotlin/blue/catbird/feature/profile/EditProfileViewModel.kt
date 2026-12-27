@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.badgeState
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.petrel.core.types.Blob
 import blue.catbird.services.media.ImageCompressor
 import blue.catbird.util.Graphemes
@@ -120,14 +121,18 @@ class EditProfileViewModel
                         )
                     }
                 } else {
-                    val errorMsg =
-                        profileResult.exceptionOrNull()?.message
-                            ?: recordResult.exceptionOrNull()?.message
-                            ?: "Failed to load profile"
+                    val failure = profileResult.exceptionOrNull() ?: recordResult.exceptionOrNull()
+                    Timber.e(failure, "Failed to load profile for editing")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = failure ?: IllegalStateException("Failed to load profile"),
+                            fallbackTitle = "Couldn't load profile",
+                            fallbackMessage = "We couldn't load your profile right now. Please try again.",
+                        )
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = errorMsg,
+                            error = mapped.message,
                         )
                     }
                 }
@@ -228,10 +233,16 @@ class EditProfileViewModel
                     _uiState.update { it.copy(isSaving = false, saveSuccess = true) }
                 } catch (e: Exception) {
                     Timber.e(e, "Failed to save profile")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't save profile",
+                            fallbackMessage = "We couldn't save your profile right now. Please try again.",
+                        )
                     _uiState.update {
                         it.copy(
                             isSaving = false,
-                            error = e.message ?: "Failed to save profile",
+                            error = mapped.message,
                         )
                     }
                 }

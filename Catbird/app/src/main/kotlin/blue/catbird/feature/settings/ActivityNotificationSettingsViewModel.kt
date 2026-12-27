@@ -7,6 +7,7 @@ import blue.catbird.data.repository.AllowSubscriptions
 import blue.catbird.data.repository.NotificationPref
 import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.repository.PrefCategory
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.ProfileSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -70,11 +71,17 @@ class ActivityNotificationSettingsViewModel @Inject constructor(
                 }
             }.onFailure { err ->
                 Timber.e(err, "Failed to load activity subscriptions")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = err,
+                        fallbackTitle = "Couldn't load subscriptions",
+                        fallbackMessage = "We couldn't load your activity subscriptions right now. Please try again.",
+                    )
                 _uiState.update {
                     it.copy(
                         declaration = declaration,
                         isLoading = false,
-                        error = err.message ?: "Failed to load subscriptions",
+                        error = mapped.message,
                     )
                 }
             }

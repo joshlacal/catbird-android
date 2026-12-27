@@ -7,6 +7,7 @@ import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.data.repository.FeedRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.petrel.client.ATProtoClient
@@ -84,9 +85,16 @@ class FeedDetailViewModel
                                 isLoading = false,
                             )
                     }.onFailure { err ->
+                        Timber.e(err, "Failed to load feed generator $feedUri")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = err,
+                                fallbackTitle = "Couldn't load feed",
+                                fallbackMessage = "We couldn't load this feed right now. Please try again.",
+                            )
                         _uiState.value =
                             _uiState.value.copy(
-                                error = err.message ?: "Failed to load feed generator",
+                                error = mapped.message,
                                 isLoading = false,
                             )
                     }

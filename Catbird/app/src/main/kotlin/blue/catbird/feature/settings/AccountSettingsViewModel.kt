@@ -9,6 +9,7 @@ import blue.catbird.data.account.AccountResult
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.util.FileSaver
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -231,8 +232,14 @@ class AccountSettingsViewModel @Inject constructor(
                         _toastEvents.emit("Repository archive saved to Downloads")
                     } catch (e: Exception) {
                         Timber.e(e, "Failed to save CAR file")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = e,
+                                fallbackTitle = "Couldn't save file",
+                                fallbackMessage = "We couldn't save the repository archive right now. Please try again.",
+                            )
                         _uiState.value = _uiState.value.copy(isExporting = false)
-                        _toastEvents.emit("Failed to save file: ${e.message}")
+                        _toastEvents.emit(mapped.message)
                     }
                 }
                 is AccountResult.Failure -> {

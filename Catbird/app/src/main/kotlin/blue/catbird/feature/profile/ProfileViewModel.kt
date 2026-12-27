@@ -152,7 +152,9 @@ data class ProfileUiState(
     val isStartingChat: Boolean = false,
     val tabLoadStates: Map<ProfileTab, Boolean> = emptyMap(),
     val tabHasMore: Map<ProfileTab, Boolean> = emptyMap(),
+    val tabErrors: Map<ProfileTab, UiError> = emptyMap(),
     val error: String? = null,
+    val errorTitle: String? = null,
     val isResolveError: Boolean = false,
 ) {
     val currentPosts: List<FeedPost>
@@ -160,6 +162,9 @@ data class ProfileUiState(
 
     val isLoadingMore: Boolean
         get() = tabLoadStates[selectedTab] ?: false
+
+    val currentTabError: UiError?
+        get() = tabErrors[selectedTab]
 }
 
 @HiltViewModel
@@ -195,6 +200,7 @@ class ProfileViewModel
         private val rawCursorsByTab = MutableStateFlow<Map<ProfileTab, String?>>(emptyMap())
         private val rawHasMoreByTab = MutableStateFlow<Map<ProfileTab, Boolean>>(emptyMap())
         private val rawLoadingByTab = MutableStateFlow<Map<ProfileTab, Boolean>>(emptyMap())
+        private val rawErrorsByTab = MutableStateFlow<Map<ProfileTab, UiError>>(emptyMap())
 
         private val rawFeeds = MutableStateFlow<List<FeedGenerator>>(emptyList())
         private val rawLists = MutableStateFlow<List<AppList>>(emptyList())
@@ -211,6 +217,7 @@ class ProfileViewModel
         private val isRefreshingState = MutableStateFlow(false)
         private val isStartingChatState = MutableStateFlow(false)
         private val profileError = MutableStateFlow<String?>(null)
+        private val profileErrorTitle = MutableStateFlow<String?>(null)
         private val isResolveErrorState = MutableStateFlow(false)
 
         private val _events = MutableSharedFlow<ProfileEvent>()
@@ -257,8 +264,8 @@ class ProfileViewModel
                 combine(rawLabelerDetails, rawLabelerError) { _, _ -> Unit },
                 rawLoadingByTab,
                 rawHasMoreByTab,
-                suggestedFollowsList,
-                showSuggestedFollowsState,
+                rawErrorsByTab,
+                combine(suggestedFollowsList, showSuggestedFollowsState) { list, show -> list to show },
             ) { _, _, _, _, _, _, _, _ ->
                 System.nanoTime()
             }
@@ -354,7 +361,9 @@ class ProfileViewModel
                     isStartingChat = startingChat,
                     tabLoadStates = rawLoadingByTab.value,
                     tabHasMore = rawHasMoreByTab.value,
+                    tabErrors = rawErrorsByTab.value,
                     error = err,
+                    errorTitle = profileErrorTitle.value,
                     isResolveError = resolveErr,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
@@ -369,6 +378,7 @@ class ProfileViewModel
                 viewModelScope.launch {
                     isLoadingProfile.value = true
                     profileError.value = null
+                    profileErrorTitle.value = null
                     isResolveErrorState.value = false
 
                     // getProfile and getAuthorFeed both accept a handle or a DID as `actor`, so a handle
@@ -428,10 +438,19 @@ class ProfileViewModel
                                     }.isFailure
                             ) {
                                 isResolveErrorState.value = true
+                                profileErrorTitle.value = "Account not found"
                                 profileError.value = "Could not resolve handle: $rawActorParam"
                             } else {
+                                Timber.e(e, "Failed to load profile for $actorToFetch")
                                 isResolveErrorState.value = false
-                                profileError.value = e.message ?: "Failed to load profile"
+                                val mapped =
+                                    UiErrorMapper.map(
+                                        throwable = e,
+                                        fallbackTitle = "Couldn't load profile",
+                                        fallbackMessage = "We couldn't load this profile right now. Please try again.",
+                                    )
+                                profileErrorTitle.value = mapped.title
+                                profileError.value = mapped.message
                             }
                         }
                 }
@@ -465,7 +484,14 @@ class ProfileViewModel
                             }
                             labelerDeferred?.await()
                         }.onFailure { e ->
-                            _events.emit(ProfileEvent.Error(e.message ?: "Failed to refresh profile"))
+                            Timber.e(e, "Failed to refresh profile")
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = e,
+                                    fallbackTitle = "Couldn't refresh profile",
+                                    fallbackMessage = "We couldn't refresh this profile right now. Please try again.",
+                                )
+                            _events.emit(ProfileEvent.Error(mapped.message))
                         }
                 } finally {
                     isRefreshingState.value = false
@@ -489,6 +515,7 @@ class ProfileViewModel
         private fun startPostsPrefetch(actor: String): Deferred<Result<FeedPage>> {
             tabJobs[ProfileTab.POSTS]?.cancel()
             rawLoadingByTab.update { it + (ProfileTab.POSTS to true) }
+            rawErrorsByTab.update { it - ProfileTab.POSTS }
             val deferred =
                 viewModelScope.async {
                     profileRepository.getAuthorFeed(actor, ProfileTab.POSTS.filter, null, includePins = true)
@@ -506,8 +533,11 @@ class ProfileViewModel
                     rawPostsByTab.update { it + (ProfileTab.POSTS to page.posts) }
                     rawCursorsByTab.update { it + (ProfileTab.POSTS to page.cursor) }
                     rawHasMoreByTab.update { it + (ProfileTab.POSTS to page.hasMore) }
+                    rawErrorsByTab.update { it - ProfileTab.POSTS }
                     rawLoadingByTab.update { it + (ProfileTab.POSTS to false) }
-                }.onFailure {
+                }.onFailure { e ->
+                    Timber.e(e, "Failed to prefetch posts tab")
+                    rawErrorsByTab.update { it + (ProfileTab.POSTS to mapTabError(ProfileTab.POSTS, e)) }
                     rawLoadingByTab.update { it + (ProfileTab.POSTS to false) }
                 }
         }
@@ -544,6 +574,29 @@ class ProfileViewModel
             loadTab(tab, reset = false)
         }
 
+        fun retryTab(tab: ProfileTab) {
+            loadTab(tab, reset = true)
+        }
+
+        private fun mapTabError(
+            tab: ProfileTab,
+            throwable: Throwable,
+        ): UiError {
+            val fallbackTitle =
+                when (tab) {
+                    ProfileTab.POSTS -> "Couldn't load posts"
+                    ProfileTab.REPLIES -> "Couldn't load replies"
+                    ProfileTab.MEDIA -> "Couldn't load media"
+                    ProfileTab.VIDEOS -> "Couldn't load videos"
+                    ProfileTab.LIKES -> "Couldn't load likes"
+                    ProfileTab.FEEDS -> "Couldn't load feeds"
+                    ProfileTab.STARTER_PACKS -> "Couldn't load starter packs"
+                    ProfileTab.LISTS -> "Couldn't load lists"
+                    ProfileTab.LABELS -> "Couldn't load labels"
+                }
+            return UiErrorMapper.map(throwable = throwable, fallbackTitle = fallbackTitle)
+        }
+
         private fun loadTab(
             tab: ProfileTab,
             reset: Boolean,
@@ -559,6 +612,7 @@ class ProfileViewModel
             tabJobs[tab] =
                 viewModelScope.launch {
                     rawLoadingByTab.update { it + (tab to true) }
+                    rawErrorsByTab.update { it - tab }
 
                     when (tab) {
                         ProfileTab.POSTS, ProfileTab.REPLIES, ProfileTab.MEDIA, ProfileTab.VIDEOS -> {
@@ -571,8 +625,11 @@ class ProfileViewModel
                                     rawPostsByTab.update { it + (tab to current + page.posts) }
                                     rawCursorsByTab.update { it + (tab to page.cursor) }
                                     rawHasMoreByTab.update { it + (tab to page.hasMore) }
+                                    rawErrorsByTab.update { it - tab }
                                     rawLoadingByTab.update { it + (tab to false) }
-                                }.onFailure {
+                                }.onFailure { e ->
+                                    Timber.e(e, "Failed to load profile tab $tab")
+                                    rawErrorsByTab.update { it + (tab to mapTabError(tab, e)) }
                                     rawLoadingByTab.update { it + (tab to false) }
                                 }
                         }
@@ -586,8 +643,11 @@ class ProfileViewModel
                                     rawPostsByTab.update { it + (tab to current + page.posts) }
                                     rawCursorsByTab.update { it + (tab to page.cursor) }
                                     rawHasMoreByTab.update { it + (tab to page.hasMore) }
+                                    rawErrorsByTab.update { it - tab }
                                     rawLoadingByTab.update { it + (tab to false) }
-                                }.onFailure {
+                                }.onFailure { e ->
+                                    Timber.e(e, "Failed to load profile likes tab")
+                                    rawErrorsByTab.update { it + (tab to mapTabError(tab, e)) }
                                     rawLoadingByTab.update { it + (tab to false) }
                                 }
                         }
@@ -600,8 +660,11 @@ class ProfileViewModel
                                     rawFeeds.value = current + results.items
                                     rawCursorsByTab.update { it + (tab to results.cursor) }
                                     rawHasMoreByTab.update { it + (tab to results.hasMore) }
+                                    rawErrorsByTab.update { it - tab }
                                     rawLoadingByTab.update { it + (tab to false) }
-                                }.onFailure {
+                                }.onFailure { e ->
+                                    Timber.e(e, "Failed to load profile feeds tab")
+                                    rawErrorsByTab.update { it + (tab to mapTabError(tab, e)) }
                                     rawLoadingByTab.update { it + (tab to false) }
                                 }
                         }
@@ -614,8 +677,11 @@ class ProfileViewModel
                                     rawStarterPacks.value = current + page.packs
                                     rawCursorsByTab.update { it + (tab to page.cursor) }
                                     rawHasMoreByTab.update { it + (tab to page.hasMore) }
+                                    rawErrorsByTab.update { it - tab }
                                     rawLoadingByTab.update { it + (tab to false) }
-                                }.onFailure {
+                                }.onFailure { e ->
+                                    Timber.e(e, "Failed to load profile starter packs tab")
+                                    rawErrorsByTab.update { it + (tab to mapTabError(tab, e)) }
                                     rawLoadingByTab.update { it + (tab to false) }
                                 }
                         }
@@ -629,8 +695,11 @@ class ProfileViewModel
                                     rawLists.value = current + filtered
                                     rawCursorsByTab.update { it + (tab to page.cursor) }
                                     rawHasMoreByTab.update { it + (tab to page.hasMore) }
+                                    rawErrorsByTab.update { it - tab }
                                     rawLoadingByTab.update { it + (tab to false) }
-                                }.onFailure {
+                                }.onFailure { e ->
+                                    Timber.e(e, "Failed to load profile lists tab")
+                                    rawErrorsByTab.update { it + (tab to mapTabError(tab, e)) }
                                     rawLoadingByTab.update { it + (tab to false) }
                                 }
                         }
@@ -649,6 +718,7 @@ class ProfileViewModel
         private fun loadLabelerDetails(did: String) {
             rawLoadingByTab.update { it + (ProfileTab.LABELS to true) }
             rawLabelerError.value = null
+            rawErrorsByTab.update { it - ProfileTab.LABELS }
             viewModelScope.launch {
                 fetchLabelerDetails(did)
             }
@@ -660,15 +730,18 @@ class ProfileViewModel
                 .onSuccess { details ->
                     rawLabelerDetails.value = details
                     rawLabelerError.value = null
+                    rawErrorsByTab.update { it - ProfileTab.LABELS }
                     rawLoadingByTab.update { it + (ProfileTab.LABELS to false) }
                 }.onFailure { e ->
                     Timber.e(e, "Failed to load labeler details")
-                    rawLabelerError.value =
+                    val mapped =
                         UiErrorMapper.map(
                             throwable = e,
                             fallbackTitle = "Couldn't load labels",
                             fallbackMessage = "There was a problem communicating with the labeling service.",
                         )
+                    rawLabelerError.value = mapped
+                    rawErrorsByTab.update { it + (ProfileTab.LABELS to mapped) }
                     rawLoadingByTab.update { it + (ProfileTab.LABELS to false) }
                 }
         }
@@ -1034,6 +1107,7 @@ class ProfileViewModel
                         .addLabeler(p.did)
                         .onSuccess { _events.emit(ProfileEvent.Toast("Subscribed to labeler")) }
                         .onFailure { e ->
+                            Timber.e(e, "Failed to subscribe to labeler")
                             _events.emit(
                                 ProfileEvent.Error(
                                     UiErrorMapper

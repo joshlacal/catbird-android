@@ -192,7 +192,7 @@ class PostEngagementViewModelTest {
             advanceUntilIdle()
             coVerify(exactly = 1) { threadRepo.getPostReposts(postUri, null, 50) }
             assertEquals("next", vm.repostedBy.value.cursor)
-            assertEquals("offline", vm.repostedBy.value.error)
+            assertEquals("We couldn't complete this request. Please try again.", vm.repostedBy.value.error)
             vm.loadMore(EngagementKind.REPOSTS)
             advanceUntilIdle()
             assertNull(vm.repostedBy.value.error)

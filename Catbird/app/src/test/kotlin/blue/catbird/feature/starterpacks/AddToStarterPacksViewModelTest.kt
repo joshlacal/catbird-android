@@ -167,7 +167,7 @@ class AddToStarterPacksViewModelTest {
             advanceUntilIdle()
 
             assertFalse(vm.uiState.value.isLoading)
-            assertEquals("boom", vm.uiState.value.error)
+            assertEquals("We couldn't complete this request. Please try again.", vm.uiState.value.error)
             assertTrue(
                 vm.uiState.value.rows
                     .isEmpty(),

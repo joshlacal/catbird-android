@@ -5,6 +5,7 @@ import blue.catbird.data.prefs.model.PreferencesMapper
 import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.BookmarksPage
 import blue.catbird.data.repository.PostInteractionRepository
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.petrel.core.types.ATProtocolDate
 import blue.catbird.petrel.core.types.ATProtocolURI
@@ -49,6 +50,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.net.SocketTimeoutException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BookmarksViewModelTest {
@@ -576,5 +578,37 @@ class BookmarksViewModelTest {
             assertTrue(matches("test post").isEmpty())
             assertEquals(1, matches("").size)
             coVerify(exactly = 1) { bookmarkRepository.getBookmarks(any(), any()) }
+        }
+
+    @Test
+    fun `initial load failure surfaces UiError without leaking raw exception and recovers on refresh`() =
+        runTest {
+            val row = bookmarkView(postUri)
+            coEvery { bookmarkRepository.migrateLocalBookmarksIfNeeded() } returns Result.success(0)
+            coEvery { bookmarkRepository.getBookmarks(null, any()) } returnsMany
+                listOf(
+                    Result.failure(SocketTimeoutException("Read timed out internal-host=10.1.2.3")),
+                    Result.success(BookmarksPage(listOf(row), null)),
+                )
+
+            val vm = newViewModel()
+            advanceUntilIdle()
+
+            val failedState = vm.uiState.value
+            val loadError = failedState.loadError
+            assertNotNull(loadError)
+            assertEquals(UiError.Kind.TIMEOUT, loadError!!.kind)
+            assertTrue(loadError.isRetryable)
+            assertFalse(loadError.message.contains("SocketTimeoutException"))
+            assertFalse(loadError.message.contains("10.1.2.3"))
+            assertTrue(failedState.posts.isEmpty())
+
+            vm.refresh()
+            advanceUntilIdle()
+
+            val recovered = vm.uiState.value
+            assertNull(recovered.loadError)
+            assertNull(recovered.error)
+            assertEquals(1, recovered.posts.size)
         }
 }

@@ -7,6 +7,7 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.StarterPackRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.StarterPack
@@ -348,7 +349,7 @@ class WizardViewModel @Inject constructor(
                         Timber.e(e, "Failed to update starter pack")
                         _state.value = _state.value.copy(
                             processing = false,
-                            error = e.message ?: "Failed to update starter pack"
+                            error = UiErrorMapper.map(e).message,
                         )
                     }
                 )
@@ -368,7 +369,7 @@ class WizardViewModel @Inject constructor(
                         Timber.e(e, "Failed to create starter pack")
                         _state.value = _state.value.copy(
                             processing = false,
-                            error = e.message ?: "Failed to create starter pack"
+                            error = UiErrorMapper.map(e).message,
                         )
                     }
                 )

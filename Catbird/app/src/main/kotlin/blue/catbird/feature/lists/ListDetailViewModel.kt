@@ -10,12 +10,12 @@ import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ListSubscriptionRepository
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.TypeaheadProfile
-import blue.catbird.petrel.generated.ComAtprotoLabelDefsLabel
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.moderation.ModerationContext
@@ -207,7 +207,13 @@ class ListDetailViewModel @Inject constructor(
                 },
                 onFailure = { e ->
                     Timber.e(e, "Failed to load list")
-                    _uiState.value = ListDetailUiState.Error(e.message ?: "Failed to load list")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't load list",
+                            fallbackMessage = "We couldn't load this list right now. Please try again.",
+                        )
+                    _uiState.value = ListDetailUiState.Error(mapped.message)
                 },
             )
         }
@@ -374,7 +380,13 @@ class ListDetailViewModel @Inject constructor(
             },
             onFailure = { e ->
                 Timber.e(e, "Failed to toggle list mute")
-                _events.emit(ListDetailEvent.Toast("Action failed: ${e.message}"))
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't update list",
+                        fallbackMessage = "We couldn't update mute settings for this list right now. Please try again.",
+                    )
+                _events.emit(ListDetailEvent.Toast(mapped.message))
                 (_uiState.value as? ListDetailUiState.Success)?.let {
                     _uiState.value = it.copy(actionInFlight = false)
                 }
@@ -399,7 +411,13 @@ class ListDetailViewModel @Inject constructor(
             },
             onFailure = { e ->
                 Timber.e(e, "Failed to toggle list block")
-                _events.emit(ListDetailEvent.Toast("Action failed: ${e.message}"))
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't update list",
+                        fallbackMessage = "We couldn't update block settings for this list right now. Please try again.",
+                    )
+                _events.emit(ListDetailEvent.Toast(mapped.message))
                 (_uiState.value as? ListDetailUiState.Success)?.let {
                     _uiState.value = it.copy(actionInFlight = false)
                 }
@@ -433,7 +451,13 @@ class ListDetailViewModel @Inject constructor(
             },
             onFailure = { e ->
                 Timber.e(e, "Failed to delete list")
-                _events.emit(ListDetailEvent.Toast("Failed to delete list: ${e.message}"))
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't delete list",
+                        fallbackMessage = "We couldn't delete this list right now. Please try again.",
+                    )
+                _events.emit(ListDetailEvent.Toast(mapped.message))
             },
         )
     }
@@ -480,7 +504,13 @@ class ListDetailViewModel @Inject constructor(
                 },
                 onFailure = { e ->
                     Timber.e(e, "Failed to add member")
-                    _uiState.value = current.copy(addMemberError = e.message ?: "Failed to add user to list")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't add user",
+                            fallbackMessage = "We couldn't add this user to the list right now. Please try again.",
+                        )
+                    _uiState.value = current.copy(addMemberError = mapped.message)
                 },
             )
         }

@@ -252,7 +252,7 @@ class PrivacySecurityViewModelTest {
             advanceUntilIdle()
             assertFalse(viewModel.uiState.value.pwiOptOut)
             assertFalse(viewModel.uiState.value.pwiPending)
-            assertTrue(toasts.any { it.contains("Failed to update visibility setting") })
+            assertTrue(toasts.any { it == "We couldn't update your visibility setting right now. Please try again." })
             collectJob.cancel()
         }
 

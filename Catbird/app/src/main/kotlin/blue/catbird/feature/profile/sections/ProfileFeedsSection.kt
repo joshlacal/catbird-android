@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import blue.catbird.domain.model.FeedGenerator
+import blue.catbird.ui.components.CatbirdEmptyState
 
 @Composable
 fun ProfileFeedsSection(
@@ -21,8 +22,9 @@ fun ProfileFeedsSection(
         isLoading = isLoading,
         modifier = modifier,
         emptyState = { emptyModifier ->
-            ProfileEmptyState(
-                message = if (isOwnProfile) "You have no feeds." else "This user has no feeds.",
+            CatbirdEmptyState(
+                title = if (isOwnProfile) "You have no feeds." else "This user has no feeds.",
+                icon = Icons.Default.RssFeed,
                 modifier = emptyModifier,
             )
         },

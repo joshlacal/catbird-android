@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ModerationProfile
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
@@ -97,11 +98,17 @@ class ModerationSettingsViewModel @Inject constructor(
                 }
                 .onFailure { e ->
                     Timber.e(e, "Failed to load muted accounts")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't load muted accounts",
+                            fallbackMessage = "We couldn't load your muted accounts right now. Please try again.",
+                        )
                     _uiState.update { state ->
                         state.copy(
                             isMutedLoading = false,
                             isMutedLoadingMore = false,
-                            error = e.message ?: "Failed to load muted accounts",
+                            error = mapped.message,
                         )
                     }
                 }
@@ -145,11 +152,17 @@ class ModerationSettingsViewModel @Inject constructor(
                 }
                 .onFailure { e ->
                     Timber.e(e, "Failed to load blocked accounts")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't load blocked accounts",
+                            fallbackMessage = "We couldn't load your blocked accounts right now. Please try again.",
+                        )
                     _uiState.update { state ->
                         state.copy(
                             isBlockedLoading = false,
                             isBlockedLoadingMore = false,
-                            error = e.message ?: "Failed to load blocked accounts",
+                            error = mapped.message,
                         )
                     }
                 }
@@ -181,6 +194,12 @@ class ModerationSettingsViewModel @Inject constructor(
             moderationRepository.unmuteActor(profile.did)
                 .onFailure { e ->
                     Timber.e(e, "Failed to unmute user: ${profile.did}")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't unmute user",
+                            fallbackMessage = "We couldn't unmute this user right now. Please try again.",
+                        )
                     profileShadowManager.update(profile.did) { it.copy(muted = true) }
                     _uiState.update { state ->
                         if (state.mutedProfiles.none { it.did == profile.did }) {
@@ -192,10 +211,10 @@ class ModerationSettingsViewModel @Inject constructor(
                             }
                             state.copy(
                                 mutedProfiles = newList,
-                                error = e.message ?: "Failed to unmute user"
+                                error = mapped.message,
                             )
                         } else {
-                            state.copy(error = e.message ?: "Failed to unmute user")
+                            state.copy(error = mapped.message)
                         }
                     }
                 }
@@ -227,12 +246,24 @@ class ModerationSettingsViewModel @Inject constructor(
                     moderationRepository.unblockActor(blockUri)
                         .onFailure { e ->
                             Timber.e(e, "Failed to unblock user: ${profile.did}")
-                            revertUnblock(profile, index, e.message ?: "Failed to unblock user")
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = e,
+                                    fallbackTitle = "Couldn't unblock user",
+                                    fallbackMessage = "We couldn't unblock this user right now. Please try again.",
+                                )
+                            revertUnblock(profile, index, mapped.message)
                         }
                 },
                 onFailure = { e ->
                     Timber.e(e, "Failed to fetch profile to unblock: ${profile.did}")
-                    revertUnblock(profile, index, e.message ?: "Failed to fetch profile to unblock")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't unblock user",
+                            fallbackMessage = "We couldn't fetch this profile to unblock right now. Please try again.",
+                        )
+                    revertUnblock(profile, index, mapped.message)
                 }
             )
         }

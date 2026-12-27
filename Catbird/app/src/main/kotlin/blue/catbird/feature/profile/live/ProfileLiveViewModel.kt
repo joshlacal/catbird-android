@@ -2,6 +2,7 @@ package blue.catbird.feature.profile.live
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.petrel.identity.IdentityException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import java.io.IOException
 import javax.inject.Inject
 
@@ -58,13 +60,25 @@ internal class ProfileLiveViewModel
             loadStatusJob =
                 viewModelScope.launch {
                     val result = request { status.load(did) }
+                    val failure = result.exceptionOrNull()
+                    if (failure != null) {
+                        Timber.e(failure, "Failed to load live status for $did")
+                    }
                     editor.value =
                         LiveEditorState(
                             previous = result.getOrNull(),
                             presentation = presentation,
                             loading = false,
                             mustReload = result.isFailure,
-                            error = result.exceptionOrNull()?.let { it.message ?: "Couldn't read live status." },
+                            error =
+                                failure?.let {
+                                    UiErrorMapper
+                                        .map(
+                                            throwable = it,
+                                            fallbackTitle = "Couldn't read live status",
+                                            fallbackMessage = "We couldn't read your live status right now. Please try again.",
+                                        ).message
+                                },
                         )
                 }
         }
@@ -88,7 +102,14 @@ internal class ProfileLiveViewModel
                     if (failure == null) {
                         current.copy(loading = false, saving = false, finished = true, error = null)
                     } else {
-                        current.copy(mustReload = failure is LiveStatusChanged, error = failure.message ?: "Couldn't update live status.")
+                        Timber.e(failure, "Failed to update live status")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = failure,
+                                fallbackTitle = "Couldn't update live status",
+                                fallbackMessage = "We couldn't update your live status right now. Please try again.",
+                            )
+                        current.copy(mustReload = failure is LiveStatusChanged, error = mapped.message)
                     }
             }
         }

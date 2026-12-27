@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.feed.FeedPageState
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.feed.FeedError
 import blue.catbird.domain.feed.FeedRow
@@ -62,6 +65,8 @@ import blue.catbird.domain.feed.InterstitialKind
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
 import blue.catbird.theme.PostSpacing
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.RepostHeader
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -441,41 +446,21 @@ private fun FeedEmptyDisplay(
     onDiscoverClick: () -> Unit,
 ) {
     Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .padding(32.dp),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = if (descriptor is FeedDescriptor.Following) "Your timeline is quiet" else "This feed is empty",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text =
-                    if (descriptor is FeedDescriptor.Following) {
-                        "Follow interesting people and feeds to see posts here."
-                    } else {
-                        "No posts have been published to this feed yet."
-                    },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            if (descriptor is FeedDescriptor.Following) {
-                Spacer(modifier = Modifier.height(24.dp))
-                Button(onClick = onDiscoverClick) {
-                    Text("Discover feeds & people")
-                }
-            }
-        }
+        CatbirdEmptyState(
+            title = if (descriptor is FeedDescriptor.Following) "Your timeline is quiet" else "This feed is empty",
+            message =
+                if (descriptor is FeedDescriptor.Following) {
+                    "Follow interesting people and feeds to see posts here."
+                } else {
+                    "No posts have been published to this feed yet."
+                },
+            actionLabel = if (descriptor is FeedDescriptor.Following) "Discover feeds & people" else null,
+            onAction = if (descriptor is FeedDescriptor.Following) onDiscoverClick else null,
+            icon = Icons.Filled.Inbox,
+        )
     }
 }
 
@@ -486,51 +471,41 @@ private fun FeedErrorDisplay(
     onRemoveFeed: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
 ) {
+    val uiError = UiErrorMapper.mapFeedError(error)
     Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .padding(32.dp),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "Could not load feed",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = error.message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onRetry) {
-                    Text("Retry")
-                }
-
+        CatbirdErrorState(
+            title = uiError.title,
+            message = uiError.message,
+            onRetry = if (uiError.isRetryable) onRetry else null,
+            secondaryActions =
                 if (error is FeedError.FeedgenDown) {
-                    OutlinedButton(onClick = { onAuthorClick(error.ownerDid) }) {
-                        Text("View author")
+                    {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { onAuthorClick(error.ownerDid) },
+                                shape = CircleShape,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text("View author")
+                            }
+                            TextButton(
+                                onClick = { onRemoveFeed(error.feedUri) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text("Remove feed", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
                     }
-                }
-            }
-
-            if (error is FeedError.FeedgenDown) {
-                Spacer(modifier = Modifier.height(8.dp))
-                TextButton(onClick = { onRemoveFeed(error.feedUri) }) {
-                    Text("Remove feed", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
+                } else {
+                    null
+                },
+        )
     }
 }
 

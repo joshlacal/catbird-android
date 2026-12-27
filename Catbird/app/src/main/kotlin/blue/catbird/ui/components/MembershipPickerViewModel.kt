@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ListRepository
+import blue.catbird.domain.error.UiErrorMapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,7 +82,7 @@ abstract class MembershipPickerViewModel<T>(
                     _uiState.value =
                         _uiState.value.copy(
                             isLoading = false,
-                            error = e.message ?: messages.loadError,
+                            error = UiErrorMapper.map(e).message,
                         )
                 },
             )

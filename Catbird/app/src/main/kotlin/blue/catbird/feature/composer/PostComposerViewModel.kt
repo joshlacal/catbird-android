@@ -25,6 +25,7 @@ import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.domain.model.PostImage
 import blue.catbird.domain.model.PostVideo
@@ -1056,7 +1057,17 @@ class PostComposerViewModel
             isAutosave: Boolean,
         ) {
             val isLimit = err is DraftRepository.DraftLimitReachedException
-            val message = err.message ?: "Failed to save draft"
+            val message =
+                if (isLimit) {
+                    "You've reached the draft limit. Delete an existing draft to save a new one."
+                } else {
+                    UiErrorMapper
+                        .map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't save draft",
+                            fallbackMessage = "We couldn't save your draft right now. Please try again.",
+                        ).message
+                }
             Timber.w(err, "Draft save failed (autosave=$isAutosave)")
             _uiState.update {
                 it.copy(
@@ -1105,12 +1116,19 @@ class PostComposerViewModel
                             )
                         }
                     }.onFailure { err ->
+                        Timber.e(err, "Failed to load drafts")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = err,
+                                fallbackTitle = "Couldn't load drafts",
+                                fallbackMessage = "We couldn't load your drafts right now. Please try again.",
+                            )
                         _uiState.update {
                             it.copy(
                                 draftsPanelState =
                                     it.draftsPanelState.copy(
                                         isLoading = false,
-                                        errorMessage = err.message ?: "Failed to load drafts",
+                                        errorMessage = mapped.message,
                                     ),
                             )
                         }
@@ -1275,7 +1293,16 @@ class PostComposerViewModel
                     draftRepository
                         .delete(summary.id, unused)
                         .onSuccess { detachDeletedDraft(summary.id) }
-                        .onFailure { err -> _events.emit(ComposerEvent.ShowToast(err.message ?: "Failed to delete draft")) }
+                        .onFailure { err ->
+                            Timber.e(err, "Failed to delete draft ${summary.id}")
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = err,
+                                    fallbackTitle = "Couldn't delete draft",
+                                    fallbackMessage = "We couldn't delete that draft right now. Please try again.",
+                                )
+                            _events.emit(ComposerEvent.ShowToast(mapped.message))
+                        }
                 } finally {
                     _uiState.update { it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = null)) }
                 }
@@ -1374,13 +1401,20 @@ class PostComposerViewModel
                             )
                         }
                     }.onFailure { err ->
+                        Timber.e(err, "Failed to load GIFs")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = err,
+                                fallbackTitle = "Couldn't load GIFs",
+                                fallbackMessage = "We couldn't load GIFs right now. Please try again.",
+                            )
                         _uiState.update { ui ->
                             ui.copy(
                                 gifPanelState =
                                     ui.gifPanelState.copy(
                                         isLoading = false,
                                         isPaging = false,
-                                        errorMessage = err.message ?: "Failed to load GIFs",
+                                        errorMessage = mapped.message,
                                     ),
                             )
                         }
@@ -2189,10 +2223,16 @@ class PostComposerViewModel
                         throw e
                     } catch (e: Exception) {
                         Timber.e(e, "Video upload pipeline failed for $postId")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = e,
+                                fallbackTitle = "Video processing failed",
+                                fallbackMessage = "We couldn't process your video right now. Please try again.",
+                            )
                         val errorState =
                             ComposerVideoState.Error(
                                 uri = uri.toString(),
-                                message = e.message ?: "Video processing failed",
+                                message = mapped.message,
                             )
                         dispatch(ComposerAction.SetVideoState(postId, errorState))
                         _uiState.update { it.copy(publishQueued = false) }
@@ -2216,44 +2256,41 @@ class PostComposerViewModel
                     _uiState.value.threadState.posts
                         .firstOrNull { it.id == postId }
                         ?.video ?: return@launch
-                val outcome =
+                val (caption, validationError) =
                     withContext(ioDispatcher) {
                         runCatching {
                             val displayName = queryDisplayName(contentResolver, uri)
                             val mimeType = runCatching { contentResolver.getType(uri) }.getOrNull()
                             val bytes =
                                 contentResolver.openInputStream(uri)?.use(VideoCaptionRules::readCapped)
-                                    ?: throw IllegalStateException("Couldn't read the caption file")
+                                    ?: return@runCatching null to "Couldn't read the caption file"
                             when (val result = VideoCaptionRules.validate(video.captions, lang, displayName, mimeType, bytes)) {
                                 is VideoCaptionRules.Result.Invalid ->
-                                    Result.failure<VideoCaption>(
-                                        IllegalArgumentException(result.reason.message),
-                                    )
+                                    null to result.reason.message
                                 is VideoCaptionRules.Result.Valid -> {
                                     val dir = File(context.filesDir, CAPTION_STAGING_DIR).apply { mkdirs() }
                                     val file = File(dir, "${UUID.randomUUID()}.vtt")
                                     file.writeBytes(bytes)
-                                    Result.success(VideoCaption(lang = result.lang, vttUri = Uri.fromFile(file).toString()))
+                                    VideoCaption(lang = result.lang, vttUri = Uri.fromFile(file).toString()) to null
                                 }
                             }
                         }.getOrElse { e ->
                             if (e is CancellationException) throw e
                             Timber.w(e, "Failed to read caption file")
-                            Result.failure(IllegalStateException("Couldn't read the caption file"))
+                            null to "Couldn't read the caption file"
                         }
                     }
-                outcome.fold(
-                    onSuccess = { caption ->
-                        val current =
-                            _uiState.value.threadState.posts
-                                .firstOrNull { it.id == postId }
-                                ?.video
-                                ?: return@fold
-                        dispatch(ComposerAction.SetVideoCaptions(postId, current.captions + caption))
-                        _uiState.update { it.copy(captionError = null) }
-                    },
-                    onFailure = { e -> _uiState.update { it.copy(captionError = e.message) } },
-                )
+                if (caption != null) {
+                    val current =
+                        _uiState.value.threadState.posts
+                            .firstOrNull { it.id == postId }
+                            ?.video
+                            ?: return@launch
+                    dispatch(ComposerAction.SetVideoCaptions(postId, current.captions + caption))
+                    _uiState.update { it.copy(captionError = null) }
+                } else {
+                    _uiState.update { it.copy(captionError = validationError ?: "Couldn't read the caption file") }
+                }
             }
         }
 

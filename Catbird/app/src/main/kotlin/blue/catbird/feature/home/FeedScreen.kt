@@ -105,6 +105,7 @@ import blue.catbird.ui.LocalHomeViewModel
 import blue.catbird.ui.adaptive.adaptiveContainerWidth
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.delight.FeedRefreshOutcome
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
@@ -157,18 +158,30 @@ fun FeedScreen(
         }
     }
 
-    if (uiState.isLoading) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularWavyProgressIndicator()
+    if (uiState.isLoading || uiState.pinnedFeedsError != null || uiState.noFeedsPinned) {
+        when {
+            uiState.isLoading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularWavyProgressIndicator()
+                }
+            }
+            uiState.pinnedFeedsError != null -> {
+                val error = uiState.pinnedFeedsError!!
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CatbirdErrorState(
+                        title = error.title,
+                        message = error.message,
+                        onRetry = if (error.isRetryable) homeViewModel::retryPinnedFeeds else null,
+                    )
+                }
+            }
+            else -> {
+                NoFeedsPinnedState(
+                    onAddRecommendedFeeds = { homeViewModel.addRecommendedFeeds() },
+                    onManageFeeds = { onNavigateToRoute(Routes.SAVED_FEEDS_EDITOR) },
+                )
+            }
         }
-        return
-    }
-
-    if (uiState.noFeedsPinned) {
-        NoFeedsPinnedState(
-            onAddRecommendedFeeds = { homeViewModel.addRecommendedFeeds() },
-            onManageFeeds = { onNavigateToRoute(Routes.SAVED_FEEDS_EDITOR) },
-        )
         return
     }
 

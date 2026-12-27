@@ -6,6 +6,7 @@ import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.repository.NotificationRepository
 import blue.catbird.data.repository.PrefCategory
 import blue.catbird.data.repository.PrefInclude
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationFeedPage
@@ -29,9 +30,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.net.SocketTimeoutException
 import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -238,6 +243,35 @@ class NotificationsViewModelTest {
 
             coVerify(atLeast = 1) { repository.getFeedPage(NotificationFilter.ALL, any(), any(), hydrateSubjects = true, any()) }
             assertEquals(4, vm.uiState.value.items.size)
+        }
+
+    @Test
+    fun `initial load failure maps through UiErrorMapper without leaking raw exception and recovers on refresh`() =
+        runTest {
+            val rawException = SocketTimeoutException("Read timed out after 30000ms internal-ip=10.0.0.5")
+            val expected = UiErrorMapper.map(rawException)
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returnsMany
+                listOf(
+                    Result.failure(rawException),
+                    Result.success(samplePage(3, NotificationFilter.ALL)),
+                )
+
+            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            advanceUntilIdle()
+
+            val error = vm.uiState.value.error
+            assertNotNull(error)
+            assertEquals(expected.message, error)
+            assertEquals(expected.title, vm.uiState.value.errorTitle)
+            assertFalse(error!!.contains("SocketTimeoutException"))
+            assertFalse(error.contains("10.0.0.5"))
+
+            vm.refresh()
+            advanceUntilIdle()
+
+            assertNull(vm.uiState.value.error)
+            assertNull(vm.uiState.value.errorTitle)
+            assertEquals(3, vm.uiState.value.items.size)
         }
 
     @Test
