@@ -70,6 +70,7 @@ import blue.catbird.feature.profile.sections.ProfileListsSection
 import blue.catbird.feature.profile.sections.ProfileStarterPacksSection
 import blue.catbird.feature.starterpacks.AddToStarterPacksSheet
 import blue.catbird.services.moderation.ModerationContext
+import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.SectionTabs
@@ -226,6 +227,7 @@ fun ProfileScreen(
             ) {
                 LazyColumn(
                     state = listState,
+                    contentPadding = PostSpacing.ComposeClearance,
                     modifier = Modifier.adaptiveContentWidth(),
                 ) {
                     // Header item
@@ -344,21 +346,26 @@ fun ProfileScreen(
                             } else if (posts.isNotEmpty()) {
                                 items(posts, key = { it.uri }) { post ->
                                     Column(modifier = Modifier.fillMaxWidth()) {
-                                        if (post.isPinned && uiState.selectedTab == ProfileTab.POSTS) {
+                                        val pinned = post.isPinned && uiState.selectedTab == ProfileTab.POSTS
+                                        if (pinned) {
                                             Row(
                                                 modifier =
                                                     Modifier
                                                         .fillMaxWidth()
-                                                        .padding(start = 16.dp, top = 8.dp, end = 16.dp),
+                                                        .padding(
+                                                            start = PostSpacing.ContextStart,
+                                                            top = PostSpacing.Top,
+                                                            end = PostSpacing.Margin,
+                                                        ),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.PushPin,
                                                     contentDescription = "Pinned post",
-                                                    modifier = Modifier.size(14.dp),
+                                                    modifier = Modifier.size(PostSpacing.ContextIcon),
                                                     tint = MaterialTheme.colorScheme.primary,
                                                 )
-                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Spacer(modifier = Modifier.width(PostSpacing.ContextGap))
                                                 Text(
                                                     text = "Pinned",
                                                     style = MaterialTheme.typography.labelSmall,
@@ -370,6 +377,7 @@ fun ProfileScreen(
 
                                         PostCard(
                                             post = post,
+                                            hasContext = pinned,
                                             onClick = { onPostClick(post.uri) },
                                             onAuthorClick = { onAuthorClick(post.author.did) },
                                             onLike = { viewModel.onLike(post) },

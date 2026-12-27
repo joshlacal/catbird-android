@@ -96,6 +96,7 @@ import blue.catbird.services.media.MediaShareService
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.theme.PostSpacing
 import blue.catbird.theme.accentTextColor
 import blue.catbird.ui.adaptive.rememberResponsiveSingleImageMaxHeight
 import blue.catbird.ui.delight.FeedbackMoment
@@ -346,6 +347,7 @@ fun PostCard(
     // Suppress the trailing divider when embedded in a slice container that draws
     // its own separator.
     showDivider: Boolean = true,
+    hasContext: Boolean = false,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -388,6 +390,7 @@ fun PostCard(
         label = "post_card_press_scale",
     )
 
+    val topInset = if (hasContext) PostSpacing.ContextGap else PostSpacing.Top
     ModeratedPostColumn(post, modifier) {
         Column(
             modifier =
@@ -495,7 +498,7 @@ fun PostCard(
                     ).padding(
                         start = PostSpacing.Margin,
                         end = PostSpacing.Margin,
-                        top = PostSpacing.Top,
+                        top = topInset,
                         bottom = PostSpacing.Bottom,
                     ),
         ) {
@@ -511,9 +514,9 @@ fun PostCard(
                             modifier =
                                 Modifier
                                     .align(Alignment.TopCenter)
-                                    .offset(y = -PostSpacing.Top)
+                                    .offset(y = -topInset)
                                     .width(PostSpacing.ConnectorWidth)
-                                    .height(PostSpacing.Top + PostSpacing.AvatarInset)
+                                    .height(topInset + PostSpacing.AvatarInset)
                                     .background(connectorColor),
                         )
                     }
@@ -896,7 +899,7 @@ fun PostCard(
         if (showDivider) {
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                thickness = 0.5.dp,
+                thickness = PostSpacing.Divider,
             )
         }
     }
@@ -966,6 +969,7 @@ fun PostCard(
     modifier: Modifier = Modifier,
     threadConnectorAbove: Boolean = false,
     showDivider: Boolean = true,
+    hasContext: Boolean = false,
 ) {
     val cardData = precomputedCardData ?: remember(post) { post.toPostCardData() }
     val postActionController = LocalPostActionController.current
@@ -1008,6 +1012,7 @@ fun PostCard(
         modifier = modifier,
         threadConnectorAbove = threadConnectorAbove,
         showDivider = showDivider,
+        hasContext = hasContext,
     )
 }
 
@@ -1018,14 +1023,14 @@ internal fun RepostHeader(repost: FeedReason.Repost) {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                .padding(start = PostSpacing.ContextStart, end = PostSpacing.Margin, top = PostSpacing.Top),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(PostSpacing.ContextGap),
     ) {
         Icon(
             imageVector = CatbirdIcons.repeat2,
             contentDescription = null,
-            modifier = Modifier.size(14.dp),
+            modifier = Modifier.size(PostSpacing.ContextIcon),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
@@ -1036,20 +1041,6 @@ internal fun RepostHeader(repost: FeedReason.Repost) {
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-internal object PostSpacing {
-    val Margin = 16.dp
-    val Top = 20.dp
-    val Bottom = 16.dp
-    val Avatar = 40.dp
-    val AvatarTarget = 48.dp
-    val AvatarInset = (AvatarTarget - Avatar) / 2
-    val AvatarGap = 12.dp
-    val TextStart = Margin + AvatarTarget + AvatarGap
-    val ConnectorWidth = 2.dp
-    val ConnectorStart = Margin + (AvatarTarget - ConnectorWidth) / 2
-    val ActionsGap = 12.dp
 }
 
 // FlowRow accounts for spacing when breaking lines. Distribute the remaining

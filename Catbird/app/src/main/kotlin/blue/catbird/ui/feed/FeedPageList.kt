@@ -56,8 +56,8 @@ import blue.catbird.domain.feed.FeedRow
 import blue.catbird.domain.feed.InterstitialKind
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
+import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.components.PostCard
-import blue.catbird.ui.components.PostSpacing
 import blue.catbird.ui.components.RepostHeader
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -574,18 +574,21 @@ private fun FeedSliceRowItem(
     val showLessClick = remember(itemPost.uri, onShowLess) { { onShowLess(itemPost.uri) } }
     val showMoreClick = remember(itemPost.uri, onShowMore) { { onShowMore(itemPost.uri) } }
 
+    val repost = if (isTop) (row.slice.reason as? FeedReason.Repost) ?: (itemPost.reason as? FeedReason.Repost) else null
+    val parent = itemPost.reply?.parentAuthor?.takeIf { row.showReplyTo }
     Column(modifier = modifier) {
-        if (isTop) {
-            val repostReason = (row.slice.reason as? FeedReason.Repost) ?: (itemPost.reason as? FeedReason.Repost)
-            repostReason?.let { RepostHeader(it) }
-        }
-
-        if (row.showReplyTo && itemPost.reply?.parentAuthor != null) {
+        repost?.let { RepostHeader(it) }
+        if (parent != null) {
             Text(
-                text = "Replying to @${itemPost.reply.parentAuthor.handle}",
+                text = "Replying to @${parent.handle}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = PostSpacing.TextStart, end = PostSpacing.Margin, top = 8.dp),
+                modifier =
+                    Modifier.padding(
+                        start = PostSpacing.TextStart,
+                        end = PostSpacing.Margin,
+                        top = if (repost == null) PostSpacing.Top else PostSpacing.ContextGap,
+                    ),
             )
         }
 
@@ -605,6 +608,7 @@ private fun FeedSliceRowItem(
             onShowMore = showMoreClick,
             threadConnectorAbove = !isTop && isConnected,
             showDivider = false,
+            hasContext = repost != null || parent != null,
         )
 
         if (!isBottom && isConnected) {
@@ -620,7 +624,7 @@ private fun FeedSliceRowItem(
         } else {
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                thickness = 0.5.dp,
+                thickness = PostSpacing.Divider,
             )
         }
     }

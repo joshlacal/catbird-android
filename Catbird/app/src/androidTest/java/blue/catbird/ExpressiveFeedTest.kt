@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -44,15 +45,18 @@ import blue.catbird.domain.feed.FeedRow
 import blue.catbird.domain.feed.FeedSlice
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.FeedReason
+import blue.catbird.domain.model.FeedReplyRef
 import blue.catbird.feature.home.FeedComposeAction
 import blue.catbird.feature.home.FeedHeader
-import blue.catbird.feature.home.FeedListPadding
 import blue.catbird.feature.home.NoFeedsPinnedState
 import blue.catbird.navigation.TopLevelDestination
 import blue.catbird.theme.CatbirdTheme
+import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.CatbirdDestinationScaffold
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.calculateAdaptiveNavigationSuiteType
+import blue.catbird.ui.feed.FeedCardSkeleton
 import blue.catbird.ui.feed.FeedPageList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -108,7 +112,7 @@ class ExpressiveFeedTest {
                             onAuthorClick = {},
                             onLikeClick = {},
                             onRepostClick = {},
-                            contentPadding = FeedListPadding,
+                            contentPadding = PostSpacing.ComposeClearance,
                             modifier = Modifier.padding(insets).adaptiveContentWidth(),
                         )
                     }
@@ -120,6 +124,48 @@ class ExpressiveFeedTest {
         ui.onNodeWithContentDescription("Open account menu").performClick()
         ui.onNodeWithTag("fab_compose").performClick()
         ui.runOnIdle { assertEquals(listOf(posts.first().uri, "drawer", "account", "compose"), actions) }
+    }
+
+    @Test
+    fun contextLabelsAlignWithTextAndLeaveOneGutterBeforeAuthors() {
+        val source = post("moss", "Moss Journal", "A bird in the marsh.")
+        val repost = post("jo", "Jo Blake", "An early start.").copy(reason = FeedReason.Repost(source.author, source.indexedAt))
+        val reply = post("river", "River Journal", "Same here.").copy(reply = FeedReplyRef(source.author, source.author))
+        val rows =
+            listOf(repost, reply).map { item ->
+                val slice = FeedSlice(item.uri, listOf(item), item.uri, isIncompleteThread = false)
+                FeedRow.Slice(slice, 0, showReplyTo = item.reply != null, key = item.uri)
+            }
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                FeedPageList(
+                    state = FeedPageState(rows = rows, hasMore = false),
+                    descriptor = FeedDescriptor.Following,
+                    listState = rememberLazyListState(),
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onRetryLoadMore = {},
+                    onPostClick = {},
+                    onAuthorClick = {},
+                    onLikeClick = {},
+                    onRepostClick = {},
+                )
+            }
+        }
+        val labels = listOf("Reposted by Moss Journal", "Replying to @moss.example")
+        for ((index, author) in listOf("Jo Blake", "River Journal").withIndex()) {
+            val label = ui.onNodeWithText(labels[index]).getUnclippedBoundsInRoot()
+            val name = ui.onNodeWithText(author, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertEquals(label.left.value, name.left.value, 1f)
+            assertEquals(8f, (name.top - label.bottom).value, 1f)
+        }
+        captureExpressiveScreen("feed-context", ui.onRoot())
+    }
+
+    @Test
+    fun loadingRowsKeepTheFeedGutters() {
+        ui.setContent { CatbirdTheme(dynamicColor = false) { FeedCardSkeleton(count = 3) } }
+        captureExpressiveScreen("feed-skeleton", ui.onRoot())
     }
 
     private fun verifyFeedLayout(lastIndex: Int) {

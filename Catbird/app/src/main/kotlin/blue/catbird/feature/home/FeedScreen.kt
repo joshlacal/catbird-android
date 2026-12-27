@@ -83,6 +83,7 @@ import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccentColor
+import blue.catbird.theme.PostSpacing
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.LocalFeedDrawerState
 import blue.catbird.ui.LocalHomeViewModel
@@ -215,7 +216,7 @@ fun FeedScreen(
                 onViewFullThread = { onPostClick(it) },
                 onDiscoverClick = onDiscoverFeeds,
                 onNavigateToRoute = onNavigateToRoute,
-                contentPadding = FeedListPadding,
+                contentPadding = PostSpacing.ComposeClearance,
             )
         }
     }
@@ -257,9 +258,6 @@ fun FeedScreen(
         )
     }
 }
-
-// Keep the final post clear of the 56dp compose button and both 16dp gutters.
-internal val FeedListPadding = PaddingValues(bottom = 88.dp)
 
 @Composable
 internal fun FeedComposeAction(
