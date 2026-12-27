@@ -96,8 +96,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -303,8 +305,10 @@ fun PostComposerScreen(
 
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val windowHeightDp = with(LocalDensity.current) { windowHeightPx.toDp() }
     // A compact-height window can have less than two control rows left above the IME.
-    val inlineActions = isLandscape && configuration.screenHeightDp < 480 && WindowInsets.isImeVisible
+    val inlineActions = isLandscape && windowHeightDp < 480.dp && WindowInsets.isImeVisible
 
     val stage = uiState.publishStage
     val postButtonText =
