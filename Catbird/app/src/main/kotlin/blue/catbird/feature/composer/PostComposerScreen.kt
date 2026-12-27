@@ -321,22 +321,7 @@ fun PostComposerScreen(
     // A compact-height window can have less than two control rows left above the IME.
     val inlineActions = isLandscape && windowHeightDp < 480.dp && WindowInsets.isImeVisible
 
-    val stage = uiState.publishStage
-    val postButtonText =
-        when {
-            stage != null ->
-                when (stage) {
-                    PublishStage.PROCESSING -> "Processing..."
-                    PublishStage.UPLOADING_IMAGES -> "Uploading..."
-                    PublishStage.UPLOADING_THUMB -> "Uploading..."
-                    PublishStage.POSTING -> "Posting..."
-                }
-            uiState.publishQueued -> "Queued..."
-            uiState.isPosting -> "Posting..."
-            uiState.isReplying -> "Reply"
-            uiState.threadState.isThread -> "Post All"
-            else -> "Post"
-        }
+    val postButtonText = composerPostButtonLabel(uiState)
 
     if (showCancelPrompt) {
         BackHandler { showCancelPrompt = false }
@@ -979,6 +964,24 @@ fun PostComposerScreen(
             },
             onDismiss = { showSelfLabelSheet = false },
         )
+    }
+}
+
+internal fun composerPostButtonLabel(uiState: ComposerUiState): String {
+    val stage = uiState.publishStage
+    return when {
+        uiState.isPosting && stage != null ->
+            when (stage) {
+                PublishStage.PROCESSING -> "Processing..."
+                PublishStage.UPLOADING_IMAGES -> "Uploading..."
+                PublishStage.UPLOADING_THUMB -> "Uploading..."
+                PublishStage.POSTING -> "Posting..."
+            }
+        uiState.publishQueued -> "Queued..."
+        uiState.isPosting -> "Posting..."
+        uiState.isReplying -> "Reply"
+        uiState.threadState.isThread -> "Post All"
+        else -> "Post"
     }
 }
 

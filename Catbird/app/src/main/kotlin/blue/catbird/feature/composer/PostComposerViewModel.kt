@@ -194,7 +194,7 @@ data class ComposerUiState(
     val showGifPicker: Boolean get() = activePanel == ComposerPanel.GIF
     val isInteractionSettingsDirty: Boolean
         get() =
-            threadState.threadgate != savedDefaultThreadgate ||
+            (!isReplying && threadState.threadgate.toSet() != savedDefaultThreadgate.toSet()) ||
                 threadState.quotesDisabled != savedDefaultQuotesDisabled
 
     val canPost: Boolean
@@ -867,8 +867,13 @@ class PostComposerViewModel
 
         fun dispatch(action: ComposerAction) {
             if (action is ComposerAction.Clear || action is ComposerAction.RestoreFromDraft) selections.clear()
-            if (action is ComposerAction.SetThreadgate || action is ComposerAction.SetQuotesDisabled) {
-                hasEditedInteractionSettings = true
+            when (action) {
+                is ComposerAction.SetThreadgate,
+                is ComposerAction.SetQuotesDisabled,
+                is ComposerAction.RestoreFromDraft,
+                -> hasEditedInteractionSettings = true
+                is ComposerAction.Clear -> hasEditedInteractionSettings = false
+                else -> Unit
             }
             val previousState = _uiState.value.threadState
             val next = composerReduce(previousState, action)
@@ -2482,6 +2487,7 @@ class PostComposerViewModel
             _uiState.update {
                 it.copy(
                     isPosting = true,
+                    publishStage = null,
                     error = null,
                     canQueueOffline = false,
                     errorIsTransient = false,
@@ -2494,7 +2500,7 @@ class PostComposerViewModel
                         _uiState.value.threadState.posts
                             .filterNot { it.isEmpty }
                     if (nonTrailingPosts.isEmpty()) {
-                        _uiState.update { it.copy(isPosting = false) }
+                        _uiState.update { it.copy(isPosting = false, publishStage = null) }
                         return@launch
                     }
 
@@ -2524,7 +2530,7 @@ class PostComposerViewModel
                         }
 
                         savedStateHandle.remove<String>("composerState")
-                        _uiState.update { it.copy(isPosting = false, postedUri = rootUri) }
+                        _uiState.update { it.copy(isPosting = false, publishStage = null, postedUri = rootUri) }
                         _events.emit(ComposerEvent.PostSuccess(rootUri))
                     } else {
                         val failure = result.exceptionOrNull()
@@ -2540,6 +2546,7 @@ class PostComposerViewModel
                         _uiState.update {
                             it.copy(
                                 isPosting = false,
+                                publishStage = null,
                                 isOnline = online,
                                 error = err,
                                 canQueueOffline = eligibleForOutbox,
@@ -2557,6 +2564,7 @@ class PostComposerViewModel
                     _uiState.update {
                         it.copy(
                             isPosting = false,
+                            publishStage = null,
                             isOnline = online,
                             error =
                                 ComposerErrorCopy.publishErrorMessage(
@@ -2568,6 +2576,8 @@ class PostComposerViewModel
                             errorIsTransient = transient,
                         )
                     }
+                } finally {
+                    _uiState.update { it.copy(publishStage = null) }
                 }
             }
         }
