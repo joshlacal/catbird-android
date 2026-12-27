@@ -24,6 +24,7 @@ import blue.catbird.feature.chat.voice.VoiceMessagePlayer
 import blue.catbird.feature.chat.voice.VoicePlaybackState
 import blue.catbird.feature.chat.voice.sendVoiceMessageResult
 import blue.catbird.mls.ConversationSecurityNotice
+import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSBlobCrypto
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.mls.MLSClient
@@ -93,6 +94,7 @@ data class QuarantineState(
     val reasonTag: String,
     val sinceMs: Long?,
     val suspectedDids: List<String>,
+    val suspectedMemberLabels: List<String> = emptyList(),
 ) {
     val description: String
         get() =
@@ -102,6 +104,58 @@ data class QuarantineState(
                 "equivocation" -> "A security check paused this chat after conflicting message records"
                 else -> "This conversation is paused"
             }
+
+    companion object {
+        internal fun buildMemberLabelMap(members: List<MemberEntity>): Map<String, String> =
+            buildMap {
+                for (member in members) {
+                    val canonicalDid = MlsSdkManager.stripDidFragment(member.did).trim().lowercase()
+                    if (canonicalDid.isBlank()) continue
+                    formatMemberLabel(member.displayName, member.handle)?.let { label ->
+                        put(canonicalDid, label)
+                    }
+                }
+            }
+
+        internal fun formatMemberLabel(
+            displayName: String?,
+            handle: String?,
+        ): String? {
+            val cleanDisplayName =
+                displayName
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.startsWith("did:", ignoreCase = true) }
+            val cleanHandle =
+                handle
+                    ?.trim()
+                    ?.removePrefix("@")
+                    ?.takeIf { it.isNotBlank() && !it.startsWith("did:", ignoreCase = true) }
+            return when {
+                cleanDisplayName != null && cleanHandle != null -> {
+                    if (cleanDisplayName.equals(cleanHandle, ignoreCase = true) ||
+                        cleanDisplayName.equals("@$cleanHandle", ignoreCase = true)
+                    ) {
+                        "@$cleanHandle"
+                    } else {
+                        "$cleanDisplayName (@$cleanHandle)"
+                    }
+                }
+                cleanDisplayName != null -> cleanDisplayName
+                cleanHandle != null -> "@$cleanHandle"
+                else -> null
+            }
+        }
+
+        internal fun resolveSuspectedMemberLabels(
+            suspectedDids: List<String>,
+            memberLabels: Map<String, String>,
+        ): List<String> =
+            suspectedDids
+                .map { rawDid ->
+                    val canonicalDid = MlsSdkManager.stripDidFragment(rawDid).trim().lowercase()
+                    memberLabels[canonicalDid] ?: EncryptedChatCopy.QUARANTINE_UNRECOGNIZED_DEVICE_LABEL
+                }.distinct()
+    }
 }
 
 data class ConversationDetailUiState(
@@ -188,6 +242,7 @@ class ConversationDetailViewModel
         val mentionState: StateFlow<MentionSuggestionsState> = mentionController.state
 
         private val senderNames = mutableMapOf<String, String>()
+        private val memberLabels = mutableMapOf<String, String>()
         private val memberDids = MutableStateFlow<Set<String>>(emptySet())
         private val messageLimit = MutableStateFlow(INITIAL_MESSAGE_LIMIT)
         private var lastComposerText: String = ""
@@ -316,11 +371,12 @@ class ConversationDetailViewModel
             viewModelScope.launch {
                 mlsSdkManager.observeConversation(conversationId).collect { entity ->
                     if (entity != null) {
-                        _uiState.value =
-                            _uiState.value.copy(
+                        _uiState.update { current ->
+                            current.copy(
                                 mutedUntil = entity.mutedUntil,
-                                quarantine = entity.toQuarantineState(),
+                                quarantine = entity.toQuarantineState(memberLabels),
                             )
+                        }
                     }
                 }
             }
@@ -329,6 +385,7 @@ class ConversationDetailViewModel
                 mlsSdkManager.observeMembers(conversationId).collect { members ->
                     if (members.isNotEmpty() || observed) {
                         observed = true
+                        updateMemberLabels(members)
                         mentionController.updateMlsMembers(members)
                     }
                 }
@@ -338,19 +395,23 @@ class ConversationDetailViewModel
         private fun loadConversationInfo() {
             viewModelScope.launch {
                 val activeMembers = mlsSdkManager.getActiveMembersSnapshot(conversationId)
-                if (activeMembers.isNotEmpty()) mentionController.updateMlsMembers(activeMembers)
+                if (activeMembers.isNotEmpty()) {
+                    updateMemberLabels(activeMembers)
+                    mentionController.updateMlsMembers(activeMembers)
+                }
                 mlsSdkManager.getConversationSnapshot(conversationId)?.let { convo ->
                     val header = resolveConversationHeaderInfo(convo, activeMembers, sessionManager.getSession()?.did)
                     memberDids.value = header.otherMemberDids
                     senderNames.putAll(header.groupSenderNames)
-                    _uiState.value =
-                        _uiState.value.copy(
+                    _uiState.update { current ->
+                        current.copy(
                             conversationName = header.title,
                             isGroup = header.isGroup,
                             memberCount = header.memberCount,
                             mutedUntil = header.mutedUntil,
                             peerDid = header.peerDid,
                         )
+                    }
                 }
                 launch(ioDispatcher) {
                     val pendingDevice =
@@ -363,6 +424,21 @@ class ConversationDetailViewModel
                         _uiState.update { it.copy(isPendingDeviceAccess = true) }
                     }
                 }
+            }
+        }
+
+        private fun updateMemberLabels(members: List<MemberEntity>) {
+            if (members.isEmpty()) return
+            memberLabels.putAll(QuarantineState.buildMemberLabelMap(members))
+            _uiState.update { current ->
+                val quarantine = current.quarantine ?: return@update current
+                current.copy(
+                    quarantine =
+                        quarantine.copy(
+                            suspectedMemberLabels =
+                                QuarantineState.resolveSuspectedMemberLabels(quarantine.suspectedDids, memberLabels),
+                        ),
+                )
             }
         }
 
@@ -935,16 +1011,19 @@ private fun mergeMessagesWithSecurityNotices(
     return (baseItems + noticeItems).sortedBy { it.timestamp }
 }
 
-private fun ConversationEntity.toQuarantineState(): QuarantineState? =
+private fun ConversationEntity.toQuarantineState(memberLabels: Map<String, String>): QuarantineState? =
     if (isQuarantined) {
+        val suspectedDids =
+            quarantineSuspectedDids
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
         QuarantineState(
             reasonTag = quarantineReasonTag ?: "unknown",
             sinceMs = quarantineSinceMs,
-            suspectedDids =
-                quarantineSuspectedDids
-                    ?.split(',')
-                    ?.filter { it.isNotBlank() }
-                    ?: emptyList(),
+            suspectedDids = suspectedDids,
+            suspectedMemberLabels = QuarantineState.resolveSuspectedMemberLabels(suspectedDids, memberLabels),
         )
     } else {
         null

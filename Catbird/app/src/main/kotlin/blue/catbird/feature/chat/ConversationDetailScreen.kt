@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -45,6 +46,8 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -61,6 +64,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -145,6 +149,7 @@ import blue.catbird.feature.chat.voice.VoiceRecordingState
 import blue.catbird.feature.chat.voice.parseVoiceEmbed
 import blue.catbird.feature.composer.BluemojiPickerViewModel
 import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
@@ -1842,52 +1847,119 @@ internal fun QuarantineLearnMoreDialog(
     quarantine: QuarantineState,
     onDismiss: () -> Unit,
 ) {
+    var showTechnicalDetails by rememberSaveable { mutableStateOf(false) }
+    val memberLabels =
+        quarantine.suspectedMemberLabels.ifEmpty {
+            if (quarantine.suspectedDids.isNotEmpty()) {
+                listOf(EncryptedChatCopy.QUARANTINE_UNRECOGNIZED_DEVICE_LABEL)
+            } else {
+                emptyList()
+            }
+        }
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Got it") }
         },
         title = { Text("Why is this conversation paused?") },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Catbird detected that one or more devices in this conversation " +
-                        "have been sending invalid messages. To prevent the problem from " +
-                        "spreading, your device has paused the conversation locally. " +
-                        "You can keep reading older messages.",
+                    EncryptedChatCopy.quarantineLearnMoreIntro(),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.size(12.dp))
-                Text("Reason: ${quarantine.description}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Reason: ${quarantine.description}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 quarantine.sinceMs?.let {
-                    Spacer(Modifier.size(6.dp))
+                    Spacer(Modifier.size(4.dp))
                     Text(
                         "Paused since: ${formatMessageTimestamp(it)}",
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (quarantine.suspectedDids.isNotEmpty()) {
+                if (memberLabels.isNotEmpty()) {
                     Spacer(Modifier.size(12.dp))
-                    Text("Suspected devices:", style = MaterialTheme.typography.labelMedium)
-                    quarantine.suspectedDids.forEach { did ->
+                    Text(
+                        "Accounts involved:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    memberLabels.forEach { label ->
                         Text(
-                            "• $did",
-                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                            "• $label",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 } else {
                     Spacer(Modifier.size(12.dp))
                     Text(
-                        "We could not attribute the invalid messages to a specific device.",
+                        "We could not attribute the invalid messages to a specific account.",
                         style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Spacer(Modifier.size(12.dp))
                 Text(
-                    "Tap Reset conversation to start a new MLS group with the current " +
-                        "members. Existing messages stay readable; new messages can flow again.",
-                    style = MaterialTheme.typography.bodySmall,
+                    EncryptedChatCopy.quarantineLearnMoreGuidance(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.size(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { showTechnicalDetails = !showTechnicalDetails }
+                            .testTag("quarantine_technical_details_toggle"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Technical details",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Icon(
+                        imageVector =
+                            if (showTechnicalDetails) {
+                                Icons.Default.ExpandLess
+                            } else {
+                                Icons.Default.ExpandMore
+                            },
+                        contentDescription =
+                            if (showTechnicalDetails) {
+                                "Collapse Technical details"
+                            } else {
+                                "Expand Technical details"
+                            },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (showTechnicalDetails) {
+                    Text(
+                        text =
+                            EncryptedChatCopy.quarantineDiagnosticsSummary(
+                                reasonTag = quarantine.reasonTag,
+                                suspectedDids = quarantine.suspectedDids,
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("quarantine_technical_details_content"),
+                    )
+                }
             }
         },
     )
@@ -1900,6 +1972,7 @@ internal fun QuarantineResetConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
         confirmButton = {
             TextButton(onClick = {
                 onConfirm()
@@ -1913,11 +1986,7 @@ internal fun QuarantineResetConfirmDialog(
         },
         title = { Text("Reset conversation?") },
         text = {
-            Text(
-                "This rebuilds the MLS group for everyone. Existing messages stay " +
-                    "visible. Once the server-mediated reset completes, sending will " +
-                    "be re-enabled.",
-            )
+            Text(EncryptedChatCopy.quarantineResetConfirmBody())
         },
     )
 }
