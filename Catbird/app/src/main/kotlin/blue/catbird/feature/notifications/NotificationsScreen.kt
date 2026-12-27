@@ -274,6 +274,7 @@ internal fun NotificationsContent(
                         if (uiState.isPriorityOnly) {
                             {
                                 InputChip(
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                     selected = true,
                                     onClick = onTogglePriority,
                                     label = { Text("Following only") },
@@ -541,26 +542,35 @@ private fun NotificationEmptyState(
             mentions -> R.string.notifications_empty_mentions
             else -> R.string.notifications_empty_all
         }
-    val message =
-        when {
-            state.isLoadingMore || state.hasMore || (mentions && state.mentionsListDisabled) -> null
-            state.isPriorityOnly -> R.string.notifications_empty_following
-            mentions -> R.string.notifications_empty_mentions_hint
-            else -> R.string.notifications_empty_all_hint
-        }
     val canLoad = state.hasMore && !state.isLoadingMore
     CatbirdEmptyState(
         title = stringResource(title),
-        message = message?.let { stringResource(it) },
+        message = notificationEmptyHint(state),
         actionLabel = if (canLoad) stringResource(R.string.notifications_empty_older) else null,
         onAction = if (canLoad) onLoadMore else null,
         textDirection = TextDirection.Content,
-        companionSlot = {
-            CatbirdBirdCompanion(
-                size = 64.dp,
-                role = BirdRole.COMPANION,
-                mood = BirdMood.NEUTRAL,
-            )
-        },
+        // Prioritize the paging action over artwork when older activity may exist.
+        companionSlot =
+            if (state.hasMore || state.isLoadingMore) {
+                null
+            } else {
+                {
+                    CatbirdBirdCompanion(
+                        size = 64.dp,
+                        role = BirdRole.COMPANION,
+                        mood = BirdMood.NEUTRAL,
+                    )
+                }
+            },
     )
 }
+
+@Composable
+private fun notificationEmptyHint(state: NotificationsUiState): String? =
+    when {
+        state.isLoadingMore || state.hasMore -> null
+        state.filter == NotificationFilter.MENTIONS && state.mentionsListDisabled -> null
+        state.isPriorityOnly -> stringResource(R.string.notifications_empty_following)
+        state.filter == NotificationFilter.MENTIONS -> stringResource(R.string.notifications_empty_mentions_hint)
+        else -> stringResource(R.string.notifications_empty_all_hint)
+    }

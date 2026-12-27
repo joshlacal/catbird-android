@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="notifications_empty_all">Sin notificaciones</string>
-    <string name="notifications_empty_all_hint">Aquí verás los Me gusta, los nuevos seguidores y las republicaciones.</string>
+    <string name="notifications_empty_all_hint">Aquí verás los Me gusta y quién te sigue.</string>
     <string name="notifications_empty_mentions">Sin menciones</string>
     <string name="notifications_empty_mentions_hint">Aquí verás las respuestas, citas y menciones.</string>
     <string name="notifications_empty_filtered">Sin resultados recientes</string>

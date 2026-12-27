@@ -33,17 +33,16 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
-import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.feature.notifications.NotificationsContent
 import blue.catbird.feature.notifications.NotificationsUiState
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.components.CatbirdEmptyState
-import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.Locale
 
 class NotificationEmptyStateTest {
     @get:Rule val ui = createComposeRule()
@@ -140,6 +139,7 @@ class NotificationEmptyStateTest {
         captureExpressiveScreen("$name-mentions", screen)
         ui.onNodeWithContentDescription("Filter by followed users only").performClick()
         checkText(resources.getString(R.string.notifications_empty_following))
+        ui.onNodeWithText("Following only").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         ui.runOnIdle { state = state.copy(hasMore = true) }
         checkOlder(resources.getString(R.string.notifications_empty_older), name)
         checkText(resources.getString(R.string.notifications_empty_loading))
