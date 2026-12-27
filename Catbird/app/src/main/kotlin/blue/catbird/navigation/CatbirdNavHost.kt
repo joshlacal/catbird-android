@@ -367,6 +367,7 @@ fun CatbirdNavHost(
                             onNavigateToList = { uri -> navController.navigate(Routes.listDetail(uri)) },
                             onNavigateToStarterPack = { uri -> navController.navigate(Routes.starterPack(uri)) },
                             onGroupDetailClick = { id -> navController.navigate(Routes.groupDetail(id)) },
+                            onOpenChatSettings = { navController.navigate(Routes.SETTINGS_CHAT) },
                             onOpenLabyrinthSettings = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                             onOpenDeviceManagement = { navController.navigate(Routes.DEVICE_MANAGEMENT) },
                         )
@@ -559,6 +560,11 @@ fun CatbirdNavHost(
                             onLikedByClick = { uri -> navController.navigate(Routes.postLikedBy(uri)) },
                             onRepostedByClick = { uri -> navController.navigate(Routes.postRepostedBy(uri)) },
                             onQuotesClick = { uri -> navController.navigate(Routes.postQuotes(uri)) },
+                            onOpenBskyConversation = { convoId, pendingEmbedUri ->
+                                navController.navigate(
+                                    Routes.bskyConversation(convoId = convoId, pendingEmbedUri = pendingEmbedUri),
+                                )
+                            },
                         )
                     }
 

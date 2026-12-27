@@ -31,11 +31,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -148,6 +150,7 @@ fun BskyConversationScreen(
 
     var showOverflow by rememberSaveable { mutableStateOf(false) }
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
+    var showBlockDialog by rememberSaveable { mutableStateOf(false) }
     var showMembersSheet by rememberSaveable { mutableStateOf(false) }
     var showReportConvoDialog by rememberSaveable { mutableStateOf(false) }
     var showAfterReportDialog by rememberSaveable { mutableStateOf(false) }
@@ -311,6 +314,7 @@ fun BskyConversationScreen(
                             if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
                                 DropdownMenuItem(
                                     text = { Text("Go to profile") },
+                                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                                     onClick = {
                                         showOverflow = false
                                         onNavigateToProfile(uiState.otherMemberDid!!)
@@ -334,6 +338,41 @@ fun BskyConversationScreen(
                                     viewModel.toggleMute()
                                 },
                             )
+                            if (!uiState.isGroup && uiState.otherMemberDid != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (uiState.blockedByMe) "Unblock account" else "Block account",
+                                            color =
+                                                if (uiState.blockedByMe) {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Block,
+                                            contentDescription = null,
+                                            tint =
+                                                if (uiState.blockedByMe) {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflow = false
+                                        if (uiState.blockedByMe) {
+                                            viewModel.toggleBlockOtherMember()
+                                        } else {
+                                            showBlockDialog = true
+                                        }
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Report conversation") },
                                 leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
@@ -612,6 +651,39 @@ fun BskyConversationScreen(
             onDismiss = { showAfterReportDialog = false },
             onBlock = { viewModel.toggleBlockOtherMember() },
             onLeave = { viewModel.leaveConversation() },
+        )
+    }
+
+    if (showBlockDialog && !uiState.isGroup && uiState.otherMemberDid != null) {
+        AlertDialog(
+            onDismissRequest = { showBlockDialog = false },
+            title = {
+                Text(
+                    if (uiState.conversationName.isNotBlank()) {
+                        "Block ${uiState.conversationName}?"
+                    } else {
+                        "Block Account?"
+                    },
+                )
+            },
+            text = {
+                Text("Blocked accounts cannot message you, reply to your posts, or view your profile.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBlockDialog = false
+                        viewModel.toggleBlockOtherMember()
+                    },
+                ) {
+                    Text("Block", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockDialog = false }) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 
