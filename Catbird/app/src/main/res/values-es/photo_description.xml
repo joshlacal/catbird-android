@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="photo_description_title">Foto %1$d de %2$d</string>
+    <string name="photo_description_heading">@string/photo_description_title</string>
     <string name="photo_description_preview">Vista previa de la foto</string>
     <string name="photo_description_missing">Vista previa no disponible</string>
     <string name="photo_description_field">Texto alternativo</string>

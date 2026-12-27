@@ -19,6 +19,10 @@ import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.chat.voice.MLSAudioEmbedData
+import blue.catbird.feature.chat.voice.VoiceMessagePlayer
+import blue.catbird.feature.chat.voice.VoicePlaybackState
+import blue.catbird.feature.chat.voice.sendVoiceMessageResult
 import blue.catbird.mls.ConversationSecurityNotice
 import blue.catbird.mls.MLSBlobCrypto
 import blue.catbird.mls.MLSBlockCoordinator
@@ -53,6 +57,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
+import java.io.File
 import javax.inject.Inject
 
 data class ChatMessageItem(
@@ -131,6 +136,8 @@ data class ConversationDetailUiState(
     val photoSendError: String? = null,
 )
 
+// Pre-existing large ViewModel; voice encoding, upload, and playback live in feature/chat/voice/.
+@Suppress("LargeClass")
 @HiltViewModel
 class ConversationDetailViewModel
     @Inject
@@ -184,6 +191,10 @@ class ConversationDetailViewModel
         private val memberDids = MutableStateFlow<Set<String>>(emptySet())
         private val messageLimit = MutableStateFlow(INITIAL_MESSAGE_LIMIT)
         private var lastComposerText: String = ""
+        private val voicePlayer by lazy {
+            VoiceMessagePlayer(mlsSdkManager, mlsImageCache, viewModelScope, ioDispatcher)
+        }
+        val voicePlaybackState: StateFlow<VoicePlaybackState> get() = voicePlayer.state
 
         @Volatile
         private var lastLoadedCount = 0
@@ -648,6 +659,70 @@ class ConversationDetailViewModel
                 mlsImageCache.getImageBytes(embed.blobId, keyBytes, ivBytes, embed.sha256)
             }
 
+        fun sendVoiceMessage(
+            pcmFile: File,
+            sampleRate: Int,
+            onComplete: (Boolean) -> Unit = {},
+        ) {
+            val s = _uiState.value
+            val blocked =
+                when {
+                    s.isPendingInvitation -> "Accept this invitation before sending messages."
+                    s.quarantine != null -> "Conversation paused. Reset to continue."
+                    else -> null
+                }
+            if (blocked != null) {
+                runCatching { pcmFile.delete() }
+                _uiState.update { it.copy(error = blocked) }
+                onComplete(false)
+                return
+            }
+            val reply = s.replyTarget
+            _uiState.update { it.copy(isSending = true, error = null, replyTarget = null) }
+            viewModelScope.launch {
+                val res =
+                    sendVoiceMessageResult(
+                        mlsSdkManager,
+                        mlsClient,
+                        conversationId,
+                        pcmFile,
+                        sampleRate,
+                        reply?.let { MLSReplyRef(it.messageId) },
+                        ioDispatcher,
+                    )
+                res
+                    .onSuccess {
+                        _uiState.update { it.copy(isSending = false) }
+                        onComplete(true)
+                    }.onFailure { e ->
+                        val pa = MlsSdkManager.isPendingDeviceAccessError(e)
+                        _uiState.update {
+                            it.copy(
+                                isSending = false,
+                                error = userFriendlySendError(e),
+                                replyTarget = it.replyTarget ?: reply,
+                                isPendingDeviceAccess = pa || it.isPendingDeviceAccess,
+                            )
+                        }
+                        onComplete(false)
+                    }
+            }
+        }
+
+        fun toggleVoicePlayback(
+            messageId: String,
+            embed: MLSAudioEmbedData,
+        ) {
+            voicePlayer.togglePlayPause(messageId, embed)
+        }
+
+        fun seekVoicePlayback(
+            messageId: String,
+            progress: Float,
+        ) {
+            voicePlayer.seekTo(messageId, progress)
+        }
+
         /**
          * User-confirmed manual reset: refreshes group state via the unified SDK.
          */
@@ -755,6 +830,7 @@ class ConversationDetailViewModel
 
         override fun onCleared() {
             super.onCleared()
+            voicePlayer.release()
             typingIndicatorManager?.clearConversation(conversationId)
         }
 

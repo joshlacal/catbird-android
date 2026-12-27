@@ -89,6 +89,10 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
         wake: PushWakePayload,
         context: Context,
     ) {
+        if (!hasStoredSessionForAccountHash(wake.recipientAccountHash)) {
+            Timber.i("Dropping MLS push wake for account without a stored session (hash=%s)", wake.recipientAccountHash)
+            return
+        }
         val isDeviceAddedSecurityWake = isDeviceAddedWakeKind(wake.kind)
         if (!sdkManager.isMlsChatEnabled() || (!isDeviceAddedSecurityWake && !settingsRepository.notifyDirectMessages)) {
             Timber.i(
@@ -109,6 +113,30 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
             sdkManager.recordDeviceAddedPushAlert(wake.conversationId)
         } else if (preview.receiptVerified && !preview.fallbackGeneric) {
             sdkManager.onVerifiedPushCommitted(wake.recipientAccountHash)
+        }
+    }
+
+    internal suspend fun hasStoredSessionForAccountHash(accountHash: String): Boolean {
+        val normalizedTarget = accountHash.trim().lowercase()
+        if (normalizedTarget.isEmpty()) return false
+        val candidateDids =
+            buildSet {
+                addAll(gatewaySessionStore.getAllDids())
+                sessionManager
+                    .getGatewaySession()
+                    ?.did
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::add)
+                sessionManager
+                    .getSession()
+                    ?.did
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::add)
+            }
+        return candidateDids.any { did ->
+            val canonical = MlsSdkManager.stripDidFragment(did)
+            canonical.isNotBlank() &&
+                MlsSdkManager.accountDidHashHex(canonical).equals(normalizedTarget, ignoreCase = true)
         }
     }
 
