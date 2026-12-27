@@ -3,6 +3,7 @@ package blue.catbird.feature.circles.data
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.di.IoDispatcher
 import blue.catbird.mls.CatbirdMlsClient
+import blue.catbird.mls.CircleApproval
 import blue.catbird.mls.CircleFfiException
 import blue.catbird.mls.CircleRosterConfirmRequest
 import blue.catbird.mls.MLSBlobCrypto
@@ -151,7 +152,7 @@ class CircleWriteRepository
                             encrypted = encrypted,
                         ),
                     ).requireObject()
-                val eligibleMembers = memberDids.distinct().filterNot { MlsSdkManager.canonicalDidEquals(it, accountDid) }
+                val eligibleMembers = canonicalDids(memberDids).filterNot { MlsSdkManager.canonicalDidEquals(it, accountDid) }
                 if (encrypted) {
                     initializeEncryptedCircle(
                         session = session,
@@ -239,23 +240,24 @@ class CircleWriteRepository
                 require(MlsSdkManager.canonicalDidEquals(accountDid, ownerDid)) { "Only the Circle owner can confirm the member list." }
                 val session = transport.bind(accountDid)
                 val circleId = CircleKeyOperations.resolveCircleId(session, circle)
-                val aclDids = CircleKeyOperations.paginateMemberDids(session, circle.space)
+                val aclDids = canonicalDids(CircleKeyOperations.paginateMemberDids(session, circle.space))
                 val highest = CircleKeyOperations.fetchLatestKeyVersion(session, circle.space)
-                val approvedSet = approvedDids.map { MlsSdkManager.stripDidFragment(it) }.toSet()
-                val rejected = aclDids.map { MlsSdkManager.stripDidFragment(it) }.filterNot { it in approvedSet }
+                val approvedList = canonicalDids(approvedDids).filterNot { MlsSdkManager.canonicalDidEquals(it, ownerDid) }
+                val approvedSet = approvedList.toSet()
+                val rejected = aclDids.filterNot { it in approvedSet }
                 val client = CircleKeyOperations.requireActiveClient(mls, accountDid)
                 client.confirmCircleRoster(
                     CircleRosterConfirmRequest(
                         circleId = circleId,
                         spaceUri = circle.space,
-                        approvedDids = approvedSet.toList(),
+                        approvedDids = approvedList,
                         rejectedDids = rejected,
                         serverMemberDids = aclDids,
                         newMembersSeeHistory = true,
                         serverHighestKeyVersion = highest,
                     ),
                 )
-                rosterStore.recordConfirmed(accountDid, ownerDid, circleId, approvedSet.toList())
+                rosterStore.recordConfirmed(accountDid, ownerDid, circleId, approvedList)
                 compareRosterInternal(session, mls, rosterStore, accountDid, circle.copy(circleId = circleId), aclDids)
             }
 
@@ -265,49 +267,26 @@ class CircleWriteRepository
             newMemberDids: List<String>,
         ): CircleInfo =
             withContext(io) {
-                val additions = newMemberDids.distinct().filterNot { MlsSdkManager.canonicalDidEquals(it, accountDid) }
+                val additions = canonicalDids(newMemberDids).filterNot { MlsSdkManager.canonicalDidEquals(it, accountDid) }
                 if (additions.isEmpty()) return@withContext circle
                 val session = transport.bind(accountDid)
                 val ownerDid = circle.ownerDid.ifBlank { SpaceRef.parse(circle.space).spaceDID }
                 val resolvedCircle = resolveEncryptedCircleId(session, circle)
                 pinStore.checkAndPin(accountDid, resolvedCircle)
-                val existingAcl = CircleKeyOperations.paginateMemberDids(session, resolvedCircle.space)
+                val existingAcl = canonicalDids(CircleKeyOperations.paginateMemberDids(session, resolvedCircle.space))
                 val combined = (existingAcl + additions).distinct()
                 if (resolvedCircle.encrypted) {
-                    val client = CircleKeyOperations.requireActiveClient(mls, accountDid)
-                    val highest = CircleKeyOperations.fetchLatestKeyVersion(session, resolvedCircle.space)
-                    val current =
-                        readVerifiedRoster(client, resolvedCircle.circleId, existingAcl, highest)
-                            ?: error("Confirm this Circle's member list on this device before inviting new members.")
-                    check(current.unrecordedKeyVersion == null) {
-                        "Another device changed this Circle's key without a record. Review the member list before inviting."
-                    }
-                    val approvedMap =
-                        additions.map { did ->
-                            check(client.checkCircleKeyRecipient(did).canReceiveKey) {
-                                "This account can't receive encrypted Circle posts yet."
-                            }
-                            did to client.approveCircleMember(resolvedCircle.circleId, did, false)
-                        }
-                    val needsNewKey = current.needsNewKeyVersion || approvedMap.any { it.second.needsNewKeyVersion }
-                    if (needsNewKey) {
-                        CircleKeyOperations.writeNewKeyVersion(
-                            session = session,
-                            client = client,
-                            accountDid = accountDid,
-                            spaceUri = resolvedCircle.space,
-                            circleId = resolvedCircle.circleId,
-                            serverMemberDids = combined,
-                            serverHighestKeyVersion = highest,
-                            reason = "memberAdded",
-                        )
-                    }
-                    CircleKeyOperations.grantMembersOnAcl(session, resolvedCircle.space, additions)
-                    approvedMap.forEach { (did, approval) ->
-                        client.settleCircleMember(resolvedCircle.circleId, did, approval.seq)
-                    }
-                    rosterStore.recordAdditions(accountDid, ownerDid, resolvedCircle.circleId, additions)
-                    return@withContext resolvedCircle.copy(memberCount = (current.members.count { it.approved } + additions.size))
+                    return@withContext inviteEncryptedMembers(
+                        session = session,
+                        mls = mls,
+                        rosterStore = rosterStore,
+                        accountDid = accountDid,
+                        ownerDid = ownerDid,
+                        circle = resolvedCircle,
+                        existingAcl = existingAcl,
+                        additions = additions,
+                        combined = combined,
+                    )
                 }
                 CircleKeyOperations.grantMembersOnAcl(session, resolvedCircle.space, additions)
                 resolvedCircle.copy(memberCount = combined.size)
@@ -319,20 +298,21 @@ class CircleWriteRepository
             memberDid: String,
         ): CircleInfo =
             withContext(io) {
+                val canonicalMember = MlsSdkManager.stripDidFragment(memberDid)
                 val ownerDid = circle.ownerDid.ifBlank { SpaceRef.parse(circle.space).spaceDID }
-                require(!MlsSdkManager.canonicalDidEquals(memberDid, ownerDid)) { "The Circle owner cannot be removed." }
+                require(!MlsSdkManager.canonicalDidEquals(canonicalMember, ownerDid)) { "The Circle owner cannot be removed." }
                 val session = transport.bind(accountDid)
                 val resolvedCircle = resolveEncryptedCircleId(session, circle)
                 pinStore.checkAndPin(accountDid, resolvedCircle)
                 val circleId = resolvedCircle.circleId
                 val client = if (resolvedCircle.encrypted) CircleKeyOperations.requireActiveClient(mls, accountDid) else null
                 // M18 + H2: persist removal in encrypted OwnerMailbox BEFORE any network call.
-                val rosterAfterRemove = client?.removeCircleMember(circleId, memberDid)
+                val rosterAfterRemove = client?.removeCircleMember(circleId, canonicalMember)
                 if (resolvedCircle.encrypted) {
-                    rosterStore.recordRemoval(accountDid, ownerDid, circleId, memberDid)
+                    rosterStore.recordRemoval(accountDid, ownerDid, circleId, canonicalMember)
                 }
-                val aclDids = CircleKeyOperations.paginateMemberDids(session, resolvedCircle.space)
-                val remaining = aclDids.filterNot { MlsSdkManager.canonicalDidEquals(it, memberDid) }
+                val aclDids = canonicalDids(CircleKeyOperations.paginateMemberDids(session, resolvedCircle.space))
+                val remaining = aclDids.filterNot { MlsSdkManager.canonicalDidEquals(it, canonicalMember) }
                 if (client != null) {
                     val highest = CircleKeyOperations.fetchLatestKeyVersion(session, resolvedCircle.space)
                     CircleKeyOperations.writeNewKeyVersion(
@@ -349,7 +329,7 @@ class CircleWriteRepository
                 val removeBody =
                     buildJsonObject {
                         put("space", resolvedCircle.space)
-                        put("dids", buildJsonArray { add(JsonPrimitive(memberDid)) })
+                        put("dids", buildJsonArray { add(JsonPrimitive(canonicalMember)) })
                     }.toString()
                 session
                     .post("com.atproto.memberspace.removeMembers", removeBody)
@@ -357,10 +337,10 @@ class CircleWriteRepository
                 if (client != null && rosterAfterRemove != null) {
                     val entry =
                         rosterAfterRemove.members.firstOrNull {
-                            MlsSdkManager.canonicalDidEquals(it.did, memberDid)
+                            MlsSdkManager.canonicalDidEquals(it.did, canonicalMember)
                         }
                     if (entry != null) {
-                        runCatching { client.settleCircleMember(circleId, entry.did, entry.seq) }
+                        runCatching { client.settleCircleMember(circleId, MlsSdkManager.stripDidFragment(entry.did), entry.seq) }
                             .onFailure { Timber.w(it, "Could not settle Circle member removal after confirmed 2xx") }
                     }
                 }
@@ -458,6 +438,97 @@ class CircleWriteRepository
         }
     }
 
+private fun canonicalDids(dids: List<String>): List<String> =
+    dids.map { MlsSdkManager.stripDidFragment(it) }.filter { it.isNotBlank() }.distinct()
+
+private fun collectRewrapVersions(
+    approvals: List<CircleApproval>,
+    createdVersion: ULong?,
+    effectiveHighest: ULong,
+): List<ULong> =
+    approvals
+        .flatMap { approval ->
+            val maxExisting =
+                minOf(
+                    effectiveHighest,
+                    if (approval.needsNewKeyVersion) {
+                        if (approval.keyVersion > 0uL) approval.keyVersion - 1uL else 0uL
+                    } else {
+                        approval.keyVersion
+                    },
+                )
+            if (approval.historyFrom >= 1uL && approval.historyFrom <= maxExisting) {
+                (approval.historyFrom..maxExisting).filter { it != createdVersion }
+            } else {
+                emptyList()
+            }
+        }.distinct()
+        .sorted()
+
+private suspend fun inviteEncryptedMembers(
+    session: CircleBoundSession,
+    mls: MlsSdkManager,
+    rosterStore: CircleApprovedRosterStore,
+    accountDid: String,
+    ownerDid: String,
+    circle: CircleInfo,
+    existingAcl: List<String>,
+    additions: List<String>,
+    combined: List<String>,
+): CircleInfo {
+    val client = CircleKeyOperations.requireActiveClient(mls, accountDid)
+    val highest = CircleKeyOperations.fetchLatestKeyVersion(session, circle.space)
+    val current =
+        readVerifiedRoster(client, circle.circleId, existingAcl, highest)
+            ?: error("Confirm this Circle's member list on this device before inviting new members.")
+    check(current.unrecordedKeyVersion == null) {
+        "Another device changed this Circle's key without a record. Review the member list before inviting."
+    }
+    // Preflight all additions before mutating OwnerMailbox so a failing recipient leaves roster untouched.
+    for (did in additions) {
+        val check = client.checkCircleKeyRecipient(did)
+        check(check.canReceiveKey) { check.reason ?: "This account can't receive encrypted Circle posts yet." }
+    }
+    val approvedMap = additions.map { did -> did to client.approveCircleMember(circle.circleId, did, false) }
+    val needsNewKey = current.needsNewKeyVersion || approvedMap.any { it.second.needsNewKeyVersion }
+    var effectiveHighest = highest
+    var createdVersion: ULong? = null
+    if (needsNewKey) {
+        val created =
+            CircleKeyOperations.writeNewKeyVersion(
+                session = session,
+                client = client,
+                accountDid = accountDid,
+                spaceUri = circle.space,
+                circleId = circle.circleId,
+                serverMemberDids = combined,
+                serverHighestKeyVersion = highest,
+                reason = "memberAdded",
+            )
+        createdVersion = created.keyVersion
+        effectiveHighest = maxOf(effectiveHighest, created.keyVersion)
+    }
+    for (version in collectRewrapVersions(approvedMap.map { it.second }, createdVersion, effectiveHighest)) {
+        CircleKeyOperations.rewrapKeyVersion(
+            session = session,
+            client = client,
+            accountDid = accountDid,
+            ownerDid = ownerDid,
+            spaceUri = circle.space,
+            circleId = circle.circleId,
+            keyVersion = version,
+            serverMemberDids = combined,
+            serverHighestKeyVersion = effectiveHighest,
+            reason = "memberAdded",
+        )
+    }
+    CircleKeyOperations.grantMembersOnAcl(session, circle.space, additions)
+    approvedMap.forEach { (did, approval) -> client.settleCircleMember(circle.circleId, did, approval.seq) }
+    rosterStore.recordAdditions(accountDid, ownerDid, circle.circleId, additions)
+    val approvedDids = current.members.filter { it.approved }.map { MlsSdkManager.stripDidFragment(it.did) }
+    return circle.copy(memberCount = (approvedDids + additions).distinct().size)
+}
+
 private suspend fun initializeEncryptedCircle(
     session: CircleBoundSession,
     mls: MlsSdkManager,
@@ -516,13 +587,14 @@ private suspend fun compareRosterInternal(
 ): CircleRosterComparison {
     val ownerDid = circle.ownerDid.ifBlank { SpaceRef.parse(circle.space).spaceDID }
     val circleId = CircleKeyOperations.resolveCircleId(session, circle)
+    val canonicalAcl = canonicalDids(aclDids)
     val client = mls.activeCircleClient(accountDid)
     return if (client != null) {
         val highest = CircleKeyOperations.fetchLatestKeyVersion(session, circle.space)
         try {
-            val roster = client.circleRoster(circleId, aclDids, highest)
+            val roster = client.circleRoster(circleId, canonicalAcl, highest)
             if (roster.needsConfirmation != null) {
-                CircleRosterComparison(emptyList(), aclDids, emptyList(), needsConfirmation = true)
+                CircleRosterComparison(emptyList(), canonicalAcl, emptyList(), needsConfirmation = true)
             } else {
                 val approvedCanonical =
                     roster.members
@@ -531,17 +603,14 @@ private suspend fun compareRosterInternal(
                         .toSet()
                 val unapproved = roster.unapproved.map { it.did }
                 val unapprovedCanonical = unapproved.map { MlsSdkManager.stripDidFragment(it) }.toSet()
-                val wrapDids =
-                    aclDids
-                        .map { MlsSdkManager.stripDidFragment(it) }
-                        .filter { it in approvedCanonical && it !in unapprovedCanonical }
+                val wrapDids = canonicalAcl.filter { it in approvedCanonical && it !in unapprovedCanonical }
                 CircleRosterComparison(wrapDids, unapproved, roster.missing, needsConfirmation = false)
             }
         } catch (_: CircleFfiException.NeedsConfirmation) {
-            CircleRosterComparison(emptyList(), aclDids, emptyList(), needsConfirmation = true)
+            CircleRosterComparison(emptyList(), canonicalAcl, emptyList(), needsConfirmation = true)
         }
     } else {
-        rosterStore.compareWithPds(accountDid, ownerDid, circleId, aclDids, emptySet())
+        rosterStore.compareWithPds(accountDid, ownerDid, circleId, canonicalAcl, emptySet())
     }
 }
 
@@ -563,13 +632,14 @@ private fun settleApprovedMembers(
     memberDids: List<String>,
     highestVersion: ULong,
 ) {
-    if (memberDids.isEmpty()) return
+    val canonical = canonicalDids(memberDids)
+    if (canonical.isEmpty()) return
     runCatching {
-        val roster = client.circleRoster(circleId, memberDids, highestVersion)
-        val targets = memberDids.map { MlsSdkManager.stripDidFragment(it) }.toSet()
+        val roster = client.circleRoster(circleId, canonical, highestVersion)
+        val targets = canonical.toSet()
         roster.members
             .filter { it.approved && !it.settled && MlsSdkManager.stripDidFragment(it.did) in targets }
-            .forEach { client.settleCircleMember(circleId, it.did, it.seq) }
+            .forEach { client.settleCircleMember(circleId, MlsSdkManager.stripDidFragment(it.did), it.seq) }
     }.onFailure { Timber.w(it, "Could not settle initial Circle members") }
 }
 
@@ -665,7 +735,7 @@ private object CircleWriteMediaHelper {
             null
         } else {
             runCatching {
-                val check = client.checkCircleKeyRecipient(candidateDid)
+                val check = client.checkCircleKeyRecipient(MlsSdkManager.stripDidFragment(candidateDid))
                 if (check.canReceiveKey) null else check.reason ?: "Key verification unavailable"
             }.getOrElse { err ->
                 err.message ?: "Key verification unavailable"

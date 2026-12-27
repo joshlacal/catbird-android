@@ -74,6 +74,65 @@ internal object CircleKeyOperations {
         }
     }
 
+    suspend fun rewrapKeyVersion(
+        session: CircleBoundSession,
+        client: CatbirdMlsClient,
+        accountDid: String,
+        ownerDid: String,
+        spaceUri: String,
+        circleId: String,
+        keyVersion: ULong,
+        serverMemberDids: List<String>,
+        serverHighestKeyVersion: ULong,
+        reason: String,
+        createdAt: String = Instant.now().toString(),
+    ): CircleKeyWrapResult {
+        val canonicalOwner = MlsSdkManager.stripDidFragment(ownerDid)
+        val existingJson =
+            checkNotNull(readKeyRecord(session, spaceUri, canonicalOwner, keyVersion)) {
+                "Circle key version $keyVersion was not found on the server."
+            }
+        val opened =
+            client.circleKeyOpen(existingJson, spaceUri, canonicalOwner)
+                ?: error("This device does not have Circle key version $keyVersion yet.")
+        try {
+            check(opened.keyVersion == keyVersion && opened.circleId == circleId && opened.circleKey.size == 32) {
+                "Circle encryption key version $keyVersion failed integrity verification."
+            }
+            val outcome =
+                client.circleKeyWrap(
+                    CircleKeyWrapRequest(
+                        circleId = circleId,
+                        keyVersion = keyVersion,
+                        spaceUri = spaceUri,
+                        reason = reason,
+                        serverMemberDids = serverMemberDids,
+                        serverHighestKeyVersion = serverHighestKeyVersion,
+                        createdAt = createdAt,
+                    ),
+                    opened.circleKey,
+                )
+            val expectedRkey = keyVersion.toString().padStart(6, '0')
+            check(!outcome.createsVersion && outcome.keyVersion == keyVersion && outcome.rkey == expectedRkey) {
+                "Unexpected re-wrapped Circle key version ${outcome.keyVersion} / rkey ${outcome.rkey}"
+            }
+            session
+                .post(
+                    "com.atproto.space.putRecord",
+                    CircleRawSplice.buildRawPutRecordBody(
+                        space = spaceUri,
+                        repo = accountDid,
+                        collection = CIRCLE_KEY,
+                        rkey = outcome.rkey,
+                        rawRecordJson = outcome.recordJson,
+                    ),
+                ).requireObject()
+            return outcome
+        } finally {
+            opened.circleKey.fill(0)
+        }
+    }
+
     suspend fun readKeyRecord(
         session: CircleBoundSession,
         spaceUri: String,

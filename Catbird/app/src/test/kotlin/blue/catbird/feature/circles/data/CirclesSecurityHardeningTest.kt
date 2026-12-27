@@ -333,7 +333,7 @@ class CirclesSecurityHardeningTest {
         every { client.circleRoster(circleId, listOf(aliceDid, evilDid), 1uL) } returns verifiedRoster
         every { client.checkCircleKeyRecipient(bobDid) } returns CircleRecipientCheck(canReceiveKey = true, reason = null)
         every { client.approveCircleMember(circleId, bobDid, false) } returns
-            CircleApproval(historyFrom = 1uL, needsNewKeyVersion = true, keyVersion = 2uL, seq = 2uL, previouslyRemoved = false)
+            CircleApproval(historyFrom = 2uL, needsNewKeyVersion = true, keyVersion = 2uL, seq = 2uL, previouslyRemoved = false)
         every { client.recordCircleKeyVersion(circleId, any()) } returns verifiedRoster
         every { client.settleCircleMember(circleId, bobDid, 2uL) } returns verifiedRoster
 
