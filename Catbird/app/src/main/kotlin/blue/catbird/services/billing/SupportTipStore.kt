@@ -192,7 +192,7 @@ class SupportTipStore(
                         result.debugMessage,
                     )
                     if (result.responseCode == PurchaseUpdateEvent.RESPONSE_ITEM_ALREADY_OWNED) {
-                        reconcilePendingPurchases()
+                        reconcilePendingPurchases(fromPurchaseFlow = true)
                     } else {
                         _uiState.update {
                             it.copy(
@@ -206,20 +206,36 @@ class SupportTipStore(
         }
     }
 
-    suspend fun reconcilePendingPurchases() {
+    suspend fun reconcilePendingPurchases(fromPurchaseFlow: Boolean = false) {
         when (val result = client.queryOwnedPurchases()) {
             is BillingOpResult.Success -> {
                 val tipPurchases = result.value.filter { it.isSupportTipPurchase() }
                 for (purchase in tipPurchases) {
                     processPurchase(purchase)
                 }
+                if (fromPurchaseFlow && tipPurchases.isEmpty()) {
+                    _uiState.update { it.copy(purchasingProductId = null) }
+                }
             }
 
             is BillingOpResult.BillingUnavailable -> {
                 Timber.d("Skipping startup tip reconciliation: Google Play Billing unavailable")
+                if (fromPurchaseFlow) {
+                    _uiState.update {
+                        it.copy(
+                            purchasingProductId = null,
+                            isBillingUnavailable = true,
+                            errorMessage = BILLING_UNAVAILABLE_MESSAGE,
+                        )
+                    }
+                }
             }
 
-            is BillingOpResult.UserCanceled -> Unit
+            is BillingOpResult.UserCanceled -> {
+                if (fromPurchaseFlow) {
+                    _uiState.update { it.copy(purchasingProductId = null) }
+                }
+            }
 
             is BillingOpResult.Error -> {
                 Timber.w(
@@ -227,6 +243,14 @@ class SupportTipStore(
                     result.responseCode,
                     result.debugMessage,
                 )
+                if (fromPurchaseFlow) {
+                    _uiState.update {
+                        it.copy(
+                            purchasingProductId = null,
+                            errorMessage = PURCHASE_ERROR_MESSAGE,
+                        )
+                    }
+                }
             }
         }
     }
@@ -259,7 +283,7 @@ class SupportTipStore(
             }
 
             PurchaseUpdateEvent.RESPONSE_ITEM_ALREADY_OWNED -> {
-                reconcilePendingPurchases()
+                reconcilePendingPurchases(fromPurchaseFlow = true)
             }
 
             else -> {

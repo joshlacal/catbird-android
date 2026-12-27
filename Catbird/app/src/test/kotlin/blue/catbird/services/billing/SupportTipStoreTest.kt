@@ -261,6 +261,58 @@ class SupportTipStoreTest {
             assertEquals(SupportTipStore.MISSING_ACTIVITY_MESSAGE, store.uiState.value.errorMessage)
         }
 
+    @Test
+    fun itemAlreadyOwned_clearsPurchasingWhenReconcileFailsOrFindsNoTips() =
+        runTest {
+            val activity = mockk<Activity>(relaxed = true)
+
+            // 1. Owned query returns empty list
+            val emptyClient =
+                FakeSupportTipClient(
+                    launchResult = BillingOpResult.Error(PurchaseUpdateEvent.RESPONSE_ITEM_ALREADY_OWNED, "Owned"),
+                    ownedPurchasesResult = BillingOpResult.Success(emptyList()),
+                )
+            val emptyStore = createStore(emptyClient)
+            emptyStore.purchase(activity, SupportTipCatalog.SMALL)
+            advanceUntilIdle()
+            assertNull(emptyStore.uiState.value.purchasingProductId)
+            assertFalse(emptyStore.uiState.value.isPurchasing)
+
+            // 2. Owned query returns BillingUnavailable
+            val unavailableClient =
+                FakeSupportTipClient(
+                    launchResult = BillingOpResult.Error(PurchaseUpdateEvent.RESPONSE_ITEM_ALREADY_OWNED, "Owned"),
+                    ownedPurchasesResult = BillingOpResult.BillingUnavailable,
+                )
+            val unavailableStore = createStore(unavailableClient)
+            unavailableStore.purchase(activity, SupportTipCatalog.MEDIUM)
+            advanceUntilIdle()
+            assertNull(unavailableStore.uiState.value.purchasingProductId)
+            assertTrue(unavailableStore.uiState.value.isBillingUnavailable)
+            assertEquals(SupportTipStore.BILLING_UNAVAILABLE_MESSAGE, unavailableStore.uiState.value.errorMessage)
+
+            // 3. Owned query returns Error (via purchaseUpdates event too)
+            val errorClient =
+                FakeSupportTipClient(
+                    ownedPurchasesResult = BillingOpResult.Error(responseCode = 6, debugMessage = "Transient"),
+                )
+            val errorStore = createStore(errorClient)
+            errorStore.start()
+            advanceUntilIdle()
+            errorStore.purchase(activity, SupportTipCatalog.LARGE)
+            advanceUntilIdle()
+            errorClient.emitPurchaseUpdate(
+                PurchaseUpdateEvent(
+                    responseCode = PurchaseUpdateEvent.RESPONSE_ITEM_ALREADY_OWNED,
+                    debugMessage = "Owned",
+                    purchases = emptyList(),
+                ),
+            )
+            advanceUntilIdle()
+            assertNull(errorStore.uiState.value.purchasingProductId)
+            assertEquals(SupportTipStore.PURCHASE_ERROR_MESSAGE, errorStore.uiState.value.errorMessage)
+        }
+
     private fun TestScope.createStore(
         client: SupportTipClient,
         foregroundState: MutableAppForegroundState = MutableAppForegroundState(initial = true),
