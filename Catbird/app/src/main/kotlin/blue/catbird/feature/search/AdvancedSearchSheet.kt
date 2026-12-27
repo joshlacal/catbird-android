@@ -3,11 +3,18 @@ package blue.catbird.feature.search
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,13 +51,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AdvancedSearchSheet(
     q: String,
@@ -76,27 +84,34 @@ fun AdvancedSearchSheet(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .navigationBarsPadding(),
         ) {
             // Header
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = "Advanced Search",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
-                Row {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     TextButton(
+                        modifier = Modifier.heightIn(min = 48.dp),
                         onClick = { state = AdvancedSearchState() },
                         shape = androidx.compose.foundation.shape.CircleShape,
                     ) {
                         Text("Reset")
                     }
                     Button(
+                        modifier = Modifier.heightIn(min = 48.dp),
                         onClick = {
                             val (serializedQ, serializedFilters) = state.serialize()
                             onSubmit(serializedQ, serializedFilters)
@@ -155,20 +170,27 @@ fun AdvancedSearchSheet(
             // Replies
             Text("Replies", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 FilterChip(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.replies == RepliesFilter.ALL,
                     onClick = { state = state.copy(replies = RepliesFilter.ALL) },
                     shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("All") },
                 )
                 FilterChip(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.replies == RepliesFilter.NONE,
                     onClick = { state = state.copy(replies = RepliesFilter.NONE) },
                     shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("No replies") },
                 )
                 FilterChip(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.replies == RepliesFilter.ONLY,
                     onClick = { state = state.copy(replies = RepliesFilter.ONLY) },
                     shape = androidx.compose.foundation.shape.CircleShape,
@@ -181,20 +203,27 @@ fun AdvancedSearchSheet(
             // Media
             Text("Media", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 FilterChip(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.media == MediaFilter.ALL,
                     onClick = { state = state.copy(media = MediaFilter.ALL) },
                     shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("All posts") },
                 )
                 FilterChip(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.media == MediaFilter.MEDIA,
                     onClick = { state = state.copy(media = MediaFilter.MEDIA) },
                     shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("Has media") },
                 )
                 FilterChip(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.media == MediaFilter.VIDEO,
                     onClick = { state = state.copy(media = MediaFilter.VIDEO) },
                     shape = androidx.compose.foundation.shape.CircleShape,
@@ -207,20 +236,27 @@ fun AdvancedSearchSheet(
             // From
             Text("From", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 FilterChip(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.from == FromFilter.ANYONE,
                     onClick = { state = state.copy(from = FromFilter.ANYONE) },
                     shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("Anyone") },
                 )
                 FilterChip(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.from == FromFilter.FOLLOWING,
                     onClick = { state = state.copy(from = FromFilter.FOLLOWING) },
                     shape = androidx.compose.foundation.shape.CircleShape,
                     label = { Text("Following") },
                 )
                 FilterChip(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     selected = state.from == FromFilter.ME,
                     onClick = { state = state.copy(from = FromFilter.ME) },
                     shape = androidx.compose.foundation.shape.CircleShape,
@@ -233,9 +269,9 @@ fun AdvancedSearchSheet(
             // Dates
             Text("Dates", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val dateError = state.dateRangeError
                 DateInputField(
@@ -244,7 +280,7 @@ fun AdvancedSearchSheet(
                     onValueChange = { state = state.copy(since = it.ifBlank { null }) },
                     isError = dateError == DateRangeError.INVALID_SINCE || dateError == DateRangeError.SINCE_AFTER_UNTIL,
                     pickerLabel = "Pick since date",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 DateInputField(
                     label = "Until (YYYY-MM-DD)",
@@ -252,7 +288,7 @@ fun AdvancedSearchSheet(
                     onValueChange = { state = state.copy(until = it.ifBlank { null }) },
                     isError = dateError == DateRangeError.INVALID_UNTIL || dateError == DateRangeError.SINCE_AFTER_UNTIL,
                     pickerLabel = "Pick until date",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             state.dateRangeError?.let { error ->
@@ -323,7 +359,7 @@ fun AdvancedSearchSheet(
                         )
                 },
                 shape = androidx.compose.foundation.shape.CircleShape,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(4.dp))
@@ -372,13 +408,13 @@ private fun DateInputField(
         label = { Text(label) },
         isError = isError,
         trailingIcon = {
-            Row {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (value.isNotEmpty()) {
-                    IconButton(onClick = { onValueChange("") }) {
+                    IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.Clear, contentDescription = "Clear")
                     }
                 }
-                IconButton(onClick = { showPicker = true }) {
+                IconButton(onClick = { showPicker = true }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.DateRange, contentDescription = pickerLabel)
                 }
             }
@@ -391,7 +427,7 @@ private fun DateInputField(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FilterRowItem(
     row: FilterRow,
@@ -407,98 +443,112 @@ private fun FilterRowItem(
     val suggestions by typeaheadController.suggestions.collectAsStateWithLifecycle()
     var valueFocused by remember { mutableStateOf(false) }
 
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Field selector
-        Box {
-            OutlinedButton(
-                onClick = { fieldMenuOpen = true },
-                shape = androidx.compose.foundation.shape.CircleShape,
-            ) {
-                Text(
-                    row.field.name
-                        .lowercase()
-                        .replaceFirstChar { it.uppercase() },
-                )
-            }
-            DropdownMenu(
-                expanded = fieldMenuOpen,
-                onDismissRequest = { fieldMenuOpen = false },
-            ) {
-                FilterField.entries.forEach { field ->
-                    DropdownMenuItem(
-                        text = { Text(field.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                        onClick = {
-                            onUpdate(row.copy(field = field))
-                            fieldMenuOpen = false
-                        },
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Field selector
+            Box {
+                OutlinedButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = { fieldMenuOpen = true },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                ) {
+                    Text(
+                        row.field.name
+                            .lowercase()
+                            .replaceFirstChar { it.uppercase() },
                     )
                 }
+                DropdownMenu(
+                    expanded = fieldMenuOpen,
+                    onDismissRequest = { fieldMenuOpen = false },
+                ) {
+                    FilterField.entries.forEach { field ->
+                        DropdownMenuItem(
+                            text = { Text(field.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                            onClick = {
+                                onUpdate(row.copy(field = field))
+                                fieldMenuOpen = false
+                            },
+                        )
+                    }
+                }
             }
-        }
 
-        // Mode toggle
-        FilterChip(
-            selected = row.mode == FilterMode.INCLUDE,
-            onClick = {
-                val nextMode = if (row.mode == FilterMode.INCLUDE) FilterMode.EXCLUDE else FilterMode.INCLUDE
-                onUpdate(row.copy(mode = nextMode))
-            },
-            shape = androidx.compose.foundation.shape.CircleShape,
-            label = { Text(if (row.mode == FilterMode.INCLUDE) "Include" else "Exclude") },
-        )
-
-        // Value text field, with handle suggestions for author/mention rows
-        Box(modifier = Modifier.weight(1f)) {
-            OutlinedTextField(
-                value = row.value,
-                onValueChange = {
-                    onUpdate(row.copy(value = it))
-                    if (isHandleField) typeaheadController.onQueryChange(it) else typeaheadController.clear()
+            // Mode toggle
+            FilterChip(
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                selected = row.mode == FilterMode.INCLUDE,
+                onClick = {
+                    val nextMode = if (row.mode == FilterMode.INCLUDE) FilterMode.EXCLUDE else FilterMode.INCLUDE
+                    onUpdate(row.copy(mode = nextMode))
                 },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { valueFocused = it.isFocused },
-                singleLine = true,
-                shape =
-                    androidx.compose.foundation.shape
-                        .RoundedCornerShape(16.dp),
-                placeholder = { Text(if (isHandleField) "handle" else "value") },
+                shape = androidx.compose.foundation.shape.CircleShape,
+                label = { Text(if (row.mode == FilterMode.INCLUDE) "Include" else "Exclude") },
             )
-            DropdownMenu(
-                expanded = isHandleField && valueFocused && suggestions.isNotEmpty(),
-                onDismissRequest = { typeaheadController.clear() },
-                properties = PopupProperties(focusable = false),
-            ) {
-                suggestions.forEach { profile ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                profile.displayName?.takeIf { it.isNotBlank() }?.let {
-                                    Text(it, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                Text(
-                                    "@${profile.handle}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                        onClick = {
-                            onUpdate(row.copy(value = profile.handle))
-                            typeaheadController.clear()
-                        },
-                    )
-                }
-            }
         }
 
-        IconButton(onClick = onRemove) {
-            Icon(Icons.Default.Close, contentDescription = "Remove row")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Value text field, with handle suggestions for author/mention rows
+            Box(modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = row.value,
+                    onValueChange = {
+                        onUpdate(row.copy(value = it))
+                        if (isHandleField) typeaheadController.onQueryChange(it) else typeaheadController.clear()
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("search_filter_value_${row.id}")
+                            .onFocusChanged { valueFocused = it.isFocused },
+                    singleLine = true,
+                    shape =
+                        androidx.compose.foundation.shape
+                            .RoundedCornerShape(16.dp),
+                    placeholder = { Text(if (isHandleField) "handle" else "value") },
+                )
+                DropdownMenu(
+                    expanded = isHandleField && valueFocused && suggestions.isNotEmpty(),
+                    onDismissRequest = { typeaheadController.clear() },
+                    properties = PopupProperties(focusable = false),
+                ) {
+                    suggestions.forEach { profile ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    profile.displayName?.takeIf { it.isNotBlank() }?.let {
+                                        Text(it, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    Text(
+                                        "@${profile.handle}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onUpdate(row.copy(value = profile.handle))
+                                typeaheadController.clear()
+                            },
+                        )
+                    }
+                }
+            }
+
+            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Remove row")
+            }
         }
     }
 }

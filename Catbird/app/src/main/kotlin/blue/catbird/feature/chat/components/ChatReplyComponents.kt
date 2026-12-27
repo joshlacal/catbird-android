@@ -88,6 +88,7 @@ internal fun QuotedParentChip(
                         },
                     fontStyle = if (isUnavailable) FontStyle.Italic else FontStyle.Normal,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (previewText.isNotBlank()) {
                     Text(
