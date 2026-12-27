@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -76,6 +76,7 @@ import blue.catbird.ui.components.BlockConfirmDialog
 import blue.catbird.ui.components.ImageLightbox
 import blue.catbird.ui.components.KnownFollowersRow
 import blue.catbird.ui.components.LiveAvatar
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.moderation.LabelsAppliedPill
 import blue.catbird.ui.moderation.PostAlerts
 import coil3.compose.AsyncImage
@@ -279,7 +280,7 @@ fun ProfileHeader(
                     modifier =
                         Modifier
                             .align(Alignment.TopStart)
-                            .statusBarsPadding()
+                            .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                             .padding(8.dp)
                             .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                     colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
@@ -295,7 +296,7 @@ fun ProfileHeader(
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
-                            .statusBarsPadding()
+                            .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                             .padding(8.dp)
                             .background(Color.Black.copy(alpha = 0.55f), CircleShape),
                 ) {
