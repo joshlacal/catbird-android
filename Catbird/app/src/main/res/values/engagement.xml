@@ -1,0 +1,14 @@
+<resources>
+    <string name="engagement_likes">Liked by</string>
+    <string name="engagement_reposts">Reposted by</string>
+    <string name="engagement_quotes">Quotes</string>
+    <string name="engagement_empty_likes">No likes yet</string>
+    <string name="engagement_empty_reposts">No reposts yet</string>
+    <string name="engagement_empty_quotes">No quotes yet</string>
+    <string name="engagement_failed">Couldn’t load this list</string>
+    <string name="engagement_more_likes">Couldn’t load more likes</string>
+    <string name="engagement_more_reposts">Couldn’t load more reposts</string>
+    <string name="engagement_more_quotes">Couldn’t load more quotes</string>
+    <string name="engagement_retry">Retry</string>
+    <string name="engagement_back">Back</string>
+</resources>

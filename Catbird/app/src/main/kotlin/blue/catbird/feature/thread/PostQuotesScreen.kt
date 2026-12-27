@@ -1,46 +1,15 @@
 package blue.catbird.feature.thread
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.PostCard
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostQuotesScreen(
     onBack: () -> Unit,
@@ -51,127 +20,27 @@ fun PostQuotesScreen(
     viewModel: PostEngagementViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.quotes.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
-
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.quoteActionErrors.collect { snackbar.showSnackbar(it) } }
-    LaunchedEffect(viewModel) {
-        viewModel.loadInitial(EngagementKind.QUOTES)
-    }
 
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val totalItems = listState.layoutInfo.totalItemsCount
-            val lastVisible =
-                listState.layoutInfo.visibleItemsInfo
-                    .lastOrNull()
-                    ?.index ?: 0
-            totalItems > 0 && lastVisible >= totalItems - 5
-        }
-    }
-
-    val needsPage = uiState.items.isEmpty() || shouldLoadMore
-    val canLoadMore = uiState.error == null && !uiState.isLoadingMore && uiState.cursor != null
-    LaunchedEffect(needsPage, uiState.cursor) {
-        if (needsPage && canLoadMore) {
-            viewModel.loadMore(EngagementKind.QUOTES)
-        }
-    }
-
-    Scaffold(
+    EngagementList(
+        kind = EngagementKind.QUOTES,
+        state = uiState,
+        viewModel = viewModel,
+        onBack = onBack,
+        key = { it.uri },
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            TopAppBar(
-                title = { Text("Quotes", style = expressiveTopAppBarTitleStyle()) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-        ) {
-            when {
-                uiState.isLoading && uiState.items.isEmpty() -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                }
-                uiState.error != null && uiState.items.isEmpty() -> {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = uiState.error ?: "Failed to load quotes",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        FilledTonalButton(
-                            onClick = { viewModel.refresh(EngagementKind.QUOTES) },
-                            shape = CircleShape,
-                            modifier = Modifier.padding(top = 12.dp),
-                        ) {
-                            Text("Retry")
-                        }
-                    }
-                }
-                uiState.items.isEmpty() -> {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier =
-                            Modifier
-                                .align(Alignment.Center)
-                                .padding(24.dp),
-                    ) {
-                        Text(
-                            text = "No quotes yet",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-                        )
-                    }
-                }
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(uiState.items, key = { it.uri }) { post ->
-                            PostCard(
-                                post = post,
-                                onPostClick = { onPostClick(post.uri) },
-                                onAuthorClick = { onAuthorClick(post.author.did) },
-                                onReplyClick = { onReplyToPost(post.uri) },
-                                onQuoteClick = { onQuotePost(post.uri) },
-                                onLike = { viewModel.toggleLike(post) },
-                                onRepost = { viewModel.toggleRepost(post) },
-                                onBookmark = { viewModel.toggleBookmark(post) },
-                                onQuotePostClick = onPostClick,
-                            )
-                        }
-
-                        if (uiState.isLoadingMore) {
-                            item {
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    ) { post ->
+        PostCard(
+            post = post,
+            onPostClick = { onPostClick(post.uri) },
+            onAuthorClick = { onAuthorClick(post.author.did) },
+            onReplyClick = { onReplyToPost(post.uri) },
+            onQuoteClick = { onQuotePost(post.uri) },
+            onLike = { viewModel.toggleLike(post) },
+            onRepost = { viewModel.toggleRepost(post) },
+            onBookmark = { viewModel.toggleBookmark(post) },
+            onQuotePostClick = onPostClick,
+        )
     }
 }
