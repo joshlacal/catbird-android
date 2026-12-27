@@ -79,13 +79,14 @@ internal fun <T : Enum<T>> SectionTabs(
             )
             val shape = RoundedCornerShape(startRadius, endRadius, endRadius, startRadius)
             Row(
-                modifier = Modifier
-                    .clip(shape)
-                    .background(container)
-                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) })
-                    .semantics { if (showUnread) stateDescription = "Unread" }
-                    .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                    .padding(horizontal = 17.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .clip(shape)
+                        .background(container)
+                        .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) })
+                        .semantics { if (showUnread) stateDescription = "Unread" }
+                        .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                        .padding(horizontal = 17.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
