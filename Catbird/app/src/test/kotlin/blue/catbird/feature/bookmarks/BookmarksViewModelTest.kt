@@ -1,5 +1,7 @@
 package blue.catbird.feature.bookmarks
 
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.PreferencesMapper
 import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.BookmarksPage
 import blue.catbird.data.repository.PostInteractionRepository
@@ -12,17 +14,26 @@ import blue.catbird.petrel.core.types.Handle
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
 import blue.catbird.petrel.generated.AppBskyBookmarkDefsBookmarkView
 import blue.catbird.petrel.generated.AppBskyBookmarkDefsBookmarkViewItemUnion
+import blue.catbird.petrel.generated.AppBskyEmbedRecordView
+import blue.catbird.petrel.generated.AppBskyEmbedRecordViewRecord
+import blue.catbird.petrel.generated.AppBskyEmbedRecordViewRecordUnion
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostViewEmbedUnion
 import blue.catbird.petrel.generated.AppBskyFeedDefsViewerState
 import blue.catbird.petrel.generated.ComAtprotoRepoStrongRef
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.services.moderation.ModerationCause
+import blue.catbird.services.moderation.ModerationDecision
+import blue.catbird.services.moderation.ModerationEngine
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -45,12 +56,17 @@ class BookmarksViewModelTest {
     private val postInteractionRepository: PostInteractionRepository = mockk(relaxed = true)
     private val postInteractionService: PostInteractionService = mockk(relaxed = true)
     private val postShadowManager = PostShadowManager()
+    private val moderationEngine = mockk<ModerationEngine>()
+    private val preferences = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
+    private val preferencesRepository = mockk<PreferencesRepository>()
 
     private val postUri = "at://did:plc:test/app.bsky.feed.post/1"
 
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        every { preferencesRepository.preferences } returns preferences
+        every { moderationEngine.moderatePost(any()) } returns ModerationDecision(emptyList(), false)
     }
 
     @After
@@ -114,6 +130,8 @@ class BookmarksViewModelTest {
                     postInteractionRepository = postInteractionRepository,
                     postInteractionService = postInteractionService,
                     postShadowManager = postShadowManager,
+                    preferencesRepository = preferencesRepository,
+                    moderationEngine = moderationEngine,
                 )
             advanceUntilIdle()
 
@@ -147,6 +165,8 @@ class BookmarksViewModelTest {
                     postInteractionRepository = postInteractionRepository,
                     postInteractionService = postInteractionService,
                     postShadowManager = postShadowManager,
+                    preferencesRepository = preferencesRepository,
+                    moderationEngine = moderationEngine,
                 )
             advanceUntilIdle()
 
@@ -178,6 +198,8 @@ class BookmarksViewModelTest {
                     postInteractionRepository = postInteractionRepository,
                     postInteractionService = postInteractionService,
                     postShadowManager = postShadowManager,
+                    preferencesRepository = preferencesRepository,
+                    moderationEngine = moderationEngine,
                 )
             advanceUntilIdle()
 
@@ -208,6 +230,8 @@ class BookmarksViewModelTest {
             postInteractionRepository = postInteractionRepository,
             postInteractionService = postInteractionService,
             postShadowManager = postShadowManager,
+            preferencesRepository = preferencesRepository,
+            moderationEngine = moderationEngine,
         )
     }
 
@@ -501,5 +525,45 @@ class BookmarksViewModelTest {
             assertEquals(posts, posts.matchingBookmarks(" "))
             assertEquals(listOf(posts.last()), posts.matchingBookmarks("@sparrow"))
             assertTrue(posts.matchingBookmarks("owL").isEmpty())
+        }
+
+    @Test
+    fun quoteVisibilityRechecksLocallyWithoutChangingTheOriginalBookmarks() =
+        runTest {
+            val source = makePostView(uri(2), "Quayside")
+            val quoted =
+                AppBskyEmbedRecordViewRecord(
+                    uri = source.uri,
+                    cid = source.cid,
+                    author = source.author,
+                    value = source.record,
+                    indexedAt = source.indexedAt,
+                )
+            val embed =
+                AppBskyFeedDefsPostViewEmbedUnion.AppBskyEmbedRecordView(
+                    AppBskyEmbedRecordView(AppBskyEmbedRecordViewRecordUnion.ViewRecord(quoted)),
+                )
+            val view = makePostView().copy(embed = embed)
+            val row = bookmarkView(postUri).copy(item = AppBskyBookmarkDefsBookmarkViewItemUnion.PostView(view))
+            coEvery { bookmarkRepository.getBookmarks(null, any()) } returns Result.success(BookmarksPage(listOf(row), null))
+            val vm = newViewModel()
+            advanceUntilIdle()
+
+            fun matches(text: String) = vm.uiState.value.run { posts.matchingBookmarks(text, searchFields) }
+
+            assertEquals(1, matches("quayside").size)
+            every { moderationEngine.moderatePost(match { it.uri == uri(2) }) } returns
+                ModerationDecision(listOf(ModerationCause.HiddenPost), false)
+            val prefs = preferences.value
+            preferences.value = prefs.copy(moderationPrefs = prefs.moderationPrefs.copy(hiddenPosts = setOf(uri(2))))
+            advanceUntilIdle()
+            assertTrue(matches("quayside").isEmpty())
+            assertEquals(1, matches("test post").size)
+            every { moderationEngine.moderatePost(any()) } returns ModerationDecision(listOf(ModerationCause.BlockedBy), false)
+            preferences.value = prefs
+            advanceUntilIdle()
+            assertTrue(matches("test post").isEmpty())
+            assertEquals(1, matches("").size)
+            coVerify(exactly = 1) { bookmarkRepository.getBookmarks(any(), any()) }
         }
 }

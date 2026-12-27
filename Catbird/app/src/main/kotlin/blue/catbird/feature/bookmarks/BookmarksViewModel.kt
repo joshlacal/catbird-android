@@ -2,13 +2,14 @@ package blue.catbird.feature.bookmarks
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.BookmarkRepository
 import blue.catbird.data.repository.PostInteractionRepository
-import blue.catbird.data.repository.toFeedPost
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.petrel.generated.AppBskyBookmarkDefsBookmarkViewItemUnion
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.services.moderation.ModerationEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -16,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,6 +29,7 @@ enum class BookmarkLoadFailure { Refresh, More }
 
 data class BookmarksUiState(
     val posts: List<FeedPost> = emptyList(),
+    internal val searchFields: Map<String, List<String>> = emptyMap(),
     val cursor: String? = null,
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -42,19 +46,29 @@ data class BookmarksUiState(
 class BookmarksViewModel
     @Inject
     constructor(
+        preferencesRepository: PreferencesRepository,
+        moderationEngine: ModerationEngine,
         private val bookmarkRepository: BookmarkRepository,
         private val postInteractionRepository: PostInteractionRepository,
         private val postInteractionService: PostInteractionService,
         private val postShadowManager: PostShadowManager,
     ) : ViewModel() {
-        private val _rawPosts = MutableStateFlow<List<FeedPost>>(emptyList())
+        private val _rawPosts = MutableStateFlow<List<LoadedBookmark>>(emptyList())
+        private val searchable =
+            combine(
+                _rawPosts,
+                preferencesRepository.preferences.map { it.moderationPrefs }.distinctUntilChanged(),
+            ) { rows, _ ->
+                rows to rows.associate { it.post.uri to it.searchFields(moderationEngine) }
+            }
+
         private val _uiState = MutableStateFlow(BookmarksUiState(isLoading = true))
         val uiState: StateFlow<BookmarksUiState> =
-            combine(_uiState, _rawPosts, postShadowManager.revision) { state, rawPosts, _ ->
+            combine(_uiState, searchable, postShadowManager.revision) { state, (rows, fields), _ ->
                 // Shadow state is flipped optimistically by BookmarkRepository.toggle and rolled back on
                 // failure, so filtering on it removes a post at once and restores it if the delete fails.
-                val merged = rawPosts.mapNotNull { postShadowManager.mergeInto(it) }.filter { it.isBookmarked }
-                state.copy(posts = merged)
+                val merged = rows.mapNotNull { postShadowManager.mergeInto(it.post) }.filter { it.isBookmarked }
+                state.copy(posts = merged, searchFields = fields)
             }.stateIn(viewModelScope, SharingStarted.Eagerly, BookmarksUiState(isLoading = true))
 
         private var loadJob: Job? = null
@@ -109,16 +123,16 @@ class BookmarksViewModel
                                 page.items.mapNotNull { bookmarkView ->
                                     when (val itemUnion = bookmarkView.item) {
                                         is AppBskyBookmarkDefsBookmarkViewItemUnion.PostView ->
-                                            itemUnion.value.toFeedPost()?.copy(isBookmarked = true)
+                                            itemUnion.value.loadedBookmark()
                                         else -> null
                                     }
                                 }
 
                             if (reset) {
-                                _rawPosts.value = domainPosts.distinctBy { it.uri }
+                                _rawPosts.value = domainPosts.distinctBy { it.post.uri }
                             } else {
                                 _rawPosts.update { current ->
-                                    (current + domainPosts).distinctBy { it.uri }
+                                    (current + domainPosts).distinctBy { it.post.uri }
                                 }
                             }
 
@@ -198,13 +212,3 @@ class BookmarksViewModel
             const val PAGE_SIZE = 50
         }
     }
-
-internal fun List<FeedPost>.matchingBookmarks(query: String): List<FeedPost> {
-    val term = query.trim()
-    if (term.isEmpty()) return this
-    return filter { post ->
-        post.text.contains(term, ignoreCase = true) ||
-            post.author.displayName?.contains(term, ignoreCase = true) == true ||
-            "@${post.author.handle}".contains(term, ignoreCase = true)
-    }
-}

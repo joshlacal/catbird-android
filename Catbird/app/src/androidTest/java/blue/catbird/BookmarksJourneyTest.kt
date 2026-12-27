@@ -3,6 +3,7 @@ package blue.catbird
 import android.view.View
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -28,12 +29,19 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import blue.catbird.domain.model.ExternalLink
 import blue.catbird.domain.model.FeedAuthor
+import blue.catbird.domain.model.FeedEmbed
+import blue.catbird.domain.model.FeedImage
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.QuotePost
 import blue.catbird.feature.bookmarks.BookmarkLoadFailure
 import blue.catbird.feature.bookmarks.BookmarksContent
 import blue.catbird.feature.bookmarks.BookmarksUiState
+import blue.catbird.feature.bookmarks.bookmarkFields
 import blue.catbird.theme.CatbirdTheme
+import blue.catbird.ui.lightbox.LightboxController
+import blue.catbird.ui.lightbox.LocalLightboxController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -110,6 +118,15 @@ class BookmarksJourneyTest {
         ui.onNodeWithText(label(R.string.bookmarks_retry)).assertDoesNotExist()
     }
 
+    private fun searchable(
+        rows: List<FeedPost>,
+        cursor: String? = null,
+    ) = BookmarksUiState(
+        posts = rows,
+        cursor = cursor,
+        searchFields = rows.associate { it.uri to it.bookmarkFields(readableQuote = true) },
+    )
+
     @Test
     fun searchKeepsPlaceAfterReadingAndClosingSearch() {
         var detail by mutableStateOf<String?>(null)
@@ -118,7 +135,7 @@ class BookmarksJourneyTest {
                 val holder = rememberSaveableStateHolder()
                 if (detail == null) {
                     holder.SaveableStateProvider("saved") {
-                        BookmarksContent(BookmarksUiState(posts = posts), onPostClick = { detail = it })
+                        BookmarksContent(searchable(posts), onPostClick = { detail = it })
                     }
                 } else {
                     Button(onClick = { detail = null }) { Text("Return") }
@@ -142,8 +159,43 @@ class BookmarksJourneyTest {
     }
 
     @Test
+    fun searchFindsOnlyReadableEmbedsWithoutPaging() {
+        val quote = QuotePost(posts[2].uri, "q", posts[2].author, "Winter birdwatching", posts[2].indexedAt, null)
+        val rows =
+            listOf(
+                posts[0].copy(embed = FeedEmbed.Images(listOf(FeedImage("", "", "A linnet", null)))),
+                posts[1].copy(embed = FeedEmbed.External(ExternalLink("https://birds.example", "Marsh trails", "A birding guide", null))),
+                posts[2].copy(embed = FeedEmbed.Record(quote)),
+                posts[3].copy(embed = FeedEmbed.Record(quote.copy(isBlocked = true, text = "Restricted"))),
+            )
+        var loads = 0
+        val lightbox = LightboxController()
+        // Keep the unfiltered list away from the normal five-row pagination threshold.
+        val state = searchable(rows + posts.drop(4), "next")
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                CompositionLocalProvider(LocalLightboxController provides lightbox) {
+                    BookmarksContent(state, loadMore = { loads++ })
+                }
+            }
+        }
+        ui.onNodeWithContentDescription(label(R.string.bookmarks_search)).performClick()
+        val query = ui.onNodeWithTag("bookmarks_query")
+        for ((index, term) in listOf("linnet", "Marsh", "Winter").withIndex()) {
+            query.performTextReplacement(term)
+            query.performImeAction()
+            ui.onNodeWithText(rows[index].text, useUnmergedTree = true).assertIsDisplayed()
+            if (term == "Marsh") captureExpressiveScreen("saved-preview", ui.onRoot())
+        }
+        query.performTextReplacement("Restricted")
+        query.performImeAction()
+        ui.onNodeWithText(label(R.string.bookmarks_no_match)).assertIsDisplayed()
+        ui.runOnIdle { assertEquals(0, loads) }
+    }
+
+    @Test
     fun noMatchLoadsAnotherPageOnlyOnRequestAndRetriesIt() {
-        var state by mutableStateOf(BookmarksUiState(posts = posts, cursor = "next"))
+        var state by mutableStateOf(searchable(posts, "next"))
         var loads = 0
         ui.setContent {
             CatbirdTheme(dynamicColor = false) {
@@ -155,7 +207,7 @@ class BookmarksJourneyTest {
                             if (loads == 1) {
                                 state.copy(loadFailure = BookmarkLoadFailure.More)
                             } else {
-                                BookmarksUiState(posts = posts + post("sea", "Sea", "High tide"))
+                                searchable(posts + post("sea", "Sea", "High tide"))
                             }
                     },
                 )

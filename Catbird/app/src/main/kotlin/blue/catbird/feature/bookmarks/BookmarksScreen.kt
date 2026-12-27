@@ -149,7 +149,10 @@ internal fun BookmarksContent(
     // Keep the original reading position separate from the filtered list, including across Back.
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     val term = query.orEmpty().trim()
-    val posts = remember(uiState.posts, term) { uiState.posts.matchingBookmarks(term) }
+    val posts =
+        remember(uiState.posts, uiState.searchFields, term) {
+            uiState.posts.matchingBookmarks(term, uiState.searchFields)
+        }
     val visibleList = rememberBookmarkList(uiState, term, query == null, loadMore)
     BackHandler(enabled = query != null) { query = null }
 
