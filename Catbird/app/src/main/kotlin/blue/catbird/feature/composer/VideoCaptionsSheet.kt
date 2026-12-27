@@ -43,9 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.VideoCaptionRules
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
@@ -88,7 +90,7 @@ internal fun CaptionBadgeChip(
             contentColor = contentColor,
         ) {
             Text(
-                text = if (hasCaptions) "CC ($captionCount) ✓" else "+ CC",
+                text = if (hasCaptions) stringResource(R.string.composer_cc, captionCount) else stringResource(R.string.composer_cc_2),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = contentColor,
@@ -133,12 +135,12 @@ internal fun VideoCaptionsSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Video captions",
+                text = stringResource(R.string.composer_video_captions),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "WebVTT (.vtt) files up to 20 KB, one per language, at most ${VideoCaptionRules.MAX_CAPTIONS}.",
+                text = stringResource(R.string.composer_webvtt_vtt_files_up_to_20, VideoCaptionRules.MAX_CAPTIONS),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -171,7 +173,7 @@ internal fun VideoCaptionsSheet(
             OutlinedTextField(
                 value = language,
                 onValueChange = { language = it.trim() },
-                label = { Text("Language (BCP-47, e.g. en, pt-BR)") },
+                label = { Text(stringResource(R.string.composer_language_bcp_47_e_g_en)) },
                 singleLine = true,
                 enabled = !atLimit,
                 modifier =
@@ -203,10 +205,10 @@ internal fun VideoCaptionsSheet(
                     shape = CircleShape,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("caption_add_button"),
                 ) {
-                    Text("+ Add .vtt file")
+                    Text(stringResource(R.string.composer_add_vtt_file))
                 }
                 Button(onClick = onDismiss, shape = CircleShape, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Done")
+                    Text(stringResource(R.string.common_done))
                 }
             }
         }

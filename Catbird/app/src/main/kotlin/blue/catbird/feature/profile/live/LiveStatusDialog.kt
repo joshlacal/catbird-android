@@ -19,9 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,9 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import blue.catbird.R
 import blue.catbird.domain.model.LiveStatus
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.services.live.LiveStatusResolver
@@ -69,16 +69,17 @@ fun LiveStatusDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Live Stream",
+                    stringResource(R.string.profile_live_stream),
                     fontWeight = FontWeight.Bold,
                 )
                 Box(
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.error, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    modifier =
+                        Modifier
+                            .background(MaterialTheme.colorScheme.error, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = "LIVE",
+                        text = stringResource(R.string.profile_live),
                         color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -88,17 +89,19 @@ fun LiveStatusDialog(
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
             ) {
                 if (external?.thumbUrl != null) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(160.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow),
                     ) {
                         AsyncImage(
                             model = external.thumbUrl,
@@ -118,7 +121,7 @@ fun LiveStatusDialog(
 
                 if (serviceName.isNotBlank()) {
                     Text(
-                        text = "Streaming on $serviceName",
+                        text = stringResource(R.string.profile_streaming_on, serviceName),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -128,19 +131,21 @@ fun LiveStatusDialog(
 
                 // Profile snippet
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AsyncImage(
                         model = profile.avatarUrl,
                         contentDescription = profile.handle,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape),
+                        modifier =
+                            Modifier
+                                .size(36.dp)
+                                .clip(CircleShape),
                         contentScale = ContentScale.Crop,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -161,7 +166,7 @@ fun LiveStatusDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Live streaming feature is in beta.",
+                    text = stringResource(R.string.profile_live_streaming_feature_is_in_beta),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -169,7 +174,7 @@ fun LiveStatusDialog(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Report stream",
+                    text = stringResource(R.string.profile_report_stream),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.clickable(onClick = onReport),
@@ -182,7 +187,7 @@ fun LiveStatusDialog(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
-                Text("Watch now")
+                Text(stringResource(R.string.profile_watch_now))
             }
         },
         dismissButton = {
@@ -190,7 +195,7 @@ fun LiveStatusDialog(
                 onClick = onDismiss,
                 shape = CircleShape,
             ) {
-                Text("Dismiss")
+                Text(stringResource(R.string.entry_dismiss_notice))
             }
         },
     )

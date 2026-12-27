@@ -19,10 +19,12 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.MessageDeliveryStatus
 
 @Composable
@@ -103,7 +105,7 @@ internal fun MessageDeliveryFooter(
                     modifier = Modifier.size(12.dp),
                 )
                 Text(
-                    text = "Failed — Tap to retry",
+                    text = stringResource(R.string.chat_failed_tap_to_retry),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier =

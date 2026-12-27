@@ -24,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.repository.BadgeState
 import blue.catbird.data.repository.VerificationRole
 import blue.catbird.domain.model.ProfileDetailed
@@ -44,7 +46,9 @@ fun VerificationsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        shape =
+            androidx.compose.foundation.shape
+                .RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -56,20 +60,27 @@ fun VerificationsDialog(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    if (isVerifier) "Trusted Verifier" else "Verified Account",
+                    if (isVerifier) {
+                        stringResource(
+                            R.string.profile_trusted_verifier,
+                        )
+                    } else {
+                        stringResource(R.string.profile_verified_account)
+                    },
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
             }
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
             ) {
                 if (isVerifier) {
                     Text(
-                        text = "This account is a trusted verifier on the AT Protocol network and can issue verifications to other users.",
+                        text = stringResource(R.string.profile_this_account_is_a_trusted_verifier),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -78,23 +89,26 @@ fun VerificationsDialog(
 
                 if (verifications.isNotEmpty()) {
                     Text(
-                        text = "Verified by:",
+                        text = stringResource(R.string.profile_verified_by),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                     androidx.compose.material3.Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        shape =
+                            androidx.compose.foundation.shape
+                                .RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column {
                             verifications.forEachIndexed { index, ver ->
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onVerifierClick(ver.issuerDid) }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onVerifierClick(ver.issuerDid) }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
@@ -106,7 +120,7 @@ fun VerificationsDialog(
                                         )
                                         if (!ver.isValid) {
                                             Text(
-                                                text = "Status: Invalid",
+                                                text = stringResource(R.string.profile_status_invalid),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.error,
                                             )
@@ -126,7 +140,7 @@ fun VerificationsDialog(
                     Spacer(modifier = Modifier.height(12.dp))
                 } else if (!isVerifier) {
                     Text(
-                        text = "This account has a valid verification status.",
+                        text = stringResource(R.string.profile_this_account_has_a_valid_verification),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -134,12 +148,13 @@ fun VerificationsDialog(
                 }
 
                 Text(
-                    text = "Learn more about verification on Bluesky",
+                    text = stringResource(R.string.profile_learn_more_about_verification_on_bluesky),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable {
-                        uriHandler.openUri("https://bsky.social/about/blog/04-25-2024-verification")
-                    },
+                    modifier =
+                        Modifier.clickable {
+                            uriHandler.openUri("https://bsky.social/about/blog/04-25-2024-verification")
+                        },
                 )
             }
         },
@@ -148,7 +163,7 @@ fun VerificationsDialog(
                 onClick = onDismiss,
                 shape = androidx.compose.foundation.shape.CircleShape,
             ) {
-                Text("Close")
+                Text(stringResource(R.string.common_close))
             }
         },
     )

@@ -8,8 +8,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 
 @Composable
 fun DeletePostConfirmDialog(
@@ -20,8 +22,8 @@ fun DeletePostConfirmDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Delete this post?", fontWeight = FontWeight.SemiBold) },
-        text = { Text("If you remove this post, you won't be able to recover it.") },
+        title = { Text(stringResource(R.string.feed_delete_this_post), fontWeight = FontWeight.SemiBold) },
+        text = { Text(stringResource(R.string.feed_if_you_remove_this_post_you)) },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -29,11 +31,12 @@ fun DeletePostConfirmDialog(
                     onDismiss()
                 },
                 shape = CircleShape,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                )
+                colors =
+                    ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
             ) {
-                Text("Delete", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.common_delete), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -41,9 +44,9 @@ fun DeletePostConfirmDialog(
                 onClick = onDismiss,
                 shape = CircleShape,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
-        }
+        },
     )
 }
 
@@ -56,8 +59,8 @@ fun HidePostConfirmDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Hide post?", fontWeight = FontWeight.SemiBold) },
-        text = { Text("This post will be hidden from your feeds and threads. This cannot be undone.") },
+        title = { Text(stringResource(R.string.feed_hide_post), fontWeight = FontWeight.SemiBold) },
+        text = { Text(stringResource(R.string.feed_this_post_will_be_hidden_from)) },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -66,7 +69,7 @@ fun HidePostConfirmDialog(
                 },
                 shape = CircleShape,
             ) {
-                Text("Hide for me", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.feed_hide_for_me), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -74,9 +77,9 @@ fun HidePostConfirmDialog(
                 onClick = onDismiss,
                 shape = CircleShape,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
-        }
+        },
     )
 }
 
@@ -92,17 +95,23 @@ fun HideReplyConfirmDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                if (isCurrentlyHidden) "Show reply for everyone?" else "Hide reply for everyone?",
+                if (isCurrentlyHidden) {
+                    stringResource(
+                        R.string.feed_show_reply_for_everyone,
+                    )
+                } else {
+                    stringResource(R.string.feed_hide_reply_for_everyone)
+                },
                 fontWeight = FontWeight.SemiBold,
             )
         },
         text = {
             Text(
                 if (isCurrentlyHidden) {
-                    "This will unhide the reply for everyone viewing this thread."
+                    stringResource(R.string.feed_this_will_unhide_the_reply_for)
                 } else {
-                    "This will hide the reply for everyone viewing this thread and mute notifications for it."
-                }
+                    stringResource(R.string.feed_this_will_hide_the_reply_for)
+                },
             )
         },
         confirmButton = {
@@ -112,14 +121,15 @@ fun HideReplyConfirmDialog(
                     onDismiss()
                 },
                 shape = CircleShape,
-                colors = if (!isCurrentlyHidden) {
-                    ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                } else {
-                    ButtonDefaults.textButtonColors()
-                }
+                colors =
+                    if (!isCurrentlyHidden) {
+                        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    } else {
+                        ButtonDefaults.textButtonColors()
+                    },
             ) {
                 Text(
-                    if (isCurrentlyHidden) "Show reply" else "Hide reply",
+                    if (isCurrentlyHidden) stringResource(R.string.feed_show_reply) else stringResource(R.string.feed_hide_reply),
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -129,9 +139,9 @@ fun HideReplyConfirmDialog(
                 onClick = onDismiss,
                 shape = CircleShape,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
-        }
+        },
     )
 }
 
@@ -144,8 +154,8 @@ fun DetachQuoteConfirmDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Detach quote?", fontWeight = FontWeight.SemiBold) },
-        text = { Text("This will remove the quote from the post, but the post itself will remain.") },
+        title = { Text(stringResource(R.string.feed_detach_quote), fontWeight = FontWeight.SemiBold) },
+        text = { Text(stringResource(R.string.feed_this_will_remove_the_quote_from)) },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -153,11 +163,12 @@ fun DetachQuoteConfirmDialog(
                     onDismiss()
                 },
                 shape = CircleShape,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                )
+                colors =
+                    ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
             ) {
-                Text("Detach", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.feed_detach), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -165,8 +176,8 @@ fun DetachQuoteConfirmDialog(
                 onClick = onDismiss,
                 shape = CircleShape,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
-        }
+        },
     )
 }

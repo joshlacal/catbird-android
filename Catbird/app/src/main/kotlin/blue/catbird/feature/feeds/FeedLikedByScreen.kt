@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import blue.catbird.R
 import blue.catbird.domain.error.UiError
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.petrel.client.ATProtoClient
@@ -110,7 +112,6 @@ class FeedLikedByViewModel
                     if (current.isLoadingMore || current.cursor == null) return@launch
                     _uiState.value = current.copy(isLoadingMore = true)
                 }
-
                 try {
                     val response =
                         client.app.bsky.feed.getLikes(
@@ -180,7 +181,7 @@ fun FeedLikedByScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Liked By", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.feed_liked_by), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -214,7 +215,7 @@ fun FeedLikedByScreen(
                         )
                     } else {
                         CatbirdEmptyState(
-                            title = "No likes yet",
+                            title = stringResource(R.string.engagement_empty_likes),
                             message = "When people like this feed, they'll appear here.",
                         )
                     }

@@ -11,20 +11,21 @@ object AppLocales {
      */
     val SHIPPED_LOCALE_TAGS: Set<String> = setOf("en", "es", "ja")
 
-    val APP_LANGUAGES: List<Pair<String, String>> = listOf(
-        "" to "System Default",
-        "en" to "English",
-        "es" to "Español (Beta)",
-        "ja" to "日本語 (Beta)",
-    )
+    val APP_LANGUAGES: List<Pair<String, String>> =
+        listOf(
+            "" to "System Default",
+            "en" to "English",
+            "es" to "Español",
+            "ja" to "日本語",
+        )
 
     val ALL_LANGUAGES: List<Pair<String, String>> by lazy {
-        Locale.getISOLanguages()
+        Locale
+            .getISOLanguages()
             .map { code ->
                 val locale = Locale(code)
                 code to locale.getDisplayLanguage(locale).replaceFirstChar { it.uppercase(locale) }
-            }
-            .filter { it.second.isNotBlank() && it.first.length == 2 }
+            }.filter { it.second.isNotBlank() && it.first.length == 2 }
             .distinctBy { it.first }
             .sortedBy { it.second }
     }
@@ -42,11 +43,12 @@ object AppLocales {
 
     fun applyAppLanguage(tag: String) {
         val sanitized = sanitizeAppLanguageTag(tag)
-        val locales = if (sanitized.isBlank()) {
-            LocaleListCompat.getEmptyLocaleList()
-        } else {
-            LocaleListCompat.forLanguageTags(sanitized)
-        }
+        val locales =
+            if (sanitized.isBlank()) {
+                LocaleListCompat.getEmptyLocaleList()
+            } else {
+                LocaleListCompat.forLanguageTags(sanitized)
+            }
         AppCompatDelegate.setApplicationLocales(locales)
     }
 }

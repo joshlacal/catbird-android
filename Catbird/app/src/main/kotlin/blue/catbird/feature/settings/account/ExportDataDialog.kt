@@ -16,7 +16,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
@@ -28,26 +30,29 @@ fun ExportDataDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        shape =
+            androidx.compose.foundation.shape
+                .RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                "Export Your Data",
+                stringResource(R.string.settings_detail_export_your_data),
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             )
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    "You can download a full archive of your public AT Protocol repository (posts, likes, follows, profile data) formatted as a CAR file."
+                    stringResource(R.string.settings_detail_you_can_download_a_full_archive),
                 )
                 Text(
-                    "This file will be saved to your device's Downloads folder.",
+                    stringResource(R.string.settings_detail_this_file_will_be_saved_to),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -58,7 +63,7 @@ fun ExportDataDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Text("Downloading archive...")
+                        Text(stringResource(R.string.settings_detail_downloading_archive))
                     }
                 }
             }
@@ -69,7 +74,7 @@ fun ExportDataDialog(
                 enabled = !isExporting,
                 shape = androidx.compose.foundation.shape.CircleShape,
             ) {
-                Text("Download Profile Data")
+                Text(stringResource(R.string.settings_detail_download_profile_data))
             }
         },
         dismissButton = {
@@ -78,7 +83,7 @@ fun ExportDataDialog(
                 enabled = !isExporting,
                 shape = androidx.compose.foundation.shape.CircleShape,
             ) {
-                Text("Close")
+                Text(stringResource(R.string.common_close))
             }
         },
     )

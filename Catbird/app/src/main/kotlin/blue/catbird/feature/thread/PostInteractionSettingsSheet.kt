@@ -35,11 +35,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.repository.ThreadgateAllowSetting
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
@@ -73,7 +75,7 @@ fun PostInteractionSettingsSheet(
                     .navigationBarsPadding(),
         ) {
             Text(
-                text = "Interaction Settings",
+                text = stringResource(R.string.thread_mod_interaction_settings),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -97,7 +99,7 @@ fun PostInteractionSettingsSheet(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Who can reply",
+                            text = stringResource(R.string.thread_mod_who_can_reply),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(bottom = 8.dp),
@@ -127,7 +129,7 @@ fun PostInteractionSettingsSheet(
                                     onClick = null,
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Text("Everybody", style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(R.string.thread_mod_everybody), style = MaterialTheme.typography.bodyLarge)
                             }
 
                             // Nobody
@@ -149,7 +151,7 @@ fun PostInteractionSettingsSheet(
                                     onClick = null,
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Text("Nobody", style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(R.string.thread_mod_nobody), style = MaterialTheme.typography.bodyLarge)
                             }
                         }
 
@@ -160,7 +162,7 @@ fun PostInteractionSettingsSheet(
 
                         // Custom rules
                         Text(
-                            "Or combine specific rules:",
+                            stringResource(R.string.thread_mod_or_combine_specific_rules),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 4.dp),
@@ -186,7 +188,7 @@ fun PostInteractionSettingsSheet(
                                 onCheckedChange = null,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text("Mentioned users", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.thread_mod_mentioned_users), style = MaterialTheme.typography.bodyMedium)
                         }
 
                         // Following
@@ -209,7 +211,7 @@ fun PostInteractionSettingsSheet(
                                 onCheckedChange = null,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text("Users you follow", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.thread_mod_users_you_follow), style = MaterialTheme.typography.bodyMedium)
                         }
 
                         // Followers
@@ -232,7 +234,7 @@ fun PostInteractionSettingsSheet(
                                 onCheckedChange = null,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text("Your followers", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.thread_mod_your_followers), style = MaterialTheme.typography.bodyMedium)
                         }
 
                         // User lists
@@ -273,7 +275,7 @@ fun PostInteractionSettingsSheet(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Quote settings",
+                            text = stringResource(R.string.thread_mod_quote_settings),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(bottom = 8.dp),
@@ -295,12 +297,12 @@ fun PostInteractionSettingsSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Allow quote posts",
+                                    stringResource(R.string.thread_mod_allow_quote_posts),
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Text(
-                                    "When disabled, other users cannot quote this post",
+                                    stringResource(R.string.thread_mod_when_disabled_other_users_cannot_quote),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -340,7 +342,7 @@ fun PostInteractionSettingsSheet(
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     } else {
-                        Text("Save")
+                        Text(stringResource(R.string.common_save))
                     }
                 }
             }

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="search_advanced_search">Búsqueda avanzada</string>
+    <string name="search_reset">Restablecer</string>
+    <string name="search_apply">Aplicar</string>
+    <string name="search_words">Palabras</string>
+    <string name="search_all_of_these_words">Todas estas palabras</string>
+    <string name="search_this_exact_phrase">Esta frase exacta</string>
+    <string name="search_none_of_these_words">Ninguna de estas palabras</string>
+    <string name="search_replies">Respuestas</string>
+    <string name="search_media">Multimedia</string>
+    <string name="search_from">De</string>
+    <string name="search_dates">Fechas</string>
+    <string name="search_since_must_be_a_date_like" tools:ignore="TypographyDashes">«Desde» debe ser una fecha como 2024-01-31</string>
+    <string name="search_until_must_be_a_date_like" tools:ignore="TypographyDashes">«Hasta» debe ser una fecha como 2024-01-31</string>
+    <string name="search_since_must_be_on_or_before">«Desde» debe ser anterior o igual a «Hasta»</string>
+    <string name="search_language_code">Código de idioma</string>
+    <string name="search_e_g_en_ja_es">p. ej., en, ja, es</string>
+    <string name="search_additional_filters">Filtros adicionales</string>
+    <string name="search_add_filter_row">Añadir fila de filtro</string>
+    <string name="search_ok">Aceptar</string>
+    <string name="search_include">Incluir</string>
+    <string name="search_exclude">Excluir</string>
+    <string name="search_handle">usuario</string>
+    <string name="search_value">valor</string>
+    <string name="search_are_you_searching_for_posts_in">¿Buscas publicaciones en:</string>
+    <string name="search_save_search">Guardar búsqueda</string>
+    <string name="search_saved_searches">Búsquedas guardadas</string>
+    <string name="search_manage">Gestionar</string>
+    <string name="search_filter_saved_searches">Filtrar búsquedas guardadas</string>
+    <string name="search_sort_by">Ordenar por %1$s</string>
+    <string name="search_no_saved_searches_match">No coinciden búsquedas guardadas</string>
+    <string name="search_recent_profiles">Perfiles recientes</string>
+    <string name="search_by">por @%1$s</string>
+    <string name="search_explore">Explorar</string>
+    <string name="search_search_for">Buscar «%1$s»</string>
+    <string name="search_hide_trending_topics">¿Ocultar temas de tendencia?</string>
+    <string name="search_you_can_enable_trending_topics_again">Puedes volver a activar los temas de tendencia en cualquier momento en Configuración.</string>
+    <string name="search_hide">Ocultar</string>
+    <string name="search_trending_on_bluesky">Tendencias en Bluesky</string>
+    <string name="search_hide_trending_topics_2">Ocultar temas de tendencia</string>
+    <string name="search_no_trending_topics_right_now">No hay temas de tendencia en este momento.</string>
+    <string name="search_hot">DESTACADO</string>
+    <string name="search_posts">%1$s publicaciones</string>
+    <string name="search_discover_feeds">Descubrir feeds</string>
+    <string name="search_load_more_suggested_feeds">Cargar más feeds sugeridos</string>
+    <string name="search_suggested_accounts">Cuentas sugeridas</string>
+    <string name="search_no_results_for">No hay resultados para «%1$s».</string>
+    <string name="search_no_suggested_accounts_found">No se encontraron cuentas sugeridas.</string>
+    <string name="search_suggested_starter_packs">Paquetes de inicio sugeridos</string>
+    <string name="search_trending_videos">Videos de tendencia</string>
+    <string name="search_no_videos_right_now">No hay videos en este momento</string>
+    <string name="search_couldn_t_load_videos">No se pudieron cargar los videos</string>
+    <string name="search_clear_filters">Borrar filtros</string>
+    <string name="search_post_filters_unavailable_hint">Los filtros de publicaciones están disponibles en las pestañas Populares y Recientes.</string>
+</resources>

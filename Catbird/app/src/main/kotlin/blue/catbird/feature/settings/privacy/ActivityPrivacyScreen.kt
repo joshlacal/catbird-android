@@ -25,10 +25,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.insets.CatbirdWindowInsets
 
@@ -46,7 +48,7 @@ fun ActivityPrivacyScreen(
         contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             CatbirdTopAppBar(
-                title = "Activity Privacy",
+                title = stringResource(R.string.settings_detail_activity_privacy),
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -70,7 +72,7 @@ fun ActivityPrivacyScreen(
         ) {
             item {
                 Text(
-                    text = "Control who can receive push notifications when you post.",
+                    text = stringResource(R.string.settings_detail_control_who_can_receive_push_notifications),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),

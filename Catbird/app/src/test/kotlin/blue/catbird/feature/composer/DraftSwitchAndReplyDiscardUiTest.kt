@@ -86,7 +86,7 @@ class DraftSwitchAndReplyDiscardUiTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Saving...").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Saving…").assertIsDisplayed().assertIsNotEnabled()
         composeTestRule.onNodeWithText("Discard & switch").assertIsNotEnabled()
         composeTestRule.onNodeWithText("Cancel").assertIsNotEnabled()
     }

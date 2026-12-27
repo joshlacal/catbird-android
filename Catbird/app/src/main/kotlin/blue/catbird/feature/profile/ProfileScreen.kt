@@ -52,10 +52,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.lists.AddToListsSheet
 import blue.catbird.feature.moderation.ReportSheet
@@ -389,7 +391,7 @@ fun ProfileScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(PostSpacing.ContextGap))
                                                 Text(
-                                                    text = "Pinned",
+                                                    text = stringResource(R.string.profile_pinned),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.primary,
@@ -626,7 +628,7 @@ private fun ProfileErrorScreen(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
                     Text(
-                        text = if (isResolveError) "Oops!" else "Not Found",
+                        text = if (isResolveError) stringResource(R.string.profile_oops) else stringResource(R.string.profile_not_found),
                         style = blue.catbird.theme.expressiveTopAppBarTitleStyle(),
                         fontWeight = FontWeight.Bold,
                     )

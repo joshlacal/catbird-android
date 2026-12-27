@@ -8,25 +8,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
@@ -53,10 +47,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.settings.MLSPushTokenTerminalFailureNotice
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.AvatarImage
@@ -84,15 +80,16 @@ fun AccountSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
-    val close = remember(sheetState, onDismiss) {
-        {
-            scope.launch {
-                sheetState.hide()
-                onDismiss()
+    val close =
+        remember(sheetState, onDismiss) {
+            {
+                scope.launch {
+                    sheetState.hide()
+                    onDismiss()
+                }
+                Unit
             }
-            Unit
         }
-    }
 
     CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -102,9 +99,10 @@ fun AccountSheet(
         tonalElevation = 0.dp,
     ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -134,7 +132,10 @@ fun AccountSheet(
                 AccountSectionGroup(
                     title = "Settings",
                     rows = settingsGroup,
-                    onRowClick = { row -> onRowSelected(row); close() },
+                    onRowClick = { row ->
+                        onRowSelected(row)
+                        close()
+                    },
                 )
             }
 
@@ -142,7 +143,10 @@ fun AccountSheet(
                 AccountSectionGroup(
                     title = "Personalization & Alerts",
                     rows = presentationGroup + notificationsGroup,
-                    onRowClick = { row -> onRowSelected(row); close() },
+                    onRowClick = { row ->
+                        onRowSelected(row)
+                        close()
+                    },
                 )
             }
 
@@ -150,7 +154,10 @@ fun AccountSheet(
                 AccountSectionGroup(
                     title = "Support & Information",
                     rows = supportGroup,
-                    onRowClick = { row -> onRowSelected(row); close() },
+                    onRowClick = { row ->
+                        onRowSelected(row)
+                        close()
+                    },
                 )
             }
 
@@ -187,28 +194,32 @@ enum class AccountSheetRow(
     Bookmarks("Bookmarks", Icons.Outlined.BookmarkBorder),
 }
 
-private val settingsGroup = listOf(
-    AccountSheetRow.Settings,
-    AccountSheetRow.Account,
-    AccountSheetRow.PrivacySecurity,
-    AccountSheetRow.Devices,
-    AccountSheetRow.Moderation,
-    AccountSheetRow.ContentMedia,
-    AccountSheetRow.Lists,
-    AccountSheetRow.Bookmarks,
-)
+private val settingsGroup =
+    listOf(
+        AccountSheetRow.Settings,
+        AccountSheetRow.Account,
+        AccountSheetRow.PrivacySecurity,
+        AccountSheetRow.Devices,
+        AccountSheetRow.Moderation,
+        AccountSheetRow.ContentMedia,
+        AccountSheetRow.Lists,
+        AccountSheetRow.Bookmarks,
+    )
 
-private val presentationGroup = listOf(
-    AccountSheetRow.Appearance,
-)
+private val presentationGroup =
+    listOf(
+        AccountSheetRow.Appearance,
+    )
 
-private val notificationsGroup = listOf(
-    AccountSheetRow.Notifications,
-)
+private val notificationsGroup =
+    listOf(
+        AccountSheetRow.Notifications,
+    )
 
-private val supportGroup = listOf(
-    AccountSheetRow.Help,
-)
+private val supportGroup =
+    listOf(
+        AccountSheetRow.Help,
+    )
 
 @Composable
 private fun AccountSectionGroup(
@@ -219,9 +230,10 @@ private fun AccountSectionGroup(
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionTitle(title)
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
@@ -247,16 +259,18 @@ private fun PushTokenFailureRow(
     onDismiss: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.errorContainer,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -267,7 +281,7 @@ private fun PushTokenFailureRow(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Messaging notification delivery failed",
+                    text = stringResource(R.string.profile_messaging_notification_delivery_failed),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onErrorContainer,
@@ -282,7 +296,7 @@ private fun PushTokenFailureRow(
                 onClick = onDismiss,
                 shape = androidx.compose.foundation.shape.CircleShape,
             ) {
-                Text("Dismiss")
+                Text(stringResource(R.string.entry_dismiss_notice))
             }
         }
     }
@@ -301,17 +315,19 @@ private fun AccountHeaderRow(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AvatarImage(
@@ -322,7 +338,7 @@ private fun AccountHeaderRow(
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = displayName ?: handle?.let { "@$it" } ?: "Catbird",
+                    text = displayName ?: handle?.let { "@$it" } ?: stringResource(R.string.profile_catbird),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -344,21 +360,28 @@ private fun AccountHeaderRow(
 }
 
 @Composable
-private fun AccountRow(row: AccountSheetRow, onClick: () -> Unit) {
-    val (badgeBg, badgeTint) = when (row) {
-        AccountSheetRow.Appearance,
-        AccountSheetRow.Notifications -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-        AccountSheetRow.PrivacySecurity,
-        AccountSheetRow.Moderation,
-        AccountSheetRow.Devices -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-    }
+private fun AccountRow(
+    row: AccountSheetRow,
+    onClick: () -> Unit,
+) {
+    val (badgeBg, badgeTint) =
+        when (row) {
+            AccountSheetRow.Appearance,
+            AccountSheetRow.Notifications,
+            -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+            AccountSheetRow.PrivacySecurity,
+            AccountSheetRow.Moderation,
+            AccountSheetRow.Devices,
+            -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+            else -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
@@ -391,20 +414,25 @@ private fun AccountRow(row: AccountSheetRow, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LogOutRow(isLoggingOut: Boolean, onClick: () -> Unit) {
+private fun LogOutRow(
+    isLoggingOut: Boolean,
+    onClick: () -> Unit,
+) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !isLoggingOut, onClick = onClick)
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !isLoggingOut, onClick = onClick)
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
@@ -423,7 +451,7 @@ private fun LogOutRow(isLoggingOut: Boolean, onClick: () -> Unit) {
             }
             Spacer(Modifier.width(16.dp))
             Text(
-                text = "Sign Out",
+                text = stringResource(R.string.profile_sign_out),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.error,
@@ -450,4 +478,3 @@ private fun SectionTitle(title: String) {
         modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
     )
 }
-

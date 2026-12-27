@@ -93,7 +93,7 @@ fun ProfileMenu(
         AlertDialog(
             onDismissRequest = { showShareWarningDialog = false },
             modifier = Modifier.adaptiveDialogWidth(),
-            title = { Text("Note about sharing") },
+            title = { Text(stringResource(R.string.profile_note_about_sharing)) },
             text = {
                 Column(
                     modifier =
@@ -101,7 +101,7 @@ fun ProfileMenu(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                 ) {
-                    Text("This profile is only visible to logged-in users. People who aren't signed in won't be able to see it.")
+                    Text(stringResource(R.string.profile_this_profile_is_only_visible_to))
                 }
             },
             confirmButton = {
@@ -111,12 +111,12 @@ fun ProfileMenu(
                         triggerShare()
                     },
                 ) {
-                    Text("Share anyway")
+                    Text(stringResource(R.string.profile_share_anyway))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showShareWarningDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -148,7 +148,7 @@ fun ProfileMenu(
     ) {
         // 1. Share
         DropdownMenuItem(
-            text = { Text("Share profile") },
+            text = { Text(stringResource(R.string.profile_share_profile)) },
             leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
             onClick = {
                 expanded = false
@@ -162,7 +162,7 @@ fun ProfileMenu(
 
         // 2. Search posts
         DropdownMenuItem(
-            text = { Text("Search posts") },
+            text = { Text(stringResource(R.string.profile_search_posts)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             onClick = {
                 expanded = false
@@ -196,7 +196,17 @@ fun ProfileMenu(
             if (canSubscribeToActivity) {
                 val subscribed = profile.viewer.activitySubscription?.isActive == true
                 DropdownMenuItem(
-                    text = { Text(if (subscribed) "Edit activity notifications" else "Get activity notifications") },
+                    text = {
+                        Text(
+                            if (subscribed) {
+                                stringResource(
+                                    R.string.profile_edit_activity_notifications,
+                                )
+                            } else {
+                                stringResource(R.string.profile_get_activity_notifications)
+                            },
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             if (subscribed) Icons.Default.NotificationsActive else Icons.Default.Notifications,
@@ -213,7 +223,17 @@ fun ProfileMenu(
             // 3. Follow/Unfollow (for labelers or blocked accounts)
             if (isLabeler || isBlocked) {
                 DropdownMenuItem(
-                    text = { Text(if (isFollowing) "Unfollow account" else "Follow account") },
+                    text = {
+                        Text(
+                            if (isFollowing) {
+                                stringResource(
+                                    R.string.profile_unfollow_account,
+                                )
+                            } else {
+                                stringResource(R.string.profile_follow_account)
+                            },
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             if (isFollowing) Icons.Default.PersonRemove else Icons.Default.PersonAdd,
@@ -229,7 +249,7 @@ fun ProfileMenu(
 
             // 4. Add to lists
             DropdownMenuItem(
-                text = { Text("Add to lists") },
+                text = { Text(stringResource(R.string.profile_add_to_lists)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
                 onClick = {
                     expanded = false
@@ -238,7 +258,7 @@ fun ProfileMenu(
             )
             // 4b. Add to starter packs
             DropdownMenuItem(
-                text = { Text("Add to starter packs") },
+                text = { Text(stringResource(R.string.profile_add_to_starter_packs)) },
                 leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
                 onClick = {
                     expanded = false
@@ -251,7 +271,7 @@ fun ProfileMenu(
                 val hasVerification = profile.verification?.verifications?.isNotEmpty() == true
                 if (hasVerification) {
                     DropdownMenuItem(
-                        text = { Text("Remove verification") },
+                        text = { Text(stringResource(R.string.profile_remove_verification)) },
                         leadingIcon = { Icon(Icons.Default.Verified, contentDescription = null) },
                         onClick = {
                             expanded = false
@@ -260,7 +280,7 @@ fun ProfileMenu(
                     )
                 } else {
                     DropdownMenuItem(
-                        text = { Text("Verify account") },
+                        text = { Text(stringResource(R.string.profile_verify_account)) },
                         leadingIcon = { Icon(Icons.Default.Verified, contentDescription = null) },
                         onClick = {
                             expanded = false
@@ -273,7 +293,17 @@ fun ProfileMenu(
             // 6. Mute reposts (hidden when muted/blocked/mutedByList)
             if (!isMuted && !isBlocked && !isMutedByList) {
                 DropdownMenuItem(
-                    text = { Text(if (isMutedOnlyReposts) "Show reposts in feeds" else "Hide reposts in feeds") },
+                    text = {
+                        Text(
+                            if (isMutedOnlyReposts) {
+                                stringResource(
+                                    R.string.profile_show_reposts_in_feeds,
+                                )
+                            } else {
+                                stringResource(R.string.profile_hide_reposts_in_feeds)
+                            },
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Default.Repeat, contentDescription = null) },
                     onClick = {
                         expanded = false
@@ -285,7 +315,11 @@ fun ProfileMenu(
             // 7. Mute account (hidden when blocking or mutedByList)
             if (!isBlocked && !isMutedByList) {
                 DropdownMenuItem(
-                    text = { Text(if (isMuted) "Unmute account" else "Mute account") },
+                    text = {
+                        Text(
+                            if (isMuted) stringResource(R.string.profile_unmute_account) else stringResource(R.string.profile_mute_account),
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             if (isMuted) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
@@ -302,7 +336,17 @@ fun ProfileMenu(
             // 8. Block account (hidden when blockingByList)
             if (!isBlockingByList) {
                 DropdownMenuItem(
-                    text = { Text(if (isBlocked) "Unblock account" else "Block account") },
+                    text = {
+                        Text(
+                            if (isBlocked) {
+                                stringResource(
+                                    R.string.profile_unblock_account,
+                                )
+                            } else {
+                                stringResource(R.string.profile_block_account)
+                            },
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
                     onClick = {
                         expanded = false
@@ -313,7 +357,7 @@ fun ProfileMenu(
 
             // 9. Report
             DropdownMenuItem(
-                text = { Text("Report account") },
+                text = { Text(stringResource(R.string.profile_report_account)) },
                 leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
                 onClick = {
                     expanded = false
@@ -324,7 +368,7 @@ fun ProfileMenu(
 
         // 10. Copy DID / at-uri
         DropdownMenuItem(
-            text = { Text("Copy DID") },
+            text = { Text(stringResource(R.string.profile_copy_did)) },
             leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
             onClick = {
                 expanded = false
@@ -334,7 +378,7 @@ fun ProfileMenu(
         )
 
         DropdownMenuItem(
-            text = { Text("Copy handle") },
+            text = { Text(stringResource(R.string.profile_copy_handle)) },
             leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
             onClick = {
                 expanded = false

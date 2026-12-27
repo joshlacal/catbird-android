@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -89,6 +90,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.settings.ExternalEmbedPref
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.ExternalLink
@@ -617,7 +619,7 @@ fun PostCard(
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             },
-                                            text = { Text("Show more like this") },
+                                            text = { Text(stringResource(R.string.feed_show_more_like_this)) },
                                             onClick = {
                                                 showOverflowMenu = false
                                                 showMore()
@@ -633,7 +635,7 @@ fun PostCard(
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             },
-                                            text = { Text("Show less like this") },
+                                            text = { Text(stringResource(R.string.feed_show_less_like_this)) },
                                             onClick = {
                                                 showOverflowMenu = false
                                                 showLess()
@@ -649,7 +651,17 @@ fun PostCard(
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             },
-                                            text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
+                                            text = {
+                                                Text(
+                                                    if (isBookmarked) {
+                                                        stringResource(
+                                                            R.string.feed_remove_bookmark,
+                                                        )
+                                                    } else {
+                                                        stringResource(R.string.feed_bookmark)
+                                                    },
+                                                )
+                                            },
                                             onClick = {
                                                 showOverflowMenu = false
                                                 bookmarkAction()
@@ -665,7 +677,7 @@ fun PostCard(
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             },
-                                            text = { Text("Copy post text") },
+                                            text = { Text(stringResource(R.string.feed_copy_post_text)) },
                                             onClick = {
                                                 showOverflowMenu = false
                                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -683,7 +695,7 @@ fun PostCard(
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             },
-                                            text = { Text("Mute author") },
+                                            text = { Text(stringResource(R.string.feed_mute_author)) },
                                             onClick = {
                                                 showOverflowMenu = false
                                                 muteAction()
@@ -699,7 +711,7 @@ fun PostCard(
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             },
-                                            text = { Text("Block author") },
+                                            text = { Text(stringResource(R.string.feed_block_author)) },
                                             onClick = {
                                                 showOverflowMenu = false
                                                 blockAction()
@@ -718,7 +730,7 @@ fun PostCard(
                                             },
                                             text = {
                                                 Text(
-                                                    text = "Report post",
+                                                    text = stringResource(R.string.feed_report_post),
                                                     color = MaterialTheme.colorScheme.error,
                                                 )
                                             },
@@ -829,7 +841,11 @@ fun PostCard(
                                         modifier = Modifier.size(18.dp),
                                     )
                                 },
-                                text = { Text(if (isReposted) "Undo repost" else "Repost") },
+                                text = {
+                                    Text(
+                                        if (isReposted) stringResource(R.string.feed_undo_repost) else stringResource(R.string.feed_repost),
+                                    )
+                                },
                                 onClick = {
                                     showRepostMenu = false
                                     feedback.play(
@@ -848,7 +864,7 @@ fun PostCard(
                                         modifier = Modifier.size(18.dp),
                                     )
                                 },
-                                text = { Text("Quote") },
+                                text = { Text(stringResource(R.string.feed_quote)) },
                                 enabled = !post.viewerEmbeddingDisabled,
                                 onClick = {
                                     showRepostMenu = false
@@ -1088,7 +1104,7 @@ internal fun RepostHeader(
             )
             val largeText = LocalDensity.current.fontScale > 1.3f
             Text(
-                text = "Reposted by ${repost.by.displayName ?: repost.by.handle}",
+                text = stringResource(R.string.feed_reposted_by, repost.by.displayName ?: repost.by.handle),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (largeText) 2 else 1,
@@ -1259,7 +1275,11 @@ private fun LinkedRecordCard(record: FeedEmbed.LinkedRecord) {
             Text(record.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (record.title.isNotBlank()) Text(record.title, style = MaterialTheme.typography.titleSmall)
             if (record.url.startsWith("https://appmosphe.re/")) {
-                Text("Open on appmosphe.re", style = MaterialTheme.typography.labelLarge, color = accentTextColor())
+                Text(
+                    stringResource(R.string.feed_open_on_appmosphe_re),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accentTextColor(),
+                )
             }
         }
     }

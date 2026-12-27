@@ -30,8 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import kotlinx.coroutines.launch
 
@@ -147,7 +149,7 @@ private fun NormalActionsCard(
             if (canReply) {
                 ChatActionRow(
                     icon = Icons.AutoMirrored.Filled.Reply,
-                    title = "Reply",
+                    title = stringResource(R.string.circle_reply_button),
                     onClick = onReply,
                 )
                 if (textToCopy != null) {
@@ -162,7 +164,7 @@ private fun NormalActionsCard(
             if (textToCopy != null) {
                 ChatActionRow(
                     icon = Icons.Default.ContentCopy,
-                    title = "Copy text",
+                    title = stringResource(R.string.chat_copy_text),
                     onClick = { onCopy(textToCopy) },
                 )
             }
@@ -184,7 +186,7 @@ private fun DestructiveActionsCard(
             if (onDeleteForSelf != null) {
                 ChatActionRow(
                     icon = Icons.Default.Delete,
-                    title = "Delete for me",
+                    title = stringResource(R.string.chat_delete_for_me),
                     onClick = onDeleteForSelf,
                     isDestructive = true,
                 )
@@ -201,7 +203,7 @@ private fun DestructiveActionsCard(
             if (onReport != null) {
                 ChatActionRow(
                     icon = Icons.Default.Flag,
-                    title = "Report message",
+                    title = stringResource(R.string.chat_report_message),
                     onClick = onReport,
                     isDestructive = true,
                 )

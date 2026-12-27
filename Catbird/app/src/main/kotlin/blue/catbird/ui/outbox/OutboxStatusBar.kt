@@ -41,10 +41,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.local.entities.OutboxStatus
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.LocalRequestReauthentication
@@ -121,7 +123,7 @@ fun OutboxStatusBar(
             )
             if (uiState.items.isNotEmpty()) {
                 Text(
-                    text = "View",
+                    text = stringResource(R.string.misc_view),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = contentColor,
@@ -172,16 +174,16 @@ fun OutboxQueueSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Outbox",
+                        text = stringResource(R.string.misc_outbox),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         text =
                             if (uiState.isOnline) {
-                                "Queued actions retry automatically."
+                                stringResource(R.string.misc_queued_actions_retry_automatically)
                             } else {
-                                "Offline — items will send automatically once reconnected."
+                                stringResource(R.string.misc_offline_items_will_send_automatically_once)
                             },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -193,7 +195,7 @@ fun OutboxQueueSheet(
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
-                        Text("Retry all")
+                        Text(stringResource(R.string.misc_retry_all))
                     }
                 }
             }
@@ -207,7 +209,14 @@ fun OutboxQueueSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (uiState.isOnline) "All queued actions have been sent." else "No queued items yet.",
+                        text =
+                            if (uiState.isOnline) {
+                                stringResource(
+                                    R.string.misc_all_queued_actions_have_been_sent,
+                                )
+                            } else {
+                                stringResource(R.string.misc_no_queued_items_yet)
+                            },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -414,7 +423,7 @@ private fun OutboxQueueItemActions(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Edit", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.common_edit), style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -441,7 +450,7 @@ private fun OutboxItemRecoveryButton(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Sign in again", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.misc_sign_in_again), style = MaterialTheme.typography.labelLarge)
             }
         }
     } else {
@@ -460,7 +469,7 @@ private fun OutboxItemRecoveryButton(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Retry", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.common_retry), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

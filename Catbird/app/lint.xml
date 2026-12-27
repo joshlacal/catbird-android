@@ -5,6 +5,9 @@
         <ignore path="src/generated/**" />
         <ignore path="build/generated/**" />
     </issue>
+    <!-- Enforce complete localization parity across shipped locales -->
+    <issue id="MissingTranslation" severity="error" />
+    <issue id="ExtraTranslation" severity="error" />
     <!-- Do not fail builds on third-party dependency update advisories -->
     <issue id="GradleDependency" severity="informational" />
     <issue id="AndroidGradlePluginVersion" severity="informational" />

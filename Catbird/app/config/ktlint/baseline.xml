@@ -5279,7 +5279,6 @@
         <error line="173" column="34" source="standard:trailing-comma-on-call-site" />
         <error line="185" column="15" source="standard:chain-method-continuation" />
         <error line="187" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="200" column="15" source="standard:chain-method-continuation" />
         <error line="209" column="15" source="standard:chain-method-continuation" />
         <error line="210" column="35" source="standard:multiline-expression-wrapping" />
         <error line="233" column="15" source="standard:chain-method-continuation" />
@@ -5338,7 +5337,6 @@
         <error line="341" column="32" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/main/kotlin/blue/catbird/feature/settings/AccountSettingsViewModel.kt">
-        <error line="29" column="5" source="standard:blank-line-before-declaration" />
         <error line="30" column="5" source="standard:blank-line-before-declaration" />
         <error line="31" column="5" source="standard:blank-line-before-declaration" />
         <error line="32" column="5" source="standard:blank-line-before-declaration" />
@@ -5726,8 +5724,6 @@
         <error line="92" column="34" source="standard:trailing-comma-on-call-site" />
         <error line="98" column="34" source="standard:chain-method-continuation" />
         <error line="102" column="17" source="standard:chain-method-continuation" />
-        <error line="110" column="34" source="standard:chain-method-continuation" />
-        <error line="114" column="17" source="standard:chain-method-continuation" />
         <error line="119" column="34" source="standard:chain-method-continuation" />
         <error line="123" column="17" source="standard:chain-method-continuation" />
         <error line="136" column="15" source="standard:function-signature" />

@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import blue.catbird.BuildConfig
+import blue.catbird.R
 import blue.catbird.services.billing.SupportTipNotice
 import blue.catbird.services.billing.SupportTipProduct
 import blue.catbird.services.billing.SupportTipStore
@@ -195,7 +197,7 @@ fun AboutScreen(
         topBar = {
             TopAppBar(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text("Help & About", style = topBarInlineTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_row_about), style = topBarInlineTitleStyle()) },
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -248,7 +250,7 @@ fun AboutScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "A modern Bluesky client with end-to-end encrypted messaging",
+                                text = stringResource(R.string.settings_detail_a_modern_bluesky_client_with_end),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -384,7 +386,7 @@ fun AboutScreen(
                         Column {
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text("Version") },
+                                headlineContent = { Text(stringResource(R.string.settings_detail_version)) },
                                 supportingContent = {
                                     Text(
                                         text = versionString,
@@ -409,9 +411,9 @@ fun AboutScreen(
                             AboutRowDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text("Export Last Crash Log") },
+                                headlineContent = { Text(stringResource(R.string.settings_detail_export_last_crash_log)) },
                                 supportingContent = {
-                                    Text("Share the last sanitized crash stack trace for bug reports")
+                                    Text(stringResource(R.string.settings_detail_share_the_last_sanitized_crash_stack))
                                 },
                                 leadingContent = {
                                     Icon(
@@ -449,7 +451,7 @@ fun AboutScreen(
                             AboutRowDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text("Open Source Licenses") },
+                                headlineContent = { Text(stringResource(R.string.settings_detail_open_source_licenses)) },
                                 trailingContent = {
                                     Icon(
                                         imageVector = if (showLicenses) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
@@ -514,7 +516,7 @@ internal fun SupportCatbirdSection(
             }
 
             Text(
-                text = "Optional tips help fund independent development. Tips are voluntary and unlock no extra features.",
+                text = stringResource(R.string.settings_detail_optional_tips_help_fund_independent_development),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
@@ -603,7 +605,7 @@ internal fun SupportCatbirdSection(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onRetry) {
-                            Text("Try Again")
+                            Text(stringResource(R.string.misc_try_again))
                         }
                     }
                 }
@@ -625,7 +627,7 @@ internal fun SupportCatbirdSection(
                             strokeWidth = 2.dp,
                         )
                         Text(
-                            text = "Loading tip options…",
+                            text = stringResource(R.string.settings_detail_loading_tip_options),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -664,7 +666,7 @@ internal fun SupportCatbirdSection(
                             shape = CatbirdCornerShapes.pill,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
-                            Text("Try Again")
+                            Text(stringResource(R.string.misc_try_again))
                         }
                     }
                 }

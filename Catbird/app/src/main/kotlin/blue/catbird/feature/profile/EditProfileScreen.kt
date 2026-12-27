@@ -57,11 +57,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.MediaOverlayIconBadge
 import blue.catbird.ui.components.MediaOverlayIconButton
@@ -117,19 +119,19 @@ fun EditProfileScreen(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Discard changes?") },
-            text = { Text("You have unsaved changes. Are you sure you want to discard them?") },
+            title = { Text(stringResource(R.string.photo_import_exit)) },
+            text = { Text(stringResource(R.string.profile_you_have_unsaved_changes_are_you)) },
             confirmButton = {
                 TextButton(onClick = {
                     showDiscardDialog = false
                     onBack()
                 }) {
-                    Text("Discard")
+                    Text(stringResource(R.string.photo_import_discard))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDiscardDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -142,7 +144,7 @@ fun EditProfileScreen(
         topBar = {
             TopAppBar(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text("Edit Profile", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.profile_edit_profile), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -178,7 +180,7 @@ fun EditProfileScreen(
                                     .padding(end = 8.dp)
                                     .height(36.dp),
                         ) {
-                            Text("Save", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.common_save), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 },
@@ -378,7 +380,7 @@ fun EditProfileScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "You are verified. You will lose your verification status if you change your display name.",
+                                    text = stringResource(R.string.profile_you_are_verified_you_will_lose),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -388,7 +390,7 @@ fun EditProfileScreen(
                     OutlinedTextField(
                         value = state.displayName,
                         onValueChange = { viewModel.onDisplayNameChanged(it) },
-                        label = { Text("Display Name") },
+                        label = { Text(stringResource(R.string.profile_display_name)) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         isError = state.isDisplayNameOverLimit,
@@ -411,7 +413,7 @@ fun EditProfileScreen(
                     OutlinedTextField(
                         value = state.description,
                         onValueChange = { viewModel.onDescriptionChanged(it) },
-                        label = { Text("Bio") },
+                        label = { Text(stringResource(R.string.profile_bio)) },
                         shape = RoundedCornerShape(16.dp),
                         isError = state.isDescriptionOverLimit,
                         modifier = Modifier.fillMaxWidth(),

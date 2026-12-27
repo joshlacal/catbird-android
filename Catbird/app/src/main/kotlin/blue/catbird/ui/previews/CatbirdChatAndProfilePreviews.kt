@@ -12,8 +12,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ResolvedLiveStatus
@@ -54,7 +56,7 @@ private fun ChatBubblesPreviewContent() {
             senderName = "Alice",
         ) {
             Text(
-                text = "Did you test predictive back in the lightbox yet?",
+                text = stringResource(R.string.misc_did_you_test_predictive_back_in),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -72,7 +74,7 @@ private fun ChatBubblesPreviewContent() {
             deliveryStatus = MessageDeliveryStatus.DELIVERED,
         ) {
             Text(
-                text = "Yep! Smooth scale and scrim fade, and honors Reduce Motion.",
+                text = stringResource(R.string.misc_yep_smooth_scale_and_scrim_fade),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -88,7 +90,7 @@ private fun ChatBubblesPreviewContent() {
             onRetrySend = {},
         ) {
             Text(
-                text = "Sending offline retry state",
+                text = stringResource(R.string.misc_sending_offline_retry_state),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )

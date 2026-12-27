@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.bluemoji.BluemojiItem
 import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
@@ -154,8 +156,8 @@ internal fun PhotoStickerTools(
             StickerAction("Undo", Icons.AutoMirrored.Filled.Undo, enabled && editor.canUndo, editor::undo)
             StickerAction("Remove sticker", Icons.Default.DeleteOutline, enabled) { editor.edit(null) }
         }
-        Text("Drag or pinch. Size ${(layer.scale * 100).roundToInt()}%.")
-        Text("Apply saves a copy. Review the alt text.", style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.composer_drag_or_pinch_size, (layer.scale * 100).roundToInt()))
+        Text(stringResource(R.string.composer_apply_saves_a_copy_review_the), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -187,7 +189,7 @@ internal fun PhotoStickerSearch(
                         editor.results = null
                     },
                     modifier = Modifier.weight(1f).testTag("photo-sticker-query"),
-                    label = { Text("Bluemoji") },
+                    label = { Text(stringResource(R.string.composer_bluemoji)) },
                     singleLine = true,
                     enabled = !busy,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -201,9 +203,9 @@ internal fun PhotoStickerSearch(
         }
         val results = editor.results
         if (results == null) {
-            item { Text("Search moji.blue for a sticker. Your photo stays on this device while you edit.") }
+            item { Text(stringResource(R.string.composer_search_moji_blue_for_a_sticker)) }
         } else if (results.isEmpty()) {
-            item { Text("No stickers found. Try another name.") }
+            item { Text(stringResource(R.string.composer_no_stickers_found_try_another_name)) }
         } else {
             items(results, key = { it.uri }) { item ->
                 Row(

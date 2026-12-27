@@ -15,7 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import java.util.Locale
 
 @Composable
@@ -29,20 +31,23 @@ fun DetectedLanguagesBanner(
     if (currentLangFilter != null && languageCodes.contains(currentLangFilter)) return
     val displayLocale = LocalConfiguration.current.locales[0]
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-        ),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+            ),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
         ) {
             Text(
-                text = "Are you searching for posts in:",
+                text = stringResource(R.string.search_are_you_searching_for_posts_in),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -51,16 +56,20 @@ fun DetectedLanguagesBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 languageCodes.forEach { code ->
-                    val displayName = Locale.forLanguageTag(code).getDisplayLanguage(displayLocale)
-                        .ifBlank { code }
-                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(displayLocale) else it.toString() }
+                    val displayName =
+                        Locale
+                            .forLanguageTag(code)
+                            .getDisplayLanguage(displayLocale)
+                            .ifBlank { code }
+                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(displayLocale) else it.toString() }
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clickable { onSelectLanguage(code) }
-                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                        modifier =
+                            Modifier
+                                .clickable { onSelectLanguage(code) }
+                                .padding(vertical = 4.dp, horizontal = 6.dp),
                     )
                 }
             }

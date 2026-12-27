@@ -209,7 +209,11 @@ class PostComposerDraftSwitchTest {
             assertFalse(vm.uiState.value.showDraftsSheet)
             assertEquals("Keep me safe", vm.uiState.value.activePost.text)
             assertTrue(vm.uiState.value.threadState.isDirty)
-            assertTrue(events.contains(ComposerEvent.ShowToast("Network error")))
+            assertTrue(
+                events.contains(
+                    ComposerEvent.ShowToast("We couldn't save your draft right now. Please try again."),
+                ),
+            )
             coVerify(exactly = 0) { draftRepository.loadDraftState(any()) }
 
             collectJob.cancel()

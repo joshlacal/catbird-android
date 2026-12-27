@@ -55,11 +55,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.feed.toFeedSourceInfo
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.ReportSubject
@@ -141,7 +143,7 @@ fun FeedDetailScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = uiState.generator?.displayName ?: "Feed",
+                        text = uiState.generator?.displayName ?: stringResource(R.string.feed_feed),
                         style = expressiveTopAppBarTitleStyle(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -164,7 +166,7 @@ fun FeedDetailScreen(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Share feed") },
+                                text = { Text(stringResource(R.string.feed_share_feed)) },
                                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
@@ -180,7 +182,7 @@ fun FeedDetailScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("About this feed") },
+                                text = { Text(stringResource(R.string.feed_about_this_feed)) },
                                 leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
@@ -188,7 +190,7 @@ fun FeedDetailScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Report feed") },
+                                text = { Text(stringResource(R.string.feed_report_feed)) },
                                 onClick = {
                                     showMenu = false
                                     reportingFeed = true
@@ -239,7 +241,7 @@ fun FeedDetailScreen(
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Text(
-                                        text = "by @${gen.creator.handle}",
+                                        text = stringResource(R.string.feed_by, gen.creator.handle),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier =
@@ -311,7 +313,7 @@ fun FeedDetailScreen(
                                             )
                                         }
                                         Text(
-                                            text = "${uiState.likeCount} likes",
+                                            text = stringResource(R.string.feed_likes, uiState.likeCount),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -331,7 +333,15 @@ fun FeedDetailScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(if (uiState.isSaved) "Saved" else "Save")
+                                        Text(
+                                            if (uiState.isSaved) {
+                                                stringResource(
+                                                    R.string.bookmarks_short_title,
+                                                )
+                                            } else {
+                                                stringResource(R.string.common_save)
+                                            },
+                                        )
                                     }
 
                                     Button(
@@ -345,7 +355,15 @@ fun FeedDetailScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(if (uiState.isPinned) "Pinned" else "Pin")
+                                        Text(
+                                            if (uiState.isPinned) {
+                                                stringResource(
+                                                    R.string.feed_pinned,
+                                                )
+                                            } else {
+                                                stringResource(R.string.feed_pin)
+                                            },
+                                        )
                                     }
                                 }
                             }
@@ -407,7 +425,7 @@ fun FeedDetailScreen(
         AlertDialog(
             onDismissRequest = { showInfoDialog = false },
             modifier = Modifier.adaptiveDialogWidth(),
-            title = { Text(gen?.displayName ?: "About Feed") },
+            title = { Text(gen?.displayName ?: stringResource(R.string.feed_about_feed)) },
             text = {
                 Column(
                     modifier =
@@ -416,15 +434,14 @@ fun FeedDetailScreen(
                             .verticalScroll(rememberScrollState()),
                 ) {
                     Text(
-                        text = gen?.description ?: "No description provided.",
+                        text = gen?.description ?: stringResource(R.string.feed_no_description_provided),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     if (gen?.acceptsInteractions == true) {
                         Text(
                             text =
-                                "Note: This feed accepts user feedback interactions " +
-                                    "(seen, like, show more/less) to improve recommendations.",
+                                stringResource(R.string.feed_note_this_feed_accepts_user_feedback),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -433,7 +450,7 @@ fun FeedDetailScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showInfoDialog = false }) {
-                    Text("Close")
+                    Text(stringResource(R.string.common_close))
                 }
             },
         )

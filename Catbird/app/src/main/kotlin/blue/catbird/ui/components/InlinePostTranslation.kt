@@ -18,8 +18,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.services.translation.TranslationService
 
 /**
@@ -47,7 +49,7 @@ fun InlinePostTranslation(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Translating…",
+                    text = stringResource(R.string.feed_translating),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -57,9 +59,10 @@ fun InlinePostTranslation(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(12.dp),
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
+                modifier =
+                    modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Row(
@@ -68,7 +71,7 @@ fun InlinePostTranslation(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Translated from ${state.sourceLang.uppercase()}",
+                            text = stringResource(R.string.feed_translated_from, state.sourceLang.uppercase()),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
@@ -78,7 +81,7 @@ fun InlinePostTranslation(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         ) {
                             Text(
-                                text = "Hide translation",
+                                text = stringResource(R.string.feed_hide_translation),
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }
@@ -95,19 +98,21 @@ fun InlinePostTranslation(
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(12.dp),
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
+                modifier =
+                    modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = state.message.ifBlank { "Translation failed" },
+                        text = state.message.ifBlank { stringResource(R.string.feed_translation_failed) },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.weight(1f),
@@ -117,7 +122,7 @@ fun InlinePostTranslation(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     ) {
                         Text(
-                            text = "Retry",
+                            text = stringResource(R.string.common_retry),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                         )

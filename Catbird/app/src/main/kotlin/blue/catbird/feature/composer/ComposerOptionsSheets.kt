@@ -28,8 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 
 @Composable
@@ -126,12 +128,12 @@ fun SelfLabelSheet(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Text(
-                text = "Content Warning",
+                text = stringResource(R.string.composer_content_warning),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Add content labels to your post.",
+                text = stringResource(R.string.composer_add_content_labels_to_your_post),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -160,7 +162,7 @@ fun SelfLabelSheet(
                     onClick = onDismiss,
                     shape = CircleShape,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
@@ -169,7 +171,7 @@ fun SelfLabelSheet(
                     },
                     shape = CircleShape,
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.common_save))
                 }
             }
         }

@@ -35,9 +35,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.feature.settings.SettingsSwitchRow
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.insets.CatbirdWindowInsets
@@ -71,7 +73,7 @@ fun FollowingFeedPrefsScreen(
         contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             CatbirdTopAppBar(
-                title = "Following Feed Preferences",
+                title = stringResource(R.string.settings_detail_following_feed_preferences_2),
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -115,7 +117,7 @@ fun FollowingFeedPrefsScreen(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            "These preferences apply only to your Following feed. Curated lists and custom feeds are not affected.",
+                            stringResource(R.string.settings_detail_these_preferences_apply_specifically_to_your),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -212,12 +214,12 @@ private fun NestedReplyFiltersCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "Minimum likes on replies",
+                    text = stringResource(R.string.settings_detail_min_likes_on_replies),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Hide replies with fewer likes than this threshold",
+                    text = stringResource(R.string.settings_detail_min_likes_on_replies_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

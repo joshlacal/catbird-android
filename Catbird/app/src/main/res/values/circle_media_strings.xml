@@ -1,4 +1,5 @@
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
     <string name="circle_photo">Circle photo</string>
     <string name="circle_photo_unavailable">This Circle photo is unavailable.</string>
     <string name="circle_images_disabled_plaintext_note">Text posts are active. Photo attachments are currently disabled by this Circle service.</string>

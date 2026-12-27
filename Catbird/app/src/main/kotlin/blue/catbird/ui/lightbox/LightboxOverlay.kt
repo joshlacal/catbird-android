@@ -581,7 +581,7 @@ private fun LightboxHeader(
             ) {
                 DropdownMenuItem(
                     modifier = Modifier.heightIn(min = 48.dp),
-                    text = { Text("Share image") },
+                    text = { Text(stringResource(R.string.misc_share_image)) },
                     onClick = {
                         menuExpanded = false
                         onShare()
@@ -590,7 +590,7 @@ private fun LightboxHeader(
                 Spacer(Modifier.height(8.dp))
                 DropdownMenuItem(
                     modifier = Modifier.heightIn(min = 48.dp),
-                    text = { Text("Save image") },
+                    text = { Text(stringResource(R.string.misc_save_image)) },
                     onClick = {
                         menuExpanded = false
                         onSave()

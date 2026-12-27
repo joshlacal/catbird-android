@@ -16,8 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 
 internal const val APP_PASSWORDS_ROW_TITLE = "App passwords"
 internal const val APP_PASSWORDS_ROW_ACTION_LABEL = "Manage app passwords on bsky.app"
@@ -40,9 +42,7 @@ internal fun AppPasswordsInfoRow(
             headlineContent = { Text(APP_PASSWORDS_ROW_TITLE) },
             supportingContent = {
                 Text(
-                    "Passwords for other apps are managed by your account's host, not by " +
-                        "Catbird. Open bsky.app and sign in with your account password to " +
-                        "create or revoke them.",
+                    stringResource(R.string.settings_detail_passwords_for_other_apps_are_managed),
                 )
             },
             leadingContent = {

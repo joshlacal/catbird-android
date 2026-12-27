@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="circle_photo">サークルの写真</string>
+    <string name="circle_photo_unavailable">このサークルの写真は利用できません。</string>
+    <string name="circle_images_disabled_plaintext_note">テキスト投稿は有効です。写真の添付は現在このサークルサービスで無効になっています。</string>
+    <string name="circle_add_photos">写真を追加 (%1$d/%2$d)</string>
+    <string name="circle_remove_photo">写真を削除</string>
+    <string name="circle_photo_alt_label">代替テキスト（任意）</string>
+    <plurals name="circle_photo_limit_note">
+        <item quantity="other">1件の投稿につき最大%1$d枚の写真。位置情報とカメラのメタデータはアップロード前に削除されます。</item>
+    </plurals>
+    <string name="circle_roster_confirm_title">サークルメンバーを確認</string>
+    <string name="circle_roster_confirm_body">このサークルにはまだこのデバイスで確認済みのメンバーリストがありません。メンバーを追加またはローテーションする前に、今後の暗号鍵を受け取る相手を確認してください。</string>
+    <string name="circle_roster_confirm_action">メンバーリストを確認</string>
+    <plurals name="circle_roster_unexpected_warning">
+        <item quantity="other">サーバーに記載された%1$d件のアカウントはこのデバイスで承認されておらず、新しい鍵を受け取りません。</item>
+    </plurals>
+    <string name="circle_roster_unexpected_badge">このデバイスで未承認</string>
+    <string name="circle_unencrypted_confirm_title">暗号化なしのサークルを作成しますか？</string>
+    <string name="circle_unencrypted_confirm_body">このサークルの投稿はアカウントサーバーとサークルサービスから閲覧可能になります。エンドツーエンドで暗号化されたサークルを作成するには、暗号化チャットとバックアップを設定してください。</string>
+    <string name="circle_unencrypted_confirm_action">暗号化なしで作成</string>
+</resources>

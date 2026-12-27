@@ -29,10 +29,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.toPostCardData
@@ -52,7 +54,7 @@ fun ActivityPostsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Notifications", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_row_notifications), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -62,14 +64,15 @@ fun ActivityPostsScreen(
                     }
                 },
             )
-        }
+        },
     ) { padding ->
         PullToRefreshBox(
             isRefreshing = uiState.isLoading,
             onRefresh = { viewModel.refresh() },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             when {
                 uiState.isLoading && uiState.posts.isEmpty() -> {
@@ -89,16 +92,17 @@ fun ActivityPostsScreen(
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .padding(horizontal = 24.dp)
-                                .fillMaxWidth(),
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = 24.dp)
+                                    .fillMaxWidth(),
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.padding(24.dp),
                             ) {
                                 Text(
-                                    text = uiState.error ?: "Failed to load posts",
+                                    text = uiState.error ?: stringResource(R.string.misc_failed_to_load_posts),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.error,
@@ -108,7 +112,7 @@ fun ActivityPostsScreen(
                                     onClick = { viewModel.refresh() },
                                     shape = CircleShape,
                                 ) {
-                                    Text("Retry")
+                                    Text(stringResource(R.string.common_retry))
                                 }
                             }
                         }
@@ -123,16 +127,17 @@ fun ActivityPostsScreen(
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .padding(horizontal = 32.dp)
-                                .fillMaxWidth(),
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = 32.dp)
+                                    .fillMaxWidth(),
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.padding(24.dp),
                             ) {
                                 Text(
-                                    text = "No posts here",
+                                    text = stringResource(R.string.misc_no_posts_here),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,

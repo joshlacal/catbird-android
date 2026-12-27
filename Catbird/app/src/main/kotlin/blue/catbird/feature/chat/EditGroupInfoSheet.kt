@@ -26,8 +26,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,13 +65,13 @@ fun EditGroupInfoSheet(
                     .padding(bottom = 32.dp),
         ) {
             Text(
-                text = "Edit Group Info",
+                text = stringResource(R.string.chat_edit_group_info),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
             Text(
-                text = "Update the group title and description for all members in this conversation.",
+                text = stringResource(R.string.chat_update_the_group_title_and_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -78,8 +80,8 @@ fun EditGroupInfoSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { if (it.length <= 128) title = it },
-                label = { Text("Group Title") },
-                placeholder = { Text("Enter group name") },
+                label = { Text(stringResource(R.string.chat_group_title)) },
+                placeholder = { Text(stringResource(R.string.chat_enter_group_name)) },
                 singleLine = true,
                 enabled = !isSaving,
                 shape = RoundedCornerShape(16.dp),
@@ -92,8 +94,8 @@ fun EditGroupInfoSheet(
             OutlinedTextField(
                 value = description,
                 onValueChange = { if (it.length <= 512) description = it },
-                label = { Text("Description (Optional)") },
-                placeholder = { Text("Describe the purpose of this group") },
+                label = { Text(stringResource(R.string.starter_packs_wizard_desc_label)) },
+                placeholder = { Text(stringResource(R.string.chat_describe_the_purpose_of_this_group)) },
                 minLines = 3,
                 maxLines = 5,
                 enabled = !isSaving,
@@ -116,7 +118,7 @@ fun EditGroupInfoSheet(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    Text("Save Changes")
+                    Text(stringResource(R.string.lists_save_changes))
                 }
             }
 
@@ -128,7 +130,7 @@ fun EditGroupInfoSheet(
                 shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         }
     }

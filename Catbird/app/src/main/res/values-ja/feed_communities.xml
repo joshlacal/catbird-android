@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="communities_browse">コミュニティを探す</string>
+    <string name="communities_title">コミュニティ</string>
+    <string name="communities_search">コミュニティを検索</string>
+    <string name="communities_members">メンバー</string>
+    <string name="communities_posts">サンプル投稿</string>
+    <string name="communities_related">関連コミュニティ</string>
+    <string name="communities_more">さらにコミュニティを見る</string>
+    <string name="communities_more_members">さらにメンバーを見る</string>
+    <string name="communities_empty">コミュニティが見つかりません</string>
+    <string name="communities_retry">再試行</string>
+    <string name="communities_back">戻る</string>
+    <string name="communities_signed_out">コミュニティを閲覧するにはサインインしてください。</string>
+    <string name="communities_denied">このアカウントはこのカタログにアクセスできません。</string>
+    <string name="communities_unavailable">このカタログまたはコミュニティは利用できません。</string>
+    <string name="communities_error">コミュニティカタログを読み込めませんでした。接続を確認して再試行してください。</string>
+</resources>

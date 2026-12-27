@@ -42,9 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.util.AppIconVariant
@@ -63,7 +65,7 @@ fun AppIconSettingsScreen(
         contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             CatbirdTopAppBar(
-                title = "App Icon",
+                title = stringResource(R.string.settings_detail_app_icon),
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -86,7 +88,7 @@ fun AppIconSettingsScreen(
                     .padding(16.dp),
         ) {
             Text(
-                text = "Choose an app icon for your home screen.",
+                text = stringResource(R.string.settings_detail_choose_an_app_icon_for_your),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -185,9 +187,9 @@ fun AppIconSettingsScreen(
     selectedToConfirm?.let { variant ->
         AlertDialog(
             onDismissRequest = { selectedToConfirm = null },
-            title = { Text("Change app icon to \"${variant.label}\"") },
+            title = { Text(stringResource(R.string.settings_detail_change_app_icon_to, variant.label)) },
             text = {
-                Text("Changing the app icon may cause the app to close and reopen.")
+                Text(stringResource(R.string.settings_detail_changing_the_app_icon_may_cause))
             },
             confirmButton = {
                 Button(
@@ -196,12 +198,12 @@ fun AppIconSettingsScreen(
                         selectedToConfirm = null
                     },
                 ) {
-                    Text("Change")
+                    Text(stringResource(R.string.settings_detail_change))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { selectedToConfirm = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )

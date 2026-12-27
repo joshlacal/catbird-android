@@ -58,11 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.explore.ExploreContent
@@ -141,7 +143,14 @@ fun SearchScreen(
                     TopAppBar(
                         title = {
                             Text(
-                                text = if (uiState.showResults) "Search" else "Explore",
+                                text =
+                                    if (uiState.showResults) {
+                                        stringResource(
+                                            R.string.nav_search,
+                                        )
+                                    } else {
+                                        stringResource(R.string.search_explore)
+                                    },
                                 style =
                                     if (uiState.showResults) {
                                         topBarInlineTitleStyle()
@@ -316,7 +325,7 @@ fun SearchScreen(
                                     )
                                     Spacer(modifier = Modifier.width(16.dp))
                                     Text(
-                                        text = "Search for “${uiState.inputText}”",
+                                        text = stringResource(R.string.search_search_for, uiState.inputText),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary,
@@ -657,7 +666,7 @@ internal fun ActiveSearchFiltersStrip(
                 onClick = onClearFilters,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Clear filters")
+                Text(stringResource(R.string.search_clear_filters))
             }
         }
     }
@@ -681,7 +690,7 @@ internal fun PostFiltersUnavailableHint(modifier: Modifier = Modifier) {
             modifier = Modifier.size(16.dp),
         )
         Text(
-            text = "Post filters are available on Top and Latest tabs.",
+            text = stringResource(R.string.search_post_filters_unavailable_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

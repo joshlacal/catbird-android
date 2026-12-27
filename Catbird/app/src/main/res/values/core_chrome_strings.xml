@@ -40,7 +40,7 @@
     <string name="languages_section_app">App Language</string>
     <string name="languages_app_interface_label">App Interface Language</string>
     <string name="languages_system_default">System Default</string>
-    <string name="languages_rollout_notice">Additional interface languages are rolling out progressively. Translation and content language filters below already support all languages.</string>
+    <string name="languages_rollout_notice">English, Spanish, and Japanese include full interface translations. Translation and content language filters below support all languages.</string>
     <string name="languages_section_translation">Translation</string>
     <string name="languages_primary_label">Primary Language (Translation Target)</string>
     <string name="languages_section_content">Content Languages</string>

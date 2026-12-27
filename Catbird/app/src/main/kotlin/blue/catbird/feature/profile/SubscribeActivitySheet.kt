@@ -31,11 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 
@@ -73,12 +75,12 @@ fun SubscribeActivitySheet(
                     .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
             Text(
-                text = "Keep me posted",
+                text = stringResource(R.string.profile_keep_me_posted),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Get notified about new activity from @$handle",
+                text = stringResource(R.string.profile_get_notified_about_new_activity_from, handle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
@@ -110,7 +112,7 @@ fun SubscribeActivitySheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Posts",
+                            text = stringResource(R.string.starter_packs_tab_posts),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
                             modifier =
@@ -150,7 +152,7 @@ fun SubscribeActivitySheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Replies",
+                            text = stringResource(R.string.profile_replies),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
                             modifier =
@@ -189,7 +191,7 @@ fun SubscribeActivitySheet(
                             .fillMaxWidth()
                             .padding(bottom = 16.dp),
                 ) {
-                    Text(if (isUnsubscribing) "Unsubscribe" else "Save")
+                    Text(if (isUnsubscribing) stringResource(R.string.profile_unsubscribe) else stringResource(R.string.common_save))
                 }
             } else {
                 Spacer(modifier = Modifier.height(16.dp))

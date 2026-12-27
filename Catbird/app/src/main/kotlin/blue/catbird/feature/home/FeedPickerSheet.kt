@@ -313,7 +313,7 @@ private fun LazyListScope.feedDrawerPinnedSection(
 ) {
     item(key = "section_pinned") {
         Text(
-            text = "PINNED TO HOME",
+            text = stringResource(R.string.feed_pinned_to_home),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
@@ -362,7 +362,7 @@ private fun LazyListScope.feedDrawerSavedSection(
 ) {
     item(key = "section_saved") {
         Text(
-            text = "SAVED FEEDS",
+            text = stringResource(R.string.feed_saved_feeds),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -400,13 +400,13 @@ private fun FeedDrawerHeader(
 ) {
     Column(modifier = modifier) {
         Text(
-            text = "Your Feeds",
+            text = stringResource(R.string.feed_your_feeds),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = "Switch timelines or customize your home bar",
+            text = stringResource(R.string.feed_switch_timelines_or_customize_your_home),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -456,7 +456,7 @@ private fun FeedDrawerQuickAccess(
         verticalArrangement = Arrangement.spacedBy(DrawerActionGap),
     ) {
         Text(
-            text = "QUICK ACCESS",
+            text = stringResource(R.string.feed_quick_access),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -24,9 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.ui.components.CatbirdTopAppBar
 
@@ -41,7 +43,7 @@ fun MemberHistoryScreen(
     Scaffold(
         topBar = {
             CatbirdTopAppBar(
-                title = "Member history",
+                title = stringResource(R.string.chat_member_history),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -69,7 +71,7 @@ fun MemberHistoryScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                         )
                         Text(
-                            "No membership changes yet",
+                            stringResource(R.string.chat_no_membership_changes_yet),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

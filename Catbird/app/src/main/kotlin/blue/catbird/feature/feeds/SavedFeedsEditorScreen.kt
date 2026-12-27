@@ -46,10 +46,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
@@ -87,7 +89,7 @@ fun SavedFeedsEditorScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Edit Feeds",
+                        text = stringResource(R.string.feed_edit_feeds),
                         style = expressiveTopAppBarTitleStyle(),
                     )
                 },
@@ -110,7 +112,7 @@ fun SavedFeedsEditorScreen(
                                 strokeWidth = 2.dp,
                             )
                         } else {
-                            Text("Save", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.common_save), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 },
@@ -162,12 +164,12 @@ fun SavedFeedsEditorScreen(
             item(key = "header-pinned") {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(
-                        text = "Pinned Feeds",
+                        text = stringResource(R.string.feed_pinned_feeds),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "These appear as tabs on your Home screen. Drag to reorder.",
+                        text = stringResource(R.string.feed_these_appear_as_tabs_on_your),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -184,14 +186,14 @@ fun SavedFeedsEditorScreen(
                                 modifier = Modifier.padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Text("No pinned feeds", style = MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(R.string.feed_no_pinned_feeds), style = MaterialTheme.typography.bodyMedium)
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Button(
                                     onClick = { viewModel.addRecommendedFeeds() },
                                     enabled = !uiState.hasUnsavedChanges && !uiState.isSaving,
                                     shape = CircleShape,
                                 ) {
-                                    Text("Add recommended feeds")
+                                    Text(stringResource(R.string.feed_add_recommended_feeds))
                                 }
                             }
                         }
@@ -245,7 +247,7 @@ fun SavedFeedsEditorScreen(
                                 )
                                 if (feed.creatorHandle != null) {
                                     Text(
-                                        text = "by @${feed.creatorHandle}",
+                                        text = stringResource(R.string.feed_by, feed.creatorHandle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -299,12 +301,12 @@ fun SavedFeedsEditorScreen(
             item(key = "header-saved") {
                 Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)) {
                     Text(
-                        text = "Saved Feeds",
+                        text = stringResource(R.string.feed_saved_feeds_2),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Saved to your account, accessible from the Feeds tab and drawer.",
+                        text = stringResource(R.string.feed_saved_to_your_account_accessible_from),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -325,7 +327,7 @@ fun SavedFeedsEditorScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Missing Following feed",
+                                    text = stringResource(R.string.feed_missing_following_feed),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
@@ -333,7 +335,7 @@ fun SavedFeedsEditorScreen(
                                     onClick = { viewModel.addFollowingFeed() },
                                     enabled = !uiState.hasUnsavedChanges && !uiState.isSaving,
                                 ) {
-                                    Text("Add Following")
+                                    Text(stringResource(R.string.feed_add_following))
                                 }
                             }
                         }
@@ -376,7 +378,7 @@ fun SavedFeedsEditorScreen(
                             )
                             if (feed.creatorHandle != null) {
                                 Text(
-                                    text = "by @${feed.creatorHandle}",
+                                    text = stringResource(R.string.feed_by, feed.creatorHandle),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -416,7 +418,7 @@ fun SavedFeedsEditorScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Custom feeds are created by the community. Discover new feeds in the Feeds tab.",
+                        text = stringResource(R.string.feed_custom_feeds_are_created_by_the),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

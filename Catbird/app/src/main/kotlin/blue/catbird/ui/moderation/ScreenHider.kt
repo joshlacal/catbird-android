@@ -27,7 +27,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.services.moderation.ModerationCause
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.ui.components.CatbirdTopAppBar
@@ -94,7 +96,7 @@ fun ScreenHider(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "$screenDescription has been flagged: ${desc.name}",
+                    text = stringResource(R.string.thread_mod_has_been_flagged, screenDescription, desc.name),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -105,7 +107,7 @@ fun ScreenHider(
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
                 TextButton(onClick = onShowDetails) {
-                    Text("Learn More")
+                    Text(stringResource(R.string.thread_mod_learn_more))
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Row(
@@ -113,11 +115,11 @@ fun ScreenHider(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(onClick = onBack) {
-                        Text("Go Back")
+                        Text(stringResource(R.string.common_go_back))
                     }
                     if (!modui.noOverride) {
                         OutlinedButton(onClick = { isRevealed = true }) {
-                            Text("Show anyway")
+                            Text(stringResource(R.string.lists_show_anyway))
                         }
                     }
                 }

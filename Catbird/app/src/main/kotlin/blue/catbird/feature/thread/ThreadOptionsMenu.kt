@@ -18,12 +18,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 
 @Composable
 fun ThreadOptionsMenu(
@@ -50,7 +52,7 @@ fun ThreadOptionsMenu(
         ) {
             // View Mode Section
             Text(
-                text = "Show replies as",
+                text = stringResource(R.string.thread_mod_show_replies_as),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -59,7 +61,7 @@ fun ThreadOptionsMenu(
 
             val isLinear = currentView == ThreadViewOption.LINEAR
             DropdownMenuItem(
-                text = { Text("Linear") },
+                text = { Text(stringResource(R.string.thread_mod_linear)) },
                 leadingIcon = {
                     RadioButton(
                         selected = isLinear,
@@ -79,7 +81,7 @@ fun ThreadOptionsMenu(
 
             val isThreaded = currentView == ThreadViewOption.TREE
             DropdownMenuItem(
-                text = { Text("Threaded") },
+                text = { Text(stringResource(R.string.thread_mod_threaded)) },
                 leadingIcon = {
                     RadioButton(
                         selected = isThreaded,
@@ -101,7 +103,7 @@ fun ThreadOptionsMenu(
 
             // Sorting Section
             Text(
-                text = "Reply sorting",
+                text = stringResource(R.string.thread_mod_reply_sorting),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -114,7 +116,7 @@ fun ThreadOptionsMenu(
                     currentSort == ThreadSortOption.RANDOM
 
             DropdownMenuItem(
-                text = { Text("Top") },
+                text = { Text(stringResource(R.string.thread_mod_top)) },
                 leadingIcon = {
                     RadioButton(
                         selected = isTopSelected,
@@ -134,7 +136,7 @@ fun ThreadOptionsMenu(
 
             val isOldest = currentSort == ThreadSortOption.OLDEST
             DropdownMenuItem(
-                text = { Text("Oldest") },
+                text = { Text(stringResource(R.string.thread_mod_oldest)) },
                 leadingIcon = {
                     RadioButton(
                         selected = isOldest,
@@ -154,7 +156,7 @@ fun ThreadOptionsMenu(
 
             val isNewest = currentSort == ThreadSortOption.NEWEST
             DropdownMenuItem(
-                text = { Text("Newest") },
+                text = { Text(stringResource(R.string.thread_mod_newest)) },
                 leadingIcon = {
                     RadioButton(
                         selected = isNewest,

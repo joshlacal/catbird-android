@@ -1066,6 +1066,272 @@ tasks.matching { it.name == "mergeDebugAndroidTestAssets" }.configureEach {
     dependsOn(exportSignedPushFixture)
 }
 
+val verifyLocalizedComposeStrings by tasks.registering {
+    group = "verification"
+    description = "Fails the build if production Compose Text() calls contain hardcoded user-facing string literals outside @Preview."
+    val kotlinSrcDir = file("src/main/kotlin")
+    inputs.dir(kotlinSrcDir)
+    doLast {
+        val textCallRegex = Regex("""(?<![A-Za-z0-9_.])Text\s*\(""")
+        val namedArgRegex = Regex("""^([a-zA-Z_][a-zA-Z0-9_]*)\s*=(?!=)""")
+        val skipCallPrefixRegex =
+            Regex(
+                """(?:joinToString|replace|split|startsWith|endsWith|contains|removePrefix|removeSuffix|substringAfter|substringBefore|format|DateTimeFormatter|SimpleDateFormat|Regex|testTag|contentDescription)\s*\([^)]*$""",
+            )
+        val comparePrefixRegex = Regex("""(?:==|!=)\s*$""")
+        val letterRegex = Regex("""[A-Za-z]""")
+        val escapeRegex = Regex("""\\[ntr"\\u]|\\u[0-9a-fA-F]{4}""")
+        val previewRegex = Regex("""@Preview\b""")
+        val funRegex = Regex("""\bfun\b""")
+
+        fun parseKotlinString(
+            src: String,
+            idx: Int,
+        ): Pair<Int, List<Pair<String, String>>>? {
+            if (idx + 2 < src.length && src.startsWith("\"\"\"", idx)) return null
+            var i = idx + 1
+            val n = src.length
+            val parts = mutableListOf<Pair<String, String>>()
+            val cur = StringBuilder()
+            while (i < n) {
+                val ch = src[i]
+                if (ch == '\\' && i + 1 < n) {
+                    cur.append(ch).append(src[i + 1])
+                    i += 2
+                    continue
+                }
+                if (ch == '"') {
+                    if (cur.isNotEmpty()) parts += "lit" to cur.toString()
+                    return (i + 1) to parts
+                }
+                if (ch == '$' && i + 1 < n) {
+                    if (src[i + 1] == '{') {
+                        if (cur.isNotEmpty()) {
+                            parts += "lit" to cur.toString()
+                            cur.clear()
+                        }
+                        var j = i + 2
+                        var depth = 1
+                        while (j < n && depth > 0) {
+                            when (src[j]) {
+                                '{' -> depth++
+                                '}' -> depth--
+                                '"' -> {
+                                    j++
+                                    while (j < n) {
+                                        if (src[j] == '\\') {
+                                            j += 2
+                                        } else if (src[j] == '"') {
+                                            break
+                                        } else {
+                                            j++
+                                        }
+                                    }
+                                }
+                            }
+                            j++
+                        }
+                        parts += "expr" to src.substring(i + 2, j - 1)
+                        i = j
+                        continue
+                    } else if (src[i + 1].isLetter() || src[i + 1] == '_') {
+                        if (cur.isNotEmpty()) {
+                            parts += "lit" to cur.toString()
+                            cur.clear()
+                        }
+                        var j = i + 1
+                        while (j < n && (src[j].isLetterOrDigit() || src[j] == '_')) j++
+                        parts += "expr" to src.substring(i + 1, j)
+                        i = j
+                        continue
+                    }
+                }
+                cur.append(ch)
+                i++
+            }
+            return null
+        }
+
+        fun excludedRanges(src: String): List<IntRange> {
+            val ranges = mutableListOf<IntRange>()
+            val comments = mutableListOf<IntRange>()
+            var i = 0
+            val n = src.length
+            while (i < n) {
+                if (i + 1 < n && src[i] == '/' && src[i + 1] == '/') {
+                    val start = i
+                    val nl = src.indexOf('\n', i)
+                    val end = if (nl == -1) n else nl
+                    comments += start until end
+                    i = end
+                } else if (i + 1 < n && src[i] == '/' && src[i + 1] == '*') {
+                    val start = i
+                    val close = src.indexOf("*/", i + 2)
+                    val end = if (close == -1) n else close + 2
+                    comments += start until end
+                    i = end
+                } else if (src[i] == '"') {
+                    if (src.startsWith("\"\"\"", i)) {
+                        val close = src.indexOf("\"\"\"", i + 3)
+                        i = if (close == -1) n else close + 3
+                    } else {
+                        i = parseKotlinString(src, i)?.first ?: (i + 1)
+                    }
+                } else {
+                    i++
+                }
+            }
+            ranges += comments
+            for (m in previewRegex.findAll(src)) {
+                val pos = m.range.first
+                if (comments.any { pos in it }) continue
+                val funMatch = funRegex.find(src, pos) ?: continue
+                val braceStart = src.indexOf('{', funMatch.range.last + 1)
+                if (braceStart == -1) continue
+                var depth = 0
+                var k = braceStart
+                while (k < n) {
+                    if (src[k] == '{') {
+                        depth++
+                    } else if (src[k] == '}') {
+                        depth--
+                        if (depth == 0) {
+                            ranges += pos..k
+                            break
+                        }
+                    }
+                    k++
+                }
+            }
+            return ranges
+        }
+
+        fun extractTextArgSpan(
+            src: String,
+            parenIdx: Int,
+        ): IntRange? {
+            var i = parenIdx + 1
+            val n = src.length
+            while (i < n && src[i].isWhitespace()) i++
+            if (src.startsWith("text", i)) {
+                var j = i + 4
+                while (j < n && src[j].isWhitespace()) j++
+                if (j < n && src[j] == '=' && (j + 1 >= n || src[j + 1] != '=')) {
+                    i = j + 1
+                    while (i < n && src[i].isWhitespace()) i++
+                }
+            } else {
+                val named = namedArgRegex.find(src.substring(i))
+                if (named != null && named.groupValues[1] != "text") {
+                    var depth = 1
+                    var k = i
+                    var found = -1
+                    while (k < n && depth > 0) {
+                        val c = src[k]
+                        when (c) {
+                            '(', '[', '{' -> depth++
+                            ')', ']', '}' -> depth--
+                            '"' -> {
+                                k = parseKotlinString(src, k)?.first ?: (k + 1)
+                                continue
+                            }
+                            else -> {
+                                if (depth == 1 &&
+                                    src.startsWith("text", k) &&
+                                    (k == 0 || (!src[k - 1].isLetterOrDigit() && src[k - 1] != '_'))
+                                ) {
+                                    var jj = k + 4
+                                    while (jj < n && src[jj].isWhitespace()) jj++
+                                    if (jj < n && src[jj] == '=' && (jj + 1 >= n || src[jj + 1] != '=')) {
+                                        jj++
+                                        while (jj < n && src[jj].isWhitespace()) jj++
+                                        found = jj
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                        k++
+                    }
+                    if (found == -1) return null
+                    i = found
+                }
+            }
+            val start = i
+            var depth = 0
+            var k = i
+            while (k < n) {
+                val c = src[k]
+                if (depth == 0 && (c == ',' || c == ')')) break
+                when (c) {
+                    '(', '[', '{' -> depth++
+                    ')', ']', '}' -> depth--
+                    '"' -> {
+                        if (src.startsWith("\"\"\"", k)) {
+                            val close = src.indexOf("\"\"\"", k + 3)
+                            k = if (close == -1) n else close + 3
+                            continue
+                        }
+                        k = parseKotlinString(src, k)?.first ?: (k + 1)
+                        continue
+                    }
+                }
+                k++
+            }
+            return start until k
+        }
+
+        val violations = mutableListOf<String>()
+        kotlinSrcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }.forEach { ktFile ->
+            val src = ktFile.readText()
+            val excluded = excludedRanges(src)
+            for (m in textCallRegex.findAll(src)) {
+                if (excluded.any { m.range.first in it }) continue
+                val span = extractTextArgSpan(src, m.range.last) ?: continue
+                var i = span.first
+                while (i <= span.last && i < src.length) {
+                    if (src[i] == '"') {
+                        val parsed = parseKotlinString(src, i)
+                        if (parsed != null) {
+                            val (endIdx, parts) = parsed
+                            val litText = parts.filter { it.first == "lit" }.joinToString("") { it.second }
+                            val cleanLit = escapeRegex.replace(litText, " ")
+                            if (letterRegex.containsMatchIn(cleanLit)) {
+                                val prefix = src.substring(span.first, i)
+                                val after = src.substring(endIdx, (span.last + 1).coerceAtMost(src.length)).trimStart()
+                                if (!skipCallPrefixRegex.containsMatchIn(prefix) &&
+                                    !comparePrefixRegex.containsMatchIn(prefix) &&
+                                    !after.startsWith("->")
+                                ) {
+                                    val lineNo = src.substring(0, i).count { it == '\n' } + 1
+                                    val relPath = ktFile.relativeTo(projectDir).path
+                                    val snippet = src.substring(i, endIdx).replace("\n", " ").take(80)
+                                    violations +=
+                                        "$relPath:$lineNo: Hardcoded Text literal $snippet — use stringResource(...) or pluralStringResource(...)"
+                                }
+                            }
+                            i = endIdx
+                            continue
+                        }
+                    }
+                    i++
+                }
+            }
+        }
+
+        if (violations.isNotEmpty()) {
+            throw GradleException(
+                "Found ${violations.size} hardcoded user-facing Text literal(s) in production Compose code:\n" +
+                    violations.joinToString("\n"),
+            )
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(verifyLocalizedComposeStrings)
+}
+
 afterEvaluate {
     val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? org.gradle.api.tasks.testing.Test
     if (debugUnitTestTask != null) {

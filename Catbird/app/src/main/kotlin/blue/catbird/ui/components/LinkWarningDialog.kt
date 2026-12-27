@@ -9,8 +9,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 
 @Composable
 fun LinkWarningDialog(
@@ -24,11 +26,11 @@ fun LinkWarningDialog(
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
-            Text("Leaving Catbird", fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.feed_leaving_catbird), fontWeight = FontWeight.Bold)
         },
         text = {
             Text(
-                "This link leads to an external website:\n\n$targetUrl\n\nPlease make sure you trust this destination before proceeding.",
+                stringResource(R.string.feed_this_link_leads_to_an_external, targetUrl),
                 style = MaterialTheme.typography.bodyMedium,
             )
         },
@@ -37,7 +39,7 @@ fun LinkWarningDialog(
                 onClick = onConfirm,
                 shape = CircleShape,
             ) {
-                Text("Visit Site")
+                Text(stringResource(R.string.feed_visit_site))
             }
         },
         dismissButton = {
@@ -45,7 +47,7 @@ fun LinkWarningDialog(
                 onClick = onDismiss,
                 shape = CircleShape,
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         },
         modifier = modifier,

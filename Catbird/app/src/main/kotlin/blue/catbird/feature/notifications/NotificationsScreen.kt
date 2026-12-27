@@ -211,7 +211,7 @@ internal fun NotificationsContent(
                     title = {
                         val titleStyle = expressiveTopAppBarTitleStyle()
                         Text(
-                            "Notifications",
+                            stringResource(R.string.settings_row_notifications),
                             style = titleStyle,
                             autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = titleStyle.fontSize),
                             maxLines = 1,
@@ -283,7 +283,7 @@ internal fun NotificationsContent(
                                     modifier = Modifier.heightIn(min = 48.dp),
                                     selected = true,
                                     onClick = onTogglePriority,
-                                    label = { Text("Following only") },
+                                    label = { Text(stringResource(R.string.misc_following_only)) },
                                     trailingIcon = {
                                         Icon(Icons.Default.Close, contentDescription = "Remove filter", modifier = Modifier.size(16.dp))
                                     },
@@ -339,7 +339,7 @@ internal fun NotificationsContent(
                             contentAlignment = Alignment.Center,
                         ) {
                             CatbirdErrorState(
-                                title = uiState.errorTitle ?: "Couldn't load notifications",
+                                title = uiState.errorTitle ?: stringResource(R.string.misc_failed_to_load_notifications),
                                 message = uiState.error,
                                 onRetry = onRefresh,
                             )
@@ -379,12 +379,12 @@ internal fun NotificationsContent(
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "Mentions disabled",
+                                                    text = stringResource(R.string.misc_mentions_disabled),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                                 )
                                                 Text(
-                                                    text = "Reply, quote, and mention notifications are off.",
+                                                    text = stringResource(R.string.misc_reply_quote_and_mention_notifications_are),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                                 )
@@ -392,7 +392,7 @@ internal fun NotificationsContent(
                                                     onClick = onSettingsClick,
                                                     modifier = Modifier.align(Alignment.End),
                                                 ) {
-                                                    Text("Settings")
+                                                    Text(stringResource(R.string.settings_title))
                                                 }
                                             }
                                         }
@@ -499,7 +499,14 @@ internal fun NotificationsContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (hasNewNotifications) "New notifications" else "Back to top",
+                            text =
+                                if (hasNewNotifications) {
+                                    stringResource(
+                                        R.string.misc_new_notifications,
+                                    )
+                                } else {
+                                    stringResource(R.string.misc_back_to_top)
+                                },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = pillFg,

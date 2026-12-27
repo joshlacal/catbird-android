@@ -49,11 +49,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.feature.lists.CreateEditListSheet
@@ -74,7 +76,7 @@ fun ModerationListsScreen(
     Scaffold(
         topBar = {
             CatbirdTopAppBar(
-                title = "Moderation Lists",
+                title = stringResource(R.string.thread_mod_moderation_lists),
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -86,7 +88,7 @@ fun ModerationListsScreen(
                     TextButton(onClick = { showCreateSheet = true }) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("New")
+                        Text(stringResource(R.string.lists_new))
                     }
                 },
             )
@@ -131,7 +133,7 @@ fun ModerationListsScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         TextButton(onClick = { viewModel.loadLists() }) {
-                            Text("Retry")
+                            Text(stringResource(R.string.common_retry))
                         }
                     }
                 }
@@ -161,19 +163,19 @@ fun ModerationListsScreen(
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
-                                        text = "No moderation lists",
+                                        text = stringResource(R.string.thread_mod_no_moderation_lists),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
-                                        text = "Moderation lists let you mute or block groups of users automatically.",
+                                        text = stringResource(R.string.thread_mod_moderation_lists_let_you_mute_or),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     TextButton(onClick = { showCreateSheet = true }) {
-                                        Text("Create a moderation list")
+                                        Text(stringResource(R.string.thread_mod_create_a_moderation_list))
                                     }
                                 }
                             }
@@ -186,7 +188,7 @@ fun ModerationListsScreen(
                                 if (state.ownModLists.isNotEmpty()) {
                                     item(key = "header_own") {
                                         Text(
-                                            text = "My Moderation Lists",
+                                            text = stringResource(R.string.thread_mod_my_moderation_lists),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(vertical = 4.dp),
@@ -218,7 +220,7 @@ fun ModerationListsScreen(
                                 if (state.subscribedModLists.isNotEmpty()) {
                                     item(key = "header_subscribed") {
                                         Text(
-                                            text = "Subscribed Moderation Lists",
+                                            text = stringResource(R.string.thread_mod_subscribed_moderation_lists),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
@@ -343,7 +345,7 @@ private fun ModListCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "by @${list.creator.handle}",
+                    text = stringResource(R.string.thread_mod_by, list.creator.handle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -370,14 +372,14 @@ private fun ModListCard(
                     )
                     if (list.isMuted) {
                         Text(
-                            text = "• Muting",
+                            text = stringResource(R.string.thread_mod_muting),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
                     if (list.blockedUri != null) {
                         Text(
-                            text = "• Blocking",
+                            text = stringResource(R.string.thread_mod_blocking),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -398,7 +400,17 @@ private fun ModListCard(
                     onDismissRequest = { showMenu = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text(if (list.isMuted) "Unmute list" else "Mute accounts") },
+                        text = {
+                            Text(
+                                if (list.isMuted) {
+                                    stringResource(
+                                        R.string.thread_mod_unmute_list,
+                                    )
+                                } else {
+                                    stringResource(R.string.lists_mute_accounts)
+                                },
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 if (list.isMuted) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
@@ -411,7 +423,17 @@ private fun ModListCard(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (list.blockedUri != null) "Unblock list" else "Block accounts") },
+                        text = {
+                            Text(
+                                if (list.blockedUri !=
+                                    null
+                                ) {
+                                    stringResource(R.string.thread_mod_unblock_list)
+                                } else {
+                                    stringResource(R.string.lists_block_accounts)
+                                },
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 Icons.Default.Block,

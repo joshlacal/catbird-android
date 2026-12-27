@@ -94,7 +94,7 @@ fun DraftsSheet(
                     .padding(horizontal = 20.dp),
         ) {
             Text(
-                text = "Drafts",
+                text = stringResource(R.string.composer_drafts),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -129,7 +129,7 @@ fun DraftsSheet(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(onClick = onRetry, shape = CircleShape) {
-                            Text("Try Again")
+                            Text(stringResource(R.string.composer_try_again))
                         }
                     }
                 }
@@ -185,8 +185,8 @@ fun DraftsSheet(
             onDismissRequest = { draftToDelete = null },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Delete draft?", fontWeight = FontWeight.SemiBold) },
-            text = { Text("This action cannot be undone.") },
+            title = { Text(stringResource(R.string.composer_delete_draft), fontWeight = FontWeight.SemiBold) },
+            text = { Text(stringResource(R.string.composer_this_action_cannot_be_undone)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -196,7 +196,7 @@ fun DraftsSheet(
                     shape = CircleShape,
                 ) {
                     Text(
-                        text = "Delete",
+                        text = stringResource(R.string.common_delete),
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -207,7 +207,7 @@ fun DraftsSheet(
                     onClick = { draftToDelete = null },
                     shape = CircleShape,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -236,13 +236,13 @@ internal fun ReplaceCurrentPostDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                text = "Replace current post?",
+                text = stringResource(R.string.composer_replace_current_post_title),
                 fontWeight = FontWeight.SemiBold,
             )
         },
         text = {
             Text(
-                text = "You have unsaved edits. Save them to Drafts before opening another draft?",
+                text = stringResource(R.string.composer_replace_current_post_body),
             )
         },
         confirmButton = {
@@ -260,7 +260,12 @@ internal fun ReplaceCurrentPostDialog(
                             .heightIn(min = 48.dp),
                 ) {
                     Text(
-                        text = if (isSavingDraft) "Saving..." else "Save & switch",
+                        text =
+                            if (isSavingDraft) {
+                                stringResource(R.string.composer_saving)
+                            } else {
+                                stringResource(R.string.composer_save_and_switch)
+                            },
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -274,7 +279,7 @@ internal fun ReplaceCurrentPostDialog(
                             .heightIn(min = 48.dp),
                 ) {
                     Text(
-                        text = "Discard & switch",
+                        text = stringResource(R.string.composer_discard_and_switch),
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -289,7 +294,7 @@ internal fun ReplaceCurrentPostDialog(
                             .heightIn(min = 48.dp),
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = stringResource(R.string.common_cancel),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -338,7 +343,7 @@ private fun DraftCard(
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
                             Text(
-                                text = "${summary.postCount} posts",
+                                text = stringResource(R.string.composer_posts, summary.postCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -352,7 +357,7 @@ private fun DraftCard(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
                             Text(
-                                text = "${summary.mediaCount} media",
+                                text = stringResource(R.string.composer_media, summary.mediaCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -383,7 +388,7 @@ private fun DraftCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = summary.previewText.ifBlank { "(No text)" },
+                text = summary.previewText.ifBlank { stringResource(R.string.composer_no_text) },
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,

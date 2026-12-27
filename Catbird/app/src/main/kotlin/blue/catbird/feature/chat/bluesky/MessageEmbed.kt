@@ -37,10 +37,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.BlueskyEmbedMediaThumbnail
 import blue.catbird.domain.model.BlueskyMessageEmbed
 import blue.catbird.ui.components.AvatarImage
@@ -132,7 +134,7 @@ fun StagedEmbedPreview(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "${preview.mediaCount} media attachment${if (preview.mediaCount > 1) "s" else ""}",
+                            text = pluralStringResource(R.plurals.chat_media_attachments_count, preview.mediaCount, preview.mediaCount),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -225,7 +227,7 @@ fun MessageEmbedCard(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "${embed.mediaCount} media attachment${if (embed.mediaCount > 1) "s" else ""}",
+                                text = pluralStringResource(R.plurals.chat_media_attachments_count, embed.mediaCount, embed.mediaCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )

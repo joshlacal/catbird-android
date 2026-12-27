@@ -25,10 +25,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import blue.catbird.R
 import coil3.compose.AsyncImage
 
 @Composable
@@ -47,32 +49,34 @@ fun LiveAvatar(
     val liveColor = MaterialTheme.colorScheme.error
     var loadFailed by remember(avatarUrl) { mutableStateOf(false) }
 
-    val initial = displayName
-        ?.trimStart('@')
-        ?.firstOrNull { it.isLetterOrDigit() }
-        ?.uppercaseChar()
-        ?.toString()
+    val initial =
+        displayName
+            ?.trimStart('@')
+            ?.firstOrNull { it.isLetterOrDigit() }
+            ?.uppercaseChar()
+            ?.toString()
 
     Box(
-        modifier = modifier
-            .size(sizeDp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        modifier =
+            modifier
+                .size(sizeDp)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
-                .size(sizeDp)
-                .then(
-                    if (isLive) {
-                        Modifier.border(liveBorderWidth, liveColor, shape)
-                    } else if (sizeDp >= 48.dp) {
-                        Modifier.border(3.dp, MaterialTheme.colorScheme.surface, shape)
-                    } else {
-                        Modifier
-                    }
-                )
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.secondaryContainer),
+            modifier =
+                Modifier
+                    .size(sizeDp)
+                    .then(
+                        if (isLive) {
+                            Modifier.border(liveBorderWidth, liveColor, shape)
+                        } else if (sizeDp >= 48.dp) {
+                            Modifier.border(3.dp, MaterialTheme.colorScheme.surface, shape)
+                        } else {
+                            Modifier
+                        },
+                    ).clip(shape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             if (!avatarUrl.isNullOrBlank() && !loadFailed) {
@@ -102,15 +106,16 @@ fun LiveAvatar(
 
         if (isLive && showLiveBadge && sizeDp > 16.dp) {
             Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = 4.dp)
-                    .background(liveColor, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 4.dp)
+                        .background(liveColor, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "LIVE",
+                    text = stringResource(R.string.feed_live),
                     color = Color.White,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,

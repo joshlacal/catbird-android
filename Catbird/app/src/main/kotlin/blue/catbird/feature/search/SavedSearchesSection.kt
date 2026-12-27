@@ -35,7 +35,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.search.SavedSearch
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 
@@ -48,17 +50,22 @@ internal fun SaveSearchDialog(
     var name by rememberSaveable(query) { mutableStateOf(query) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Save search") },
+        title = { Text(stringResource(R.string.search_save_search)) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Name") },
+                label = { Text(stringResource(R.string.common_name)) },
                 singleLine = true,
             )
         },
-        confirmButton = { Button(enabled = name.isNotBlank(), onClick = { onSave(name.trim()) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            Button(
+                enabled = name.isNotBlank(),
+                onClick = { onSave(name.trim()) },
+            ) { Text(stringResource(R.string.common_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -84,8 +91,12 @@ internal fun SavedSearchesSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Saved searches", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = { manage = true }) { Text("Manage") }
+            Text(
+                stringResource(R.string.search_saved_searches),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { manage = true }) { Text(stringResource(R.string.search_manage)) }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(searches, key = { it.name }) { search ->
@@ -118,20 +129,22 @@ internal fun SavedSearchesSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
-                    Text("Saved searches", style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.search_saved_searches), style = MaterialTheme.typography.titleLarge)
                 }
                 item {
                     OutlinedTextField(
                         value = filter,
                         onValueChange = { filter = it },
-                        label = { Text("Filter saved searches") },
+                        label = { Text(stringResource(R.string.search_filter_saved_searches)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 item {
                     Box {
-                        TextButton(onClick = { showOrder = true }) { Text("Sort by ${order.title.lowercase()}") }
+                        TextButton(
+                            onClick = { showOrder = true },
+                        ) { Text(stringResource(R.string.search_sort_by, order.title.lowercase())) }
                         DropdownMenu(expanded = showOrder, onDismissRequest = { showOrder = false }) {
                             SavedSearchOrder.entries.forEach { choice ->
                                 DropdownMenuItem(text = { Text(choice.title) }, onClick = {
@@ -143,7 +156,7 @@ internal fun SavedSearchesSection(
                     }
                 }
                 if (matching.isEmpty()) {
-                    item { Text("No saved searches match", style = MaterialTheme.typography.bodyMedium) }
+                    item { Text(stringResource(R.string.search_no_saved_searches_match), style = MaterialTheme.typography.bodyMedium) }
                 }
                 items(matching, key = { it.name }) { search ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
