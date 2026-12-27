@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,11 +19,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -36,9 +41,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -50,16 +57,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import blue.catbird.R
@@ -241,18 +250,21 @@ fun StarterPackQrDialog(
     packName: String,
     shareUrl: String,
     onDismiss: () -> Unit,
+    onCopyLink: (() -> Unit)? = null,
+    onSaveQr: ((Bitmap) -> Unit)? = null,
+    onShareQr: ((Bitmap) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val surfaceColor = MaterialTheme.colorScheme.surface.toArgb()
-    val onSurfaceColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val linkLabel = stringResource(R.string.starter_packs_link_label)
+    val linkCopiedMessage = stringResource(R.string.starter_packs_link_copied)
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
 
     val qrBitmap =
-        remember(shareUrl, surfaceColor, onSurfaceColor) {
+        remember(shareUrl) {
             QrCodeGenerator.generate(
                 content = shareUrl,
                 sizePx = 720,
-                foreground = onSurfaceColor,
-                background = surfaceColor,
             )
         }
 
@@ -263,7 +275,8 @@ fun StarterPackQrDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                packName,
+                text = packName,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -278,40 +291,105 @@ fun StarterPackQrDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Image(
-                    bitmap = qrBitmap.asImageBitmap(),
-                    contentDescription = stringResource(R.string.starter_packs_qr_cd),
-                    modifier =
-                        Modifier
-                            .size(240.dp)
-                            .clip(RoundedCornerShape(18.dp)),
-                )
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.testTag("starter_pack_qr_quiet_zone"),
+                ) {
+                    Image(
+                        bitmap = qrBitmap.asImageBitmap(),
+                        contentDescription = stringResource(R.string.starter_packs_qr_cd),
+                        filterQuality = FilterQuality.None,
+                        modifier =
+                            Modifier
+                                .padding(16.dp)
+                                .sizeIn(maxWidth = 240.dp, maxHeight = 240.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .testTag("starter_pack_qr_image"),
+                    )
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SelectionContainer(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = shareUrl,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (onCopyLink != null) {
+                                    onCopyLink()
+                                } else {
+                                    coroutineScope.launch {
+                                        clipboard.setClipEntry(
+                                            ClipEntry(ClipData.newPlainText(linkLabel, shareUrl)),
+                                        )
+                                        Toast.makeText(context, linkCopiedMessage, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = stringResource(R.string.starter_packs_copy_link),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     OutlinedButton(
                         onClick = {
-                            saveQrImage(context, qrBitmap, packName)
+                            if (onSaveQr != null) {
+                                onSaveQr(qrBitmap)
+                            } else {
+                                saveQrImage(context, qrBitmap, packName)
+                            }
                         },
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.common_save))
                     }
 
                     Button(
                         onClick = {
-                            shareQrImage(context, qrBitmap, packName)
+                            if (onShareQr != null) {
+                                onShareQr(qrBitmap)
+                            } else {
+                                shareQrImage(context, qrBitmap, packName)
+                            }
                         },
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.common_share))
                     }
                 }
@@ -320,7 +398,8 @@ fun StarterPackQrDialog(
         confirmButton = {
             TextButton(
                 onClick = onDismiss,
-                shape = androidx.compose.foundation.shape.CircleShape,
+                shape = CircleShape,
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.common_close))
             }

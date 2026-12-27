@@ -37,7 +37,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -56,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.MediaOverlayIconBadge
+import blue.catbird.ui.components.MediaOverlayIconButton
 import blue.catbird.ui.insets.nestedScaffoldImePadding
 import coil3.compose.AsyncImage
 
@@ -245,34 +245,25 @@ fun EditProfileScreen(
                         }
 
                         // Edit / Camera overlay on banner
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit banner",
-                                tint = Color.White,
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
+                        MediaOverlayIconBadge(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit banner",
+                            badgeSize = 48.dp,
+                            iconSize = 24.dp,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
 
                         // Clear banner button
                         if (bannerModel != null) {
-                            IconButton(
+                            MediaOverlayIconButton(
                                 onClick = { viewModel.clearBanner() },
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear banner",
                                 modifier =
                                     Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(8.dp)
-                                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
-                                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear banner")
-                            }
+                                        .padding(8.dp),
+                            )
                         }
                     }
 
@@ -322,40 +313,29 @@ fun EditProfileScreen(
                             }
 
                             // Edit overlay on avatar
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.3f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = "Edit avatar",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
+                            MediaOverlayIconBadge(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit avatar",
+                                badgeSize = 40.dp,
+                                iconSize = 20.dp,
+                                modifier = Modifier.align(Alignment.Center),
+                            )
                         }
 
                         // Clear avatar button
                         val avatarModel = if (state.avatarCleared) null else (state.avatarUri ?: state.avatarUrl)
                         if (avatarModel != null) {
-                            IconButton(
+                            MediaOverlayIconButton(
                                 onClick = { viewModel.clearAvatar() },
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear avatar",
+                                visualSize = 32.dp,
+                                iconSize = 18.dp,
                                 modifier =
                                     Modifier
                                         .align(Alignment.TopEnd)
-                                        .size(24.dp)
-                                        .background(Color.Black.copy(alpha = 0.6f), CircleShape),
-                                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
-                            ) {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Clear avatar",
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
+                                        .offset(x = 12.dp, y = (-12).dp),
+                            )
                         }
                     }
                 }
