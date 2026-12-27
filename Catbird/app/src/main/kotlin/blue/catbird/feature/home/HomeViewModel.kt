@@ -40,6 +40,13 @@ data class HomeUiState(
     val circlesEntryVisible: Boolean = false,
 )
 
+private data class CirclesEligibilityTrigger(
+    val did: String?,
+    val scopeVersion: Long,
+    val knownPdsSupportsSpaces: Boolean?,
+    val mlsOptInEnabled: Boolean,
+)
+
 @HiltViewModel
 class HomeViewModel
     @Inject
@@ -70,19 +77,35 @@ class HomeViewModel
                     authRepository.authState,
                     authRepository.scopeUpgradeVersion,
                     authRepository.pdsSupportsSpacesByDid,
-                ) { auth, scopeVersion, pdsSupportsByDid ->
+                    settingsRepository.observeMlsChatEnabled(),
+                ) { auth, scopeVersion, pdsSupportsByDid, mlsOptInEnabled ->
                     val did = (auth as? AuthState.Authenticated)?.did?.takeIf { it.isNotBlank() }
                     val knownPdsSupportsSpaces = did?.let { pdsSupportsByDid[MlsSdkManager.normalizeAccountDid(it)] }
-                    Triple(did, scopeVersion, knownPdsSupportsSpaces)
-                }.distinctUntilChanged().collectLatest { (did, scopeVersion, knownPdsSupportsSpaces) ->
-                    handleEligibilityTransition(did, scopeVersion, lastObservedDid, lastScopeUpgradeVersion)
-                    lastObservedDid = did
-                    lastScopeUpgradeVersion = scopeVersion
+                    CirclesEligibilityTrigger(
+                        did = did,
+                        scopeVersion = scopeVersion,
+                        knownPdsSupportsSpaces = knownPdsSupportsSpaces,
+                        mlsOptInEnabled = mlsOptInEnabled,
+                    )
+                }.distinctUntilChanged().collectLatest { trigger ->
+                    handleEligibilityTransition(
+                        did = trigger.did,
+                        scopeVersion = trigger.scopeVersion,
+                        lastObservedDid = lastObservedDid,
+                        lastScopeUpgradeVersion = lastScopeUpgradeVersion,
+                    )
+                    lastObservedDid = trigger.did
+                    lastScopeUpgradeVersion = trigger.scopeVersion
+                    val did = trigger.did
                     if (did == null) {
                         _uiState.update { it.copy(circlesEntryVisible = false) }
                         return@collectLatest
                     }
-                    resolveAndObserveCirclesForAccount(did, knownPdsSupportsSpaces)
+                    resolveAndObserveCirclesForAccount(
+                        did = did,
+                        knownPdsSupportsSpaces = trigger.knownPdsSupportsSpaces,
+                        mlsOptInEnabled = trigger.mlsOptInEnabled,
+                    )
                 }
             }
         }
@@ -108,30 +131,45 @@ class HomeViewModel
         private suspend fun resolveAndObserveCirclesForAccount(
             did: String,
             knownPdsSupportsSpaces: Boolean?,
+            mlsOptInEnabled: Boolean,
         ) {
-            if (knownPdsSupportsSpaces == false) {
-                _uiState.update { it.copy(circlesEntryVisible = false) }
-                runCatching {
-                    circleReadRepository.resolveCapabilities(accountDid = did, knownPdsSupportsSpaces = false)
+            when {
+                knownPdsSupportsSpaces == false -> {
+                    _uiState.update { it.copy(circlesEntryVisible = false) }
+                    try {
+                        circleReadRepository.resolveCapabilities(accountDid = did, knownPdsSupportsSpaces = false)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Leave Circles hidden when recording the unsupported state fails.
+                    }
                 }
-                return
+                !mlsOptInEnabled -> {
+                    // Respect ctl #2 default-off opt-in: never send Spaces/Circles network probes on Home startup.
+                    collectCachedCirclesAvailability(did)
+                }
+                else -> {
+                    val resolved =
+                        try {
+                            circleReadRepository.resolveCapabilities(
+                                accountDid = did,
+                                knownPdsSupportsSpaces = knownPdsSupportsSpaces,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    if (!isActiveAccountDid(did)) return
+                    _uiState.update {
+                        it.copy(circlesEntryVisible = resolved?.availability?.isCirclesEntryVisible() == true)
+                    }
+                    collectCachedCirclesAvailability(did)
+                }
             }
+        }
 
-            val resolved =
-                try {
-                    circleReadRepository.resolveCapabilities(
-                        accountDid = did,
-                        knownPdsSupportsSpaces = knownPdsSupportsSpaces,
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-
-            if (!isActiveAccountDid(did)) return
-            _uiState.update { it.copy(circlesEntryVisible = resolved?.availability?.isCirclesEntryVisible() == true) }
-
+        private suspend fun collectCachedCirclesAvailability(did: String) {
             circleReadRepository.observeCapabilities(did).collect { cached ->
                 if (!isActiveAccountDid(did)) return@collect
                 _uiState.update { it.copy(circlesEntryVisible = cached?.availability?.isCirclesEntryVisible() == true) }

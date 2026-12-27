@@ -41,6 +41,7 @@ class HomeViewModelCirclesEligibilityTest {
     private val authState = MutableStateFlow<AuthState>(AuthState.Loading)
     private val scopeUpgradeVersion = MutableStateFlow(0L)
     private val pdsSupportsSpacesByDid = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    private val mlsChatEnabled = MutableStateFlow(true)
     private val accounts = MutableStateFlow<List<Account>>(emptyList())
     private val currentDid = MutableStateFlow<String?>(null)
     private val observedCapsByDid = mutableMapOf<String, MutableStateFlow<CircleCapabilitiesInfo?>>()
@@ -65,6 +66,7 @@ class HomeViewModelCirclesEligibilityTest {
         every { authRepository.authState } returns authState
         every { authRepository.scopeUpgradeVersion } returns scopeUpgradeVersion
         every { authRepository.pdsSupportsSpacesByDid } returns pdsSupportsSpacesByDid
+        every { settingsRepository.observeMlsChatEnabled() } returns mlsChatEnabled
         every { circleReadRepository.observeCapabilities(any()) } answers {
             observedFlowFor(firstArg())
         }
@@ -213,6 +215,31 @@ class HomeViewModelCirclesEligibilityTest {
             scopeUpgradeVersion.value = 1L
             advanceUntilIdle()
             verify { circleReadRepository.invalidateCapabilities(did) }
+            assertTrue(vm.uiState.value.circlesEntryVisible)
+        }
+
+    @Test
+    fun doesNotProbeSpacesWhenMlsOptInDisabledUntilEnabled() =
+        runTest(dispatcher) {
+            val did = "did:plc:defaultoff"
+            mlsChatEnabled.value = false
+            val available = CircleCapabilitiesInfo(CircleAvailability.Available)
+            coEvery { circleReadRepository.resolveCapabilities(did, null, false) } coAnswers {
+                observedFlowFor(did).value = available
+                available
+            }
+
+            val vm = createViewModel()
+            authState.value = AuthState.Authenticated(did)
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.circlesEntryVisible)
+            coVerify(exactly = 0) { circleReadRepository.resolveCapabilities(any(), any(), any()) }
+
+            // Enabling MLS/Spaces opt-in resolves capabilities and reveals Circles if available.
+            mlsChatEnabled.value = true
+            advanceUntilIdle()
+            coVerify(exactly = 1) { circleReadRepository.resolveCapabilities(did, null, false) }
             assertTrue(vm.uiState.value.circlesEntryVisible)
         }
 }
