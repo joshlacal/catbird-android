@@ -45,8 +45,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.ui.adaptive.AdaptiveDimensions
@@ -117,7 +119,7 @@ fun CreateEditListSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = if (initialList != null) "Edit List" else "New List",
+                text = stringResource(if (initialList != null) R.string.lists_edit_list else R.string.lists_new_list),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -141,7 +143,7 @@ fun CreateEditListSheet(
                         selectedImageUri != null -> {
                             AsyncImage(
                                 model = selectedImageUri,
-                                contentDescription = "List Avatar",
+                                contentDescription = stringResource(R.string.lists_avatar_cd),
                                 modifier = Modifier.size(64.dp),
                                 contentScale = ContentScale.Crop,
                             )
@@ -149,7 +151,7 @@ fun CreateEditListSheet(
                         initialList?.avatarUrl != null && !clearAvatar -> {
                             AsyncImage(
                                 model = initialList.avatarUrl,
-                                contentDescription = "List Avatar",
+                                contentDescription = stringResource(R.string.lists_avatar_cd),
                                 modifier = Modifier.size(64.dp),
                                 contentScale = ContentScale.Crop,
                             )
@@ -162,7 +164,7 @@ fun CreateEditListSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AddAPhoto,
-                                    contentDescription = "Add Avatar",
+                                    contentDescription = stringResource(R.string.lists_add_avatar),
                                     modifier = Modifier.padding(16.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -177,13 +179,15 @@ fun CreateEditListSheet(
                         shape = CircleShape,
                     ) {
                         Text(
-                            if (selectedImageUri != null ||
-                                (initialList?.avatarUrl != null && !clearAvatar)
-                            ) {
-                                "Change Avatar"
-                            } else {
-                                "Add Avatar"
-                            },
+                            stringResource(
+                                if (selectedImageUri != null ||
+                                    (initialList?.avatarUrl != null && !clearAvatar)
+                                ) {
+                                    R.string.lists_change_avatar
+                                } else {
+                                    R.string.lists_add_avatar
+                                },
+                            ),
                         )
                     }
                     if (selectedImageUri != null || (initialList?.avatarUrl != null && !clearAvatar)) {
@@ -195,7 +199,7 @@ fun CreateEditListSheet(
                             },
                             shape = CircleShape,
                         ) {
-                            Text("Remove Avatar", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.lists_remove_avatar), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -204,8 +208,8 @@ fun CreateEditListSheet(
             OutlinedTextField(
                 value = name,
                 onValueChange = { if (it.length <= 64) name = it },
-                label = { Text("Name") },
-                placeholder = { Text("e.g. Android Developers") },
+                label = { Text(stringResource(R.string.common_name)) },
+                placeholder = { Text(stringResource(R.string.lists_name_placeholder)) },
                 shape = RoundedCornerShape(16.dp),
                 isError = nameError || (name.isBlank() && name.isNotEmpty()),
                 supportingText = {
@@ -213,7 +217,7 @@ fun CreateEditListSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(if (name.isBlank()) "Required" else "")
+                        Text(if (name.isBlank()) stringResource(R.string.common_required) else "")
                         Text("${name.length}/64")
                     }
                 },
@@ -224,8 +228,8 @@ fun CreateEditListSheet(
             OutlinedTextField(
                 value = description,
                 onValueChange = { if (it.length <= 300) description = it },
-                label = { Text("Description") },
-                placeholder = { Text("What is this list about?") },
+                label = { Text(stringResource(R.string.common_description)) },
+                placeholder = { Text(stringResource(R.string.lists_description_placeholder)) },
                 shape = RoundedCornerShape(16.dp),
                 isError = descriptionError,
                 supportingText = {
@@ -244,7 +248,7 @@ fun CreateEditListSheet(
             // Purpose is fixed by entry point and immutable on edit
             if (initialList == null && fixedPurpose == null) {
                 Text(
-                    text = "Purpose",
+                    text = stringResource(R.string.lists_purpose_label),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -293,11 +297,13 @@ fun CreateEditListSheet(
                                     )
                                     Text(
                                         text =
-                                            when (p) {
-                                                ListPurpose.CURATE_LIST -> "A shareable set of accounts you want to browse together."
-                                                ListPurpose.MOD_LIST -> "A list for moderation, mute, or block safety workflows."
-                                                ListPurpose.REFERENCE_LIST -> "A reference list."
-                                            },
+                                            stringResource(
+                                                when (p) {
+                                                    ListPurpose.CURATE_LIST -> R.string.lists_purpose_curate_desc
+                                                    ListPurpose.MOD_LIST -> R.string.lists_purpose_mod_desc
+                                                    ListPurpose.REFERENCE_LIST -> R.string.lists_purpose_reference_desc
+                                                },
+                                            ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -332,7 +338,7 @@ fun CreateEditListSheet(
                     contentDescription = null,
                     modifier = Modifier.padding(end = 8.dp),
                 )
-                Text(if (initialList != null) "Save Changes" else "Create List")
+                Text(stringResource(if (initialList != null) R.string.lists_save_changes else R.string.lists_create_list))
             }
         }
     }
