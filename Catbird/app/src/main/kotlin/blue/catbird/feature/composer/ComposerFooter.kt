@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
@@ -41,7 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,7 +52,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.feature.composer.state.ComposerPostDraft
@@ -248,122 +253,15 @@ fun ComposerFooter(
         // Portrait: Expressive Tonal Docked Toolbar
         Column(modifier = modifier.fillMaxWidth()) {
             suggestedLanguage?.let { suggestion ->
-                val langName =
-                    java.util
-                        .Locale(suggestion.languageCode)
-                        .displayLanguage
-                        .ifBlank { suggestion.languageCode }
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Are you writing in $langName?",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        Row {
-                            TextButton(onClick = { onAcceptLanguage(suggestion.languageCode) }) {
-                                Text("Yes", fontWeight = FontWeight.Bold)
-                            }
-                            TextButton(onClick = onDismissLanguage) {
-                                Text("Dismiss")
-                            }
-                        }
-                    }
-                }
+                LanguagePrompt(suggestion.languageCode, onAcceptLanguage, onDismissLanguage)
             }
-
-            // Interaction & Language pill bar above the media toolbar
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    onClick = onOpenInteractionSettings,
-                    shape = CircleShape,
-                    color =
-                        if (isLimited) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isLimited) Icons.Default.Lock else Icons.Default.Public,
-                            contentDescription = "Interaction settings",
-                            tint =
-                                if (isLimited) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = if (isLimited) "Replies limited" else "Anybody can reply",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color =
-                                if (isLimited) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    onClick = onOpenLanguages,
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Language,
-                            contentDescription = languageTitle,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = langLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            ComposerPostSettings(
+                languages = threadState.languages,
+                languageLabel = langLabel,
+                limited = isLimited,
+                onInteraction = onOpenInteractionSettings,
+                onLanguages = onOpenLanguages,
+            )
 
             Box(
                 modifier =
@@ -541,5 +439,126 @@ private fun BluemojiButton(
             contentDescription = "Add Bluemoji",
             tint = MaterialTheme.colorScheme.primary,
         )
+    }
+}
+
+@Composable
+private fun LanguagePrompt(
+    code: String,
+    onAccept: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val language =
+        java.util.Locale
+            .forLanguageTag(code)
+            .displayLanguage
+            .ifBlank { code }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilledTonalButton(
+            onClick = { onAccept(code) },
+            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text(stringResource(R.string.post_language_use, language))
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.post_language_dismiss))
+        }
+    }
+}
+
+@Composable
+private fun ComposerPostSettings(
+    languages: List<String>,
+    languageLabel: String,
+    limited: Boolean,
+    onInteraction: () -> Unit,
+    onLanguages: () -> Unit,
+) {
+    val interaction = stringResource(if (limited) R.string.post_reply_restricted else R.string.post_reply_everyone)
+    val shortInteraction = stringResource(if (limited) R.string.post_reply_restricted_short else R.string.post_reply_everyone_short)
+    val languageNames =
+        languages
+            .joinToString {
+                java.util.Locale
+                    .forLanguageTag(it)
+                    .displayName
+                    .ifBlank { it }
+            }.ifEmpty { languageLabel }
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+    val measure = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+        // Reserve both icons, their padding and the gutter before choosing the visible labels.
+        val available = constraints.maxWidth - with(LocalDensity.current) { (2 * (24 + 15 + 6) + 8).dp.roundToPx() }
+
+        fun width(text: String) = measure.measure(text, style = labelStyle, softWrap = false).size.width
+        val fullLanguageWidth = width(languageLabel)
+        val fullInteraction = width(interaction) + fullLanguageWidth <= available
+        val shortLanguage =
+            when {
+                languages.isEmpty() -> stringResource(R.string.post_language_none_short)
+                languages.size > 1 -> stringResource(R.string.post_language_more, languages.first().uppercase(), languages.size - 1)
+                else -> languageLabel
+            }
+        val displayedLanguage =
+            if (fullInteraction ||
+                width(shortInteraction) + fullLanguageWidth <= available
+            ) {
+                languageLabel
+            } else {
+                shortLanguage
+            }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PostSetting(
+                label = if (fullInteraction) interaction else shortInteraction,
+                title = stringResource(R.string.post_interaction_title),
+                state = interaction,
+                icon = if (limited) Icons.Default.Lock else Icons.AutoMirrored.Filled.Reply,
+                highlighted = limited,
+                onClick = onInteraction,
+            )
+            PostSetting(
+                label = displayedLanguage,
+                title = stringResource(R.string.post_language_title),
+                state = languageNames,
+                icon = Icons.Default.Language,
+                onClick = onLanguages,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PostSetting(
+    label: String,
+    title: String,
+    state: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (highlighted) colors.primaryContainer else colors.surfaceContainerLow,
+        contentColor = if (highlighted) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { stateDescription = state },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = title, modifier = Modifier.size(15.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
     }
 }

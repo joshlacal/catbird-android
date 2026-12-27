@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1056,32 +1057,41 @@ fun PostCard(
     )
 }
 
-/** "Reposted by …" header shown above a reposted feed row. */
+/** "Reposted by …" header shown above a reposted feed row. Opens the reposter's profile. */
 @Composable
-internal fun RepostHeader(repost: FeedReason.Repost) {
-    Row(
+internal fun RepostHeader(
+    repost: FeedReason.Repost,
+    onClick: () -> Unit,
+) {
+    // The label sits at the bottom of its touch target so it stays one context gap above the author.
+    Box(
         modifier =
             Modifier
-                .fillMaxWidth()
-                .padding(start = PostSpacing.ContextStart, end = PostSpacing.Margin, top = PostSpacing.Top),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PostSpacing.ContextGap),
+                .padding(start = PostSpacing.ContextStart, end = PostSpacing.Margin)
+                .clickable(role = Role.Button, onClickLabel = "View profile", onClick = onClick)
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        contentAlignment = Alignment.BottomStart,
     ) {
-        Icon(
-            imageVector = CatbirdIcons.repeat2,
-            contentDescription = null,
-            modifier = Modifier.size(PostSpacing.ContextIcon),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        val largeText = LocalDensity.current.fontScale > 1.3f
-        Text(
-            text = "Reposted by ${repost.by.displayName ?: repost.by.handle}",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (largeText) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PostSpacing.ContextGap),
+        ) {
+            Icon(
+                imageVector = CatbirdIcons.repeat2,
+                contentDescription = null,
+                modifier = Modifier.size(PostSpacing.ContextIcon),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val largeText = LocalDensity.current.fontScale > 1.3f
+            Text(
+                text = "Reposted by ${repost.by.displayName ?: repost.by.handle}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (largeText) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
     }
 }
 

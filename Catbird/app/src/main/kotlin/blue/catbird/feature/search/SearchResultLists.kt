@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,10 +51,10 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.theme.LocalCatbirdSemanticColors
-import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.ProfileRow
 import blue.catbird.ui.components.StarterPackCard
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.first
@@ -127,6 +129,7 @@ fun PostResultsList(
     onQuotePost: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    notice: String? = null,
 ) {
     SearchPageEffect(listState, page, onLoadMore)
 
@@ -153,7 +156,23 @@ fun PostResultsList(
                     contentPadding = PaddingValues(vertical = 4.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(page.items, key = { it.uri }) { post ->
+                    if (notice != null) {
+                        item(key = "search-results-notice") {
+                            Text(
+                                text = notice,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    // On refresh the same first post may match both searches. Keeping its old
+                    // scroll anchor would put a newly inserted notice above the viewport.
+                    items(page.items, key = { if (notice == null) it.uri else "with-notice:${it.uri}" }) { post ->
                         PostCard(
                             post = post,
                             onPostClick = { onPostClick(post.uri) },
@@ -213,10 +232,10 @@ fun PeopleResultsList(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(page.items, key = { it.did }) { profile ->
-                        PersonRowItem(
+                        ProfileRow(
                             profile = profile,
                             onClick = { onAuthorClick(profile.did) },
-                            onFollowClick = { onFollowClick(profile) },
+                            onToggleFollow = { onFollowClick(profile) },
                         )
                         HorizontalDivider(
                             thickness = 0.5.dp,
@@ -226,71 +245,6 @@ fun PeopleResultsList(
 
                     searchPageFooter(page, onLoadMore, onRefresh)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PersonRowItem(
-    profile: ProfileView,
-    onClick: () -> Unit,
-    onFollowClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable { onClick() }
-                .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AvatarImage(
-            avatarUrl = profile.avatarUrl,
-            displayName = profile.displayName ?: profile.handle,
-            contentDescription = profile.displayName ?: profile.handle,
-            size = 48.dp,
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = profile.displayName ?: profile.handle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "@${profile.handle}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!profile.description.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = profile.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        if (profile.isFollowing) {
-            FilledTonalButton(
-                onClick = onFollowClick,
-                shape = androidx.compose.foundation.shape.CircleShape,
-            ) {
-                Text("Following")
-            }
-        } else {
-            Button(
-                onClick = onFollowClick,
-                shape = androidx.compose.foundation.shape.CircleShape,
-            ) {
-                Text("Follow")
             }
         }
     }

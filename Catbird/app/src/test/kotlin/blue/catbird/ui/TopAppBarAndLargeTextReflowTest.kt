@@ -329,7 +329,7 @@ class TopAppBarAndLargeTextReflowTest {
                 CatbirdTheme(useEditorialTypography = false, dynamicColor = false) {
                     Box(modifier = Modifier.width(360.dp)) {
                         androidx.compose.foundation.layout.Column {
-                            RepostHeader(repost = repost)
+                            RepostHeader(repost = repost, onClick = {})
                             PostCard(post = post, onPostClick = {})
                         }
                     }
