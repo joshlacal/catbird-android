@@ -243,6 +243,24 @@ class FeedPageViewModelTest {
             verify(exactly = 2) { feedbackSession.flush() }
         }
 
+    private fun sampleSourceInfo(
+        uri: String = "at://did:plc:gen/app.bsky.feed.generator/custom",
+        acceptsInteractions: Boolean = true,
+        generatorDid: String? = "did:plc:gen",
+    ) = FeedSourceInfo(
+        savedFeed = null,
+        descriptor = FeedDescriptor.Feedgen(uri),
+        uri = uri,
+        displayName = "Custom",
+        avatarUrl = null,
+        creatorDid = "did:plc:gen",
+        creatorHandle = "gen.bsky.social",
+        likeCount = 5,
+        acceptsInteractions = acceptsInteractions,
+        generatorDid = generatorDid,
+        contentMode = null,
+    )
+
     @Test
     fun `updateSourceInfo attaches live session asynchronously, surfaces errors, and flushes on clear`() =
         runTest {
@@ -255,20 +273,7 @@ class FeedPageViewModelTest {
             every { liveSession.errors } returns errorsFlow
             every { pager.state } returns MutableStateFlow(FeedPageState(isLoading = false))
             every { pagerFactory.create(any(), any(), any(), any()) } returns pager
-            val sourceInfo =
-                FeedSourceInfo(
-                    savedFeed = null,
-                    descriptor = FeedDescriptor.Feedgen("at://did:plc:gen/app.bsky.feed.generator/custom"),
-                    uri = "at://did:plc:gen/app.bsky.feed.generator/custom",
-                    displayName = "Custom",
-                    avatarUrl = null,
-                    creatorDid = "did:plc:gen",
-                    creatorHandle = "gen.bsky.social",
-                    likeCount = 5,
-                    acceptsInteractions = true,
-                    generatorDid = "did:plc:gen",
-                    contentMode = null,
-                )
+            val sourceInfo = sampleSourceInfo()
             every { feedbackManager.sessionFor(null) } returns noOpSession
             every { feedbackManager.sessionFor(sourceInfo) } returns liveSession
 
@@ -286,9 +291,12 @@ class FeedPageViewModelTest {
             }
 
             vm.initDescriptor(FeedDescriptor.Feedgen(sourceInfo.uri))
+            assertFalse(vm.feedbackEnabled.value)
             vm.updateSourceInfo(sourceInfo)
+            assertTrue(vm.feedbackEnabled.value)
             advanceUntilIdle()
 
+            vm.showMore("at://did:plc:alice/app.bsky.feed.post/2", "ctx-2", "req-2")
             errorsFlow.tryEmit(
                 FeedFeedbackError(
                     event = FeedInteractionEvent.REQUEST_LESS,
@@ -299,12 +307,50 @@ class FeedPageViewModelTest {
             )
             advanceUntilIdle()
 
-            assertEquals(listOf("Couldn't send Show less feedback"), messages)
+            assertEquals(
+                listOf(
+                    FeedPageViewModel.SHOW_MORE_CONFIRMATION_MESSAGE,
+                    "Couldn't send Show less feedback",
+                ),
+                messages,
+            )
 
             val onClearedMethod = FeedPageViewModel::class.java.getDeclaredMethod("onCleared")
             onClearedMethod.isAccessible = true
             onClearedMethod.invoke(vm)
 
             verify(atLeast = 1) { liveSession.flush() }
+        }
+
+    @Test
+    fun `initDescriptor refreshes feedback session when called again with hydrated sourceInfo`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val disabledSession = mockk<FeedFeedbackSession>(relaxed = true)
+            every { disabledSession.enabled } returns false
+            val enabledSession = mockk<FeedFeedbackSession>(relaxed = true)
+            every { enabledSession.enabled } returns true
+            every { enabledSession.errors } returns MutableSharedFlow()
+            every { pager.state } returns MutableStateFlow(FeedPageState(isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+            val initialInfo = sampleSourceInfo(acceptsInteractions = false, generatorDid = null)
+            val hydratedInfo = sampleSourceInfo(acceptsInteractions = true, generatorDid = "did:plc:gen")
+            every { feedbackManager.sessionFor(initialInfo) } returns disabledSession
+            every { feedbackManager.sessionFor(hydratedInfo) } returns enabledSession
+
+            val vm =
+                FeedPageViewModel(
+                    pagerFactory = pagerFactory,
+                    feedbackManager = feedbackManager,
+                    postInteractionService = postInteractionService,
+                    preferencesRepository = prefsRepo,
+                    smartFilters = smartFilters,
+                )
+
+            vm.initDescriptor(descriptor = initialInfo.descriptor, sourceInfo = initialInfo)
+            assertFalse(vm.feedbackEnabled.value)
+
+            vm.initDescriptor(descriptor = hydratedInfo.descriptor, sourceInfo = hydratedInfo)
+            assertTrue(vm.feedbackEnabled.value)
         }
 }

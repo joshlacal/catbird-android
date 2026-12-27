@@ -62,6 +62,9 @@ class FeedPageViewModel
         private val _hasNew = MutableStateFlow(false)
         val hasNew: StateFlow<Boolean> = _hasNew.asStateFlow()
 
+        private val _feedbackEnabled = MutableStateFlow(false)
+        val feedbackEnabled: StateFlow<Boolean> = _feedbackEnabled.asStateFlow()
+
         private var isFocused = false
         private var pollJob: Job? = null
         private var lastFetchTime = 0L
@@ -72,7 +75,12 @@ class FeedPageViewModel
             userDid: String = "",
             followingFallbackToDiscover: Boolean = false,
         ) {
-            if (pager != null) return
+            if (pager != null) {
+                if (sourceInfo != null) {
+                    updateSourceInfo(sourceInfo)
+                }
+                return
+            }
 
             val p =
                 pagerFactory.create(
@@ -117,6 +125,7 @@ class FeedPageViewModel
 
         private fun attachFeedbackSession(sourceInfo: FeedSourceInfo?) {
             val session = feedbackManager.sessionFor(sourceInfo)
+            _feedbackEnabled.value = session.enabled
             if (feedbackSession === session) return
             feedbackSession?.flush()
             feedbackSession = session
@@ -231,6 +240,9 @@ class FeedPageViewModel
                 reqId = reqId,
             )
             feedbackSession?.flush()
+            if (feedbackSession?.enabled == true) {
+                _messages.tryEmit(SHOW_MORE_CONFIRMATION_MESSAGE)
+            }
         }
 
         override fun onCleared() {
@@ -272,5 +284,9 @@ class FeedPageViewModel
                     }
                 }
             }
+        }
+
+        companion object {
+            const val SHOW_MORE_CONFIRMATION_MESSAGE = "We'll show more posts like this."
         }
     }
