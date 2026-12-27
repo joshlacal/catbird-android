@@ -5,8 +5,13 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.UnreadCountsHolder
 import blue.catbird.data.repository.BlueskyConversationRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.model.BlueskyConvo
+import blue.catbird.domain.model.BlueskyProfile
+import blue.catbird.domain.model.ProfileDetailed
+import blue.catbird.domain.model.ProfileViewerState
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.domain.model.UnreadCounts
 import blue.catbird.mls.EncryptedChatCopy
@@ -54,6 +59,7 @@ class ConversationListViewModelTest {
     private val chatEventBus = mockk<ChatEventBus>(relaxed = true)
     private val mlsClient = mockk<MLSClient>(relaxed = true)
     private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
+    private val profileRepository = mockk<ProfileRepository>(relaxed = true)
     private val dismissedKeyFlow = MutableStateFlow<String?>(null)
     private val spacesStatusFlow = MutableStateFlow(
         SpacesEligibilityStatus(
@@ -102,6 +108,7 @@ class ConversationListViewModelTest {
             settingsRepository = settingsRepository,
             ioDispatcher = Dispatchers.Unconfined,
             applicationScope = CoroutineScope(Dispatchers.Unconfined),
+            profileRepository = profileRepository,
         )
     private fun createSampleConversation(id: String, title: String): UnifiedConversation =
         UnifiedConversation.Bluesky(
@@ -352,4 +359,101 @@ class ConversationListViewModelTest {
         assertFalse(viewModel.uiState.value.isSpacesBannerDismissed)
         assertNull(dismissedKeyFlow.value)
     }
+
+    @Test
+    fun `resolveOtherMemberDid excludes signed-in user and rejects group chats`() =
+        runTest {
+            every { unifiedChatRepository.conversations(any()) } returns flowOf(emptyList())
+            coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            val directConvo =
+                UnifiedConversation.Bluesky(
+                    id = "c1",
+                    title = "Alice",
+                    lastMessagePreview = "hi",
+                    lastActivityAt = 1000L,
+                    unreadCount = 0,
+                    avatarUrl = null,
+                    isMuted = false,
+                    convo =
+                        BlueskyConvo(
+                            id = "c1",
+                            rev = "1",
+                            members =
+                                listOf(
+                                    BlueskyProfile("did:plc:user", "me.bsky.social", "Me", null),
+                                    BlueskyProfile("did:plc:alice", "alice.bsky.social", "Alice", null),
+                                ),
+                            lastMessage = null,
+                            unreadCount = 0,
+                            muted = false,
+                            status = null,
+                        ),
+                )
+            val groupConvo =
+                directConvo.copy(
+                    id = "c2",
+                    convo =
+                        directConvo.convo.copy(
+                            id = "c2",
+                            members =
+                                directConvo.convo.members +
+                                    BlueskyProfile("did:plc:bob", "bob.bsky.social", "Bob", null),
+                        ),
+                )
+
+            assertEquals("did:plc:alice", viewModel.resolveOtherMemberDid(directConvo))
+            assertNull(viewModel.resolveOtherMemberDid(groupConvo))
+        }
+
+    @Test
+    fun `loadBlockStateForDid, blockUser, and unblockUser update state and guard self`() =
+        runTest {
+            every { unifiedChatRepository.conversations(any()) } returns flowOf(emptyList())
+            coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+            val blockUri = "at://did:plc:user/app.bsky.graph.block/123"
+            val profile =
+                ProfileDetailed(
+                    did = "did:plc:alice",
+                    handle = "alice.bsky.social",
+                    displayName = "Alice",
+                    description = null,
+                    avatarUrl = null,
+                    bannerUrl = null,
+                    followersCount = 0,
+                    followsCount = 0,
+                    postsCount = 0,
+                    viewer = ProfileViewerState(blocking = null),
+                )
+            coEvery { profileRepository.getProfile("did:plc:alice") } returns Result.success(profile)
+            coEvery { profileRepository.blockUser("did:plc:alice") } returns Result.success(blockUri)
+            coEvery { profileRepository.unblockUser(blockUri) } returns Result.success(Unit)
+
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // Guardrail: blocking signed-in user is ignored
+            viewModel.blockUser("did:plc:user")
+            advanceUntilIdle()
+            coVerify(exactly = 0) { profileRepository.blockUser("did:plc:user") }
+
+            viewModel.loadBlockStateForDid("did:plc:alice")
+            advanceUntilIdle()
+            val initialBlocked = viewModel.uiState.value.blockedByMeUris
+            assertFalse(initialBlocked.containsKey("did:plc:alice"))
+
+            viewModel.blockUser("did:plc:alice")
+            advanceUntilIdle()
+            assertEquals(blockUri, viewModel.uiState.value.blockedByMeUris["did:plc:alice"])
+            assertEquals("Account blocked", viewModel.uiState.value.snackbarMessage)
+
+            viewModel.unblockUser("did:plc:alice")
+            advanceUntilIdle()
+            val afterUnblock = viewModel.uiState.value.blockedByMeUris
+            assertFalse(afterUnblock.containsKey("did:plc:alice"))
+            assertEquals("Account unblocked", viewModel.uiState.value.snackbarMessage)
+        }
 }

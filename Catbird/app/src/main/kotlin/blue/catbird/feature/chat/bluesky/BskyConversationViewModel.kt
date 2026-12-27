@@ -207,7 +207,7 @@ class BskyConversationViewModel
                         it.copy(
                             blockedByMe = profile.isBlocked,
                             blockUri = profile.blockUri,
-                            blockedMe = false, // profile basic info
+                            blockedMe = profile.viewer.blockedBy,
                         )
                     }
                 }
@@ -540,21 +540,43 @@ class BskyConversationViewModel
                 if (currentBlocked && blockUri != null) {
                     profileRepository.unblockUser(blockUri).fold(
                         onSuccess = {
-                            _uiState.update { it.copy(blockedByMe = false, blockUri = null) }
+                            _uiState.update {
+                                it.copy(
+                                    blockedByMe = false,
+                                    blockUri = null,
+                                    snackbarMessage = "Account unblocked",
+                                )
+                            }
                         },
                         onFailure = { err ->
                             Timber.e(err, "Failed to unblock user $otherDid")
-                            _uiState.update { it.copy(error = "Failed to unblock user") }
+                            _uiState.update {
+                                it.copy(
+                                    error = "Failed to unblock user",
+                                    snackbarMessage = "Failed to unblock user",
+                                )
+                            }
                         },
                     )
                 } else if (!currentBlocked) {
                     profileRepository.blockUser(otherDid).fold(
                         onSuccess = { uri ->
-                            _uiState.update { it.copy(blockedByMe = true, blockUri = uri) }
+                            _uiState.update {
+                                it.copy(
+                                    blockedByMe = true,
+                                    blockUri = uri,
+                                    snackbarMessage = "Account blocked",
+                                )
+                            }
                         },
                         onFailure = { err ->
                             Timber.e(err, "Failed to block user $otherDid")
-                            _uiState.update { it.copy(error = "Failed to block user") }
+                            _uiState.update {
+                                it.copy(
+                                    error = "Failed to block user",
+                                    snackbarMessage = "Failed to block user",
+                                )
+                            }
                         },
                     )
                 }

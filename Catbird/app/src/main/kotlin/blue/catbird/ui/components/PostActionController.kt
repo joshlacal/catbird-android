@@ -445,7 +445,7 @@ fun PostActionControllerHost(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChatSharePickerSheet(
+internal fun ChatSharePickerSheet(
     sessionManager: SessionManager,
     unifiedChatRepository: UnifiedChatRepository,
     onSelectConversation: (convoId: String, isMls: Boolean) -> Unit,

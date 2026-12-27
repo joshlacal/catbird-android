@@ -13,7 +13,11 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
+import blue.catbird.domain.model.ProfileDetailed
+import blue.catbird.domain.model.ProfileViewerState
 import blue.catbird.petrel.client.ATProtoClient
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +30,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -261,4 +267,73 @@ class BskyConversationViewModelTest {
         assertTrue(message.exceedsByteLimit)
         assertTrue(!message.canSend(hasEmbed = true))
     }
+
+    @Test
+    fun `loadViewerRelationship sets blockedMe from profile viewer blockedBy`() =
+        runTest {
+            val blockedByOtherProfile =
+                ProfileDetailed(
+                    did = "did:plc:other",
+                    handle = "other.bsky.social",
+                    displayName = "Other",
+                    description = null,
+                    avatarUrl = null,
+                    bannerUrl = null,
+                    followersCount = 0,
+                    followsCount = 0,
+                    postsCount = 0,
+                    viewer = ProfileViewerState(blockedBy = true, blocking = null),
+                )
+            coEvery { profileRepository.getProfile("did:plc:other") } returns Result.success(blockedByOtherProfile)
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.blockedMe)
+            assertFalse(vm.uiState.value.blockedByMe)
+            assertNull(vm.uiState.value.blockUri)
+        }
+
+    @Test
+    fun `toggleBlockOtherMember blocks then unblocks and emits snackbar feedback`() =
+        runTest {
+            val blockUri = "at://did:plc:me/app.bsky.graph.block/blk1"
+            val otherProfile =
+                ProfileDetailed(
+                    did = "did:plc:other",
+                    handle = "other.bsky.social",
+                    displayName = "Other",
+                    description = null,
+                    avatarUrl = null,
+                    bannerUrl = null,
+                    followersCount = 0,
+                    followsCount = 0,
+                    postsCount = 0,
+                    viewer = ProfileViewerState(blockedBy = false, blocking = null),
+                )
+            coEvery { profileRepository.getProfile("did:plc:other") } returns Result.success(otherProfile)
+            coEvery { profileRepository.blockUser("did:plc:other") } returns Result.success(blockUri)
+            coEvery { profileRepository.unblockUser(blockUri) } returns Result.success(Unit)
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleBlockOtherMember()
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.blockedByMe)
+            assertEquals(blockUri, vm.uiState.value.blockUri)
+            assertEquals("Account blocked", vm.uiState.value.snackbarMessage)
+            coVerify(exactly = 1) { profileRepository.blockUser("did:plc:other") }
+
+            vm.toggleBlockOtherMember()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.blockedByMe)
+            assertNull(vm.uiState.value.blockUri)
+            assertEquals("Account unblocked", vm.uiState.value.snackbarMessage)
+            coVerify(exactly = 1) { profileRepository.unblockUser(blockUri) }
+        }
 }

@@ -106,6 +106,7 @@ import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.ActionButton
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.BluemojiPostText
+import blue.catbird.ui.components.ChatSharePickerSheet
 import blue.catbird.ui.components.InlinePostTranslation
 import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostActionFeedback
@@ -148,6 +149,7 @@ fun ThreadScreen(
     onLikedByClick: (String) -> Unit = {},
     onRepostedByClick: (String) -> Unit = {},
     onQuotesClick: (String) -> Unit = {},
+    onOpenBskyConversation: ((convoId: String, pendingEmbedUri: String) -> Unit)? = null,
     postUri: String? = null,
     showBackButton: Boolean = true,
     viewModel: ThreadViewModel = hiltViewModel(key = postUri),
@@ -172,6 +174,7 @@ fun ThreadScreen(
     var reportingPostSubject by rememberSaveable { mutableStateOf<ReportSubject.Post?>(null) }
     var menuPostUri by rememberSaveable { mutableStateOf<String?>(null) }
     var sharePostUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatPickerRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editInteractionSettingsPostUri by rememberSaveable { mutableStateOf<String?>(null) }
 
     val menuPost =
@@ -547,13 +550,35 @@ fun ThreadScreen(
             authorHandleOrDid = post.author.handle.toString(),
             labels = labels,
             postShareService = postShareService,
+            sessionManager = viewModel.sessionManager,
+            unifiedChatRepository = viewModel.unifiedChatRepository,
             onDismiss = { sharePostUri = null },
-            onSendInChat = { _, _, url ->
-                postShareService.copyToClipboard("Post Link", url)
-                threadCoroutineScope.launch {
-                    snackbarHostState.showSnackbar("Link copied to clipboard", duration = SnackbarDuration.Short)
+            onSendInChat = { convoId, isMls, shareUrl ->
+                if (isMls) {
+                    viewModel.sendPostToMlsChat(convoId, shareUrl)
+                } else {
+                    onOpenBskyConversation?.invoke(convoId, post.uri.value)
                 }
             },
+            onOpenChatPicker = { shareUrl ->
+                chatPickerRequest = post.uri.value to shareUrl
+            },
+        )
+    }
+
+    chatPickerRequest?.let { (pickerPostUri, pickerShareUrl) ->
+        ChatSharePickerSheet(
+            sessionManager = viewModel.sessionManager,
+            unifiedChatRepository = viewModel.unifiedChatRepository,
+            onSelectConversation = { convoId, isMls ->
+                chatPickerRequest = null
+                if (isMls) {
+                    viewModel.sendPostToMlsChat(convoId, pickerShareUrl)
+                } else {
+                    onOpenBskyConversation?.invoke(convoId, pickerPostUri)
+                }
+            },
+            onDismiss = { chatPickerRequest = null },
         )
     }
 
