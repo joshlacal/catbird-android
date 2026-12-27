@@ -158,6 +158,7 @@ internal fun TagFeedResults(
             selected = uiState.sort,
             label = { if (it == TagSort.TOP) topLabel else latestLabel },
             onSelect = onSelectSort,
+            tabSpacing = 8.dp,
         )
         HorizontalDivider(
             thickness = 0.5.dp,

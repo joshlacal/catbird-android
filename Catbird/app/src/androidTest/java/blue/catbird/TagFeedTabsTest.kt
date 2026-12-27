@@ -96,6 +96,7 @@ class TagFeedTabsTest {
         latest.performTouchInput { click() }
         latest.assertIsSelected()
         top.assertIsNotSelected()
+        assertTabGap(top, latest)
         captureExpressiveScreen("tags-${locale.language}", ui.onNodeWithTag("tag-feed"))
     }
 
@@ -127,6 +128,7 @@ class TagFeedTabsTest {
                 assertTrue("$label outside $feed at $bounds", bounds.left >= feed.left && bounds.right <= feed.right)
                 node
             }
+        assertTabGap(nodes.first(), nodes.last())
         return nodes.first().assertIsSelected() to nodes.last().assertIsNotSelected()
     }
 
@@ -161,6 +163,7 @@ class TagFeedTabsTest {
         notice.assertDoesNotExist()
         latest.performClick().assertIsSelected()
         top.assertIsNotSelected()
+        assertTabGap(top, latest)
         ui.onNodeWithText("Lark 0", useUnmergedTree = true).assertIsDisplayed()
         notice.assertDoesNotExist()
         top.performClick().assertIsSelected()
@@ -239,12 +242,14 @@ class TagFeedTabsTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
+        assertTabGap(top, latest)
         val results = ui.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
         results.performScrollToIndex(8)
         ui.onNodeWithText("Robin 8", useUnmergedTree = true).assertIsDisplayed()
         latest.performTouchInput { click() }
         latest.assertIsSelected()
         top.assertIsNotSelected()
+        assertTabGap(top, latest)
         ui.onNodeWithText("Lark 0", useUnmergedTree = true).assertIsDisplayed()
         captureExpressiveScreen("$shot-latest", ui.onNodeWithTag("tag-feed"))
         results.performScrollToIndex(4)
@@ -256,6 +261,16 @@ class TagFeedTabsTest {
         latest.performClick()
         ui.onNodeWithText("Lark 4", useUnmergedTree = true).assertIsDisplayed()
         ui.runOnIdle { assertEquals(listOf(TagSort.LATEST, TagSort.TOP, TagSort.LATEST), selections) }
+    }
+
+    private fun assertTabGap(
+        top: SemanticsNodeInteraction,
+        latest: SemanticsNodeInteraction,
+    ) {
+        val a = top.fetchSemanticsNode().touchBoundsInRoot
+        val b = latest.fetchSemanticsNode().touchBoundsInRoot
+        val gap = maxOf(a.left, b.left) - minOf(a.right, b.right)
+        assertTrue("Tab hit regions too close: $a and $b", gap >= with(ui.density) { 8.dp.roundToPx() })
     }
 
     private fun posts(bird: String) =
