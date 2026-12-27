@@ -396,9 +396,9 @@ private fun ScopeChip(
 internal fun BluemojiDraftPreview(
     post: ComposerPostDraft,
     onRemoveSticker: () -> Unit,
+    modifier: Modifier = Modifier,
     onRemoveBluemoji: (BluemojiPlacement) -> Unit = {},
     loadImage: (suspend (BluemojiItem, Boolean) -> ByteArray)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val loader = loadImage ?: hiltViewModel<BluemojiPickerViewModel>().catalog::imageData
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
