@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bluemoji_upload_title">New Bluemoji</string>
+    <string name="bluemoji_upload_notice">Publishing adds this image to your public collection immediately, even if you discard the post.</string>
+    <string name="bluemoji_upload_choose">Choose image</string>
+    <string name="bluemoji_upload_change">Change image</string>
+    <string name="bluemoji_upload_selected">Selected image</string>
+    <string name="bluemoji_upload_shortcode">Shortcode</string>
+    <string name="bluemoji_upload_shortcode_hint">Use 1–64 letters, numbers, dots, underscores or hyphens. Start and end with a letter or number.</string>
+    <string name="bluemoji_upload_alt">Image description</string>
+    <string name="bluemoji_upload_full">Also publish a full-size sticker</string>
+    <string name="bluemoji_upload_insert">Insert as a sticker</string>
+    <string name="bluemoji_upload_inline_hint">The emoji will go in your text. Your attachment stays in place.</string>
+    <string name="bluemoji_upload_busy">Publishing…</string>
+    <string name="bluemoji_upload_submit">Publish and insert</string>
+    <string name="bluemoji_upload_cancel">Cancel</string>
+    <string name="bluemoji_upload_publish">Publish publicly</string>
+    <string name="bluemoji_upload_confirm_title">Publish publicly?</string>
+    <string name="bluemoji_upload_confirm_emoji">Anyone can see :%1$s: and its description. The emoji will go in your text.</string>
+    <string name="bluemoji_upload_confirm_both">Anyone can see :%1$s:, its full-size sticker and description. The emoji will go in your text.</string>
+    <string name="bluemoji_upload_confirm_sticker">Anyone can see :%1$s:, its full-size sticker and description. This post will use the sticker.</string>
+    <string name="bluemoji_upload_permission">You may be asked for permission to add to your collection.</string>
+</resources>
