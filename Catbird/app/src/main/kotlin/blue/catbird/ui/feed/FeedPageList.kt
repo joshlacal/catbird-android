@@ -80,8 +80,8 @@ fun FeedPageList(
     onReportClick: (FeedPost) -> Unit = {},
     onQuotePostClick: (String) -> Unit = {},
     onViewFullThread: (String) -> Unit = {},
-    onShowLess: (String) -> Unit = {},
-    onShowMore: (String) -> Unit = {},
+    onShowLess: (postUri: String, feedContext: String?, reqId: String?) -> Unit = { _, _, _ -> },
+    onShowMore: (postUri: String, feedContext: String?, reqId: String?) -> Unit = { _, _, _ -> },
     onDiscoverClick: () -> Unit = {},
     onRemoveFeedClick: (String) -> Unit = {},
     onItemVisible: (FeedRow) -> Unit = {},
@@ -554,8 +554,8 @@ private fun FeedSliceRowItem(
     onReplyClick: (FeedPost) -> Unit,
     onReportClick: (FeedPost) -> Unit,
     onQuotePostClick: (String) -> Unit,
-    onShowLess: (String) -> Unit,
-    onShowMore: (String) -> Unit,
+    onShowLess: (postUri: String, feedContext: String?, reqId: String?) -> Unit,
+    onShowMore: (postUri: String, feedContext: String?, reqId: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val itemPost = row.slice.items.getOrNull(row.indexInSlice) ?: row.slice.post
@@ -571,8 +571,16 @@ private fun FeedSliceRowItem(
     val quoteClick = remember(itemPost, onQuoteClick) { { onQuoteClick(itemPost) } }
     val replyClick = remember(itemPost, onReplyClick) { { onReplyClick(itemPost) } }
     val reportClick = remember(itemPost, onReportClick) { { onReportClick(itemPost) } }
-    val showLessClick = remember(itemPost.uri, onShowLess) { { onShowLess(itemPost.uri) } }
-    val showMoreClick = remember(itemPost.uri, onShowMore) { { onShowMore(itemPost.uri) } }
+    val feedContext = itemPost.feedContext ?: row.slice.feedContext
+    val reqId = itemPost.reqId ?: row.slice.reqId
+    val showLessClick =
+        remember(itemPost.uri, feedContext, reqId, onShowLess) {
+            { onShowLess(itemPost.uri, feedContext, reqId) }
+        }
+    val showMoreClick =
+        remember(itemPost.uri, feedContext, reqId, onShowMore) {
+            { onShowMore(itemPost.uri, feedContext, reqId) }
+        }
 
     val repost = if (isTop) (row.slice.reason as? FeedReason.Repost) ?: (itemPost.reason as? FeedReason.Repost) else null
     val parent = itemPost.reply?.parentAuthor?.takeIf { row.showReplyTo }

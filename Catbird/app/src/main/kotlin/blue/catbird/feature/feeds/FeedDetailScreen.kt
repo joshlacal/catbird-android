@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.data.feed.toFeedSourceInfo
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.home.FeedPageViewModel
@@ -100,11 +101,21 @@ fun FeedDetailScreen(
         viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
     }
 
+    LaunchedEffect(pageViewModel) {
+        pageViewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
+
     LaunchedEffect(feedUri) {
         pageViewModel.initDescriptor(
             descriptor = FeedDescriptor.Feedgen(feedUri),
         )
         pageViewModel.setPageFocused(true)
+    }
+
+    LaunchedEffect(uiState.generator) {
+        uiState.generator?.let { generator ->
+            pageViewModel.updateSourceInfo(generator.toFeedSourceInfo())
+        }
     }
 
     val showPill by remember {
@@ -349,8 +360,12 @@ fun FeedDetailScreen(
                     onQuotePostClick = onPostClick,
                     onRemoveFeedClick = { viewModel.removeFromSavedFeeds() },
                     onViewFullThread = { onPostClick(it) },
-                    onShowLess = { pageViewModel.showLess(it) },
-                    onShowMore = { pageViewModel.showMore(it) },
+                    onShowLess = { postUri, feedContext, reqId ->
+                        pageViewModel.showLess(postUri, feedContext, reqId)
+                    },
+                    onShowMore = { postUri, feedContext, reqId ->
+                        pageViewModel.showMore(postUri, feedContext, reqId)
+                    },
                     onItemVisible = { pageViewModel.onItemVisible(it) },
                     modifier = Modifier.weight(1f),
                 )

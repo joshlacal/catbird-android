@@ -217,6 +217,9 @@ fun FeedScreen(
                 onViewFullThread = { onPostClick(it) },
                 onDiscoverClick = onDiscoverFeeds,
                 onNavigateToRoute = onNavigateToRoute,
+                onMessage = { message ->
+                    scope.launch { snackbarHostState.showSnackbar(message) }
+                },
                 contentPadding = PaddingValues(bottom = PostSpacing.Bottom),
             )
         }
@@ -488,12 +491,19 @@ private fun FeedPageContainer(
     onViewFullThread: (String) -> Unit,
     onDiscoverClick: () -> Unit,
     onNavigateToRoute: (String) -> Unit,
+    onMessage: (String) -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
     pageViewModel: FeedPageViewModel = hiltViewModel(key = "$userDid:${feedInfo.descriptor.key}"),
 ) {
     val pageState by pageViewModel.state.collectAsStateWithLifecycle()
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
     val listState = rememberSaveable(feedInfo.descriptor.key, saver = LazyListState.Saver) { LazyListState() }
+
+    LaunchedEffect(pageViewModel) {
+        pageViewModel.messages.collect { message ->
+            onMessage(message)
+        }
+    }
 
     LaunchedEffect(pageViewModel) {
         pageViewModel.initDescriptor(
@@ -564,8 +574,12 @@ private fun FeedPageContainer(
             onReportClick = onReportPost,
             onQuotePostClick = onQuotePostClick,
             onViewFullThread = onViewFullThread,
-            onShowLess = { pageViewModel.showLess(it) },
-            onShowMore = { pageViewModel.showMore(it) },
+            onShowLess = { postUri, feedContext, reqId ->
+                pageViewModel.showLess(postUri, feedContext, reqId)
+            },
+            onShowMore = { postUri, feedContext, reqId ->
+                pageViewModel.showMore(postUri, feedContext, reqId)
+            },
             onDiscoverClick = onDiscoverClick,
             onRemoveFeedClick = { pageViewModel.removeFeed(it) },
             onItemVisible = { pageViewModel.onItemVisible(it) },

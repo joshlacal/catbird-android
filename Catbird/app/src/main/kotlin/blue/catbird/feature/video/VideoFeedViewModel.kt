@@ -8,6 +8,8 @@ import blue.catbird.data.feed.FeedFeedbackManager
 import blue.catbird.data.feed.FeedFeedbackSession
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
+import blue.catbird.data.feed.toFeedSourceInfo
+import blue.catbird.data.repository.FeedRepository
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.feed.AuthorFilter
 import blue.catbird.domain.feed.FeedDescriptor
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 data class VideoFeedItem(
@@ -50,12 +53,14 @@ class VideoFeedViewModel
         savedStateHandle: SavedStateHandle,
         pagerFactory: FeedPagerFactory,
         feedbackManager: FeedFeedbackManager,
+        feedRepository: FeedRepository,
         postInteractionService: PostInteractionService,
         profileShadowManager: ProfileShadowManager,
     ) : VideoPagerViewModel(
             savedStateHandle,
             pagerFactory,
             feedbackManager,
+            feedRepository,
             postInteractionService,
             profileShadowManager,
         )
@@ -68,12 +73,14 @@ class TrendingVideosViewModel
         savedStateHandle: SavedStateHandle,
         pagerFactory: FeedPagerFactory,
         feedbackManager: FeedFeedbackManager,
+        feedRepository: FeedRepository,
         postInteractionService: PostInteractionService,
         profileShadowManager: ProfileShadowManager,
     ) : VideoPagerViewModel(
             savedStateHandle,
             pagerFactory,
             feedbackManager,
+            feedRepository,
             postInteractionService,
             profileShadowManager,
             FeedConstants.THE_VIDS_FEED_URI,
@@ -84,6 +91,7 @@ abstract class VideoPagerViewModel
         private val savedStateHandle: SavedStateHandle,
         private val pagerFactory: FeedPagerFactory,
         private val feedbackManager: FeedFeedbackManager,
+        private val feedRepository: FeedRepository,
         private val postInteractionService: PostInteractionService,
         private val profileShadowManager: ProfileShadowManager,
         val feedUri: String? = savedStateHandle.get<String>("feedUri"),
@@ -117,6 +125,18 @@ abstract class VideoPagerViewModel
                     descriptor = descriptor,
                 )
             pager = p
+
+            if (!feedUri.isNullOrBlank()) {
+                viewModelScope.launch {
+                    feedRepository
+                        .getFeedGenerator(feedUri)
+                        .onSuccess { generator ->
+                            feedbackSession = feedbackManager.sessionFor(generator.toFeedSourceInfo())
+                        }.onFailure { err ->
+                            Timber.w(err, "Failed to load feed generator metadata for video feed $feedUri")
+                        }
+                }
+            }
 
             viewModelScope.launch {
                 combine(p.state, profileShadowManager.filteredAuthorDids, ::Pair).collect { (pageState, hiddenDids) ->
@@ -220,5 +240,10 @@ abstract class VideoPagerViewModel
             viewModelScope.launch {
                 postInteractionService.toggleRepostWithFeedback(post, feedbackSession)
             }
+        }
+
+        override fun onCleared() {
+            feedbackSession?.flush()
+            super.onCleared()
         }
     }
