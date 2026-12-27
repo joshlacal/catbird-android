@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="notification_people_show">
+        <item quantity="one">Mostrar a %1$d persona</item>
+        <item quantity="many">Mostrar a %1$d personas</item>
+        <item quantity="other">Mostrar a %1$d personas</item>
+    </plurals>
+    <plurals name="notification_people_hide">
+        <item quantity="one">Ocultar a %1$d persona</item>
+        <item quantity="many">Ocultar a %1$d personas</item>
+        <item quantity="other">Ocultar a %1$d personas</item>
+    </plurals>
+    <string name="notification_people_profile">Ver el perfil de %1$s</string>
+</resources>

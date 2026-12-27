@@ -37,10 +37,12 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,11 +62,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.LocalAccessibilityPreferences
@@ -221,9 +233,14 @@ private fun AggregatedNotificationRow(
                 val group = authors.size > 1
                 val authorLabel =
                     if (group) {
-                        if (isExpanded) "Hide ${authors.size} people" else "Show ${authors.size} people"
+                        pluralStringResource(
+                            if (isExpanded) R.plurals.notification_people_hide else R.plurals.notification_people_show,
+                            authors.size,
+                            authors.size,
+                        )
                     } else {
-                        "View profile for ${item.primary.author.displayName ?: item.primary.author.handle}"
+                        val author = item.primary.author
+                        stringResource(R.string.notification_people_profile, author.nameOrHandle)
                     }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -246,9 +263,8 @@ private fun AggregatedNotificationRow(
                             horizontalArrangement = Arrangement.spacedBy((-6).dp),
                         ) {
                             authors.take(3).forEach { author ->
-                                AvatarImage(
-                                    avatarUrl = author.avatarUrl,
-                                    displayName = author.displayName ?: author.handle,
+                                NotificationAvatar(
+                                    author = author,
                                     size = 32.dp,
                                     modifier = Modifier.border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
                                 )
@@ -313,43 +329,12 @@ private fun AggregatedNotificationRow(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(top = 8.dp, bottom = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         authors.forEach { author ->
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable(role = Role.Button) { onAuthorClick(author.did) }
-                                        .heightIn(min = 48.dp)
-                                        .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AvatarImage(
-                                    avatarUrl = author.avatarUrl,
-                                    displayName = author.displayName ?: author.handle,
-                                    contentDescription = null,
-                                    size = 24.dp,
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = author.displayName ?: author.handle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "@${author.handle}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            NotificationPerson(author, onAuthorClick)
                         }
-                        HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                        HorizontalDivider()
                     }
                 }
 
@@ -420,6 +405,64 @@ private fun AggregatedNotificationRow(
     }
 }
 
+private val NotificationAuthor.nameOrHandle: String
+    get() = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: handle
+
+@Composable
+private fun NotificationAvatar(
+    author: NotificationAuthor,
+    size: Dp,
+    modifier: Modifier = Modifier,
+) {
+    // The monogram sets its own font size. A body line height can push it outside the circle at 200%.
+    CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(lineHeight = TextUnit.Unspecified)) {
+        AvatarImage(avatarUrl = author.avatarUrl, displayName = author.nameOrHandle, modifier = modifier, size = size)
+    }
+}
+
+@Composable
+private fun NotificationPerson(
+    author: NotificationAuthor,
+    onAuthorClick: (String) -> Unit,
+) {
+    val name = author.nameOrHandle
+    val handle = "@${author.handle}"
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) { onAuthorClick(author.did) }
+                .heightIn(min = 48.dp)
+                .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // AvatarImage supplies its own description even when passed null. Let the profile text speak once.
+        Box(Modifier.clearAndSetSemantics {}) {
+            NotificationAvatar(author = author, size = 24.dp)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            val hasDistinctName = !name.removePrefix("@").equals(author.handle, ignoreCase = true)
+            if (hasDistinctName) {
+                Text(
+                    text = name,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            val handleStyle = if (hasDistinctName) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
+            Text(
+                text = handle,
+                modifier = Modifier.fillMaxWidth(),
+                style = handleStyle.copy(textDirection = TextDirection.Ltr),
+                textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
+                color = if (hasDistinctName) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
 @Composable
 private fun getNotificationBadgeStyle(type: NotificationType): Triple<ImageVector, Color, Color> {
     val primary = MaterialTheme.colorScheme.primary
@@ -454,7 +497,7 @@ private fun buildHeadlineText(item: NotificationItem) =
     buildAnnotatedString {
         val authors = item.authors
         val firstAuthor = authors.firstOrNull()
-        val firstName = firstAuthor?.displayName ?: firstAuthor?.handle ?: "Someone"
+        val firstName = firstAuthor?.nameOrHandle ?: "Someone"
 
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
             append(firstName)
