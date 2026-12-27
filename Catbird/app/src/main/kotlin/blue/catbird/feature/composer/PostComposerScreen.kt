@@ -69,7 +69,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -929,7 +928,7 @@ internal fun ComposerTopBar(
             Modifier
                 .fillMaxWidth()
                 .background(scheme.surface)
-                .windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
                 .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         content = {
             IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
