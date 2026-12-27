@@ -53,7 +53,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +69,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.Member
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 import com.yalantis.ucrop.UCrop
 import java.io.File
 import java.util.UUID
@@ -184,8 +184,8 @@ fun GroupDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Group Info", style = MaterialTheme.typography.titleLarge) },
+            CatbirdTopAppBar(
+                title = "Group Info",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

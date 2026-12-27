@@ -38,7 +38,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.util.AppLocales
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,8 +69,8 @@ fun LanguageSettingsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.languages_title)) },
+            CatbirdTopAppBar(
+                title = stringResource(R.string.languages_title),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(

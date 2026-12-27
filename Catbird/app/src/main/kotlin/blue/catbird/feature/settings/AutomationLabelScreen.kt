@@ -29,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.ui.components.CatbirdTopAppBar
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,8 +61,8 @@ fun AutomationLabelScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Automation Label") },
+            CatbirdTopAppBar(
+                title = "Automation Label",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(

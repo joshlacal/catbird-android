@@ -33,7 +33,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +50,7 @@ import blue.catbird.data.repository.NotificationPref
 import blue.catbird.domain.model.ProfileSummary
 import blue.catbird.feature.profile.SubscribeActivitySheet
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,8 +64,8 @@ fun ActivityNotificationSettingsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Activity notifications") },
+            CatbirdTopAppBar(
+                title = "Activity notifications",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(

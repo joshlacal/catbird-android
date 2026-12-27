@@ -38,7 +38,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +65,7 @@ import blue.catbird.feature.circles.media.CirclePhotos
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.util.InAppBrowser
 
 private data class PendingReportTarget(
@@ -371,8 +371,8 @@ private object CirclesScreenChrome {
         onOpenManage: () -> Unit,
         onRefresh: () -> Unit,
     ) {
-        TopAppBar(
-            title = { Text(title) },
+        CatbirdTopAppBar(
+            title = title,
             navigationIcon = {
                 IconButton(
                     onClick = onBack,

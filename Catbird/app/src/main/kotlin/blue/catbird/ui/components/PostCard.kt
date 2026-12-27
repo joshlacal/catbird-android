@@ -547,35 +547,38 @@ fun PostCard(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        val largeText = LocalDensity.current.fontScale > 1.3f
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            AuthorNameWithBadge(
-                                displayName = post.authorName,
-                                verification = post.verification,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                badgeSize = 16.dp,
-                                trailingContent =
-                                    if (timeAgo.isNotBlank()) {
-                                        {
-                                            Text(
-                                                text = " · $timeAgo",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AuthorNameWithBadge(
+                                    displayName = post.authorName,
+                                    verification = post.verification,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = if (largeText) 3 else 1,
+                                    badgeSize = 16.dp,
+                                )
+                                if (timeAgo.isNotBlank()) {
+                                    Text(
+                                        text = "· $timeAgo",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                             Text(
                                 text = "@${post.authorHandle}",
                                 style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = if (largeText) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -1083,12 +1086,14 @@ internal fun RepostHeader(
                 modifier = Modifier.size(PostSpacing.ContextIcon),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val largeText = LocalDensity.current.fontScale > 1.3f
             Text(
                 text = "Reposted by ${repost.by.displayName ?: repost.by.handle}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = if (largeText) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
     }
@@ -1313,15 +1318,18 @@ private fun QuoteEmbedCard(
                 .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val largeText = LocalDensity.current.fontScale > 1.3f
+            Row(verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically) {
                 AvatarImage(
                     avatarUrl = quote.author.avatarUrl,
                     displayName = quote.author.displayName ?: quote.author.handle,
                     size = 20.dp,
                 )
                 FlowRow(
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     val distinctName = quote.author.displayName?.takeIf { it.isNotBlank() && it != quote.author.handle }
                     if (distinctName != null) {
@@ -1330,13 +1338,15 @@ private fun QuoteEmbedCard(
                             verification = quote.author.verification,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
+                            maxLines = if (largeText) 3 else 2,
                             badgeSize = 14.dp,
                         )
                         Text(
                             text = "@${quote.author.handle}",
                             style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (largeText) 2 else 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     } else {
                         AuthorNameWithBadge(
@@ -1344,6 +1354,7 @@ private fun QuoteEmbedCard(
                             verification = quote.author.verification,
                             style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (largeText) 2 else 1,
                             badgeSize = 14.dp,
                         )
                     }
