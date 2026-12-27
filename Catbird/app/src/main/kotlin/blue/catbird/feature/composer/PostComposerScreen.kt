@@ -757,6 +757,27 @@ fun PostComposerScreen(
                 TextButton(onClick = onClose) { Text(stringResource(R.string.photo_import_discard)) }
             },
         )
+    } else if (showCancelPrompt && uiState.isReplying) {
+        AlertDialog(
+            onDismissRequest = { showCancelPrompt = false },
+            title = { Text("Discard reply?") },
+            text = { Text("Replies can't be saved as drafts. If you leave now, your reply will be lost.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCancelPrompt = false
+                        onClose()
+                    },
+                ) {
+                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelPrompt = false }) {
+                    Text("Keep editing")
+                }
+            },
+        )
     } else if (showCancelPrompt && hasBluemoji) {
         val unsaved = uiState.threadState.isDirty
         BluemojiDraftWarning(
@@ -872,13 +893,16 @@ fun PostComposerScreen(
             settings = uiState.threadState.threadgate,
             quotesDisabled = uiState.threadState.quotesDisabled,
             myLists = uiState.myLists,
-            isDirty = true,
+            isDirty = uiState.isInteractionSettingsDirty,
             replySettingsDisabled = uiState.isReplying,
             onChange = { tg, qd ->
                 viewModel.dispatch(ComposerAction.SetThreadgate(tg))
                 viewModel.dispatch(ComposerAction.SetQuotesDisabled(qd))
             },
-            onSave = { _ -> showInteractionSettings = false },
+            onSave = { persistAsDefault ->
+                viewModel.saveInteractionSettings(persistAsDefault)
+                showInteractionSettings = false
+            },
             onDismiss = { showInteractionSettings = false },
         )
     }
@@ -886,7 +910,7 @@ fun PostComposerScreen(
     if (showLanguageSheet) {
         LanguageSheet(
             current = uiState.threadState.languages,
-            history = remember(viewModel) { viewModel.postLanguageHistory },
+            history = uiState.postLanguageHistory,
             onSave = { languages, useForNewPosts ->
                 viewModel.applyLanguages(languages, useForNewPosts)
                 showLanguageSheet = false

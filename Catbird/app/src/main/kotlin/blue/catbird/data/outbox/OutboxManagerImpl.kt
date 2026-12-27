@@ -668,6 +668,11 @@ class OutboxManagerImpl
             return outboxDao.observeOutbox(effectiveOwner)
         }
 
+        override suspend fun getActionById(id: String): OutboxEntity? =
+            withContext(ioDispatcher) {
+                outboxDao.getActionById(id)
+            }
+
         override suspend fun removeAction(id: String): Unit =
             withContext(ioDispatcher) {
                 outboxDao.deleteAction(id)
