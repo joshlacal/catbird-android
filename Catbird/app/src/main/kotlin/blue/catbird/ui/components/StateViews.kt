@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import blue.catbird.theme.CatbirdCornerShapes
@@ -214,6 +216,7 @@ fun CatbirdEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     icon: ImageVector? = null,
+    textDirection: TextDirection = TextDirection.Unspecified,
     companionSlot: (@Composable () -> Unit)? = null,
 ) {
     val surfaceMaterial = LocalCatbirdMaterials.current.glassSubtle
@@ -265,7 +268,7 @@ fun CatbirdEmptyState(
                 }
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = textDirection),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
@@ -275,7 +278,7 @@ fun CatbirdEmptyState(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = message,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = textDirection),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
@@ -287,7 +290,11 @@ fun CatbirdEmptyState(
                         shape = CircleShape,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text(actionLabel)
+                        Text(
+                            text = actionLabel,
+                            style = LocalTextStyle.current.copy(textDirection = textDirection),
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
