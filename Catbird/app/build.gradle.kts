@@ -813,6 +813,8 @@ dependencies {
     implementation(libs.telephoto.subsampling)
     // Image crop
     implementation(libs.ucrop)
+    // EXIF orientation parsing for image uploads
+    implementation(libs.androidx.exifinterface)
     // QR encode (starter packs, invite)
     implementation(libs.zxing.core)
     // Drag reorder (saved feeds, lists)

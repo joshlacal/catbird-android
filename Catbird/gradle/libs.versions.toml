@@ -22,6 +22,7 @@ androidx-biometric = "1.4.0-alpha07"
 material = "1.14.0"
 androidx-lifecycle = "2.11.0"
 androidx-browser = "1.10.0"
+androidx-exifinterface = "1.4.1"
 
 # Hilt (Dependency Injection)
 hilt = "2.60.1"
@@ -149,6 +150,7 @@ androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", versi
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "androidx-appcompat" }
 material = { module = "com.google.android.material:material", version.ref = "material" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "androidx-browser" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "androidx-exifinterface" }
 
 # Hilt
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
