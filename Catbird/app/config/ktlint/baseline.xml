@@ -1014,9 +1014,21 @@
         <error line="344" column="44" source="standard:function-signature" />
         <error line="344" column="68" source="standard:function-signature" />
         <error line="344" column="90" source="standard:function-signature" />
-        <error line="438" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="443" column="31" source="standard:multiline-expression-wrapping" />
-        <error line="476" column="26" source="standard:trailing-comma-on-call-site" />
+        <error line="436" column="32" source="standard:multiline-expression-wrapping" />
+        <error line="441" column="31" source="standard:multiline-expression-wrapping" />
+        <error line="474" column="26" source="standard:trailing-comma-on-call-site" />
+        <error line="479" column="31" source="standard:chain-method-continuation" />
+        <error line="479" column="36" source="standard:argument-list-wrapping" />
+        <error line="479" column="43" source="standard:chain-method-continuation" />
+        <error line="479" column="50" source="standard:argument-list-wrapping" />
+        <error line="479" column="63" source="standard:argument-list-wrapping" />
+        <error line="479" column="81" source="standard:argument-list-wrapping" />
+        <error line="479" column="102" source="standard:argument-list-wrapping" />
+        <error line="479" column="136" source="standard:argument-list-wrapping" />
+        <error line="479" column="141" source="standard:max-line-length" />
+        <error line="479" column="167" source="standard:chain-method-continuation" />
+        <error line="479" column="184" source="standard:argument-list-wrapping" />
+        <error line="479" column="185" source="standard:argument-list-wrapping" />
         <error line="481" column="31" source="standard:chain-method-continuation" />
         <error line="481" column="36" source="standard:argument-list-wrapping" />
         <error line="481" column="43" source="standard:chain-method-continuation" />
@@ -1029,30 +1041,30 @@
         <error line="481" column="167" source="standard:chain-method-continuation" />
         <error line="481" column="184" source="standard:argument-list-wrapping" />
         <error line="481" column="185" source="standard:argument-list-wrapping" />
-        <error line="483" column="31" source="standard:chain-method-continuation" />
-        <error line="483" column="36" source="standard:argument-list-wrapping" />
-        <error line="483" column="43" source="standard:chain-method-continuation" />
-        <error line="483" column="50" source="standard:argument-list-wrapping" />
-        <error line="483" column="63" source="standard:argument-list-wrapping" />
-        <error line="483" column="81" source="standard:argument-list-wrapping" />
-        <error line="483" column="102" source="standard:argument-list-wrapping" />
-        <error line="483" column="136" source="standard:argument-list-wrapping" />
-        <error line="483" column="141" source="standard:max-line-length" />
-        <error line="483" column="167" source="standard:chain-method-continuation" />
-        <error line="483" column="184" source="standard:argument-list-wrapping" />
-        <error line="483" column="185" source="standard:argument-list-wrapping" />
-        <error line="487" column="31" source="standard:chain-method-continuation" />
-        <error line="487" column="36" source="standard:argument-list-wrapping" />
-        <error line="487" column="43" source="standard:chain-method-continuation" />
-        <error line="487" column="50" source="standard:argument-list-wrapping" />
-        <error line="487" column="63" source="standard:argument-list-wrapping" />
-        <error line="487" column="81" source="standard:argument-list-wrapping" />
-        <error line="487" column="102" source="standard:argument-list-wrapping" />
-        <error line="487" column="136" source="standard:argument-list-wrapping" />
-        <error line="487" column="141" source="standard:max-line-length" />
-        <error line="487" column="167" source="standard:chain-method-continuation" />
-        <error line="487" column="184" source="standard:argument-list-wrapping" />
-        <error line="487" column="185" source="standard:argument-list-wrapping" />
+        <error line="485" column="31" source="standard:chain-method-continuation" />
+        <error line="485" column="36" source="standard:argument-list-wrapping" />
+        <error line="485" column="43" source="standard:chain-method-continuation" />
+        <error line="485" column="50" source="standard:argument-list-wrapping" />
+        <error line="485" column="63" source="standard:argument-list-wrapping" />
+        <error line="485" column="81" source="standard:argument-list-wrapping" />
+        <error line="485" column="102" source="standard:argument-list-wrapping" />
+        <error line="485" column="136" source="standard:argument-list-wrapping" />
+        <error line="485" column="141" source="standard:max-line-length" />
+        <error line="485" column="167" source="standard:chain-method-continuation" />
+        <error line="485" column="184" source="standard:argument-list-wrapping" />
+        <error line="485" column="185" source="standard:argument-list-wrapping" />
+        <error line="490" column="31" source="standard:chain-method-continuation" />
+        <error line="490" column="36" source="standard:argument-list-wrapping" />
+        <error line="490" column="43" source="standard:chain-method-continuation" />
+        <error line="490" column="50" source="standard:argument-list-wrapping" />
+        <error line="490" column="63" source="standard:argument-list-wrapping" />
+        <error line="490" column="81" source="standard:argument-list-wrapping" />
+        <error line="490" column="102" source="standard:argument-list-wrapping" />
+        <error line="490" column="136" source="standard:argument-list-wrapping" />
+        <error line="490" column="141" source="standard:max-line-length" />
+        <error line="490" column="167" source="standard:chain-method-continuation" />
+        <error line="490" column="184" source="standard:argument-list-wrapping" />
+        <error line="490" column="185" source="standard:argument-list-wrapping" />
         <error line="492" column="31" source="standard:chain-method-continuation" />
         <error line="492" column="36" source="standard:argument-list-wrapping" />
         <error line="492" column="43" source="standard:chain-method-continuation" />
@@ -1065,42 +1077,30 @@
         <error line="492" column="167" source="standard:chain-method-continuation" />
         <error line="492" column="184" source="standard:argument-list-wrapping" />
         <error line="492" column="185" source="standard:argument-list-wrapping" />
-        <error line="494" column="31" source="standard:chain-method-continuation" />
-        <error line="494" column="36" source="standard:argument-list-wrapping" />
-        <error line="494" column="43" source="standard:chain-method-continuation" />
-        <error line="494" column="50" source="standard:argument-list-wrapping" />
-        <error line="494" column="63" source="standard:argument-list-wrapping" />
-        <error line="494" column="81" source="standard:argument-list-wrapping" />
-        <error line="494" column="102" source="standard:argument-list-wrapping" />
-        <error line="494" column="136" source="standard:argument-list-wrapping" />
-        <error line="494" column="141" source="standard:max-line-length" />
-        <error line="494" column="167" source="standard:chain-method-continuation" />
-        <error line="494" column="184" source="standard:argument-list-wrapping" />
-        <error line="494" column="185" source="standard:argument-list-wrapping" />
-        <error line="554" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="573" column="35" source="standard:multiline-expression-wrapping" />
-        <error line="578" column="38" source="standard:multiline-expression-wrapping" />
-        <error line="604" column="51" source="standard:chain-method-continuation" />
-        <error line="604" column="59" source="standard:chain-method-continuation" />
-        <error line="619" column="44" source="standard:chain-method-continuation" />
-        <error line="619" column="52" source="standard:chain-method-continuation" />
-        <error line="622" column="57" source="standard:chain-method-continuation" />
-        <error line="622" column="65" source="standard:chain-method-continuation" />
-        <error line="632" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="642" column="31" source="standard:multiline-expression-wrapping" />
-        <error line="666" column="35" source="standard:multiline-expression-wrapping" />
-        <error line="687" column="39" source="standard:multiline-expression-wrapping" />
-        <error line="697" column="43" source="standard:multiline-expression-wrapping" />
-        <error line="723" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="732" column="39" source="standard:multiline-expression-wrapping" />
-        <error line="742" column="43" source="standard:multiline-expression-wrapping" />
-        <error line="791" column="42" source="standard:function-signature" />
-        <error line="791" column="59" source="standard:function-signature" />
-        <error line="791" column="71" source="standard:function-signature" />
-        <error line="807" column="43" source="standard:multiline-expression-wrapping" />
-        <error line="823" column="47" source="standard:multiline-expression-wrapping" />
-        <error line="823" column="47" source="standard:function-signature" />
-        <error line="824" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="552" column="32" source="standard:multiline-expression-wrapping" />
+        <error line="571" column="35" source="standard:multiline-expression-wrapping" />
+        <error line="576" column="38" source="standard:multiline-expression-wrapping" />
+        <error line="602" column="51" source="standard:chain-method-continuation" />
+        <error line="602" column="59" source="standard:chain-method-continuation" />
+        <error line="617" column="44" source="standard:chain-method-continuation" />
+        <error line="617" column="52" source="standard:chain-method-continuation" />
+        <error line="620" column="57" source="standard:chain-method-continuation" />
+        <error line="620" column="65" source="standard:chain-method-continuation" />
+        <error line="630" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="640" column="31" source="standard:multiline-expression-wrapping" />
+        <error line="664" column="35" source="standard:multiline-expression-wrapping" />
+        <error line="685" column="39" source="standard:multiline-expression-wrapping" />
+        <error line="695" column="43" source="standard:multiline-expression-wrapping" />
+        <error line="721" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="730" column="39" source="standard:multiline-expression-wrapping" />
+        <error line="740" column="43" source="standard:multiline-expression-wrapping" />
+        <error line="789" column="42" source="standard:function-signature" />
+        <error line="789" column="59" source="standard:function-signature" />
+        <error line="789" column="71" source="standard:function-signature" />
+        <error line="805" column="43" source="standard:multiline-expression-wrapping" />
+        <error line="821" column="47" source="standard:multiline-expression-wrapping" />
+        <error line="821" column="47" source="standard:function-signature" />
+        <error line="822" column="24" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/main/kotlin/blue/catbird/data/feed/FeedSource.kt">
         <error line="13" column="5" source="standard:blank-line-before-declaration" />
@@ -4910,29 +4910,29 @@
         <error line="18" column="35" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/main/kotlin/blue/catbird/feature/onboarding/OnboardingViewModel.kt">
-        <error line="21" column="26" source="standard:annotation" />
-        <error line="21" column="34" source="standard:annotation" />
-        <error line="28" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="36" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="68" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="108" column="42" source="standard:chain-method-continuation" />
-        <error line="112" column="29" source="standard:chain-method-continuation" />
-        <error line="123" column="38" source="standard:chain-method-continuation" />
-        <error line="129" column="25" source="standard:chain-method-continuation" />
-        <error line="159" column="26" source="standard:multiline-expression-wrapping" />
-        <error line="161" column="31" source="standard:multiline-expression-wrapping" />
-        <error line="168" column="42" source="standard:chain-method-continuation" />
-        <error line="187" column="17" source="standard:chain-method-continuation" />
-        <error line="208" column="33" source="standard:chain-method-continuation" />
-        <error line="214" column="21" source="standard:chain-method-continuation" />
-        <error line="223" column="37" source="standard:chain-method-continuation" />
-        <error line="229" column="25" source="standard:chain-method-continuation" />
-        <error line="248" column="33" source="standard:multiline-expression-wrapping" />
-        <error line="259" column="29" source="standard:chain-method-continuation" />
-        <error line="263" column="17" source="standard:chain-method-continuation" />
-        <error line="268" column="37" source="standard:multiline-expression-wrapping" />
-        <error line="298" column="30" source="standard:chain-method-continuation" />
-        <error line="302" column="13" source="standard:chain-method-continuation" />
+        <error line="22" column="26" source="standard:annotation" />
+        <error line="22" column="34" source="standard:annotation" />
+        <error line="30" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="38" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="70" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="110" column="42" source="standard:chain-method-continuation" />
+        <error line="114" column="29" source="standard:chain-method-continuation" />
+        <error line="125" column="38" source="standard:chain-method-continuation" />
+        <error line="131" column="25" source="standard:chain-method-continuation" />
+        <error line="161" column="26" source="standard:multiline-expression-wrapping" />
+        <error line="163" column="31" source="standard:multiline-expression-wrapping" />
+        <error line="170" column="42" source="standard:chain-method-continuation" />
+        <error line="189" column="17" source="standard:chain-method-continuation" />
+        <error line="210" column="33" source="standard:chain-method-continuation" />
+        <error line="216" column="21" source="standard:chain-method-continuation" />
+        <error line="225" column="37" source="standard:chain-method-continuation" />
+        <error line="231" column="25" source="standard:chain-method-continuation" />
+        <error line="250" column="33" source="standard:multiline-expression-wrapping" />
+        <error line="261" column="29" source="standard:chain-method-continuation" />
+        <error line="265" column="17" source="standard:chain-method-continuation" />
+        <error line="270" column="37" source="standard:multiline-expression-wrapping" />
+        <error line="300" column="30" source="standard:chain-method-continuation" />
+        <error line="304" column="13" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/kotlin/blue/catbird/feature/profile/AccountSheet.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -12706,25 +12706,25 @@
         <error line="175" column="30" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/test/kotlin/blue/catbird/feature/onboarding/OnboardingViewModelTest.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="15" column="1" source="standard:no-unused-imports" />
-        <error line="38" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="76" column="99" source="standard:multiline-expression-wrapping" />
-        <error line="76" column="99" source="standard:function-signature" />
-        <error line="94" column="78" source="standard:multiline-expression-wrapping" />
-        <error line="94" column="78" source="standard:function-signature" />
-        <error line="121" column="92" source="standard:multiline-expression-wrapping" />
-        <error line="121" column="92" source="standard:function-signature" />
-        <error line="155" column="106" source="standard:multiline-expression-wrapping" />
-        <error line="155" column="106" source="standard:function-signature" />
-        <error line="158" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="173" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="213" column="109" source="standard:multiline-expression-wrapping" />
-        <error line="213" column="109" source="standard:function-signature" />
-        <error line="227" column="99" source="standard:multiline-expression-wrapping" />
-        <error line="227" column="99" source="standard:function-signature" />
-        <error line="228" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="238" column="77" source="standard:multiline-expression-wrapping" />
+        <error line="4" column="1" source="standard:import-ordering" />
+        <error line="16" column="1" source="standard:no-unused-imports" />
+        <error line="40" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="82" column="99" source="standard:multiline-expression-wrapping" />
+        <error line="82" column="99" source="standard:function-signature" />
+        <error line="100" column="78" source="standard:multiline-expression-wrapping" />
+        <error line="100" column="78" source="standard:function-signature" />
+        <error line="127" column="92" source="standard:multiline-expression-wrapping" />
+        <error line="127" column="92" source="standard:function-signature" />
+        <error line="161" column="106" source="standard:multiline-expression-wrapping" />
+        <error line="161" column="106" source="standard:function-signature" />
+        <error line="164" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="179" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="219" column="109" source="standard:multiline-expression-wrapping" />
+        <error line="219" column="109" source="standard:function-signature" />
+        <error line="233" column="99" source="standard:multiline-expression-wrapping" />
+        <error line="233" column="99" source="standard:function-signature" />
+        <error line="234" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="244" column="77" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/test/kotlin/blue/catbird/feature/profile/EditProfileViewModelTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />

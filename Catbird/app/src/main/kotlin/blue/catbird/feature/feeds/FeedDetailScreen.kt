@@ -70,6 +70,7 @@ import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
+import blue.catbird.ui.feed.interstitial.FeedInterstitialHost
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +82,8 @@ fun FeedDetailScreen(
     onLikedByClick: (String) -> Unit = {},
     onReplyToPost: (String) -> Unit = {},
     onQuotePost: (String) -> Unit = {},
+    onNewPost: () -> Unit = {},
+    onNavigateToRoute: (String) -> Unit = {},
     viewModel: FeedDetailViewModel = hiltViewModel(),
     pageViewModel: FeedPageViewModel = hiltViewModel(key = feedUri),
 ) {
@@ -352,6 +355,14 @@ fun FeedDetailScreen(
                     onShowLess = { pageViewModel.showLess(it) },
                     onShowMore = { pageViewModel.showMore(it) },
                     onItemVisible = { pageViewModel.onItemVisible(it) },
+                    interstitial = { kind ->
+                        FeedInterstitialHost(
+                            kind = kind,
+                            onNewPost = onNewPost,
+                            onAuthorClick = onAuthorClick,
+                            onNavigateToRoute = onNavigateToRoute,
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }

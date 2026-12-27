@@ -373,9 +373,7 @@ class FeedPager(
         }
 
         if (isHomeOrDiscover()) {
-            if (descriptor is FeedDescriptor.Feedgen && descriptor.uri == FeedConstants.DISCOVER_FEED_URI) {
-                stageBRows.add(FeedRow.InterstitialSlot(0, InterstitialKind.PROGRESS_GUIDE, "interstitial-progress-guide"))
-            }
+            stageBRows.add(FeedRow.InterstitialSlot(0, InterstitialKind.PROGRESS_GUIDE, "interstitial-progress-guide"))
             stageBRows.add(FeedRow.InterstitialSlot(0, InterstitialKind.COMPOSER_PROMPT, "interstitial-composer-prompt"))
         }
 

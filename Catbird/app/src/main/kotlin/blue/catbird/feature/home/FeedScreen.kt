@@ -105,6 +105,7 @@ import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
+import blue.catbird.ui.feed.interstitial.FeedInterstitialHost
 import blue.catbird.ui.feed.scrollToLatest
 import kotlinx.coroutines.launch
 
@@ -216,6 +217,7 @@ fun FeedScreen(
                 onQuotePostClick = onPostClick,
                 onViewFullThread = { onPostClick(it) },
                 onDiscoverClick = onDiscoverFeeds,
+                onNewPost = onNewPost,
                 onNavigateToRoute = onNavigateToRoute,
                 contentPadding = PaddingValues(bottom = PostSpacing.Bottom),
             )
@@ -487,6 +489,7 @@ private fun FeedPageContainer(
     onQuotePostClick: (String) -> Unit = {},
     onViewFullThread: (String) -> Unit,
     onDiscoverClick: () -> Unit,
+    onNewPost: () -> Unit,
     onNavigateToRoute: (String) -> Unit,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     pageViewModel: FeedPageViewModel = hiltViewModel(key = "$userDid:${feedInfo.descriptor.key}"),
@@ -569,6 +572,14 @@ private fun FeedPageContainer(
             onDiscoverClick = onDiscoverClick,
             onRemoveFeedClick = { pageViewModel.removeFeed(it) },
             onItemVisible = { pageViewModel.onItemVisible(it) },
+            interstitial = { kind ->
+                FeedInterstitialHost(
+                    kind = kind,
+                    onNewPost = onNewPost,
+                    onAuthorClick = onAuthorClick,
+                    onNavigateToRoute = onNavigateToRoute,
+                )
+            },
             onRevealFilter = pageViewModel::revealFilter,
             contentPadding = contentPadding,
             modifier = Modifier.adaptiveContentWidth(),

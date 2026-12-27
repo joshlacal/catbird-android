@@ -26,9 +26,12 @@ object RepositoryModule {
      */
     @Provides
     @Singleton
-    fun provideProfileRepository(atProtoClient: blue.catbird.petrel.client.ATProtoClient): blue.catbird.data.repository.ProfileRepository {
+    fun provideProfileRepository(
+        atProtoClient: blue.catbird.petrel.client.ATProtoClient,
+        followProgressGuideRepository: blue.catbird.data.repository.FollowProgressGuideRepository,
+    ): blue.catbird.data.repository.ProfileRepository {
         return blue.catbird.data.repository
-            .ProfileRepositoryImpl(atProtoClient)
+            .ProfileRepositoryImpl(atProtoClient, followProgressGuideRepository)
     }
 
     /**
