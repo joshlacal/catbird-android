@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.local.entities.OutboxStatus
+import blue.catbird.ui.components.LocalRequestReauthentication
 
 @Composable
 fun OutboxStatusBar(
@@ -139,8 +141,13 @@ fun OutboxQueueSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onEditAction: (String) -> Unit = {},
+    onSignInAgain: (() -> Unit)? = LocalRequestReauthentication.current,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val hasRetryableFailures =
+        uiState.items.any {
+            (it.status == OutboxStatus.FAILED_TERMINAL || it.status == OutboxStatus.FAILED_RETRYABLE) && !it.isAuthError
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -180,7 +187,7 @@ fun OutboxQueueSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (uiState.failedCount > 0 && uiState.isOnline) {
+                if (hasRetryableFailures && uiState.isOnline) {
                     Button(
                         onClick = onRetryAll,
                         shape = CircleShape,
@@ -219,6 +226,13 @@ fun OutboxQueueSheet(
                             item = item,
                             onEdit = { onEditAction(item.id) },
                             onRetry = { onRetryAction(item.id) },
+                            onSignInAgain =
+                                onSignInAgain?.let { signIn ->
+                                    {
+                                        onDismiss()
+                                        signIn()
+                                    }
+                                },
                             onRemove = { onRemoveAction(item.id) },
                         )
                     }
@@ -233,6 +247,7 @@ private fun OutboxQueueItemCard(
     item: OutboxQueueItemUi,
     onEdit: () -> Unit,
     onRetry: () -> Unit,
+    onSignInAgain: (() -> Unit)?,
     onRemove: () -> Unit,
 ) {
     val isTerminal = item.status == OutboxStatus.FAILED_TERMINAL
@@ -287,8 +302,10 @@ private fun OutboxQueueItemCard(
                 OutboxQueueItemActions(
                     itemId = item.id,
                     showRetry = isFailed,
+                    isAuthError = item.isAuthError,
                     showEdit = item.canEdit,
                     onRetry = onRetry,
+                    onSignInAgain = onSignInAgain,
                     onEdit = onEdit,
                 )
             }
@@ -359,8 +376,10 @@ private fun outboxStatusLabel(
 private fun OutboxQueueItemActions(
     itemId: String,
     showRetry: Boolean,
+    isAuthError: Boolean,
     showEdit: Boolean,
     onRetry: () -> Unit,
+    onSignInAgain: (() -> Unit)?,
     onEdit: () -> Unit,
 ) {
     Row(
@@ -372,23 +391,12 @@ private fun OutboxQueueItemActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showRetry) {
-            FilledTonalButton(
-                onClick = onRetry,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                modifier =
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("outbox_retry_$itemId"),
-            ) {
-                Icon(
-                    Icons.Default.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Retry", style = MaterialTheme.typography.labelLarge)
-            }
+            OutboxItemRecoveryButton(
+                itemId = itemId,
+                isAuthError = isAuthError,
+                onRetry = onRetry,
+                onSignInAgain = onSignInAgain,
+            )
         }
         if (showEdit) {
             Button(
@@ -408,6 +416,51 @@ private fun OutboxQueueItemActions(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Edit", style = MaterialTheme.typography.labelLarge)
             }
+        }
+    }
+}
+
+@Composable
+private fun OutboxItemRecoveryButton(
+    itemId: String,
+    isAuthError: Boolean,
+    onRetry: () -> Unit,
+    onSignInAgain: (() -> Unit)?,
+) {
+    if (isAuthError) {
+        if (onSignInAgain != null) {
+            FilledTonalButton(
+                onClick = onSignInAgain,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.Lock,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Sign in again", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    } else {
+        FilledTonalButton(
+            onClick = onRetry,
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("outbox_retry_$itemId"),
+        ) {
+            Icon(
+                Icons.Default.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Retry", style = MaterialTheme.typography.labelLarge)
         }
     }
 }

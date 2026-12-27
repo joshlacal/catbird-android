@@ -442,7 +442,8 @@ fun ProfileScreen(
                                     isSubscribed = uiState.isLabelerSubscribed,
                                     labelPrefs = uiState.labelPrefs,
                                     isLoading = uiState.isLoadingMore,
-                                    error = uiState.error,
+                                    error = uiState.labelerError,
+                                    onRetryClick = { viewModel.retryLoadLabeler() },
                                     onSubscribeClick = { viewModel.toggleLabelerSubscribe() },
                                     onLabelPrefChange = { label, pref -> viewModel.setLabelPreference(label, pref) },
                                 )

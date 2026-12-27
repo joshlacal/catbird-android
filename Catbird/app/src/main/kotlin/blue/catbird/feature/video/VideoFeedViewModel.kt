@@ -10,6 +10,7 @@ import blue.catbird.data.feed.FeedInteractionEvent
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
 import blue.catbird.data.feed.SavedFeedsHydrator
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.feed.AuthorFilter
 import blue.catbird.domain.feed.FeedDescriptor
@@ -44,9 +45,11 @@ data class VideoFeedUiState(
     val items: List<VideoFeedItem> = emptyList(),
     val currentIndex: Int = 0,
     val isLoading: Boolean = true,
-    val error: String? = null,
-    val errorTitle: String? = null,
-)
+    val error: UiError? = null,
+) {
+    val errorTitle: String?
+        get() = error?.title
+}
 
 data class VideoInteractionError(
     val message: String,
@@ -205,8 +208,7 @@ abstract class VideoPagerViewModel
                             items = videoItems,
                             currentIndex = targetIndex,
                             isLoading = pageState.isLoading && videoItems.isEmpty(),
-                            error = mappedError?.message,
-                            errorTitle = mappedError?.title,
+                            error = mappedError,
                         )
                 }
             }

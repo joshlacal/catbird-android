@@ -21,6 +21,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -42,6 +44,7 @@ import blue.catbird.data.auth.AuthState
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.settings.ThemeMode
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.e2e.DebugE2eCommandHandler
 import blue.catbird.feature.chat.InviteLinkJoinDialog
 import blue.catbird.mls.MLSInitializer
@@ -53,11 +56,15 @@ import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.AccountScopedShell
 import blue.catbird.ui.CatbirdScaffold
+import blue.catbird.ui.components.LocalRequestReauthentication
+import blue.catbird.ui.components.SessionExpiredModalSheet
 import blue.catbird.ui.security.AppLockOverlay
 import blue.catbird.ui.video.pip.LocalVideoPipManager
 import blue.catbird.ui.video.pip.PipVideoSurface
 import blue.catbird.ui.video.pip.VideoPipManager
+import blue.catbird.util.InAppBrowser
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -311,8 +318,10 @@ class MainActivity : AppCompatActivity() {
                             fontScale = baseDensity.fontScale * textSize.scale,
                         ),
                     LocalVideoPipManager provides videoPipManager,
+                    LocalRequestReauthentication provides { authRepository.requestReauthentication() },
                 ) {
                     val authState by authRepository.authState.collectAsStateWithLifecycle()
+                    val sessionExpired by authRepository.sessionExpired.collectAsStateWithLifecycle()
                     val isAuthenticated = authState is AuthState.Authenticated
                     val activeDid = (authState as? AuthState.Authenticated)?.did
                     val notificationBadgeLabel by unreadNotificationsManager.badgeLabel
@@ -350,6 +359,44 @@ class MainActivity : AppCompatActivity() {
                             if (isAppLocked) {
                                 AppLockOverlay(
                                     onUnlockClick = { triggerBiometricPrompt() },
+                                )
+                            } else if (isAuthenticated && sessionExpired != null) {
+                                val reauthScope = rememberCoroutineScope()
+                                var isLaunchingReauth by remember(sessionExpired) { mutableStateOf(false) }
+                                var reauthErrorMessage by remember(sessionExpired) { mutableStateOf<String?>(null) }
+                                SessionExpiredModalSheet(
+                                    isSubmitting = isLaunchingReauth,
+                                    errorMessage = reauthErrorMessage,
+                                    onSignInAgain = {
+                                        if (isLaunchingReauth) return@SessionExpiredModalSheet
+                                        isLaunchingReauth = true
+                                        reauthErrorMessage = null
+                                        reauthScope.launch {
+                                            try {
+                                                val authUrl = authRepository.beginReauthGatewayLogin()
+                                                InAppBrowser.openUrl(this@MainActivity, authUrl, useInApp = true)
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                Timber.w(e, "Failed to start in-app re-authentication")
+                                                reauthErrorMessage =
+                                                    UiErrorMapper
+                                                        .map(
+                                                            throwable = e,
+                                                            fallbackMessage = "Couldn't open sign-in right now. Please try again.",
+                                                        ).message
+                                            } finally {
+                                                isLaunchingReauth = false
+                                            }
+                                        }
+                                    },
+                                    onSwitchAccount = {
+                                        authRepository.dismissSessionExpiredPrompt()
+                                        controller.navigate(Routes.ADD_ACCOUNT)
+                                    },
+                                    onDismiss = {
+                                        authRepository.dismissSessionExpiredPrompt()
+                                    },
                                 )
                             } else if (isAuthenticated && pendingInviteLinkUrl != null) {
                                 InviteLinkJoinDialog(

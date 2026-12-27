@@ -9,6 +9,8 @@ import blue.catbird.data.local.entities.OutboxStatus
 import blue.catbird.data.outbox.MessageOutboxPayload
 import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.outbox.PostOutboxPayload
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.network.NetworkMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,6 +33,7 @@ data class OutboxQueueItemUi(
     val errorMessage: String?,
     val retryCount: Int,
     val canEdit: Boolean = false,
+    val isAuthError: Boolean = false,
 )
 
 data class OutboxStatusUiState(
@@ -99,8 +102,10 @@ class OutboxStatusViewModel
         fun retryAllFailed() {
             viewModelScope.launch {
                 uiState.value.items
-                    .filter { it.status == OutboxStatus.FAILED_TERMINAL || it.status == OutboxStatus.FAILED_RETRYABLE }
-                    .forEach { outboxManager.retryAction(it.id) }
+                    .filter {
+                        (it.status == OutboxStatus.FAILED_TERMINAL || it.status == OutboxStatus.FAILED_RETRYABLE) &&
+                            !it.isAuthError
+                    }.forEach { outboxManager.retryAction(it.id) }
             }
         }
 
@@ -131,14 +136,75 @@ class OutboxStatusViewModel
             val isFailed =
                 entity.status == OutboxStatus.FAILED_TERMINAL ||
                     entity.status == OutboxStatus.FAILED_RETRYABLE
+            val (sanitizedError, isAuthError) = sanitizeOutboxError(entity.errorMessage)
             return OutboxQueueItemUi(
                 id = entity.id,
                 title = title,
                 preview = preview,
                 status = entity.status,
-                errorMessage = entity.errorMessage,
+                errorMessage = sanitizedError,
                 retryCount = entity.retryCount,
                 canEdit = entity.actionType == OutboxActionType.CREATE_POST && isFailed,
+                isAuthError = isAuthError,
             )
+        }
+
+        companion object {
+            private const val AUTH_EXPIRED_MESSAGE =
+                "Your session expired. Please sign in again to continue."
+
+            private val RAW_EXCEPTION_MARKERS =
+                listOf(
+                    "exception",
+                    "http ",
+                    "status ",
+                    "status:",
+                    "java.",
+                    "kotlin.",
+                    "io.ktor.",
+                    "invalid_token",
+                    "expired_token",
+                    "session_expired",
+                    "sessionexpired",
+                    "notauthenticated",
+                    "bad request",
+                    "invalidrequest",
+                )
+
+            private val AUTH_RAW_MARKERS =
+                listOf(
+                    "invalid_token",
+                    "expired_token",
+                    "session_expired",
+                    "sessionexpired",
+                    "notauthenticated",
+                )
+
+            internal fun sanitizeOutboxError(rawError: String?): Pair<String?, Boolean> {
+                val trimmed = rawError?.trim()?.takeIf { it.isNotEmpty() }
+                return if (trimmed == null) {
+                    null to false
+                } else {
+                    val lower = trimmed.lowercase()
+                    when {
+                        trimmed == AUTH_EXPIRED_MESSAGE || AUTH_RAW_MARKERS.any { lower.contains(it) } ->
+                            AUTH_EXPIRED_MESSAGE to true
+                        else -> {
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = RuntimeException(trimmed),
+                                    fallbackTitle = "Couldn't send",
+                                    fallbackMessage = "We couldn't complete this action. Please try again.",
+                                )
+                            when {
+                                mapped.kind == UiError.Kind.AUTH -> mapped.message to true
+                                mapped.kind != UiError.Kind.UNKNOWN ||
+                                    RAW_EXCEPTION_MARKERS.any { lower.contains(it) } -> mapped.message to false
+                                else -> trimmed to false
+                            }
+                        }
+                    }
+                }
+            }
         }
     }

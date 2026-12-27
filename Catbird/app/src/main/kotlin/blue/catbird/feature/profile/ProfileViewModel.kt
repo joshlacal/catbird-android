@@ -11,6 +11,8 @@ import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.LabelerRepository
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.error.UiError
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedGenerator
@@ -133,6 +135,7 @@ data class ProfileUiState(
     val lists: List<AppList> = emptyList(),
     val starterPacks: List<StarterPackView> = emptyList(),
     val labelerDetails: LabelerDetails? = null,
+    val labelerError: UiError? = null,
     val labelPrefs: Map<String, LabelPreference> = emptyMap(),
     val isLabelerSubscribed: Boolean = false,
     val canSubscribeToActivity: Boolean = false,
@@ -197,6 +200,7 @@ class ProfileViewModel
         private val rawLists = MutableStateFlow<List<AppList>>(emptyList())
         private val rawStarterPacks = MutableStateFlow<List<StarterPackView>>(emptyList())
         private val rawLabelerDetails = MutableStateFlow<LabelerDetails?>(null)
+        private val rawLabelerError = MutableStateFlow<UiError?>(null)
 
         private val suggestedFollowsList = MutableStateFlow<List<ProfileView>>(emptyList())
         private val showSuggestedFollowsState = MutableStateFlow(false)
@@ -250,7 +254,7 @@ class ProfileViewModel
                 rawFeeds,
                 rawLists,
                 rawStarterPacks,
-                rawLabelerDetails,
+                combine(rawLabelerDetails, rawLabelerError) { _, _ -> Unit },
                 rawLoadingByTab,
                 rawHasMoreByTab,
                 suggestedFollowsList,
@@ -333,6 +337,7 @@ class ProfileViewModel
                     lists = rawLists.value,
                     starterPacks = rawStarterPacks.value,
                     labelerDetails = rawLabelerDetails.value,
+                    labelerError = rawLabelerError.value,
                     labelPrefs = labelerPrefsMap,
                     isLabelerSubscribed = isSubscribed,
                     canSubscribeToActivity = p?.let { canSubscribeToActivity(it, isMe, hasSession) } ?: false,
@@ -405,7 +410,7 @@ class ProfileViewModel
                                 applyPostsPrefetch(speculativePosts)
                             } else {
                                 cancelPostsPrefetch(speculativePosts)
-                                if (p.associated.isLabeler) {
+                                if (p.associated.isLabeler && initialTab != ProfileTab.LABELS) {
                                     loadLabelerDetails(p.did)
                                 }
                                 loadTab(initialTab, reset = true)
@@ -631,13 +636,19 @@ class ProfileViewModel
                         }
                         ProfileTab.LABELS -> {
                             loadLabelerDetails(did)
-                            rawLoadingByTab.update { it + (tab to false) }
                         }
                     }
                 }
         }
 
+        fun retryLoadLabeler() {
+            val did = uiState.value.profile?.did ?: return
+            loadLabelerDetails(did)
+        }
+
         private fun loadLabelerDetails(did: String) {
+            rawLoadingByTab.update { it + (ProfileTab.LABELS to true) }
+            rawLabelerError.value = null
             viewModelScope.launch {
                 fetchLabelerDetails(did)
             }
@@ -648,8 +659,17 @@ class ProfileViewModel
                 .getLabelerDetails(did)
                 .onSuccess { details ->
                     rawLabelerDetails.value = details
+                    rawLabelerError.value = null
+                    rawLoadingByTab.update { it + (ProfileTab.LABELS to false) }
                 }.onFailure { e ->
                     Timber.e(e, "Failed to load labeler details")
+                    rawLabelerError.value =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't load labels",
+                            fallbackMessage = "There was a problem communicating with the labeling service.",
+                        )
+                    rawLoadingByTab.update { it + (ProfileTab.LABELS to false) }
                 }
         }
 
@@ -1013,7 +1033,19 @@ class ProfileViewModel
                     preferencesRepository
                         .addLabeler(p.did)
                         .onSuccess { _events.emit(ProfileEvent.Toast("Subscribed to labeler")) }
-                        .onFailure { e -> _events.emit(ProfileEvent.Error(e.message ?: "Max 20 labelers reached")) }
+                        .onFailure { e ->
+                            _events.emit(
+                                ProfileEvent.Error(
+                                    UiErrorMapper
+                                        .map(
+                                            throwable = e,
+                                            fallbackMessage =
+                                                "Couldn't subscribe to this labeler. " +
+                                                    "You may have reached the maximum of 20 labelers.",
+                                        ).message,
+                                ),
+                            )
+                        }
                 }
             }
         }
