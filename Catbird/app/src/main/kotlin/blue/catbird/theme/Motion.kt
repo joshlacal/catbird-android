@@ -8,7 +8,6 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
@@ -91,7 +90,7 @@ object CatbirdMotion {
     @Composable
     fun <T> spatialFast(): FiniteAnimationSpec<T> =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            CatbirdMotionSpecs.specFor(CatbirdMotionIntent.INSTANT, reduceMotion = true)
+            snap()
         } else {
             MaterialTheme.motionScheme.fastSpatialSpec()
         }
@@ -100,7 +99,7 @@ object CatbirdMotion {
     @Composable
     fun <T> spatialDefault(): FiniteAnimationSpec<T> =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            CatbirdMotionSpecs.specFor(CatbirdMotionIntent.ENTER, reduceMotion = true)
+            snap()
         } else {
             MaterialTheme.motionScheme.defaultSpatialSpec()
         }
@@ -109,7 +108,7 @@ object CatbirdMotion {
     @Composable
     fun <T> spatialSlow(): FiniteAnimationSpec<T> =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            CatbirdMotionSpecs.specFor(CatbirdMotionIntent.ENTER, reduceMotion = true)
+            snap()
         } else {
             MaterialTheme.motionScheme.slowSpatialSpec()
         }
@@ -118,7 +117,7 @@ object CatbirdMotion {
     @Composable
     fun <T> effectsFast(): FiniteAnimationSpec<T> =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            CatbirdMotionSpecs.specFor(CatbirdMotionIntent.INSTANT, reduceMotion = true)
+            snap()
         } else {
             MaterialTheme.motionScheme.fastEffectsSpec()
         }
@@ -127,48 +126,58 @@ object CatbirdMotion {
     @Composable
     fun <T> effectsDefault(): FiniteAnimationSpec<T> =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            CatbirdMotionSpecs.specFor(CatbirdMotionIntent.ENTER, reduceMotion = true)
+            snap()
         } else {
             MaterialTheme.motionScheme.defaultEffectsSpec()
         }
 }
 
 /**
- * Expressive Material 3 transition builders that degrade spatial displacement/scale
- * to calm crossfades when Reduce Motion is active.
+ * Expressive Material 3 transition builders that resolve to immediate final states
+ * ([EnterTransition.None] / [ExitTransition.None]) when Reduce Motion is active.
  */
 object CatbirdMotionTransitions {
     /** Expressive fast fade-in honoring Reduce Motion. */
     @Composable
-    fun fadeInFast(): EnterTransition = fadeIn(animationSpec = CatbirdMotion.effectsFast())
+    fun fadeInFast(): EnterTransition =
+        if (LocalAccessibilityPreferences.current.reduceMotion) {
+            EnterTransition.None
+        } else {
+            fadeIn(animationSpec = CatbirdMotion.effectsFast())
+        }
 
     /** Expressive fast fade-out honoring Reduce Motion. */
     @Composable
-    fun fadeOutFast(): ExitTransition = fadeOut(animationSpec = CatbirdMotion.effectsFast())
+    fun fadeOutFast(): ExitTransition =
+        if (LocalAccessibilityPreferences.current.reduceMotion) {
+            ExitTransition.None
+        } else {
+            fadeOut(animationSpec = CatbirdMotion.effectsFast())
+        }
 
-    /** Expressive vertical expand + fade enter; degrades to pure fade under Reduce Motion. */
+    /** Expressive vertical expand + fade enter; snaps immediately under Reduce Motion. */
     @Composable
     fun expandVerticallyEnter(): EnterTransition =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            fadeInFast()
+            EnterTransition.None
         } else {
             expandVertically(animationSpec = CatbirdMotion.spatialDefault()) + fadeInFast()
         }
 
-    /** Expressive vertical shrink + fade exit; degrades to pure fade under Reduce Motion. */
+    /** Expressive vertical shrink + fade exit; snaps immediately under Reduce Motion. */
     @Composable
     fun shrinkVerticallyExit(): ExitTransition =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            fadeOutFast()
+            ExitTransition.None
         } else {
             shrinkVertically(animationSpec = CatbirdMotion.spatialDefault()) + fadeOutFast()
         }
 
-    /** Expressive top floating-pill entrance; degrades to pure fade under Reduce Motion. */
+    /** Expressive top floating-pill entrance; snaps immediately under Reduce Motion. */
     @Composable
     fun floatingPillEnter(withScale: Boolean = true): EnterTransition =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            fadeInFast()
+            EnterTransition.None
         } else {
             val base = fadeInFast() + slideInVertically(animationSpec = CatbirdMotion.spatialDefault()) { -it - 24 }
             if (withScale) {
@@ -178,11 +187,11 @@ object CatbirdMotionTransitions {
             }
         }
 
-    /** Expressive top floating-pill exit; degrades to pure fade under Reduce Motion. */
+    /** Expressive top floating-pill exit; snaps immediately under Reduce Motion. */
     @Composable
     fun floatingPillExit(withScale: Boolean = true): ExitTransition =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            fadeOutFast()
+            ExitTransition.None
         } else {
             val base = fadeOutFast() + slideOutVertically(animationSpec = CatbirdMotion.spatialDefault()) { -it - 24 }
             if (withScale) {
@@ -194,22 +203,21 @@ object CatbirdMotionTransitions {
 
     /**
      * Expressive [ContentTransform] for step/page transitions inside `AnimatedContent`.
-     * Uses spatial horizontal slide + fast effects fade normally, and pure crossfade under Reduce Motion.
+     * Uses spatial horizontal slide + fast effects fade normally, and immediate snap under Reduce Motion.
      */
     @Composable
     fun stepContentTransform(
         forward: Boolean = true,
         slideFraction: Float = 0.12f,
     ): ContentTransform {
-        val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
-        val effects = CatbirdMotion.effectsFast<Float>()
-        if (reduceMotion) {
+        if (LocalAccessibilityPreferences.current.reduceMotion) {
             return ContentTransform(
-                targetContentEnter = fadeIn(animationSpec = effects),
-                initialContentExit = fadeOut(animationSpec = effects),
+                targetContentEnter = EnterTransition.None,
+                initialContentExit = ExitTransition.None,
                 sizeTransform = null,
             )
         }
+        val effects = CatbirdMotion.effectsFast<Float>()
         val spatialOffset = CatbirdMotion.spatialDefault<IntOffset>()
         val spatialSize = CatbirdMotion.spatialDefault<IntSize>()
         val sizeTransform = SizeTransform(clip = false) { _, _ -> spatialSize }
@@ -225,15 +233,15 @@ object CatbirdMotionTransitions {
 }
 
 /**
- * Reduce Motion aware intent resolver implementing the explicit fallbacks from
- * `docs/brand/tokens/Motion.pkl` v0.2.1 (`crossfade` 150ms, `linear` 200ms/180ms/200ms, `none` 0ms).
+ * Reduce Motion aware intent resolver returning immediate [snap] final states
+ * when Reduce Motion is active.
  */
 object CatbirdMotionSpecs {
     /** Composable accessor for Material 3 Expressive slow effects spec. */
     @Composable
     fun <T> effectsSlow(): FiniteAnimationSpec<T> =
         if (LocalAccessibilityPreferences.current.reduceMotion) {
-            specFor(CatbirdMotionIntent.ENTER, reduceMotion = true)
+            snap()
         } else {
             MaterialTheme.motionScheme.slowEffectsSpec()
         }
@@ -288,33 +296,14 @@ object CatbirdMotionSpecs {
 
     private fun <T> reducedSpecFor(intent: CatbirdMotionIntent): FiniteAnimationSpec<T> =
         when (intent) {
-            CatbirdMotionIntent.INSTANT ->
-                tween(
-                    durationMillis = CatbirdDurations.REDUCE_MOTION_INSTANT,
-                    easing = LinearEasing,
-                )
-            CatbirdMotionIntent.ENTER ->
-                tween(
-                    durationMillis = CatbirdDurations.REDUCE_MOTION_ENTER,
-                    easing = LinearEasing,
-                )
-            CatbirdMotionIntent.EXIT ->
-                tween(
-                    durationMillis = CatbirdDurations.REDUCE_MOTION_EXIT,
-                    easing = LinearEasing,
-                )
-            CatbirdMotionIntent.EMPHASIS ->
-                tween(
-                    durationMillis = CatbirdDurations.REDUCE_MOTION_EMPHASIS,
-                    easing = LinearEasing,
-                )
-            CatbirdMotionIntent.GESTURE -> snap()
+            CatbirdMotionIntent.INSTANT,
+            CatbirdMotionIntent.ENTER,
+            CatbirdMotionIntent.EXIT,
+            CatbirdMotionIntent.EMPHASIS,
+            CatbirdMotionIntent.GESTURE,
+            -> snap()
         }
 }
-
-val ChatSendSpring = CatbirdMotion.emphasis<Float>()
-val NavTransitionSpring = CatbirdMotion.enter<Float>()
-val EmphasisSpring = CatbirdMotion.emphasis<Float>()
 
 object CatbirdDurations {
     const val INSTANT = 120

@@ -1,6 +1,8 @@
 package blue.catbird.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
@@ -161,7 +163,8 @@ fun CatbirdNavHost(
                         val targetRoute = targetState.destination.route
                         val initialRoute = initialState.destination.route
                         when {
-                            reduceMotion || isTopLevelTabSwitch(initialRoute, targetRoute) -> {
+                            reduceMotion -> EnterTransition.None
+                            isTopLevelTabSwitch(initialRoute, targetRoute) -> {
                                 fadeIn(animationSpec = effects)
                             }
                             isModalRoute(targetRoute) -> {
@@ -182,7 +185,8 @@ fun CatbirdNavHost(
                         val targetRoute = targetState.destination.route
                         val initialRoute = initialState.destination.route
                         when {
-                            reduceMotion || isTopLevelTabSwitch(initialRoute, targetRoute) -> {
+                            reduceMotion -> ExitTransition.None
+                            isTopLevelTabSwitch(initialRoute, targetRoute) -> {
                                 fadeOut(animationSpec = effects)
                             }
                             isModalRoute(initialRoute) -> {
@@ -203,7 +207,8 @@ fun CatbirdNavHost(
                     popEnterTransition = {
                         val initialRoute = initialState.destination.route
                         when {
-                            reduceMotion || isModalRoute(initialRoute) -> {
+                            reduceMotion -> EnterTransition.None
+                            isModalRoute(initialRoute) -> {
                                 fadeIn(animationSpec = effects)
                             }
                             else -> {
@@ -218,7 +223,7 @@ fun CatbirdNavHost(
                     popExitTransition = {
                         val initialRoute = initialState.destination.route
                         when {
-                            reduceMotion -> fadeOut(animationSpec = effects)
+                            reduceMotion -> ExitTransition.None
                             isModalRoute(initialRoute) -> {
                                 slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Down,

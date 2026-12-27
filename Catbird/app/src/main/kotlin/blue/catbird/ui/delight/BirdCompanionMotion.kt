@@ -2,8 +2,12 @@ package blue.catbird.ui.delight
 
 import android.view.View
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material3.MotionScheme
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -15,7 +19,6 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.CatbirdMotionSpecs
 import blue.catbird.ui.components.HapticFeedbackController
 import kotlinx.coroutines.CoroutineScope
@@ -261,8 +264,29 @@ internal data class BirdGestureCallbacks(
     val nowMs: () -> Long,
 )
 
+@Immutable
+internal data class BirdCompanionMotionSpecs(
+    val fastSpatial: FiniteAnimationSpec<Float>,
+    val defaultSpatial: FiniteAnimationSpec<Float>,
+) {
+    companion object {
+        private val DefaultScheme = MotionScheme.expressive()
+        val Default =
+            BirdCompanionMotionSpecs(
+                fastSpatial = DefaultScheme.fastSpatialSpec(),
+                defaultSpatial = DefaultScheme.defaultSpatialSpec(),
+            )
+        val Reduced =
+            BirdCompanionMotionSpecs(
+                fastSpatial = snap(),
+                defaultSpatial = snap(),
+            )
+    }
+}
+
 @Stable
 internal class BirdCompanionMotionState {
+    var motionSpecs: BirdCompanionMotionSpecs = BirdCompanionMotionSpecs.Default
     var isBlinking by mutableStateOf(false)
     var isChirping by mutableStateOf(false)
     var isPetting by mutableStateOf(false)
@@ -313,7 +337,7 @@ internal class BirdCompanionMotionState {
         interactionCounter += 1
         if (wasSleeping) {
             isAutoSleepy = false
-            scope.launch { BirdSpringChoreography.runSilentWakeRuffle(impulseRotationZ) }
+            scope.launch { BirdSpringChoreography.runSilentWakeRuffle(impulseRotationZ, motionSpecs.defaultSpatial) }
         }
     }
 
@@ -407,21 +431,25 @@ internal object BirdSpringChoreography {
         sizePx: Float,
         state: BirdCompanionMotionState,
     ) {
+        val specs = state.motionSpecs
         state.hopOffsetY.animateTo(
             targetValue = -sizePx * 0.12f,
-            animationSpec = CatbirdMotion.interactive(),
+            animationSpec = specs.fastSpatial,
         )
-        state.hopOffsetY.animateTo(targetValue = 0f, animationSpec = CatbirdMotion.emphasis())
+        state.hopOffsetY.animateTo(targetValue = 0f, animationSpec = specs.defaultSpatial)
         state.impulseScaleX.snapTo(1.04f)
         state.impulseScaleY.snapTo(0.96f)
-        state.impulseScaleX.animateTo(1f, animationSpec = CatbirdMotion.enter())
-        state.impulseScaleY.animateTo(1f, animationSpec = CatbirdMotion.enter())
+        state.impulseScaleX.animateTo(1f, animationSpec = specs.defaultSpatial)
+        state.impulseScaleY.animateTo(1f, animationSpec = specs.defaultSpatial)
     }
 
-    suspend fun runSilentWakeRuffle(impulseRotationZ: Animatable<Float, *>) {
+    suspend fun runSilentWakeRuffle(
+        impulseRotationZ: Animatable<Float, *>,
+        settleSpec: FiniteAnimationSpec<Float> = BirdCompanionMotionSpecs.Default.defaultSpatial,
+    ) {
         impulseRotationZ.animateTo(4.5f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 55))
         impulseRotationZ.animateTo(-4.5f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 65))
-        impulseRotationZ.animateTo(0f, animationSpec = CatbirdMotion.enter())
+        impulseRotationZ.animateTo(0f, animationSpec = settleSpec)
     }
 
     suspend fun runPokeJiggle(
@@ -429,6 +457,7 @@ internal object BirdSpringChoreography {
         sizePx: Float,
         state: BirdCompanionMotionState,
     ) {
+        val specs = state.motionSpecs
         val squashX = scope.launch { state.impulseScaleX.animateTo(1.12f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 55)) }
         val squashY = scope.launch { state.impulseScaleY.animateTo(0.88f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 55)) }
         squashX.join()
@@ -438,24 +467,24 @@ internal object BirdSpringChoreography {
             scope.launch {
                 state.hopOffsetY.animateTo(
                     targetValue = -sizePx * 0.14f,
-                    animationSpec = CatbirdMotion.interactive(),
+                    animationSpec = specs.fastSpatial,
                 )
-                state.hopOffsetY.animateTo(targetValue = 0f, animationSpec = CatbirdMotion.emphasis())
+                state.hopOffsetY.animateTo(targetValue = 0f, animationSpec = specs.defaultSpatial)
             }
         val stretchX =
             scope.launch {
                 state.impulseScaleX.animateTo(0.94f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 70))
-                state.impulseScaleX.animateTo(1f, animationSpec = CatbirdMotion.emphasis())
+                state.impulseScaleX.animateTo(1f, animationSpec = specs.defaultSpatial)
             }
         val stretchY =
             scope.launch {
                 state.impulseScaleY.animateTo(1.08f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 70))
-                state.impulseScaleY.animateTo(1f, animationSpec = CatbirdMotion.emphasis())
+                state.impulseScaleY.animateTo(1f, animationSpec = specs.defaultSpatial)
             }
         val wiggle =
             scope.launch {
                 state.impulseRotationZ.animateTo(5f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 65))
-                state.impulseRotationZ.animateTo(0f, animationSpec = CatbirdMotion.emphasis())
+                state.impulseRotationZ.animateTo(0f, animationSpec = specs.defaultSpatial)
             }
         riseHop.join()
         stretchX.join()
@@ -468,41 +497,42 @@ internal object BirdSpringChoreography {
         sizePx: Float,
         state: BirdCompanionMotionState,
     ) {
+        val specs = state.motionSpecs
         val hops =
             scope.launch {
                 state.hopOffsetY.animateTo(
                     targetValue = -sizePx * 0.19f,
-                    animationSpec = CatbirdMotion.interactive(),
+                    animationSpec = specs.fastSpatial,
                 )
                 state.hopOffsetY.animateTo(
                     targetValue = 0f,
-                    animationSpec = CatbirdMotion.gesture(),
+                    animationSpec = specs.fastSpatial,
                 )
                 state.hopOffsetY.animateTo(
                     targetValue = -sizePx * 0.13f,
-                    animationSpec = CatbirdMotion.interactive(),
+                    animationSpec = specs.fastSpatial,
                 )
-                state.hopOffsetY.animateTo(targetValue = 0f, animationSpec = CatbirdMotion.emphasis())
+                state.hopOffsetY.animateTo(targetValue = 0f, animationSpec = specs.defaultSpatial)
             }
         val scaleX =
             scope.launch {
                 state.impulseScaleX.animateTo(1.10f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 55))
                 state.impulseScaleX.animateTo(0.93f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 75))
                 state.impulseScaleX.animateTo(1.06f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 65))
-                state.impulseScaleX.animateTo(1f, animationSpec = CatbirdMotion.emphasis())
+                state.impulseScaleX.animateTo(1f, animationSpec = specs.defaultSpatial)
             }
         val scaleY =
             scope.launch {
                 state.impulseScaleY.animateTo(0.90f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 55))
                 state.impulseScaleY.animateTo(1.09f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 75))
                 state.impulseScaleY.animateTo(0.95f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 65))
-                state.impulseScaleY.animateTo(1f, animationSpec = CatbirdMotion.emphasis())
+                state.impulseScaleY.animateTo(1f, animationSpec = specs.defaultSpatial)
             }
         val roll =
             scope.launch {
                 state.impulseRotationZ.animateTo(-10f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 85))
                 state.impulseRotationZ.animateTo(10f, animationSpec = CatbirdMotionSpecs.impulse(durationMillis = 110))
-                state.impulseRotationZ.animateTo(0f, animationSpec = CatbirdMotion.emphasis())
+                state.impulseRotationZ.animateTo(0f, animationSpec = specs.defaultSpatial)
             }
         hops.join()
         scaleX.join()
