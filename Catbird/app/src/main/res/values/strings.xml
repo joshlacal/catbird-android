@@ -2,4 +2,61 @@
 <resources>
     <string name="app_name" translatable="false">Catbird</string>
     <string name="passkey_asset_statements" translatable="false">[{\"include\":\"https://passkey.catbird.blue/.well-known/assetlinks.json\"}]</string>
+
+    <!-- Bluemoji picker & upload -->
+    <string name="bluemoji_title">Bluemoji</string>
+    <string name="bluemoji_publish_new">Publish new Bluemoji</string>
+    <string name="bluemoji_close">Close Bluemoji</string>
+    <string name="bluemoji_search">Search Bluemoji</string>
+    <string name="bluemoji_search_notice">Searches and image requests go to moji.blue.</string>
+    <string name="bluemoji_my_collection">My collection</string>
+    <string name="bluemoji_stickers">Stickers</string>
+    <string name="bluemoji_search_results">Search results</string>
+    <string name="bluemoji_trending">Trending</string>
+    <string name="bluemoji_attach_sticker">Attach sticker</string>
+    <string name="bluemoji_choose">Choose Bluemoji</string>
+    <string name="bluemoji_creator">Creator %1$s</string>
+    <string name="bluemoji_load_error">Couldn’t load Bluemoji. Check your connection.</string>
+    <string name="bluemoji_no_stickers">No stickers here. Try another search.</string>
+    <string name="bluemoji_empty">No Bluemoji found.</string>
+    <string name="bluemoji_retry">Retry</string>
+    <string name="bluemoji_load_more">Load more</string>
+    <string name="bluemoji_remove_sticker">Remove sticker</string>
+    <string name="bluemoji_cancel">Cancel</string>
+
+    <string name="bluemoji_upload_title">New Bluemoji</string>
+    <string name="bluemoji_upload_notice">Publishing adds this image to your public collection immediately, even if you discard the post.</string>
+    <string name="bluemoji_upload_shortcode">Shortcode</string>
+    <string name="bluemoji_upload_shortcode_help">Use 1–64 letters, numbers, dots, underscores or hyphens. Start and end with a letter or number.</string>
+    <string name="bluemoji_upload_alt">Image description</string>
+    <string name="bluemoji_upload_sticker">Insert as a sticker</string>
+    <string name="bluemoji_upload_publishing">Publishing…</string>
+    <string name="bluemoji_upload_submit">Publish and insert</string>
+    <string name="bluemoji_upload_selected_image">Selected image</string>
+    <string name="bluemoji_upload_choose_image">Choose image</string>
+    <string name="bluemoji_upload_change_image">Change image</string>
+    <string name="bluemoji_upload_error_approve">After approving access, choose Publish and insert again.</string>
+    <string name="bluemoji_upload_error_permission">This account can’t publish Bluemoji.</string>
+    <string name="bluemoji_upload_error_image_too_large">The image is too large. Try a simpler image.</string>
+    <string name="bluemoji_upload_error_invalid_response">Check your collection to confirm publication.</string>
+    <string name="bluemoji_upload_error_create_failed">Couldn’t publish. Try another shortcode.</string>
+    <string name="bluemoji_upload_error_unreadable_image">Couldn’t read this image. Choose a supported image under 32 MB.</string>
+    <string name="bluemoji_upload_error_generic">Couldn’t publish Bluemoji. Try again.</string>
+    <string name="bluemoji_publish_confirm_title">Publish :%1$s: publicly?</string>
+    <string name="bluemoji_publish_confirm_body">Anyone can see the image and description. You may be asked to approve adding Bluemoji to your collection.</string>
+    <string name="bluemoji_publish_confirm_action">Publish publicly</string>
+
+    <!-- Chat attachment menu & Bluemoji sheet -->
+    <string name="chat_attach">Attach</string>
+    <string name="chat_attach_photo">Photo</string>
+    <string name="chat_bluemoji_load_error">Couldn’t load that Bluemoji. Try again or choose another.</string>
+    <string name="chat_bluemoji_preparing">Preparing Bluemoji…</string>
+
+    <!-- Adaptive detail pane placeholders -->
+    <string name="chat_detail_placeholder_title">Select a conversation</string>
+    <string name="chat_detail_placeholder_message">Choose a conversation from the list to start chatting.</string>
+    <string name="notifications_detail_placeholder_title">Select a notification</string>
+    <string name="notifications_detail_placeholder_message">Choose a notification from the list to view its conversation thread here.</string>
+    <string name="settings_detail_placeholder_title">Select a setting</string>
+    <string name="settings_detail_placeholder_message">Choose a preference category from the list to view settings</string>
 </resources>

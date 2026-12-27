@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bluemoji picker & upload -->
+    <string name="bluemoji_title">Bluemoji</string>
+    <string name="bluemoji_publish_new">新しいBluemojiを公開</string>
+    <string name="bluemoji_close">Bluemojiを閉じる</string>
+    <string name="bluemoji_search">Bluemojiを検索</string>
+    <string name="bluemoji_search_notice">検索と画像リクエストは moji.blue に送信されます。</string>
+    <string name="bluemoji_my_collection">マイコレクション</string>
+    <string name="bluemoji_stickers">スタンプ</string>
+    <string name="bluemoji_search_results">検索結果</string>
+    <string name="bluemoji_trending">トレンド</string>
+    <string name="bluemoji_attach_sticker">スタンプを添付</string>
+    <string name="bluemoji_choose">Bluemojiを選択</string>
+    <string name="bluemoji_creator">作成者 %1$s</string>
+    <string name="bluemoji_load_error">Bluemojiを読み込めませんでした。接続を確認してください。</string>
+    <string name="bluemoji_no_stickers">スタンプが見つかりません。別の検索を試してください。</string>
+    <string name="bluemoji_empty">Bluemojiが見つかりませんでした。</string>
+    <string name="bluemoji_retry">再試行</string>
+    <string name="bluemoji_load_more">さらに読み込む</string>
+    <string name="bluemoji_remove_sticker">スタンプを削除</string>
+    <string name="bluemoji_cancel">キャンセル</string>
+
+    <string name="bluemoji_upload_title">新しいBluemoji</string>
+    <string name="bluemoji_upload_notice">公開すると、投稿を破棄してもこの画像はすぐに公開コレクションに追加されます。</string>
+    <string name="bluemoji_upload_shortcode">ショートコード</string>
+    <string name="bluemoji_upload_shortcode_help">1〜64文字の英数字、ドット、アンダースコア、ハイフンを使用してください。先頭と末尾は英数字にしてください。</string>
+    <string name="bluemoji_upload_alt">画像の説明</string>
+    <string name="bluemoji_upload_sticker">スタンプとして挿入</string>
+    <string name="bluemoji_upload_publishing">公開中…</string>
+    <string name="bluemoji_upload_submit">公開して挿入</string>
+    <string name="bluemoji_upload_selected_image">選択した画像</string>
+    <string name="bluemoji_upload_choose_image">画像を選択</string>
+    <string name="bluemoji_upload_change_image">画像を変更</string>
+    <string name="bluemoji_upload_error_approve">アクセスを承認した後、もう一度「公開して挿入」を選択してください。</string>
+    <string name="bluemoji_upload_error_permission">このアカウントではBluemojiを公開できません。</string>
+    <string name="bluemoji_upload_error_image_too_large">画像が大きすぎます。よりシンプルな画像をお試しください。</string>
+    <string name="bluemoji_upload_error_invalid_response">コレクションを確認して公開を確かめてください。</string>
+    <string name="bluemoji_upload_error_create_failed">公開できませんでした。別のショートコードをお試しください。</string>
+    <string name="bluemoji_upload_error_unreadable_image">この画像を読み込めませんでした。32 MB以下の対応画像を選択してください。</string>
+    <string name="bluemoji_upload_error_generic">Bluemojiを公開できませんでした。もう一度お試しください。</string>
+    <string name="bluemoji_publish_confirm_title">:%1$s: を一般公開しますか？</string>
+    <string name="bluemoji_publish_confirm_body">画像と説明は誰でも見ることができます。コレクションへのBluemoji追加の承認を求められる場合があります。</string>
+    <string name="bluemoji_publish_confirm_action">一般公開する</string>
+
+    <!-- Chat attachment menu & Bluemoji sheet -->
+    <string name="chat_attach">添付</string>
+    <string name="chat_attach_photo">写真</string>
+    <string name="chat_bluemoji_load_error">そのBluemojiを読み込めませんでした。もう一度試すか別のものを選んでください。</string>
+    <string name="chat_bluemoji_preparing">Bluemojiを準備中…</string>
+
+    <!-- Adaptive detail pane placeholders -->
+    <string name="chat_detail_placeholder_title">会話を選択</string>
+    <string name="chat_detail_placeholder_message">リストから会話を選んでチャットを始めましょう。</string>
+    <string name="notifications_detail_placeholder_title">通知を選択</string>
+    <string name="notifications_detail_placeholder_message">リストから通知を選ぶと、ここに会話スレッドが表示されます。</string>
+    <string name="settings_detail_placeholder_title">設定を選択</string>
+    <string name="settings_detail_placeholder_message">リストから設定カテゴリを選んで詳細を表示します</string>
+</resources>
