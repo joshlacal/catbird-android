@@ -6,12 +6,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performFirstLinkClick
+import androidx.compose.ui.test.printToLog
 import androidx.core.graphics.drawable.toBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -94,6 +100,56 @@ class BluemojiPostDisplayTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun hiddenStickerIsAnnouncedOnlyAfterReveal() = checkStickerAnnouncement(resolved = true)
+
+    @Test
+    fun hiddenUnavailableStickerHasOneFallbackAfterReveal() = checkStickerAnnouncement(resolved = false)
+
+    private fun checkStickerAnnouncement(resolved: Boolean) {
+        val pixels = requireNotNull(context.getDrawable(R.drawable.entry_perched_catbird)).toBitmap().asImageBitmap()
+        val description = "Perched catbird"
+        val warning = ModerationUi(false, true, false, false, false, null)
+        val current = mutableStateOf(stickerOnly.copy(moderationMediaUi = warning))
+        var calls = 0
+        val reader =
+            BluemojiReader { _, _ ->
+                calls++
+                if (resolved) BluemojiPixels(pixels, description) else null
+            }
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                CompositionLocalProvider(LocalBluemojiReader provides reader) {
+                    Surface { PostCard(current.value) }
+                }
+            }
+        }
+        captureExpressiveScreen("sticker-concealed", ui.onRoot())
+        ui.onRoot().printToLog("StickerHidden")
+        val concealed = ui.onAllNodes(hasContentDescription(claim.name, substring = true)).fetchSemanticsNodes().size
+        ui.onNodeWithContentDescription(description, useUnmergedTree = true).assertDoesNotExist()
+        ui.onNodeWithText(claim.name, useUnmergedTree = true).assertDoesNotExist()
+        ui.runOnIdle { assertEquals(0, calls) }
+        ui.onNodeWithText(context.getString(R.string.post_moderation_reveal)).performClick()
+        ui.runOnIdle { assertEquals(1, calls) }
+        captureExpressiveScreen(if (resolved) "sticker-art" else "sticker-fallback", ui.onRoot())
+        ui.onRoot().printToLog("StickerRevealed")
+        assertEquals("Bare sticker leaked into the concealed summary", 0, concealed)
+        for (unmerged in listOf(false, true)) {
+            ui.onAllNodes(hasContentDescription(claim.name, substring = true), useUnmergedTree = unmerged).assertCountEquals(0)
+            ui
+                .onAllNodes(hasContentDescription(description, substring = true), useUnmergedTree = unmerged)
+                .assertCountEquals(if (resolved) 1 else 0)
+            ui.onAllNodesWithText(claim.name, useUnmergedTree = unmerged).assertCountEquals(if (resolved) 0 else 1)
+        }
+        ui.runOnIdle { current.value = stickerOnly.copy(moderationMediaUi = warning.copy(noOverride = true)) }
+        ui.onNodeWithText(context.getString(R.string.post_moderation_reveal)).assertDoesNotExist()
+        ui.onNodeWithContentDescription(description, useUnmergedTree = true).assertDoesNotExist()
+        ui.onNodeWithText(claim.name, useUnmergedTree = true).assertDoesNotExist()
+        ui.onAllNodes(hasContentDescription(claim.name, substring = true)).assertCountEquals(0)
+        ui.runOnIdle { assertEquals(1, calls) }
     }
 
     @Test
@@ -186,6 +242,7 @@ class BluemojiPostDisplayTest {
             }
         }
         ui.onNodeWithContentDescription("Perched catbird", useUnmergedTree = true).assertExists()
+        ui.onNodeWithTag("post_card").assert(hasContentDescription(claim.name, substring = true))
         captureExpressiveScreen("sticker-link", ui.onRoot())
         ui.onNodeWithText(claim.name, useUnmergedTree = true).performFirstLinkClick()
         ui.runOnIdle { assertEquals(link, (selected as? RichLinkTarget.Url)?.url) }

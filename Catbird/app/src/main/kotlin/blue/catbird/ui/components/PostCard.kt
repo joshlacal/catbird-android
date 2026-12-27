@@ -169,8 +169,10 @@ fun buildPostA11yDescription(
 ): String {
     return buildString {
         append("Post by ${post.authorName}, @${post.authorHandle}, $timeAgo. ")
-        if (post.text.isNotBlank()) {
-            append("${post.text}. ")
+        // The moderated sticker owns its verified description or fallback, including after reveal.
+        val caption = post.embed.authoredCaption(post.text, post.facets)
+        if (caption.isNotBlank()) {
+            append("$caption. ")
         }
         post.embed?.takeUnless { post.moderationMediaUi?.let { it.blur || it.filter } == true }?.let { embed ->
             when (embed) {
@@ -196,7 +198,7 @@ fun buildPostA11yDescription(
                 is FeedEmbed.RecordWithMedia -> {
                     append("Quoting post with media. ")
                 }
-                is FeedEmbed.Sticker -> if (!post.text.contains(embed.name)) append("${embed.name}. ")
+                is FeedEmbed.Sticker -> Unit
                 is FeedEmbed.Unknown -> {}
             }
         }
@@ -1183,7 +1185,14 @@ fun PostEmbed(
     caption: String = "",
 ) {
     when (embed) {
-        is FeedEmbed.Sticker -> BluemojiSticker(embed, postUri, modifier, caption = caption)
+        is FeedEmbed.Sticker ->
+            BluemojiSticker(
+                embed,
+                postUri,
+                // Keep the fallback text reachable independently of the post's content description.
+                modifier.semantics(mergeDescendants = true) {},
+                caption = caption,
+            )
         is FeedEmbed.Images -> {
             if (embed.images.isNotEmpty()) {
                 ImageEmbed(images = embed.images, modifier = modifier)
