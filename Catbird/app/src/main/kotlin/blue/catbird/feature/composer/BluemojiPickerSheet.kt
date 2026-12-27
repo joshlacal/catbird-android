@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,14 +46,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -86,15 +92,14 @@ internal fun BluemojiPickerSheet(
     LaunchedEffect(did, allowUpload) {
         canUpload = allowUpload && did != null && catalog.uploadAccess(did) != BluemojiUploadAccess.UNAVAILABLE
     }
-    ModalBottomSheet(
-        onDismissRequest = { if (!uploading) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !uploading }),
-    ) {
+    val guard = remember(did, allowUpload) { BluemojiUploadGuard() }
+    BluemojiGuardedSheet(guard, uploading, onDismiss) {
         BluemojiPickerPages(
             did = did,
             allowUpload = allowUpload,
             upload = { account, cancel ->
                 BluemojiUploadForm(
+                    guard = guard,
                     allowSticker = allowSticker,
                     authorize = {
                         when (catalog.uploadAccess(account)) {
@@ -127,6 +132,26 @@ internal fun BluemojiPickerSheet(
             },
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BluemojiGuardedSheet(
+    guard: BluemojiUploadGuard,
+    uploading: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val mayDismiss by rememberUpdatedState { !uploading && guard.mayLeave() }
+    ModalBottomSheet(
+        onDismissRequest = { if (mayDismiss()) onDismiss() },
+        sheetState =
+            rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+                confirmValueChange = { it != SheetValue.Hidden || mayDismiss() },
+            ),
+        content = content,
+    )
 }
 
 @Composable
@@ -245,8 +270,13 @@ private fun ColumnScope.BluemojiResults(
     }
     LaunchedEffect(stickers) { grid.scrollToItem(0) }
     val visible = if (stickers) entries.filter { it.stickerUrl != null } else entries
+    val duplicates =
+        remember(entries, stickers) {
+            visible.groupBy { it.name }.filterValues { matches -> matches.map { it.did }.distinct().size > 1 }
+        }
+    val tileWidth = if (duplicates.isNotEmpty() && LocalDensity.current.fontScale > 1.3f) 128.dp else 88.dp
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(88.dp),
+        columns = GridCells.Adaptive(tileWidth),
         state = grid,
         modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).weight(1f, fill = false),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -283,6 +313,7 @@ private fun ColumnScope.BluemojiResults(
                         modifier = Modifier.size(56.dp),
                     )
                     Text(item.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    duplicates[item.name]?.let { matches -> BluemojiCreator(item, matches) }
                 }
             }
         }
@@ -290,6 +321,23 @@ private fun ColumnScope.BluemojiResults(
             BluemojiPagingFooter(loading, failed, visible.isEmpty(), cursor != null, stickers) { request++ }
         }
     }
+}
+
+@Composable
+private fun BluemojiCreator(
+    item: BluemojiItem,
+    matches: List<BluemojiItem>,
+) {
+    val suffix = item.did.takeLast(6)
+    val ambiguous = matches.any { it.did != item.did && it.did.endsWith(suffix) }
+    Text(
+        if (ambiguous) "#${matches.indexOf(item) + 1} …$suffix" else "…$suffix",
+        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = "Creator ${item.did}" },
+    )
 }
 
 @Composable

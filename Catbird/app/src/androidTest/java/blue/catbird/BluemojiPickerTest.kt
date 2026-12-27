@@ -6,6 +6,7 @@ import android.graphics.Paint
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,7 +15,9 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,17 +27,22 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
 import blue.catbird.feature.composer.BluemojiDraftSticker
 import blue.catbird.feature.composer.BluemojiDraftWarning
+import blue.catbird.feature.composer.BluemojiGuardedSheet
 import blue.catbird.feature.composer.BluemojiPickerContent
 import blue.catbird.feature.composer.BluemojiPickerPages
 import blue.catbird.feature.composer.BluemojiUploadForm
+import blue.catbird.feature.composer.BluemojiUploadGuard
 import blue.catbird.feature.composer.ComposerFooter
 import blue.catbird.feature.composer.ConfirmBluemojiPublication
 import blue.catbird.feature.composer.state.ComposerThreadState
@@ -133,6 +141,35 @@ class BluemojiPickerTest {
     }
 
     @Test
+    fun laterPageDistinguishesMatchingAliasesByCreator() {
+        val first = items.first()
+        val other = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa"
+        val second = first.copy(did = other, uri = first.uri.replace(did, other))
+        val picture = image(first)
+        val chosen = mutableListOf<String>()
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                BluemojiPickerContent(
+                    did = did,
+                    allowSticker = false,
+                    search = { _, _, cursor ->
+                        if (cursor == null) BluemojiPage(listOf(first), "next") else BluemojiPage(listOf(first, second))
+                    },
+                    onSelect = { item, _ -> chosen.add(item.uri) },
+                    onDismiss = {},
+                    imageModel = { picture },
+                )
+            }
+        }
+        ui.onNodeWithContentDescription("Creator $did").assertDoesNotExist()
+        ui.onNodeWithText("Load more").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Creator $did").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Creator $other").assertIsDisplayed().performClick()
+        ui.runOnIdle { assertEquals(listOf(second.uri), chosen) }
+        captureExpressiveScreen("bluemoji-creators", ui.onRoot())
+    }
+
+    @Test
     fun grantedAccountCanReviewAndCancelPublicUploadWithoutPublishing() {
         val account = mutableStateOf(did)
         val restoration = StateRestorationTester(ui)
@@ -158,6 +195,11 @@ class BluemojiPickerTest {
         val cancel = ui.onNodeWithText("Cancel")
         cancel.performScrollTo().assertIsDisplayed()
         cancel.performClick()
+        ui.onNodeWithText("Keep editing").performClick()
+        ui.onNodeWithText(":wave:").performScrollTo().assertIsDisplayed()
+        sticker.performScrollTo().assertIsOn()
+        cancel.performScrollTo().performClick()
+        ui.onNodeWithText("Discard").performClick()
         ui.mainClock.advanceTimeBy(500)
         ui.onNodeWithText("wav").assertIsDisplayed()
         ui.onNodeWithText("Stickers").assertIsSelected()
@@ -183,6 +225,7 @@ class BluemojiPickerTest {
                     allowUpload = true,
                     upload = { _, cancel ->
                         BluemojiUploadForm(
+                            guard = remember { BluemojiUploadGuard() },
                             allowSticker = true,
                             authorize = { error("No permission request expected") },
                             publish = { _, _, _, _ -> error("No upload expected") },
@@ -208,6 +251,56 @@ class BluemojiPickerTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun backAndSwipeProtectUnpublishedDetails() {
+        val account = mutableStateOf(did)
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                val guard = remember(account.value) { BluemojiUploadGuard() }
+                BluemojiGuardedSheet(guard, false, { error("Unexpected dismissal") }) {
+                    BluemojiPickerPages(
+                        did = account.value,
+                        allowUpload = true,
+                        upload = { _, cancel ->
+                            BluemojiUploadForm(
+                                guard = guard,
+                                allowSticker = true,
+                                authorize = { error("Unexpected authorization") },
+                                publish = { _, _, _, _ -> error("Unexpected publication") },
+                                uploading = false,
+                                onUploading = {},
+                                onCancel = cancel,
+                                onPublished = { _, _ -> error("Unexpected insertion") },
+                            )
+                        },
+                        browse = { add ->
+                            androidx.compose.material3.Button(onClick = add) {
+                                androidx.compose.material3.Text("New item")
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        ui.onNodeWithText("New item").performClick()
+        val sticker = ui.onNodeWithText("Insert as a sticker")
+        sticker.performScrollTo().performClick().assertIsOn()
+        Espresso.pressBack()
+        ui.onNodeWithText("Keep editing").performClick()
+        sticker.performScrollTo().assertIsOn()
+        ui.onNodeWithText("Image description").performScrollTo().performTextInput("Wave hello")
+        Espresso.closeSoftKeyboard()
+        ui.onNodeWithText("Wave hello").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("New Bluemoji").performScrollTo().performTouchInput { swipeDown(endY = 1800f) }
+        ui.onNodeWithText("Keep editing").assertIsDisplayed()
+        captureExpressiveScreen("bluemoji-discard", ui.onNode(isDialog() and hasAnyDescendant(hasText("Discard new Bluemoji?"))))
+        ui.runOnIdle { account.value = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" }
+        ui.onNodeWithText("New item").performClick()
+        ui.onNodeWithText("Wave hello").assertDoesNotExist()
+        ui.onNodeWithText("Cancel").performScrollTo().performClick()
+        ui.onNodeWithText("New item").assertIsDisplayed()
     }
 
     @Test
