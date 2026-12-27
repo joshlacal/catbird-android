@@ -359,7 +359,6 @@ class ConversationListViewModelTest {
         assertFalse(viewModel.uiState.value.isSpacesBannerDismissed)
         assertNull(dismissedKeyFlow.value)
     }
-
     @Test
     fun `resolveOtherMemberDid excludes signed-in user and rejects group chats`() =
         runTest {
@@ -455,5 +454,17 @@ class ConversationListViewModelTest {
             val afterUnblock = viewModel.uiState.value.blockedByMeUris
             assertFalse(afterUnblock.containsKey("did:plc:alice"))
             assertEquals("Account unblocked", viewModel.uiState.value.snackbarMessage)
+        }
+
+    @Test
+    fun `exposes currentUserDid from sessionManager`() =
+        runTest {
+            every { unifiedChatRepository.conversations(any()) } returns flowOf(emptyList())
+            coEvery { unifiedChatRepository.refreshBluesky(any()) } returns Result.success(Unit)
+
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            assertEquals("did:plc:user", viewModel.uiState.value.currentUserDid)
         }
 }

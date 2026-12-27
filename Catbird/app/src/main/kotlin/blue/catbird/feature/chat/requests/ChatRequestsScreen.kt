@@ -135,7 +135,7 @@ fun ChatRequestsScreen(
                         uiState.requests,
                         key = { it.id },
                     ) { convo ->
-                        val requester = convo.members.firstOrNull()
+                        val requester = convo.otherMember(uiState.currentUserDid)
                         val displayName = requester?.effectiveDisplayName ?: "Unknown"
                         val handle = requester?.handle ?: ""
                         val preview = convo.lastMessage?.text.orEmpty()
@@ -165,7 +165,7 @@ fun ChatRequestsScreen(
     }
 
     reportingConvo?.let { convo ->
-        val requester = convo.members.firstOrNull()
+        val requester = convo.otherMember(uiState.currentUserDid)
         ReportMessageDialog(
             title = "Report Account",
             onDismiss = { reportingConvo = null },

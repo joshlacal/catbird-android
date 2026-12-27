@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.repository.badgeState
+import blue.catbird.data.repository.canBeMessaged
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.ResolvedLiveStatus
@@ -117,6 +119,14 @@ private fun DefaultProfileBanner(modifier: Modifier) {
     )
 }
 
+internal fun canShowProfileMessageButton(
+    hasSession: Boolean,
+    isBlocked: Boolean,
+    isBlockedByThem: Boolean,
+    chatAllowIncoming: String?,
+    isFollowedBy: Boolean,
+): Boolean = hasSession && !isBlocked && !isBlockedByThem && canBeMessaged(chatAllowIncoming, isFollowedBy)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileHeader(
@@ -132,6 +142,7 @@ fun ProfileHeader(
     labelerLikedByViewer: Boolean = false,
     labelerLikeCount: Int = 0,
     isLabelerSubscribed: Boolean = false,
+    isStartingChat: Boolean = false,
     onFollow: () -> Unit,
     onUnfollow: () -> Unit,
     onUnblock: () -> Unit,
@@ -449,20 +460,37 @@ fun ProfileHeader(
 
                     else -> {
                         // Message button if allowed
-                        if (profile.associated.chatAllowIncoming != "none" && !isBlocked && !isBlockedByThem) {
+                        if (
+                            canShowProfileMessageButton(
+                                hasSession = hasSession,
+                                isBlocked = isBlocked,
+                                isBlockedByThem = isBlockedByThem,
+                                chatAllowIncoming = profile.associated.chatAllowIncoming,
+                                isFollowedBy = isFollowedBy,
+                            )
+                        ) {
                             IconButton(
                                 onClick = onMessage,
+                                enabled = !isStartingChat,
                                 modifier =
                                     Modifier
                                         .size(48.dp)
                                         .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Email,
-                                    contentDescription = "Message",
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                if (isStartingChat) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Email,
+                                        contentDescription = "Message",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
 

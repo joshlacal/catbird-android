@@ -39,6 +39,7 @@ import javax.inject.Inject
 
 data class ConversationListUiState(
     val conversations: List<UnifiedConversation> = emptyList(),
+    val currentUserDid: String = "",
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null,
@@ -135,7 +136,12 @@ class ConversationListViewModel private constructor(
         marker = Unit,
     )
 
-    private val _uiState = MutableStateFlow(ConversationListUiState())
+    private val _uiState =
+        MutableStateFlow(
+            ConversationListUiState(
+                currentUserDid = sessionManager.getSession()?.did.orEmpty(),
+            ),
+        )
     val uiState: StateFlow<ConversationListUiState> = _uiState
 
     private var pollHandle: AutoCloseable? = null
@@ -250,8 +256,9 @@ class ConversationListViewModel private constructor(
     }
 
     private fun observeConversations() {
-        if (conversationJob?.isActive == true) return
         val userDid = sessionManager.getSession()?.did
+        _uiState.update { it.copy(currentUserDid = userDid.orEmpty()) }
+        if (conversationJob?.isActive == true) return
         if (userDid == null) {
             _uiState.update { it.copy(isLoading = false) }
             return

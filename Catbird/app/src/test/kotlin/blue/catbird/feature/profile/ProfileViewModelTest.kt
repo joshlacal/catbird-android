@@ -9,6 +9,7 @@ import blue.catbird.data.prefs.model.FeedViewPrefs
 import blue.catbird.data.prefs.model.ModerationPrefs
 import blue.catbird.data.prefs.model.ThreadViewPrefs
 import blue.catbird.data.repository.ActivitySubscriptionRepository
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.LabelerRepository
 import blue.catbird.data.repository.ListRepository
 import blue.catbird.data.repository.ProfileRepository
@@ -61,6 +62,7 @@ class ProfileViewModelTest {
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val liveStatusResolver = LiveStatusResolver()
     private val activitySubscriptionRepository: ActivitySubscriptionRepository = mockk()
+    private val blueskyConversationRepository: BlueskyConversationRepository = mockk(relaxed = true)
 
     private fun mockPreferences() =
         BskyPreferences(
@@ -167,6 +169,7 @@ class ProfileViewModelTest {
                     sessionManager = sessionManager,
                     liveStatusResolver = liveStatusResolver,
                     activitySubscriptionRepository = activitySubscriptionRepository,
+                    blueskyConversationRepository = blueskyConversationRepository,
                 )
 
             backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
@@ -202,6 +205,7 @@ class ProfileViewModelTest {
             sessionManager = sessionManager,
             liveStatusResolver = liveStatusResolver,
             activitySubscriptionRepository = activitySubscriptionRepository,
+            blueskyConversationRepository = blueskyConversationRepository,
         )
 
     @Test
