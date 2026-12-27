@@ -20,9 +20,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 
 enum class HiddenReason {
     LABEL_HIDE,
@@ -42,46 +44,49 @@ fun ListHiddenContent(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val title = when (reason) {
-        HiddenReason.CREATOR_BLOCK -> "Creator has been blocked"
-        HiddenReason.LABEL_HIDE -> "List has been hidden"
-    }
+    val title =
+        when (reason) {
+            HiddenReason.CREATOR_BLOCK -> stringResource(R.string.lists_hidden_creator_blocked_title)
+            HiddenReason.LABEL_HIDE -> stringResource(R.string.lists_hidden_label_title)
+        }
 
-    val description = when (reason) {
-        HiddenReason.CREATOR_BLOCK -> "This list's creator is currently blocked, so its contents are hidden."
-        HiddenReason.LABEL_HIDE -> "This list has been labeled and hidden according to your moderation preferences."
-    }
+    val description =
+        when (reason) {
+            HiddenReason.CREATOR_BLOCK -> stringResource(R.string.lists_hidden_creator_blocked_desc)
+            HiddenReason.LABEL_HIDE -> stringResource(R.string.lists_hidden_label_desc)
+        }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(24.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(
                 imageVector = Icons.Default.VisibilityOff,
                 contentDescription = null,
                 modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
             )
 
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -89,35 +94,35 @@ fun ListHiddenContent(
             if (isOwner && canOverride) {
                 Button(
                     onClick = onShowAnyway,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Show anyway")
+                    Text(stringResource(R.string.lists_show_anyway))
                 }
             }
 
             if (isSaved) {
                 OutlinedButton(
                     onClick = onRemoveFromSavedFeeds,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Remove from saved feeds")
+                    Text(stringResource(R.string.lists_remove_from_saved_feeds))
                 }
             }
 
             if (isSubscribed) {
                 OutlinedButton(
                     onClick = onUnsubscribe,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Unsubscribe from list")
+                    Text(stringResource(R.string.lists_unsubscribe))
                 }
             }
 
             TextButton(
                 onClick = onBack,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Go Back")
+                Text(stringResource(R.string.common_go_back))
             }
         }
     }
