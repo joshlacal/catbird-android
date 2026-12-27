@@ -5,27 +5,24 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -36,14 +33,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.ProfileView
-import coil3.compose.AsyncImage
+import blue.catbird.ui.components.AvatarImage
 
 @Composable
 fun SuggestedFollowsRow(
@@ -60,28 +63,28 @@ fun SuggestedFollowsRow(
         exit = shrinkVertically() + fadeOut(),
     ) {
         Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Suggested Follows",
+                    text = stringResource(R.string.suggested_follows_title),
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Dismiss suggested follows",
-                        modifier = Modifier.size(16.dp),
+                        contentDescription = stringResource(R.string.suggested_follows_dismiss),
+                        modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -91,7 +94,6 @@ fun SuggestedFollowsRow(
 
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(profiles, key = { it.did }) { profile ->
@@ -112,49 +114,33 @@ private fun SuggestedFollowCard(
     onClick: () -> Unit,
     onToggleFollow: () -> Unit,
 ) {
+    val displayName = profile.displayName?.takeIf { it.isNotBlank() } ?: profile.handle
     Card(
-        modifier = Modifier
-            .width(130.dp)
-            .clickable(onClick = onClick),
+        modifier = Modifier.width((144.dp * LocalDensity.current.fontScale).coerceIn(144.dp, 232.dp)),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .padding(start = 12.dp, top = 12.dp, end = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (profile.avatarUrl != null) {
-                AsyncImage(
-                    model = profile.avatarUrl,
-                    contentDescription = profile.handle,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = profile.displayName?.firstOrNull()?.uppercase() ?: profile.handle.firstOrNull()?.uppercase() ?: "?",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
-
+            AvatarImage(
+                avatarUrl = profile.avatarUrl,
+                displayName = displayName,
+                size = 48.dp,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = profile.displayName ?: profile.handle,
+                text = displayName,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -164,36 +150,33 @@ private fun SuggestedFollowCard(
 
             Text(
                 text = "@${profile.handle}",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
+        }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            if (profile.isFollowing) {
-                OutlinedButton(
-                    onClick = onToggleFollow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(28.dp),
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    Text("Following", style = MaterialTheme.typography.labelSmall)
-                }
-            } else {
-                Button(
-                    onClick = onToggleFollow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(28.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                ) {
-                    Text("Follow", style = MaterialTheme.typography.labelSmall)
-                }
+        val actionLabel =
+            stringResource(
+                if (profile.isFollowing) R.string.suggested_follows_unfollow_handle else R.string.suggested_follows_follow_handle,
+                profile.handle,
+            )
+        val action =
+            Modifier
+                .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 12.dp)
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = actionLabel }
+        val padding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+        if (profile.isFollowing) {
+            OutlinedButton(onClick = onToggleFollow, modifier = action, contentPadding = padding) {
+                Text(stringResource(R.string.suggested_follows_following), style = MaterialTheme.typography.labelLarge)
+            }
+        } else {
+            Button(onClick = onToggleFollow, modifier = action, contentPadding = padding) {
+                Text(stringResource(R.string.suggested_follows_follow), style = MaterialTheme.typography.labelLarge)
             }
         }
     }

@@ -1,0 +1,8 @@
+<resources>
+    <string name="suggested_follows_title">A quién seguir</string>
+    <string name="suggested_follows_dismiss">Ocultar sugerencias</string>
+    <string name="suggested_follows_follow">Seguir</string>
+    <string name="suggested_follows_following">Siguiendo</string>
+    <string name="suggested_follows_follow_handle">Seguir a @%1$s</string>
+    <string name="suggested_follows_unfollow_handle">Dejar de seguir a @%1$s</string>
+</resources>
