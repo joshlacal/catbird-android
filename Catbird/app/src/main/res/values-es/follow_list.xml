@@ -1,0 +1,15 @@
+<resources>
+    <string name="follow_list_followers">Seguidores</string>
+    <string name="follow_list_following">Siguiendo</string>
+    <string name="follow_list_known">Seguidores conocidos</string>
+    <string name="follow_list_no_followers">Aún no hay seguidores</string>
+    <string name="follow_list_no_following">Aún no sigue a nadie</string>
+    <string name="follow_list_no_known">No hay seguidores conocidos</string>
+    <string name="follow_list_back">Atrás</string>
+    <string name="follow_list_refresh">Actualizar</string>
+    <string name="follow_list_retry">Reintentar</string>
+    <string name="follow_list_more">Cargar más</string>
+    <string name="follow_list_load_failed">No se pudo cargar la lista</string>
+    <string name="follow_list_refresh_failed">No se pudo actualizar la lista</string>
+    <string name="follow_list_more_failed">No se pudieron cargar más personas</string>
+</resources>

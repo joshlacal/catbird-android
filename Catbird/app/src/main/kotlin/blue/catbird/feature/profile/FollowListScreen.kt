@@ -1,20 +1,22 @@
 package blue.catbird.feature.profile
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -22,21 +24,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import blue.catbird.R
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.ProfileView
@@ -46,147 +56,176 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.ProfileRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class FollowListKind(val title: String) {
-    FOLLOWERS("Followers"),
-    FOLLOWING("Following"),
-    KNOWN_FOLLOWERS("Known Followers"),
+enum class FollowListKind(
+    @StringRes val title: Int,
+    @StringRes val emptyMessage: Int,
+) {
+    FOLLOWERS(R.string.follow_list_followers, R.string.follow_list_no_followers),
+    FOLLOWING(R.string.follow_list_following, R.string.follow_list_no_following),
+    KNOWN_FOLLOWERS(R.string.follow_list_known, R.string.follow_list_no_known),
+}
+
+enum class FollowListRequest(
+    @StringRes val message: Int,
+) {
+    INITIAL(R.string.follow_list_load_failed),
+    REFRESH(R.string.follow_list_refresh_failed),
+    MORE(R.string.follow_list_more_failed),
 }
 
 data class FollowListUiState(
     val profiles: List<ProfileView> = emptyList(),
-    val isLoading: Boolean = true,
-    val isLoadingMore: Boolean = false,
+    val request: FollowListRequest? = FollowListRequest.INITIAL,
+    val failedRequest: FollowListRequest? = null,
     val cursor: String? = null,
-    val hasMore: Boolean = false,
-    val error: String? = null,
+    val manualPaging: Boolean = false,
 )
 
 @HiltViewModel
-class FollowListViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
-    private val profileRepository: ProfileRepository,
-    private val profileShadowManager: ProfileShadowManager,
-    private val sessionManager: SessionManager,
-) : ViewModel() {
+class FollowListViewModel
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        private val profileRepository: ProfileRepository,
+        private val profileShadowManager: ProfileShadowManager,
+        private val sessionManager: SessionManager,
+    ) : ViewModel() {
+        private val did: String = savedStateHandle["did"] ?: ""
+        private var currentKind: FollowListKind? = null
+        private val visited = mutableSetOf<String>()
 
-    private val did: String = savedStateHandle["did"] ?: ""
-    private var currentKind: FollowListKind = FollowListKind.FOLLOWERS
+        private val _rawState = MutableStateFlow(FollowListUiState())
+        private var loadJob: Job? = null
 
-    private val _rawState = MutableStateFlow(FollowListUiState())
-    private val rawProfiles = MutableStateFlow<List<ProfileView>>(emptyList())
-    private var loadJob: Job? = null
+        val currentDid: String? get() = sessionManager.getSession()?.did
 
-    val currentDid: String? get() = sessionManager.getSession()?.did
+        val uiState: StateFlow<FollowListUiState> =
+            combine(_rawState, profileShadowManager.revision) { state, _ ->
+                val merged =
+                    state.profiles.map { p ->
+                        val shadow = profileShadowManager.shadow(p.did) ?: return@map p
+                        val updatedFollowing =
+                            when (val f = shadow.followingUri) {
+                                null -> p.isFollowing
+                                is ShadowUri.Pending -> true
+                                is ShadowUri.Set -> true
+                                ShadowUri.Cleared -> false
+                            }
+                        val updatedFollowUri =
+                            when (val f = shadow.followingUri) {
+                                null -> p.followUri
+                                is ShadowUri.Pending -> p.followUri ?: "pending"
+                                is ShadowUri.Set -> f.uri
+                                ShadowUri.Cleared -> null
+                            }
+                        p.copy(
+                            isFollowing = updatedFollowing,
+                            followUri = updatedFollowUri,
+                        )
+                    }
+                state.copy(profiles = merged)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FollowListUiState())
 
-    val uiState: StateFlow<FollowListUiState> =
-        combine(_rawState, rawProfiles, profileShadowManager.revision) { state, profiles, _ ->
-            val merged = profiles.map { p ->
-                val shadow = profileShadowManager.shadow(p.did) ?: return@map p
-                val updatedFollowing = when (val f = shadow.followingUri) {
-                    null -> p.isFollowing
-                    is ShadowUri.Pending -> true
-                    is ShadowUri.Set -> true
-                    ShadowUri.Cleared -> false
-                }
-                val updatedFollowUri = when (val f = shadow.followingUri) {
-                    null -> p.followUri
-                    is ShadowUri.Pending -> p.followUri ?: "pending"
-                    is ShadowUri.Set -> f.uri
-                    ShadowUri.Cleared -> null
-                }
-                p.copy(
-                    isFollowing = updatedFollowing,
-                    followUri = updatedFollowUri,
-                )
-            }
-            state.copy(profiles = merged)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FollowListUiState())
+        fun initialize(kind: FollowListKind) {
+            if (kind == currentKind) return
+            currentKind = kind
+            visited.clear()
+            _rawState.value = FollowListUiState()
+            load(FollowListRequest.INITIAL)
+        }
 
-    fun initialize(kind: FollowListKind) {
-        if (currentKind == kind && (rawProfiles.value.isNotEmpty() || !_rawState.value.isLoading)) return
-        currentKind = kind
-        load(reset = true)
-    }
+        fun retry() {
+            _rawState.value.failedRequest?.let(::load)
+        }
 
-    fun loadMore() {
-        if (_rawState.value.isLoading || _rawState.value.isLoadingMore || !_rawState.value.hasMore) return
-        load(reset = false)
-    }
+        fun refresh() {
+            val request = _rawState.value.request
+            if (request != null && request != FollowListRequest.MORE) return
+            load(FollowListRequest.REFRESH)
+        }
 
-    fun toggleFollow(profile: ProfileView) {
-        val wasFollowing = profile.isFollowing
-        val followUri = profile.followUri
-        val profileDid = profile.did
+        fun loadMore() {
+            val state = _rawState.value
+            if (state.request != null || state.failedRequest != null || state.cursor == null) return
+            load(FollowListRequest.MORE)
+        }
 
-        if (wasFollowing) {
-            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Cleared) }
-            viewModelScope.launch {
-                if (followUri != null && followUri != "pending") {
-                    profileRepository.unfollowUser(followUri).onFailure {
-                        profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Set(followUri)) }
+        fun toggleFollow(profile: ProfileView) {
+            val wasFollowing = profile.isFollowing
+            val followUri = profile.followUri
+            val profileDid = profile.did
+
+            if (wasFollowing) {
+                profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Cleared) }
+                viewModelScope.launch {
+                    if (followUri != null && followUri != "pending") {
+                        profileRepository.unfollowUser(followUri).onFailure {
+                            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Set(followUri)) }
+                        }
                     }
                 }
-            }
-        } else {
-            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Pending) }
-            viewModelScope.launch {
-                profileRepository.followUser(profileDid).onSuccess { newUri ->
-                    profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Set(newUri)) }
-                }.onFailure {
-                    profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Cleared) }
-                }
-            }
-        }
-    }
-
-    private fun load(reset: Boolean) {
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            if (reset) {
-                _rawState.update { it.copy(isLoading = true, error = null) }
             } else {
-                _rawState.update { it.copy(isLoadingMore = true, error = null) }
-            }
-
-            val cursor = if (reset) null else _rawState.value.cursor
-            val result = when (currentKind) {
-                FollowListKind.FOLLOWERS -> profileRepository.getFollowers(did, cursor)
-                FollowListKind.FOLLOWING -> profileRepository.getFollowing(did, cursor)
-                FollowListKind.KNOWN_FOLLOWERS -> profileRepository.getKnownFollowers(did, cursor)
-            }
-
-            result.onSuccess { page ->
-                val current = if (reset) emptyList() else rawProfiles.value
-                rawProfiles.value = current + page.profiles
-                _rawState.update {
-                    it.copy(
-                        isLoading = false,
-                        isLoadingMore = false,
-                        cursor = page.cursor,
-                        hasMore = page.hasMore,
-                    )
-                }
-            }.onFailure { error ->
-                _rawState.update {
-                    it.copy(
-                        isLoading = false,
-                        isLoadingMore = false,
-                        error = error.message ?: "Failed to load ${currentKind.title.lowercase()}",
-                    )
+                profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Pending) }
+                viewModelScope.launch {
+                    profileRepository
+                        .followUser(profileDid)
+                        .onSuccess { newUri ->
+                            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Set(newUri)) }
+                        }.onFailure {
+                            profileShadowManager.update(profileDid) { it.copy(followingUri = ShadowUri.Cleared) }
+                        }
                 }
             }
         }
+
+        private fun load(request: FollowListRequest) {
+            val kind = currentKind ?: return
+            val previous = _rawState.value
+            val append = request == FollowListRequest.MORE
+            val cursor = if (append) previous.cursor else null
+            loadJob?.cancel()
+            _rawState.value = previous.copy(request = request, failedRequest = null)
+            loadJob =
+                viewModelScope.launch {
+                    val result =
+                        when (kind) {
+                            FollowListKind.FOLLOWERS -> profileRepository.getFollowers(did, cursor)
+                            FollowListKind.FOLLOWING -> profileRepository.getFollowing(did, cursor)
+                            FollowListKind.KNOWN_FOLLOWERS -> profileRepository.getKnownFollowers(did, cursor)
+                        }
+                    // Repository calls use runCatching. Never apply a superseded page, even on cancellation.
+                    ensureActive()
+                    result
+                        .onSuccess { page ->
+                            if (!append) visited.clear()
+                            if (cursor != null) visited.add(cursor)
+                            val next = page.cursor?.takeIf { page.hasMore && it.isNotBlank() && it !in visited }
+                            val retained = if (append) previous.profiles else emptyList()
+                            val profiles = (retained + page.profiles).distinctBy { it.did }
+                            _rawState.value =
+                                FollowListUiState(
+                                    profiles = profiles,
+                                    request = null,
+                                    cursor = next,
+                                    // One explicit action instead of chasing sparse or duplicate pages on its own.
+                                    manualPaging = next != null && profiles.size == retained.size,
+                                )
+                        }.onFailure {
+                            _rawState.value = previous.copy(request = null, failedRequest = request)
+                        }
+                }
+        }
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -203,130 +242,132 @@ fun FollowListScreen(
         viewModel.initialize(kind)
     }
 
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val total = listState.layoutInfo.totalItemsCount
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            total > 0 && last >= total - 5
-        }.collect { nearEnd ->
-            if (nearEnd && state.hasMore && !state.isLoading && !state.isLoadingMore) {
-                viewModel.loadMore()
-            }
-        }
-    }
-
+    val scope = rememberCoroutineScope()
+    val refreshing = state.request == FollowListRequest.REFRESH
+    FollowListPaging(state, listState, viewModel::loadMore)
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(kind.title, style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(kind.title), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.follow_list_back))
+                    }
+                },
+                actions = {
+                    if (state.request != FollowListRequest.INITIAL && state.failedRequest != FollowListRequest.INITIAL) {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    listState.scrollToItem(0)
+                                    viewModel.refresh()
+                                }
+                            },
+                            enabled = !refreshing,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.follow_list_refresh))
+                        }
                     }
                 },
             )
         },
     ) { padding ->
-        when {
-            state.isLoading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().testTag("follow_list"),
+                verticalArrangement = if (state.profiles.isEmpty()) Arrangement.Center else Arrangement.Top,
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                if (state.failedRequest == FollowListRequest.REFRESH) {
+                    item(key = "refresh") { FollowListStatus(state, kind, viewModel::retry, viewModel::loadMore) }
                 }
-            }
-
-            state.error != null && state.profiles.isEmpty() -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = state.error ?: "An error occurred",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.error,
+                items(items = state.profiles, key = { it.did }) { profile ->
+                    ProfileRow(
+                        profile = profile,
+                        showFollowButton = profile.did != viewModel.currentDid,
+                        onClick = { onProfileClick(profile.did) },
+                        onToggleFollow = { viewModel.toggleFollow(profile) },
                     )
-                    FilledTonalButton(
-                        onClick = { viewModel.initialize(kind) },
-                        shape = CircleShape,
-                        modifier = Modifier.padding(top = 16.dp),
-                    ) {
-                        Text("Retry")
-                    }
+                }
+                if (state.failedRequest != FollowListRequest.REFRESH) {
+                    item(key = "status") { FollowListStatus(state, kind, viewModel::retry, viewModel::loadMore) }
                 }
             }
+        }
+    }
+}
 
-            state.profiles.isEmpty() -> {
-                val emptyMessage = when (kind) {
-                    FollowListKind.FOLLOWERS -> "This user doesn't have any followers."
-                    FollowListKind.FOLLOWING -> "This user isn't following anyone."
-                    FollowListKind.KNOWN_FOLLOWERS -> "No known followers."
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Text(
-                            text = emptyMessage,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-                        )
-                    }
-                }
-            }
+@Composable
+private fun FollowListPaging(
+    state: FollowListUiState,
+    listState: LazyListState,
+    loadMore: () -> Unit,
+) {
+    LaunchedEffect(state.failedRequest) {
+        if (state.failedRequest == FollowListRequest.REFRESH && listState.firstVisibleItemIndex <= 1) {
+            // A keyed profile can otherwise anchor the list below the newly inserted retry.
+            listState.scrollToItem(0)
+        }
+    }
+    val ready = state.request == null && state.failedRequest == null && !state.manualPaging
+    LaunchedEffect(listState, state.cursor, state.profiles.size, ready) {
+        if (!ready || state.cursor == null) return@LaunchedEffect
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo
+                .lastOrNull()
+                ?.index
+        }.first { last -> last != null && last >= state.profiles.size - 5 }
+        loadMore()
+    }
+}
 
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    items(
-                        items = state.profiles,
-                        key = { it.did },
-                    ) { profile ->
-                        ProfileRow(
-                            profile = profile,
-                            showFollowButton = profile.did != viewModel.currentDid,
-                            onClick = { onProfileClick(profile.did) },
-                            onToggleFollow = { viewModel.toggleFollow(profile) },
-                        )
-                    }
-
-                    if (state.isLoadingMore) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator()
-                            }
-                        }
-                    }
+@Composable
+private fun FollowListStatus(
+    state: FollowListUiState,
+    kind: FollowListKind,
+    retry: () -> Unit,
+    loadMore: () -> Unit,
+) {
+    val failure = state.failedRequest
+    val idle = state.request == null && failure == null
+    if (state.request == FollowListRequest.REFRESH) return
+    if (state.profiles.isNotEmpty() && idle && !state.manualPaging) return
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        when {
+            state.request != null -> CircularProgressIndicator()
+            failure != null -> {
+                Text(
+                    text = stringResource(failure.message),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                FilledTonalButton(onClick = retry, modifier = Modifier.heightIn(min = 48.dp), shape = CircleShape) {
+                    Text(stringResource(R.string.follow_list_retry))
                 }
             }
+            state.manualPaging -> {
+                FilledTonalButton(onClick = loadMore, modifier = Modifier.heightIn(min = 48.dp), shape = CircleShape) {
+                    Text(stringResource(R.string.follow_list_more))
+                }
+            }
+            else ->
+                Text(
+                    text = stringResource(kind.emptyMessage),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
         }
     }
 }

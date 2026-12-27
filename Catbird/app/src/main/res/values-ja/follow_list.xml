@@ -1,0 +1,15 @@
+<resources>
+    <string name="follow_list_followers">フォロワー</string>
+    <string name="follow_list_following">フォロー中</string>
+    <string name="follow_list_known">知り合いのフォロワー</string>
+    <string name="follow_list_no_followers">フォロワーはまだいません</string>
+    <string name="follow_list_no_following">まだ誰もフォローしていません</string>
+    <string name="follow_list_no_known">知り合いのフォロワーはいません</string>
+    <string name="follow_list_back">戻る</string>
+    <string name="follow_list_refresh">更新</string>
+    <string name="follow_list_retry">再試行</string>
+    <string name="follow_list_more">さらに読み込む</string>
+    <string name="follow_list_load_failed">リストを読み込めませんでした</string>
+    <string name="follow_list_refresh_failed">リストを更新できませんでした</string>
+    <string name="follow_list_more_failed">続きを読み込めませんでした</string>
+</resources>
