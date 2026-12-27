@@ -70,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -829,8 +830,9 @@ private fun RootPostItem(
                         )
                 }.padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
+        val largeText = LocalDensity.current.fontScale > 1.3f
         Row(
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
             AvatarImage(
@@ -846,14 +848,14 @@ private fun RootPostItem(
                     text = authorName,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = if (largeText) 3 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "@$authorHandle",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = if (largeText) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1234,20 +1236,24 @@ private fun ThreadRowItem(
             Spacer(modifier = Modifier.width(PostSpacing.AvatarGap))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val largeText = LocalDensity.current.fontScale > 1.3f
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = authorName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            maxLines = if (largeText) 3 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "@$authorHandle",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = if (largeText) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

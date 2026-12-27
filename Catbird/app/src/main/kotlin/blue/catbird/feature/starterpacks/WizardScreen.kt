@@ -39,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +56,7 @@ import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.StarterPackFeed
 import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,16 +99,13 @@ fun WizardScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        when (state.step) {
-                            WizardStep.DETAILS -> if (state.editingPack != null) "Edit Starter Pack" else "New Starter Pack"
-                            WizardStep.PROFILES -> "Add People (${state.profiles.size}/150)"
-                            WizardStep.FEEDS -> "Add Feeds (${state.feeds.size}/3)"
-                        },
-                    )
-                },
+            CatbirdTopAppBar(
+                title =
+                    when (state.step) {
+                        WizardStep.DETAILS -> if (state.editingPack != null) "Edit Starter Pack" else "New Starter Pack"
+                        WizardStep.PROFILES -> "Add People (${state.profiles.size}/150)"
+                        WizardStep.FEEDS -> "Add Feeds (${state.feeds.size}/3)"
+                    },
                 navigationIcon = {
                     IconButton(
                         onClick = {

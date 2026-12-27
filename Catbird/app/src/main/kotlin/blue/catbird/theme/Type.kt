@@ -151,33 +151,43 @@ fun titleMediumEmphasizedStyle(): TextStyle = MaterialTheme.typography.titleMedi
 
 /**
  * Compact / inline top app bar title style per docs/brand/DESIGN_SYSTEM.md §5.2:
- * Roboto Flex 120% width (`wdth=120`), weight 600, 19sp so scrolled or pushed
- * M3 TopAppBar headers retain Catbird's editorial signature while avoiding truncation.
+ * Roboto Flex 120% width (`wdth=120`), weight 600, 19sp when Editorial/Theme font is active,
+ * or [FontFamily.Default] with matching weight, sizing, line height, and tracking when
+ * System Font is active.
  */
 @Composable
-fun topBarInlineTitleStyle(): TextStyle =
-    when {
-        LocalDensity.current.fontScale <= 1.6f -> CatbirdTopBarInlineTitleStyle
-        else -> CatbirdTopBarInlineTitleStyle.copy(fontSize = 16.sp, lineHeight = 22.sp)
+fun topBarInlineTitleStyle(): TextStyle {
+    val useSystemFont = MaterialTheme.typography.displaySmall.fontFamily == FontFamily.Default
+    val baseStyle =
+        if (useSystemFont) {
+            CatbirdTopBarInlineTitleStyle.copy(fontFamily = FontFamily.Default)
+        } else {
+            CatbirdTopBarInlineTitleStyle
+        }
+    return when {
+        LocalDensity.current.fontScale <= 1.6f -> baseStyle
+        else -> baseStyle.copy(fontSize = 16.sp, lineHeight = 22.sp)
     }
+}
 
 /**
- * Keeps the wide editorial display title (`wdth=125`, weight 800, `-0.02em`) at
- * ordinary text scales, then steps down through the `wdth=120` inline bar title
- * and compact title role before a fixed-height top app bar can clip it.
+ * Keeps the editorial display title at ordinary text scales, then steps down through the
+ * inline bar title and compact emphasized title role before a top app bar can clip it.
+ * Respects [FontFamily.Default] across all font scales when System Font is active.
  */
 @Composable
 fun expressiveTopAppBarTitleStyle(): TextStyle {
-    val activeDisplay =
-        if (MaterialTheme.typography.displaySmall.fontFamily == FontFamily.Default) {
-            CatbirdTypography.displaySmall
+    val useSystemFont = MaterialTheme.typography.displaySmall.fontFamily == FontFamily.Default
+    val mediumInlineBase =
+        if (useSystemFont) {
+            CatbirdTopBarInlineTitleStyle.copy(fontFamily = FontFamily.Default)
         } else {
-            MaterialTheme.typography.displaySmall
+            CatbirdTopBarInlineTitleStyle
         }
     return when {
-        LocalDensity.current.fontScale <= 1.3f -> activeDisplay
+        LocalDensity.current.fontScale <= 1.3f -> MaterialTheme.typography.displaySmall
         LocalDensity.current.fontScale <= 1.6f ->
-            CatbirdTopBarInlineTitleStyle.copy(
+            mediumInlineBase.copy(
                 fontSize = 22.sp,
                 lineHeight = 28.sp,
             )

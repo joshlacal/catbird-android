@@ -422,18 +422,28 @@ class CatbirdBrandParityTest {
             val axes = extractVariationAxes(style.fontFamily)
             assertEquals("Content role must stay at wdth=100", 100f, axes["wdth"])
         }
+    }
 
-        // Verify primary top app bar title carries wdth=125 even under default System font theme
-        var defaultThemeTopBarAxes: Map<String, Float>? = null
+    @Test
+    fun topBarTitleStyles_honorSystemAndEditorialTypography() {
+        var systemExpressiveFamily: FontFamily? = null
+        var systemInlineFamily: FontFamily? = null
+        var themeTopBarAxes: Map<String, Float>? = null
         var inlineThemeAxes: Map<String, Float>? = null
         composeRule.setContent {
             CatbirdTheme(useEditorialTypography = false, dynamicColor = false) {
-                defaultThemeTopBarAxes = extractVariationAxes(expressiveTopAppBarTitleStyle().fontFamily)
+                systemExpressiveFamily = expressiveTopAppBarTitleStyle().fontFamily
+                systemInlineFamily = topBarInlineTitleStyle().fontFamily
+            }
+            CatbirdTheme(useEditorialTypography = true, dynamicColor = false) {
+                themeTopBarAxes = extractVariationAxes(expressiveTopAppBarTitleStyle().fontFamily)
                 inlineThemeAxes = extractVariationAxes(topBarInlineTitleStyle().fontFamily)
             }
         }
         composeRule.runOnIdle {
-            assertEquals(125f, defaultThemeTopBarAxes?.get("wdth"))
+            assertEquals(FontFamily.Default, systemExpressiveFamily)
+            assertEquals(FontFamily.Default, systemInlineFamily)
+            assertEquals(135f, themeTopBarAxes?.get("wdth"))
             assertEquals(120f, inlineThemeAxes?.get("wdth"))
         }
     }

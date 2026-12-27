@@ -27,7 +27,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +40,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.ModerationProfile
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,8 +65,8 @@ fun MutedAccountsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Muted accounts") },
+            CatbirdTopAppBar(
+                title = "Muted accounts",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -126,8 +126,8 @@ fun BlockedAccountsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Blocked accounts") },
+            CatbirdTopAppBar(
+                title = "Blocked accounts",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -183,8 +183,8 @@ fun ModerationSettingsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Muted & Blocked") },
+            CatbirdTopAppBar(
+                title = "Muted & Blocked",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
