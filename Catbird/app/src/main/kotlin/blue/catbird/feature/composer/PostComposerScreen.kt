@@ -1128,8 +1128,8 @@ internal fun ComposerPostCard(
                             modifier = Modifier.fillMaxSize(),
                         )
                         Row(
-                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth().padding(4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             FilledTonalIconButton(
                                 onClick = { onCropImage(CropTarget(post.id, img.id, img.uri)) },

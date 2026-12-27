@@ -50,7 +50,7 @@ internal fun rememberPhotoSticker(
     host.editor?.let { editor ->
         val catalog = hiltViewModel<BluemojiPickerViewModel>().catalog
         Dialog(
-            onDismissRequest = { host.editor = null },
+            onDismissRequest = { if (!editor.applying) host.editor = null },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             PhotoStickerEditor(
@@ -88,7 +88,8 @@ internal fun PhotoStickerEditor(
     val scope = rememberCoroutineScope()
     var source by remember(editor) { mutableStateOf<Bitmap?>(null) }
     var error by remember(editor) { mutableStateOf<String?>(null) }
-    var busy by remember(editor) { mutableStateOf(false) }
+    var working by remember(editor) { mutableStateOf(false) }
+    val busy = working || editor.applying
     LaunchedEffect(editor) {
         error = null
         try {
@@ -107,7 +108,7 @@ internal fun PhotoStickerEditor(
         action: suspend () -> Unit,
     ) {
         if (busy) return
-        busy = true
+        working = true
         error = null
         scope.launch {
             try {
@@ -117,7 +118,7 @@ internal fun PhotoStickerEditor(
             } catch (_: Exception) {
                 error = message
             } finally {
-                busy = false
+                working = false
             }
         }
     }
@@ -128,8 +129,7 @@ internal fun PhotoStickerEditor(
         ) {
             StickerHeader(photo, layer, busy, dismiss) { photo, layer ->
                 runEdit("Couldn’t save this photo. Try again.") {
-                    val (file, width, height) = withContext(Dispatchers.IO) { layer.render(context, photo) }
-                    if (apply(Uri.fromFile(file), width, height)) {
+                    if (editor.save(context, photo, layer, apply)) {
                         dismiss()
                     } else {
                         error = "The photo changed or the draft is busy. Cancel and reopen the editor."
@@ -160,19 +160,7 @@ internal fun PhotoStickerEditor(
                         PhotoStickerTools(editor, photo, layer, !busy, modifier)
                     }
                 }
-                BoxWithConstraints(Modifier.weight(1f)) {
-                    if (maxWidth > maxHeight && maxWidth >= 560.dp) {
-                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PhotoStickerPreview(editor, photo, !busy, Modifier.weight(1f).fillMaxSize())
-                            panel(Modifier.weight(1f).fillMaxSize())
-                        }
-                    } else {
-                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PhotoStickerPreview(editor, photo, !busy, Modifier.weight(.8f).fillMaxWidth())
-                            panel(Modifier.weight(1f).fillMaxWidth())
-                        }
-                    }
-                }
+                StickerLayout(editor, photo, busy, Modifier.weight(1f), panel)
             } else if (error == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             }
@@ -189,12 +177,35 @@ private fun StickerHeader(
     save: (Bitmap, PhotoStickerLayer) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = dismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+        TextButton(onClick = dismiss, enabled = !busy || layer == null, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
         if (busy) CircularProgressIndicator()
         Button(
             enabled = photo != null && layer != null && !busy,
             modifier = Modifier.heightIn(min = 48.dp),
             onClick = { if (photo != null && layer != null) save(photo, layer) },
         ) { Text("Apply") }
+    }
+}
+
+@Composable
+private fun StickerLayout(
+    editor: PhotoStickerSession,
+    photo: Bitmap,
+    busy: Boolean,
+    modifier: Modifier,
+    panel: @Composable (Modifier) -> Unit,
+) {
+    BoxWithConstraints(modifier) {
+        if (maxWidth > maxHeight && maxWidth >= 560.dp) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PhotoStickerPreview(editor, photo, !busy, Modifier.weight(1f).fillMaxSize())
+                panel(Modifier.weight(1f).fillMaxSize())
+            }
+        } else {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PhotoStickerPreview(editor, photo, !busy, Modifier.weight(.8f).fillMaxWidth())
+                panel(Modifier.weight(1f).fillMaxWidth())
+            }
+        }
     }
 }

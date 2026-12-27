@@ -47,6 +47,7 @@ import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.theme.CatbirdTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,6 +130,31 @@ class PhotoStickerTest {
         assertEquals(1f, edge.scale)
         assertEquals(.5f, edge.x)
     }
+
+    @Test
+    fun rejectedResultDropsOnlyTheNewCacheFile() =
+        runBlocking {
+            val source = photo()
+            val before = source.readBytes()
+            val target = CropTarget("A", "1", Uri.fromFile(source).toString())
+            val session = PhotoStickerSession(target)
+            val bitmap = context.contentResolver.decodeComposerPhoto(Uri.fromFile(source))
+            val sticker = PhotoStickerLayer(sun(), "Sun")
+            assertEquals(sticker, sticker.transform(bitmap, dx = Float.NaN))
+            assertEquals(sticker, sticker.transform(bitmap, zoom = Float.POSITIVE_INFINITY))
+            lateinit var rejected: File
+            val accepted =
+                session.save(context, bitmap, sticker) { uri, _, _ ->
+                    rejected = File(checkNotNull(uri.path))
+                    assertTrue(session.applying)
+                    assertTrue(rejected.exists())
+                    false
+                }
+            assertFalse(accepted)
+            assertFalse(session.applying)
+            assertFalse(rejected.exists())
+            assertArrayEquals(before, source.readBytes())
+        }
 
     @Test
     fun editInactivePhotoOnlyOnApply() {

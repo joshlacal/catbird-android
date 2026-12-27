@@ -65,8 +65,14 @@ internal fun ContentResolver.decodeComposerPhoto(uri: Uri): Bitmap {
 
 internal fun Context.saveComposerPhoto(photo: Bitmap): Triple<File, Int, Int> {
     val outFile = File(cacheDir, "img_${UUID.randomUUID()}.jpg")
-    photo.writeComposerJpeg(outFile)
-    return Triple(outFile, photo.width, photo.height)
+    var written = false
+    try {
+        photo.writeComposerJpeg(outFile)
+        written = true
+        return Triple(outFile, photo.width, photo.height)
+    } finally {
+        if (!written) outFile.delete()
+    }
 }
 
 private fun Bitmap.writeComposerJpeg(file: File) {

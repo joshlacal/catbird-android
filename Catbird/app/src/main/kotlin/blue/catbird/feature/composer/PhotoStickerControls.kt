@@ -55,6 +55,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.bluemoji.BluemojiItem
 import coil3.compose.AsyncImage
@@ -87,8 +89,9 @@ internal fun PhotoStickerPreview(
                             var checkpoint = true
                             do {
                                 val event = awaitPointerEvent()
+                                val current = editor.layer
+                                if (current == null || size.width == 0 || size.height == 0) break
                                 val pan = event.calculatePan()
-                                val current = editor.layer ?: break
                                 val next = current.transform(photo, pan.x / size.width, pan.y / size.height, event.calculateZoom())
                                 if (next != current) {
                                     editor.edit(next, checkpoint)
@@ -151,8 +154,8 @@ internal fun PhotoStickerTools(
             StickerAction("Undo", Icons.AutoMirrored.Filled.Undo, enabled && editor.canUndo, editor::undo)
             StickerAction("Remove sticker", Icons.Default.DeleteOutline, enabled) { editor.edit(null) }
         }
-        Text("Drag or pinch the sticker, or use the buttons. Size ${(layer.scale * 100).roundToInt()}%.")
-        Text("Apply makes the sticker part of the photo. Review its alt text before posting.", style = MaterialTheme.typography.bodyMedium)
+        Text("Drag or pinch. Size ${(layer.scale * 100).roundToInt()}%.")
+        Text("Apply saves a copy. Review the alt text.", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -211,8 +214,12 @@ internal fun PhotoStickerSearch(
                     AsyncImage(thumbnail(item), contentDescription = null, modifier = Modifier.size(48.dp))
                     Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                         Text(item.name, style = MaterialTheme.typography.titleMedium)
-                        item.alt?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        if (results.count { it.name == item.name } > 1) Text(item.did, style = MaterialTheme.typography.labelSmall)
+                        item.alt?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (results.count { it.name == item.name } > 1) {
+                            Text(item.did, style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr))
+                        }
                     }
                 }
             }

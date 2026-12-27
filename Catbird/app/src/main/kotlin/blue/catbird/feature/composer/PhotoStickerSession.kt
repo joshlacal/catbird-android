@@ -6,12 +6,18 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.graphics.withTranslation
 import androidx.lifecycle.ViewModel
 import blue.catbird.data.bluemoji.BluemojiCatalog
 import blue.catbird.data.bluemoji.BluemojiItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.min
 
 /** Retain the local edit across configuration changes without putting pixels in saved state. */
@@ -28,6 +34,35 @@ internal class PhotoStickerSession(
     var results by mutableStateOf<List<BluemojiItem>?>(null)
     private var history by mutableStateOf<List<PhotoStickerLayer?>>(emptyList())
     val canUndo get() = history.isNotEmpty()
+
+    var applying by mutableStateOf(false)
+        private set
+
+    suspend fun save(
+        context: Context,
+        photo: Bitmap,
+        sticker: PhotoStickerLayer,
+        replace: (Uri, Int, Int) -> Boolean,
+    ): Boolean {
+        check(!applying)
+        applying = true
+        var unclaimed: File? = null
+        return try {
+            val (file, width, height) =
+                withContext(Dispatchers.IO) {
+                    sticker.render(context, photo).also { unclaimed = it.first }
+                }
+            val accepted = replace(Uri.fromFile(file), width, height)
+            if (accepted) unclaimed = null
+            accepted
+        } finally {
+            applying = false
+            // Only the new, unclaimed cache file belongs to this operation. Never touch the source.
+            unclaimed?.let { file ->
+                withContext(NonCancellable + Dispatchers.IO) { file.delete() }
+            }
+        }
+    }
 
     fun edit(
         next: PhotoStickerLayer?,
@@ -88,6 +123,7 @@ internal data class PhotoStickerLayer(
         zoom: Float = 1f,
         rotate: Boolean = false,
     ): PhotoStickerLayer {
+        if (!dx.isFinite() || !dy.isFinite() || !zoom.isFinite()) return this
         val next = copy(scale = (scale * zoom).coerceIn(.1f, 1f), turns = if (rotate) (turns + 1) % 4 else turns)
         val rect = next.bounds(photo.width.toFloat(), photo.height.toFloat())
         val horizontal = ((if (next.turns % 2 == 0) rect.right else rect.bottom) / photo.width).coerceAtMost(.5f)
@@ -103,17 +139,16 @@ internal data class PhotoStickerLayer(
         width: Float,
         height: Float,
     ) {
-        canvas.save()
-        canvas.translate(x * width, y * height)
-        canvas.rotate(turns * 90f)
-        canvas.drawBitmap(bitmap, null, bounds(width, height), Paint(Paint.FILTER_BITMAP_FLAG))
-        canvas.restore()
+        canvas.withTranslation(x * width, y * height) {
+            rotate(turns * 90f)
+            drawBitmap(bitmap, null, bounds(width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
     }
 
     fun render(
         context: Context,
         photo: Bitmap,
-    ): Triple<java.io.File, Int, Int> {
+    ): Triple<File, Int, Int> {
         val output = checkNotNull(photo.copy(Bitmap.Config.ARGB_8888, true))
         return try {
             draw(Canvas(output), output.width.toFloat(), output.height.toFloat())
