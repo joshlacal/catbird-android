@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # Weekly managed-device instrumentation smoke run (Monday 07:00 UTC).
+    - cron: "0 7 * * 1"
   # Called by release-android.yml as a pre-release gate.
   workflow_call:
 
@@ -20,6 +23,7 @@ concurrency:
 jobs:
   mlsffi-python-checks:
     name: mlsffi Python & Receipt Checks
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -62,6 +66,7 @@ jobs:
 
   kotlin-sdk-compile-gate:
     name: Kotlin SDK Compile Gate
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -120,6 +125,7 @@ jobs:
 
   android-build-and-lint:
     name: Android Build, JNI Verify & Lint
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -204,6 +210,7 @@ jobs:
 
   android-jvm-unit-tests:
     name: Android Pure-JVM Unit Tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -294,6 +301,7 @@ jobs:
 
   android-native-unit-tests:
     name: Android Native JNA & MLS Coherence Tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -447,4 +455,197 @@ jobs:
           path: |
             android/Catbird/app/build/reports/tests/testDebugNativeUnitTest/
             android/Catbird/app/build/test-results/testDebugNativeUnitTest/
+          if-no-files-found: warn
+
+  android-r8-release-smoke:
+    name: Android R8 Release Build Smoke
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout catbird-android
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          path: android
+          persist-credentials: false
+
+      - name: Read pinned sibling revisions
+        id: deps
+        run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
+
+      - name: Checkout pinned Petrel
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/Petrel
+          ref: ${{ steps.deps.outputs.petrel_revision }}
+          path: Petrel
+          persist-credentials: false
+
+      - name: Checkout pinned PetrelCatbird
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/PetrelCatbird
+          ref: ${{ steps.deps.outputs.petrelcatbird_revision }}
+          path: PetrelCatbird
+          persist-credentials: false
+
+      - name: Provision verified MLS JNI libraries
+        uses: ./android/.github/actions/provision-mls-jnilibs
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Ensure debug keystore exists for local-signing R8 smoke
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$HOME/.android/debug.keystore" ]]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -noprompt \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Verify pins, JNI bundle, and assemble R8-minified release APK
+        working-directory: android/Catbird
+        run: |
+          ./gradlew --no-daemon \
+            -PcatbirdStrictSiblingPins=true \
+            -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
+            -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
+            -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
+            -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
+            -PcatbirdAllowDebugReleaseSigning=true \
+            :verifySiblingPins \
+            :mlsffi:verifyMlsJniBundle \
+            :app:assembleRelease
+
+      - name: Upload R8 mapping and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-r8-smoke-outputs
+          path: |
+            android/Catbird/app/build/outputs/mapping/release/mapping.txt
+            android/Catbird/app/build/outputs/mapping/release/missing_rules.txt
+            android/Catbird/app/build/outputs/mapping/release/configuration.txt
+          if-no-files-found: warn
+
+  android-managed-device-smoke:
+    name: Android Managed Device Smoke (Pixel 6 API 35 ATD)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout catbird-android
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          path: android
+          persist-credentials: false
+
+      - name: Read pinned sibling revisions
+        id: deps
+        run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
+
+      - name: Checkout pinned Petrel
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/Petrel
+          ref: ${{ steps.deps.outputs.petrel_revision }}
+          path: Petrel
+          persist-credentials: false
+
+      - name: Checkout pinned PetrelCatbird
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/PetrelCatbird
+          ref: ${{ steps.deps.outputs.petrelcatbird_revision }}
+          path: PetrelCatbird
+          persist-credentials: false
+
+      - name: Provision verified MLS JNI libraries
+        uses: ./android/.github/actions/provision-mls-jnilibs
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Enable KVM for Gradle Managed Device
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod a+rwx /dev/kvm
+          else
+            echo "::warning::/dev/kvm is unavailable on this runner; emulator startup may be slow or fail."
+          fi
+
+      # Registers pixel6Api35 (ATD) via Groovy init script (no AGP import needed on init classpath)
+      # so app/build.gradle.kts stays untouched until the permanent testOptions.managedDevices block is merged.
+      - name: Write Gradle Managed Device init script
+        run: |
+          cat > "$RUNNER_TEMP/managed-device.init.gradle" <<'EOF'
+          gradle.beforeProject { project ->
+              project.plugins.withId("com.android.application") {
+                  def appExt = project.extensions.findByName("android")
+                  if (appExt != null) {
+                      def allDevices = appExt.testOptions.managedDevices.allDevices
+                      def mvdClass = appExt.getClass().classLoader.loadClass("com.android.build.api.dsl.ManagedVirtualDevice")
+                      def dev = allDevices.maybeCreate("pixel6Api35", mvdClass)
+                      dev.device = "Pixel 6"
+                      dev.apiLevel = 35
+                      dev.systemImageSource = "aosp-atd"
+                  }
+              }
+          }
+          EOF
+
+      # Skips exportSignedPushFixture & prepareAndroidProtocolFixture (which need a Rust
+      # cross-toolchain and catbird-mls checkout) because these core UI smoke tests are
+      # self-contained and do not exercise fixture-server or signed-push assets.
+      - name: Run core androidTest smoke suite on pixel6Api35 ATD
+        working-directory: android/Catbird
+        run: |
+          ./gradlew --no-daemon \
+            --init-script "$RUNNER_TEMP/managed-device.init.gradle" \
+            -PcatbirdStrictSiblingPins=true \
+            -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
+            -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
+            -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
+            -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
+            -Pandroid.testInstrumentationRunnerArguments.class=blue.catbird.CompactFeedTest,blue.catbird.CompactControlsTest,blue.catbird.ReducedMotionJourneyTest,blue.catbird.ExpressiveEntryTest,blue.catbird.LinkTextTest,blue.catbird.AdaptiveNavigationLabelsTest,blue.catbird.ProfileIdentityLayoutTest,blue.catbird.ChatKeyboardInsetsTest \
+            -x exportSignedPushFixture \
+            -x prepareAndroidProtocolFixture \
+            :app:pixel6Api35DebugAndroidTest
+
+      - name: Upload managed device test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-managed-device-smoke-results
+          path: |
+            android/Catbird/app/build/reports/androidTests/managedDevice/
+            android/Catbird/app/build/outputs/androidTest-results/managedDevice/
           if-no-files-found: warn

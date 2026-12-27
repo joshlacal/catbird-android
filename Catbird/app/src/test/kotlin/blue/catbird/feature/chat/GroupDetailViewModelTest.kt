@@ -44,7 +44,6 @@ import java.util.Date
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.TIRAMISU], application = Application::class)
 class GroupDetailViewModelTest {
-
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var appScope: CoroutineScope
 
@@ -59,14 +58,15 @@ class GroupDetailViewModelTest {
     private lateinit var context: Application
     private lateinit var viewModel: GroupDetailViewModel
 
-    private val testSession = SessionData(
-        did = "did:plc:alice",
-        accessToken = "token",
-        refreshToken = "refresh",
-        gatewaySessionId = "gw1",
-        email = "alice@test.com",
-        handle = "alice.bsky.social",
-    )
+    private val testSession =
+        SessionData(
+            did = "did:plc:alice",
+            accessToken = "token",
+            refreshToken = "refresh",
+            gatewaySessionId = "gw1",
+            email = "alice@test.com",
+            handle = "alice.bsky.social",
+        )
 
     private fun createConversationEntity(
         convoId: String = "convo1",
@@ -114,198 +114,215 @@ class GroupDetailViewModelTest {
 
         every { sessionManager.getSession() } returns testSession
         every { mlsSdkManager.observeConversation("convo1") } returns flowOf(createConversationEntity())
-        every { memberRepository.observeActiveMembers("convo1") } returns flowOf(
-            listOf(
-                createDomainMember("did:plc:alice", role = Member.ROLE_ADMIN),
-                createDomainMember("did:plc:bob", role = Member.ROLE_MEMBER),
+        every { memberRepository.observeActiveMembers("convo1") } returns
+            flowOf(
+                listOf(
+                    createDomainMember("did:plc:alice", role = Member.ROLE_ADMIN),
+                    createDomainMember("did:plc:bob", role = Member.ROLE_MEMBER),
+                ),
             )
-        )
 
-        viewModel = GroupDetailViewModel(
-            savedStateHandle = SavedStateHandle(mapOf("conversationId" to "convo1")),
-            mlsSdkManager = mlsSdkManager,
-            sessionManager = sessionManager,
-            mlsClient = mlsClient,
-            atProtoClient = atProtoClient,
-            blockCoordinator = blockCoordinator,
-            ioDispatcher = testDispatcher,
-            applicationScope = appScope,
-            appContext = context,
-            memberRepository = memberRepository,
-            imageCompressor = imageCompressor,
-        )
+        viewModel =
+            GroupDetailViewModel(
+                savedStateHandle = SavedStateHandle(mapOf("conversationId" to "convo1")),
+                mlsSdkManager = mlsSdkManager,
+                sessionManager = sessionManager,
+                mlsClient = mlsClient,
+                atProtoClient = atProtoClient,
+                blockCoordinator = blockCoordinator,
+                ioDispatcher = testDispatcher,
+                applicationScope = appScope,
+                appContext = context,
+                memberRepository = memberRepository,
+                imageCompressor = imageCompressor,
+            )
     }
 
     @Test
-    fun testInitialUiStateObserved() = runTest(testDispatcher) {
-        advanceUntilIdle()
-        verify(exactly = 1) { mlsSdkManager.refreshGroupMetadata("convo1") }
-        val state = viewModel.uiState.value
-        assertEquals("Test Group", state.conversationName)
-        assertEquals("Test Description", state.description)
-        assertEquals(2, state.members.size)
-        assertTrue(state.isCurrentUserAdmin)
-        assertFalse(state.isLoading)
-        assertNull(state.error)
-    }
-
-    @Test
-    fun testUpdateGroupInfoAdminSuccess() = runTest(testDispatcher) {
-        advanceUntilIdle()
-        val adminMember = MemberEntity(
-            memberID = "mem_alice",
-            conversationID = "convo1",
-            currentUserDID = "did:plc:alice",
-            did = "did:plc:alice",
-            leafIndex = 0,
-            addedAt = Date(),
-            updatedAt = Date(),
-            role = MemberEntity.ROLE_ADMIN,
-        )
-        every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:alice") } returns adminMember
-        every { mlsSdkManager.getConversationSnapshot("convo1") } returns createConversationEntity()
-
-        viewModel.updateGroupInfo("New Title", "New Description")
-        advanceUntilIdle()
-
-        coVerify {
-            mlsClient.updateGroupMetadata(
-                conversationId = "convo1",
-                title = "New Title",
-                description = "New Description",
-            )
-        }
-        verify {
-            mlsSdkManager.updateConversationMetadataLocal(
-                conversationId = "convo1",
-                title = "New Title",
-                description = "New Description",
-                avatarUrl = null,
-            )
+    fun testInitialUiStateObserved() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            verify(exactly = 1) { mlsSdkManager.refreshGroupMetadata("convo1") }
+            val state = viewModel.uiState.value
+            assertEquals("Test Group", state.conversationName)
+            assertEquals("Test Description", state.description)
+            assertEquals(2, state.members.size)
+            assertTrue(state.isCurrentUserAdmin)
+            assertFalse(state.isLoading)
+            assertNull(state.error)
         }
 
-        val state = viewModel.uiState.value
-        assertEquals("New Title", state.conversationName)
-        assertEquals("New Description", state.description)
-        assertFalse(state.isSavingMetadata)
-        assertNull(state.error)
-    }
-
     @Test
-    fun testUpdateGroupInfoNonAdminFails() = runTest(testDispatcher) {
-        advanceUntilIdle()
-        val nonAdminMember = MemberEntity(
-            memberID = "mem_alice",
-            conversationID = "convo1",
-            currentUserDID = "did:plc:alice",
-            did = "did:plc:alice",
-            leafIndex = 0,
-            addedAt = Date(),
-            updatedAt = Date(),
-            role = MemberEntity.ROLE_MEMBER,
-        )
-        every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:alice") } returns nonAdminMember
+    fun testUpdateGroupInfoAdminSuccess() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            val adminMember =
+                MemberEntity(
+                    memberID = "mem_alice",
+                    conversationID = "convo1",
+                    currentUserDID = "did:plc:alice",
+                    did = "did:plc:alice",
+                    leafIndex = 0,
+                    addedAt = Date(),
+                    updatedAt = Date(),
+                    role = MemberEntity.ROLE_ADMIN,
+                )
+            every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:alice") } returns adminMember
+            every { mlsSdkManager.getConversationSnapshot("convo1") } returns createConversationEntity()
 
-        viewModel.updateGroupInfo("New Title", "New Description")
-        advanceUntilIdle()
+            viewModel.updateGroupInfo("New Title", "New Description")
+            advanceUntilIdle()
 
-        val state = viewModel.uiState.value
-        assertEquals("Only group admins can update group info", state.error)
-        coVerify(exactly = 0) { mlsClient.updateGroupMetadata(any(), any(), any()) }
-    }
+            coVerify {
+                mlsClient.updateGroupMetadata(
+                    conversationId = "convo1",
+                    title = "New Title",
+                    description = "New Description",
+                )
+            }
+            verify {
+                mlsSdkManager.updateConversationMetadataLocal(
+                    conversationId = "convo1",
+                    title = "New Title",
+                    description = "New Description",
+                    avatarUrl = null,
+                )
+            }
 
-    @Test
-    fun testUpdateGroupAvatarAdminSuccess() = runTest(testDispatcher) {
-        advanceUntilIdle()
-        val adminMember = MemberEntity(
-            memberID = "mem_alice",
-            conversationID = "convo1",
-            currentUserDID = "did:plc:alice",
-            did = "did:plc:alice",
-            leafIndex = 0,
-            addedAt = Date(),
-            updatedAt = Date(),
-            role = MemberEntity.ROLE_ADMIN,
-        )
-        every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:alice") } returns adminMember
-        every { mlsSdkManager.getConversationSnapshot("convo1") } returns createConversationEntity()
-
-        val dummyBytes = byteArrayOf(10, 20, 30)
-        val dummyUri = Uri.parse("content://media/test.jpg")
-        coEvery { imageCompressor.compressAvatar(dummyUri) } returns Result.success(dummyBytes)
-
-        viewModel.updateGroupAvatar(dummyUri)
-        advanceUntilIdle()
-
-        coVerify {
-            mlsClient.updateGroupMetadata(
-                conversationId = "convo1",
-                title = "Test Group",
-                description = "Test Description",
-            )
+            val state = viewModel.uiState.value
+            assertEquals("New Title", state.conversationName)
+            assertEquals("New Description", state.description)
+            assertFalse(state.isSavingMetadata)
+            assertNull(state.error)
         }
 
-        val state = viewModel.uiState.value
-        assertFalse(state.isUploadingAvatar)
-        assertNotNull(state.avatarUrl)
-        assertNull(state.error)
-    }
+    @Test
+    fun testUpdateGroupInfoNonAdminFails() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            val nonAdminMember =
+                MemberEntity(
+                    memberID = "mem_alice",
+                    conversationID = "convo1",
+                    currentUserDID = "did:plc:alice",
+                    did = "did:plc:alice",
+                    leafIndex = 0,
+                    addedAt = Date(),
+                    updatedAt = Date(),
+                    role = MemberEntity.ROLE_MEMBER,
+                )
+            every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:alice") } returns nonAdminMember
+
+            viewModel.updateGroupInfo("New Title", "New Description")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals("Only group admins can update group info", state.error)
+            coVerify(exactly = 0) { mlsClient.updateGroupMetadata(any(), any(), any()) }
+        }
 
     @Test
-    fun testRemoveMemberDelegatesToRepository() = runTest(testDispatcher) {
-        advanceUntilIdle()
-        coEvery { memberRepository.removeMember("convo1", "did:plc:bob") } returns Result.success(Unit)
+    fun testUpdateGroupAvatarAdminSuccess() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            val adminMember =
+                MemberEntity(
+                    memberID = "mem_alice",
+                    conversationID = "convo1",
+                    currentUserDID = "did:plc:alice",
+                    did = "did:plc:alice",
+                    leafIndex = 0,
+                    addedAt = Date(),
+                    updatedAt = Date(),
+                    role = MemberEntity.ROLE_ADMIN,
+                )
+            every { mlsSdkManager.getMemberSnapshot("convo1", "did:plc:alice") } returns adminMember
+            every { mlsSdkManager.getConversationSnapshot("convo1") } returns createConversationEntity()
 
-        viewModel.removeMember("did:plc:bob")
-        advanceUntilIdle()
+            val dummyBytes = byteArrayOf(10, 20, 30)
+            val dummyUri = Uri.parse("content://media/test.jpg")
+            coEvery { imageCompressor.compressAvatar(dummyUri) } returns Result.success(dummyBytes)
 
-        coVerify { memberRepository.removeMember("convo1", "did:plc:bob") }
-        assertNull(viewModel.uiState.value.error)
-    }
+            viewModel.updateGroupAvatar(dummyUri)
+            advanceUntilIdle()
 
-    @Test
-    fun testLeaveGroupDelegatesToRepository() = runTest(testDispatcher) {
-        advanceUntilIdle()
-        coEvery { memberRepository.leaveGroup("convo1") } returns Result.success(Unit)
+            coVerify {
+                mlsClient.updateGroupMetadata(
+                    conversationId = "convo1",
+                    title = "Test Group",
+                    description = "Test Description",
+                )
+            }
 
-        viewModel.leaveGroup()
-        advanceUntilIdle()
-
-        coVerify { memberRepository.leaveGroup("convo1") }
-        assertTrue(viewModel.uiState.value.didLeave)
-    }
-
-    @Test
-    fun testPromoteAdminDelegatesToRepository() = runTest(testDispatcher) {
-        advanceUntilIdle()
-        coEvery { memberRepository.promoteToAdmin("convo1", "did:plc:bob") } returns Result.success(Unit)
-
-        viewModel.promoteAdmin("did:plc:bob")
-        advanceUntilIdle()
-
-        coVerify { memberRepository.promoteToAdmin("convo1", "did:plc:bob") }
-    }
-
-    @Test
-    fun testDemoteAdminDelegatesToRepository() = runTest(testDispatcher) {
-        advanceUntilIdle()
-        coEvery { memberRepository.demoteFromAdmin("convo1", "did:plc:bob") } returns Result.success(Unit)
-
-        viewModel.demoteAdmin("did:plc:bob")
-        advanceUntilIdle()
-
-        coVerify { memberRepository.demoteFromAdmin("convo1", "did:plc:bob") }
-    }
+            val state = viewModel.uiState.value
+            assertFalse(state.isUploadingAvatar)
+            assertNotNull(state.avatarUrl)
+            assertNull(state.error)
+        }
 
     @Test
-    fun testBlockMemberCallsBlockCoordinator() = runTest(testDispatcher) {
-        advanceUntilIdle()
-        coEvery { blockCoordinator.block("did:plc:bob") } returns Unit
+    fun testRemoveMemberDelegatesToRepository() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            coEvery { memberRepository.removeMember("convo1", "did:plc:bob") } returns Result.success(Unit)
 
-        viewModel.blockMember("did:plc:bob")
-        advanceUntilIdle()
+            viewModel.removeMember("did:plc:bob")
+            advanceUntilIdle()
 
-        coVerify { blockCoordinator.block("did:plc:bob") }
-        assertTrue(viewModel.uiState.value.blockSuccess)
-    }
+            coVerify { memberRepository.removeMember("convo1", "did:plc:bob") }
+            assertNull(viewModel.uiState.value.error)
+        }
+
+    @Test
+    fun testLeaveGroupDelegatesToRepository() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            coEvery { memberRepository.leaveGroup("convo1") } returns Result.success(Unit)
+
+            viewModel.leaveGroup()
+            advanceUntilIdle()
+
+            coVerify { memberRepository.leaveGroup("convo1") }
+            assertTrue(viewModel.uiState.value.didLeave)
+        }
+
+    @Test
+    fun testPromoteAdminDelegatesToRepository() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            coEvery { memberRepository.promoteToAdmin("convo1", "did:plc:bob") } returns Result.success(Unit)
+
+            viewModel.promoteAdmin("did:plc:bob")
+            advanceUntilIdle()
+
+            coVerify { memberRepository.promoteToAdmin("convo1", "did:plc:bob") }
+        }
+
+    @Test
+    fun testDemoteAdminDelegatesToRepository() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            coEvery { memberRepository.demoteFromAdmin("convo1", "did:plc:bob") } returns Result.success(Unit)
+
+            viewModel.demoteAdmin("did:plc:bob")
+            advanceUntilIdle()
+
+            coVerify { memberRepository.demoteFromAdmin("convo1", "did:plc:bob") }
+        }
+
+    @Test
+    fun testBlockMemberCallsBlockCoordinator() =
+        runTest(testDispatcher) {
+            advanceUntilIdle()
+            coEvery { blockCoordinator.block("did:plc:bob") } returns
+                blue.catbird.mls.BlockOutcome(
+                    blockedDid = "did:plc:bob",
+                )
+
+            viewModel.blockMember("did:plc:bob")
+            advanceUntilIdle()
+
+            coVerify { blockCoordinator.block("did:plc:bob") }
+            assertTrue(viewModel.uiState.value.blockSuccess)
+        }
 }
