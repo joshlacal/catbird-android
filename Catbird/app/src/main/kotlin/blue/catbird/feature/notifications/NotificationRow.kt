@@ -53,12 +53,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +80,7 @@ import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.theme.LocalUiPreferences
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.rememberHighlightedPostText
@@ -107,14 +110,71 @@ fun NotificationFeedRow(
             val post = item.subjectPost
             if (post != null) {
                 val cardData = remember(post) { post.toPostCardData() }
+                val isUnread = item.isUnread
                 val unreadBackground =
-                    if (!item.primary.isRead) {
+                    if (isUnread) {
                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
                     } else {
                         Color.Transparent
                     }
+                val (icon, iconTint, badgeContainerColor) = getNotificationBadgeStyle(item.type)
 
-                Box(modifier = modifier.background(unreadBackground)) {
+                Column(
+                    modifier =
+                        modifier
+                            .fillMaxWidth()
+                            .background(unreadBackground)
+                            .semantics {
+                                if (isUnread) {
+                                    stateDescription = "Unread"
+                                }
+                            },
+                ) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(28.dp)
+                                    .background(badgeContainerColor, RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = iconTint,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Text(
+                            text = buildHeadlineText(item),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isUnread) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(8.dp)
+                                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                        .testTag("notification_unread_dot"),
+                            )
+                        }
+                        Text(
+                            text = formatRelativeTime(item.primary.indexedAt),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     PostCard(
                         post = cardData,
                         onPostClick = { onPostClick(post.uri) },
@@ -188,8 +248,9 @@ private fun AggregatedNotificationRow(
 ) {
     var isExpanded by rememberSaveable(item.key) { mutableStateOf(false) }
 
+    val isUnread = item.isUnread
     val unreadBackground =
-        if (!item.primary.isRead) {
+        if (isUnread) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
         } else {
             Color.Transparent
@@ -202,7 +263,11 @@ private fun AggregatedNotificationRow(
             modifier
                 .fillMaxWidth()
                 .background(unreadBackground)
-                .clickable(onClick = onClick)
+                .semantics {
+                    if (isUnread) {
+                        stateDescription = "Unread"
+                    }
+                }.clickable(onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(
@@ -287,13 +352,14 @@ private fun AggregatedNotificationRow(
                         }
                     }
 
-                    if (!item.primary.isRead) {
+                    if (isUnread) {
                         Box(
                             modifier =
                                 Modifier
                                     .padding(end = 6.dp)
                                     .size(8.dp)
-                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                    .testTag("notification_unread_dot"),
                         )
                     }
 
@@ -465,31 +531,59 @@ private fun NotificationPerson(
 
 @Composable
 private fun getNotificationBadgeStyle(type: NotificationType): Triple<ImageVector, Color, Color> {
-    val primary = MaterialTheme.colorScheme.primary
-    val primaryBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-    val neutral = MaterialTheme.colorScheme.onSurfaceVariant
-    val neutralBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val isHighContrast =
+        LocalUiPreferences.current.increaseContrast ||
+            LocalAccessibilityPreferences.current.systemContrast > 0f
+    val (ink, container) = getNotificationBadgeColors(type, isHighContrast)
+    return Triple(getNotificationBadgeIcon(type), ink, container)
+}
+
+private fun getNotificationBadgeIcon(type: NotificationType): ImageVector =
+    when (type) {
+        NotificationType.POST_LIKE,
+        NotificationType.LIKE_VIA_REPOST,
+        -> Icons.Filled.Favorite
+        NotificationType.FEEDGEN_LIKE -> Icons.Filled.AutoAwesome
+        NotificationType.REPOST,
+        NotificationType.REPOST_VIA_REPOST,
+        -> Icons.Filled.Repeat
+        NotificationType.FOLLOW -> Icons.Filled.PersonAdd
+        NotificationType.MENTION -> Icons.Filled.AlternateEmail
+        NotificationType.REPLY,
+        NotificationType.UNKNOWN,
+        -> Icons.Filled.ChatBubbleOutline
+        NotificationType.QUOTE -> Icons.Filled.FormatQuote
+        NotificationType.STARTERPACK_JOINED -> Icons.Filled.Category
+        NotificationType.VERIFIED -> Icons.Filled.CheckCircle
+        NotificationType.UNVERIFIED -> Icons.Filled.RemoveCircleOutline
+        NotificationType.SUBSCRIBED_POST -> Icons.Filled.NotificationsActive
+    }
+
+@Composable
+private fun getNotificationBadgeColors(
+    type: NotificationType,
+    isHighContrast: Boolean,
+): Pair<Color, Color> {
+    val scheme = MaterialTheme.colorScheme
     val semanticColors = LocalCatbirdSemanticColors.current
-    val likeColor = semanticColors.like
-    val repostColor = semanticColors.repost
-    val feedColor = semanticColors.feedBadge
+
+    fun semanticPair(tint: Color): Pair<Color, Color> =
+        tint to if (isHighContrast) scheme.surfaceContainerHighest else tint.copy(alpha = 0.14f)
+
     return when (type) {
         NotificationType.POST_LIKE,
         NotificationType.LIKE_VIA_REPOST,
-        -> Triple(Icons.Filled.Favorite, likeColor, likeColor.copy(alpha = 0.14f))
-        NotificationType.FEEDGEN_LIKE -> Triple(Icons.Filled.AutoAwesome, feedColor, feedColor.copy(alpha = 0.14f))
+        -> semanticPair(semanticColors.like)
+        NotificationType.FEEDGEN_LIKE,
+        NotificationType.STARTERPACK_JOINED,
+        -> semanticPair(semanticColors.feedBadge)
         NotificationType.REPOST,
         NotificationType.REPOST_VIA_REPOST,
-        -> Triple(Icons.Filled.Repeat, repostColor, repostColor.copy(alpha = 0.14f))
-        NotificationType.FOLLOW -> Triple(Icons.Filled.PersonAdd, primary, primaryBg)
-        NotificationType.MENTION -> Triple(Icons.Filled.AlternateEmail, primary, primaryBg)
-        NotificationType.REPLY -> Triple(Icons.Filled.ChatBubbleOutline, primary, primaryBg)
-        NotificationType.QUOTE -> Triple(Icons.Filled.FormatQuote, primary, primaryBg)
-        NotificationType.STARTERPACK_JOINED -> Triple(Icons.Filled.Category, feedColor, feedColor.copy(alpha = 0.14f))
-        NotificationType.VERIFIED -> Triple(Icons.Filled.CheckCircle, primary, primaryBg)
-        NotificationType.UNVERIFIED -> Triple(Icons.Filled.RemoveCircleOutline, neutral, neutralBg)
-        NotificationType.SUBSCRIBED_POST -> Triple(Icons.Filled.NotificationsActive, primary, primaryBg)
-        NotificationType.UNKNOWN -> Triple(Icons.Filled.ChatBubbleOutline, neutral, neutralBg)
+        -> semanticPair(semanticColors.repost)
+        NotificationType.UNVERIFIED,
+        NotificationType.UNKNOWN,
+        -> scheme.onSurfaceVariant to scheme.surfaceContainerHigh
+        else -> scheme.onPrimaryContainer to scheme.primaryContainer
     }
 }
 

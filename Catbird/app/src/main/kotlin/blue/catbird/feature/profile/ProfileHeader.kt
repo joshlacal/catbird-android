@@ -533,7 +533,7 @@ fun ProfileHeader(
             ) {
                 if (isFollowedBy && !isBlocked && !isBlockedByThem) {
                     Surface(
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Text(
@@ -548,7 +548,7 @@ fun ProfileHeader(
 
                 if (profile.handle == "handle.invalid") {
                     Surface(
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
                     ) {
                         Row(
@@ -600,7 +600,7 @@ fun ProfileHeader(
                         ) {
                             Text(
                                 text = formatCount(profile.followersCount),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -624,7 +624,7 @@ fun ProfileHeader(
                         ) {
                             Text(
                                 text = formatCount(profile.followsCount),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -636,27 +636,27 @@ fun ProfileHeader(
                         }
                     }
 
-                    Surface(
-                        modifier = Modifier.align(Alignment.CenterVertically),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    Row(
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterVertically)
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("profile_posts_count"),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = formatCount(profile.postsCount),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "posts",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = formatCount(profile.postsCount),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "posts",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 

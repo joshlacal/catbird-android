@@ -57,6 +57,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.search.SearchFilters
+import blue.catbird.ui.components.ExpressiveConnectedButtonGroup
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -167,102 +168,10 @@ fun AdvancedSearchSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Replies
-            Text("Replies", style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    selected = state.replies == RepliesFilter.ALL,
-                    onClick = { state = state.copy(replies = RepliesFilter.ALL) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("All") },
-                )
-                FilterChip(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    selected = state.replies == RepliesFilter.NONE,
-                    onClick = { state = state.copy(replies = RepliesFilter.NONE) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("No replies") },
-                )
-                FilterChip(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    selected = state.replies == RepliesFilter.ONLY,
-                    onClick = { state = state.copy(replies = RepliesFilter.ONLY) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Replies only") },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Media
-            Text("Media", style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    selected = state.media == MediaFilter.ALL,
-                    onClick = { state = state.copy(media = MediaFilter.ALL) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("All posts") },
-                )
-                FilterChip(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    selected = state.media == MediaFilter.MEDIA,
-                    onClick = { state = state.copy(media = MediaFilter.MEDIA) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Has media") },
-                )
-                FilterChip(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    selected = state.media == MediaFilter.VIDEO,
-                    onClick = { state = state.copy(media = MediaFilter.VIDEO) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Has video") },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // From
-            Text("From", style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    selected = state.from == FromFilter.ANYONE,
-                    onClick = { state = state.copy(from = FromFilter.ANYONE) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Anyone") },
-                )
-                FilterChip(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    selected = state.from == FromFilter.FOLLOWING,
-                    onClick = { state = state.copy(from = FromFilter.FOLLOWING) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Following") },
-                )
-                FilterChip(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    selected = state.from == FromFilter.ME,
-                    onClick = { state = state.copy(from = FromFilter.ME) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    label = { Text("Me") },
-                )
-            }
+            AdvancedSearchFilterGroups(
+                state = state,
+                onStateChange = { state = it },
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -551,4 +460,68 @@ private fun FilterRowItem(
             }
         }
     }
+}
+
+@Composable
+private fun AdvancedSearchFilterGroups(
+    state: AdvancedSearchState,
+    onStateChange: (AdvancedSearchState) -> Unit,
+) {
+    // Replies
+    Text("Replies", style = MaterialTheme.typography.titleMedium)
+    Spacer(modifier = Modifier.height(8.dp))
+    ExpressiveConnectedButtonGroup(
+        options = RepliesFilter.entries,
+        selected = state.replies,
+        label = { option ->
+            when (option) {
+                RepliesFilter.ALL -> "All"
+                RepliesFilter.NONE -> "No replies"
+                RepliesFilter.ONLY -> "Replies only"
+            }
+        },
+        onSelect = { onStateChange(state.copy(replies = it)) },
+        modifier = Modifier.fillMaxWidth().testTag("advanced_search_replies_group"),
+        equalWidth = true,
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    // Media
+    Text("Media", style = MaterialTheme.typography.titleMedium)
+    Spacer(modifier = Modifier.height(8.dp))
+    ExpressiveConnectedButtonGroup(
+        options = MediaFilter.entries,
+        selected = state.media,
+        label = { option ->
+            when (option) {
+                MediaFilter.ALL -> "All posts"
+                MediaFilter.MEDIA -> "Has media"
+                MediaFilter.VIDEO -> "Has video"
+            }
+        },
+        onSelect = { onStateChange(state.copy(media = it)) },
+        modifier = Modifier.fillMaxWidth().testTag("advanced_search_media_group"),
+        equalWidth = true,
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    // From
+    Text("From", style = MaterialTheme.typography.titleMedium)
+    Spacer(modifier = Modifier.height(8.dp))
+    ExpressiveConnectedButtonGroup(
+        options = FromFilter.entries,
+        selected = state.from,
+        label = { option ->
+            when (option) {
+                FromFilter.ANYONE -> "Anyone"
+                FromFilter.FOLLOWING -> "Following"
+                FromFilter.ME -> "Me"
+            }
+        },
+        onSelect = { onStateChange(state.copy(from = it)) },
+        modifier = Modifier.fillMaxWidth().testTag("advanced_search_from_group"),
+        equalWidth = true,
+    )
 }

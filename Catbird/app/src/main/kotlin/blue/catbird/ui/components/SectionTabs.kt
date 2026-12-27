@@ -41,6 +41,7 @@ internal fun <T : Enum<T>> SectionTabs(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     unreadTab: T? = null,
+    unreadTabs: Set<T> = emptySet(),
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val selectedIndex = tabs.indexOf(selected)
@@ -61,7 +62,7 @@ internal fun <T : Enum<T>> SectionTabs(
     ) {
         itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
             val active = selected == tab
-            val showUnread = unreadTab == tab && !active
+            val showUnread = (unreadTab == tab || tab in unreadTabs) && !active
             val scheme = MaterialTheme.colorScheme
             val container = if (active) scheme.primary else scheme.surfaceContainerHigh
             val ink = if (active) scheme.onPrimary else scheme.onSurfaceVariant
@@ -77,13 +78,14 @@ internal fun <T : Enum<T>> SectionTabs(
             )
             val shape = RoundedCornerShape(startRadius, endRadius, endRadius, startRadius)
             Row(
-                modifier = Modifier
-                    .clip(shape)
-                    .background(container)
-                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) })
-                    .semantics { if (showUnread) stateDescription = "Unread" }
-                    .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                    .padding(horizontal = 17.dp, vertical = 8.dp),
+                modifier =
+                    Modifier
+                        .clip(shape)
+                        .background(container)
+                        .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) })
+                        .semantics { if (showUnread) stateDescription = "Unread" }
+                        .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                        .padding(horizontal = 17.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

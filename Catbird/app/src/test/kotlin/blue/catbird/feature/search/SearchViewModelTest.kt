@@ -342,4 +342,49 @@ class SearchViewModelTest {
             assertEquals(emptyList<TypeaheadProfile>(), vm.searchActorsTypeahead("err"))
             assertEquals(emptyList<TypeaheadProfile>(), vm.searchActorsTypeahead("   "))
         }
+
+    @Test
+    fun `clearQuery clears query and inputText while preserving selectedTab and filters`() =
+        runTest {
+            val vm = newVm()
+            val filters = SearchFilters(media = true, lang = "en")
+            vm.submitSearch("cats", filters)
+            advanceUntilIdle()
+            vm.selectTab(SearchTab.LATEST)
+            advanceUntilIdle()
+
+            vm.clearQuery()
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals("", state.query)
+            assertEquals("", state.inputText)
+            assertEquals(SearchTab.LATEST, state.selectedTab)
+            assertEquals(filters, state.filters)
+            assertTrue(state.showResults)
+        }
+
+    @Test
+    fun `clearFilters clears active filters while preserving pinned fixedAuthor`() =
+        runTest {
+            val handle = SavedStateHandle(mapOf("fixedAuthor" to "did:plc:pinned"))
+            val vm =
+                SearchViewModel(
+                    searchRepository,
+                    historyRepository,
+                    postShadowManager,
+                    postInteractionService,
+                    profileRepository,
+                    handle,
+                )
+            vm.submitSearch("cats", SearchFilters(media = true, lang = "fr"))
+            advanceUntilIdle()
+
+            vm.clearFilters()
+            advanceUntilIdle()
+
+            assertEquals("did:plc:pinned", vm.uiState.value.filters.author)
+            assertFalse(vm.uiState.value.filters.media)
+            assertEquals(null, vm.uiState.value.filters.lang)
+        }
 }

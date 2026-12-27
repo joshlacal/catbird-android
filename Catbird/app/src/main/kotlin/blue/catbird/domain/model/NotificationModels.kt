@@ -93,6 +93,9 @@ data class NotificationItem(
     val subjectStarterPackName: String? = null,
     val isFollowBack: Boolean = false,
 ) {
+    val isUnread: Boolean
+        get() = !primary.isRead || additional.any { !it.isRead }
+
     val authors: List<NotificationAuthor>
         get() =
             (listOf(primary.author) + additional.map { it.author })
