@@ -1,8 +1,13 @@
 package blue.catbird.feature.composer
 
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.R
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiUploadException
+import blue.catbird.data.bluemoji.BluemojiUploadFailure
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.services.posting.PostingService
 import blue.catbird.services.posting.ThreadPublishRequest
 import io.mockk.coEvery
@@ -104,6 +109,25 @@ class BluemojiPublishTest {
         }
 
     @Test
+    fun insertingAnEmojiWithStickerArtworkPreservesThePhotoAndDescription() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
+            val id = vm.uiState.value.activePost.id
+            val photo = ComposerImageRef(id = "photo", uri = "file:///photo.jpg", altText = "On the lake")
+            vm.dispatch(ComposerAction.AddImages(id, listOf(photo)))
+            vm.onTextChanged(id, "Hello", 5)
+            val artwork = item.copy(stickerFormats = mapOf("png_512" to item.inlineFormats.getValue("png_128")))
+            assertFalse(vm.uiState.value.activePost.canAddSticker)
+            vm.selectBluemoji(artwork, sticker = false)
+            val post = vm.uiState.value.activePost
+            assertEquals(listOf(photo), post.images)
+            assertEquals("Hello :wave: ", post.text)
+            assertEquals(artwork, post.bluemojiPlacements.single().item)
+            assertEquals(null, post.bluemojiSticker)
+        }
+
+    @Test
     fun recreatedComposerRetainsCaptionPlacementsAndSticker() =
         runTest {
             val saved = SavedStateHandle()
@@ -131,7 +155,7 @@ class BluemojiPublishTest {
             var published = 0
             val message = publishConfirmedBluemoji({ false }, { byteArrayOf(1) }) { published++ }
             assertEquals(0, published)
-            assertEquals("After approving access, choose Publish and insert again.", message)
+            assertEquals(R.string.bluemoji_upload_error_approve, message)
             assertEquals(null, publishConfirmedBluemoji({ true }, { byteArrayOf(1) }) { published++ })
             assertEquals(1, published)
         }
@@ -149,6 +173,30 @@ class BluemojiPublishTest {
                     prepare = { throw IllegalArgumentException() },
                 ) { error("Unexpected publication") }
             assertEquals(false, authorized)
-            assertEquals("Couldn’t read this image. Choose a supported image under 32 MB.", message)
+            assertEquals(R.string.bluemoji_upload_error_unreadable_image, message)
+        }
+
+    @Test
+    fun uploadFailuresMapToLocalizedStringResources() =
+        runTest {
+            val cases =
+                mapOf(
+                    BluemojiUploadFailure.PERMISSION to R.string.bluemoji_upload_error_permission,
+                    BluemojiUploadFailure.IMAGE_TOO_LARGE to R.string.bluemoji_upload_error_image_too_large,
+                    BluemojiUploadFailure.INVALID_RESPONSE to R.string.bluemoji_upload_error_invalid_response,
+                    BluemojiUploadFailure.CREATE_FAILED to R.string.bluemoji_upload_error_create_failed,
+                )
+            for ((failure, expectedRes) in cases) {
+                val actual =
+                    publishConfirmedBluemoji({ true }, { byteArrayOf(1) }) {
+                        throw BluemojiUploadException(failure)
+                    }
+                assertEquals(expectedRes, actual)
+            }
+            val generic =
+                publishConfirmedBluemoji({ true }, { byteArrayOf(1) }) {
+                    error("network timeout")
+                }
+            assertEquals(R.string.bluemoji_upload_error_generic, generic)
         }
 }

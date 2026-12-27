@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,11 +32,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -49,7 +52,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -76,6 +78,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -100,10 +103,14 @@ import blue.catbird.feature.chat.components.TypingIndicatorBubble
 import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.senderColorForDid
+import blue.catbird.security.BiometricPromptHelper
+import blue.catbird.security.findFragmentActivity
+import blue.catbird.security.rememberBiometricAuthManager
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.MentionSuggestion
@@ -113,6 +120,8 @@ import blue.catbird.ui.components.applyMentionReplacement
 import blue.catbird.ui.components.handleMentionKeyEvent
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.insets.CatbirdWindowInsets
+import blue.catbird.ui.security.AppLockOverlay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -144,6 +153,7 @@ fun BskyConversationScreen(
 
     var showOverflow by rememberSaveable { mutableStateOf(false) }
     var pendingDestructiveAction by rememberSaveable { mutableStateOf<PendingDestructiveAction?>(null) }
+    var showBlockDialog by rememberSaveable { mutableStateOf(false) }
     var showMembersSheet by rememberSaveable { mutableStateOf(false) }
     var showReportConvoDialog by rememberSaveable { mutableStateOf(false) }
     var showAfterReportDialog by rememberSaveable { mutableStateOf(false) }
@@ -161,8 +171,48 @@ fun BskyConversationScreen(
     val selectedMessageForReport = selectedMessageForReportId?.let { messagesById[it] }
     LocalChatCompositionProbe.current?.let { probe -> SideEffect { probe(ChatCompositionProbe.SCREEN_ROOT) } }
 
+    val context = LocalContext.current
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
+    val biometricAuthManager = rememberBiometricAuthManager()
+    val isChatUnlocked by (biometricAuthManager?.isChatUnlocked ?: remember { MutableStateFlow(false) })
+        .collectAsStateWithLifecycle()
+    val isConversationLocked =
+        !isChatUnlocked && biometricAuthManager?.isConversationLocked(convoId, isMls = false) == true
+    var isAuthenticatingUnlock by remember { mutableStateOf(false) }
+
+    val triggerChatUnlock: () -> Unit = {
+        val activity = context.findFragmentActivity()
+        if (activity != null && !isAuthenticatingUnlock) {
+            isAuthenticatingUnlock = true
+            coroutineScope.launch {
+                try {
+                    val result =
+                        BiometricPromptHelper.authenticate(
+                            activity = activity,
+                            title = "Unlock chat",
+                            subtitle = "Confirm biometric or device credential",
+                        )
+                    if (result is BiometricPromptHelper.AuthResult.Success) {
+                        biometricAuthManager?.unlockChat()
+                    }
+                } finally {
+                    isAuthenticatingUnlock = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isConversationLocked, convoId) {
+        if (isConversationLocked) {
+            triggerChatUnlock()
+        }
+    }
+
+    if (isConversationLocked) {
+        AppLockOverlay(onUnlockClick = triggerChatUnlock)
+        return
+    }
     IncomingMessageFeedbackEffect(
         conversationId = convoId,
         messages = uiState.messages,
@@ -209,9 +259,11 @@ fun BskyConversationScreen(
     )
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
                     Column(
                         modifier =
@@ -267,6 +319,7 @@ fun BskyConversationScreen(
                             if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
                                 DropdownMenuItem(
                                     text = { Text("Go to profile") },
+                                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                                     onClick = {
                                         showOverflow = false
                                         onNavigateToProfile(uiState.otherMemberDid!!)
@@ -290,6 +343,41 @@ fun BskyConversationScreen(
                                     viewModel.toggleMute()
                                 },
                             )
+                            if (!uiState.isGroup && uiState.otherMemberDid != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (uiState.blockedByMe) "Unblock account" else "Block account",
+                                            color =
+                                                if (uiState.blockedByMe) {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Block,
+                                            contentDescription = null,
+                                            tint =
+                                                if (uiState.blockedByMe) {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflow = false
+                                        if (uiState.blockedByMe) {
+                                            viewModel.toggleBlockOtherMember()
+                                        } else {
+                                            showBlockDialog = true
+                                        }
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Report conversation") },
                                 leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
@@ -411,7 +499,8 @@ fun BskyConversationScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(padding),
+                        .padding(padding)
+                        .consumeWindowInsets(padding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
@@ -421,7 +510,8 @@ fun BskyConversationScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(padding),
+                        .padding(padding)
+                        .consumeWindowInsets(padding),
             ) {
                 val maxBubbleWidth = calculateChatBubbleMaxWidth(maxWidth)
                 val messages = remember(uiState.messages) { uiState.messages.asReversed() }
@@ -568,6 +658,39 @@ fun BskyConversationScreen(
         )
     }
 
+    if (showBlockDialog && !uiState.isGroup && uiState.otherMemberDid != null) {
+        AlertDialog(
+            onDismissRequest = { showBlockDialog = false },
+            title = {
+                Text(
+                    if (uiState.conversationName.isNotBlank()) {
+                        "Block ${uiState.conversationName}?"
+                    } else {
+                        "Block Account?"
+                    },
+                )
+            },
+            text = {
+                Text("Blocked accounts cannot message you, reply to your posts, or view your profile.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBlockDialog = false
+                        viewModel.toggleBlockOtherMember()
+                    },
+                ) {
+                    Text("Block", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
     pendingDestructiveAction?.let { action ->
         DestructiveActionConfirmationDialog(
             action = action,
@@ -587,7 +710,7 @@ fun BskyConversationScreen(
 
     if (showMembersSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        CatbirdModalBottomSheet(
             onDismissRequest = { showMembersSheet = false },
             sheetState = sheetState,
         ) {

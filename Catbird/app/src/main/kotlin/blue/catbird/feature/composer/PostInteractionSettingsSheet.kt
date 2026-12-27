@@ -26,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,7 +51,7 @@ import blue.catbird.petrel.generated.AppBskyFeedThreadgateFollowerRule
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateFollowingRule
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateListRule
 import blue.catbird.petrel.generated.AppBskyFeedThreadgateMentionRule
-import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 
 data class ListRef(
@@ -400,10 +399,9 @@ fun PostInteractionSettingsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var setAsDefault by rememberSaveable { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = modifier,

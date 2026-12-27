@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,8 +19,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +33,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,11 +64,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.data.repository.badgeState
+import blue.catbird.data.repository.canBeMessaged
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.ResolvedLiveStatus
 import blue.catbird.feature.profile.live.LiveStatusDialog
-import blue.catbird.feature.profile.verification.VerificationBadge
 import blue.catbird.feature.profile.verification.VerificationsDialog
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationDecision
@@ -77,6 +77,9 @@ import blue.catbird.ui.components.BlockConfirmDialog
 import blue.catbird.ui.components.ImageLightbox
 import blue.catbird.ui.components.KnownFollowersRow
 import blue.catbird.ui.components.LiveAvatar
+import blue.catbird.ui.components.LocalHideVerificationBadges
+import blue.catbird.ui.components.VerificationBadge
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.moderation.LabelsAppliedPill
 import blue.catbird.ui.moderation.PostAlerts
 import coil3.compose.AsyncImage
@@ -117,6 +120,14 @@ private fun DefaultProfileBanner(modifier: Modifier) {
     )
 }
 
+internal fun canShowProfileMessageButton(
+    hasSession: Boolean,
+    isBlocked: Boolean,
+    isBlockedByThem: Boolean,
+    chatAllowIncoming: String?,
+    isFollowedBy: Boolean,
+): Boolean = hasSession && !isBlocked && !isBlockedByThem && canBeMessaged(chatAllowIncoming, isFollowedBy)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileHeader(
@@ -132,6 +143,7 @@ fun ProfileHeader(
     labelerLikedByViewer: Boolean = false,
     labelerLikeCount: Int = 0,
     isLabelerSubscribed: Boolean = false,
+    isStartingChat: Boolean = false,
     onFollow: () -> Unit,
     onUnfollow: () -> Unit,
     onUnblock: () -> Unit,
@@ -172,9 +184,10 @@ fun ProfileHeader(
     val isFollowedBy = profile.viewer.followedBy != null
     val isLabeler = profile.associated.isLabeler
 
+    val effectiveHideBadges = hideBadgesPref || LocalHideVerificationBadges.current
     val badgeState =
-        remember(profile.verification, hideBadgesPref) {
-            badgeState(profile.verification, hideBadges = hideBadgesPref)
+        remember(profile.verification, effectiveHideBadges) {
+            badgeState(profile.verification, hideBadges = effectiveHideBadges)
         }
 
     if (showAvatarLightbox && profile.avatarUrl != null) {
@@ -280,8 +293,7 @@ fun ProfileHeader(
                     modifier =
                         Modifier
                             .align(Alignment.TopStart)
-                            .statusBarsPadding()
-                            .displayCutoutPadding()
+                            .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                             .padding(8.dp)
                             .background(Color.Black.copy(alpha = 0.5f), CircleShape),
                     colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
@@ -297,8 +309,7 @@ fun ProfileHeader(
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
-                            .statusBarsPadding()
-                            .displayCutoutPadding()
+                            .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                             .padding(8.dp)
                             .background(Color.Black.copy(alpha = 0.55f), CircleShape),
                 ) {
@@ -449,20 +460,37 @@ fun ProfileHeader(
 
                     else -> {
                         // Message button if allowed
-                        if (profile.associated.chatAllowIncoming != "none" && !isBlocked && !isBlockedByThem) {
+                        if (
+                            canShowProfileMessageButton(
+                                hasSession = hasSession,
+                                isBlocked = isBlocked,
+                                isBlockedByThem = isBlockedByThem,
+                                chatAllowIncoming = profile.associated.chatAllowIncoming,
+                                isFollowedBy = isFollowedBy,
+                            )
+                        ) {
                             IconButton(
                                 onClick = onMessage,
+                                enabled = !isStartingChat,
                                 modifier =
                                     Modifier
                                         .size(48.dp)
                                         .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Email,
-                                    contentDescription = "Message",
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                if (isStartingChat) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Email,
+                                        contentDescription = "Message",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
 
@@ -508,7 +536,7 @@ fun ProfileHeader(
                     text = profile.displayName ?: profile.handle,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -533,7 +561,7 @@ fun ProfileHeader(
             ) {
                 if (isFollowedBy && !isBlocked && !isBlockedByThem) {
                     Surface(
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Text(
@@ -548,7 +576,7 @@ fun ProfileHeader(
 
                 if (profile.handle == "handle.invalid") {
                     Surface(
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
                     ) {
                         Row(
@@ -600,7 +628,7 @@ fun ProfileHeader(
                         ) {
                             Text(
                                 text = formatCount(profile.followersCount),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -624,7 +652,7 @@ fun ProfileHeader(
                         ) {
                             Text(
                                 text = formatCount(profile.followsCount),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -636,27 +664,27 @@ fun ProfileHeader(
                         }
                     }
 
-                    Surface(
-                        modifier = Modifier.align(Alignment.CenterVertically),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    Row(
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterVertically)
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("profile_posts_count"),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = formatCount(profile.postsCount),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "posts",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = formatCount(profile.postsCount),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "posts",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 

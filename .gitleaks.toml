@@ -1,0 +1,23 @@
+title = "Catbird Android gitleaks config"
+
+[extend]
+useDefault = true
+
+# Generated mlsffi native manifests map Rust source paths to 64-hex SHA-256
+# digests. Source paths containing words like `key`, `auth`, or `credential`
+# trip `generic-api-key` without representing secrets. Scope this allowlist
+# strictly to `generic-api-key` on full-line `.rs` SHA-256 entries inside those
+# two manifest files so any real secret in the same file still fails in both
+# `gitleaks git` and `gitleaks dir`.
+[[allowlists]]
+id = "mlsffi-native-manifest-rs-sha256"
+description = "Allow 64-hex SHA-256 digests of Rust source files in generated mlsffi manifests"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^Catbird/mlsffi/native-(build|packaged)-manifest\.json$''',
+]
+regexTarget = "line"
+regexes = [
+  '''^\s*"src/[^"]+\.rs":\s*"[0-9a-f]{64}",?$''',
+]

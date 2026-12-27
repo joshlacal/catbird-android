@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -104,6 +105,7 @@ import blue.catbird.mls.SpacesEligibilityStatus
 import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.util.QrCodeGenerator
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -131,6 +133,7 @@ fun EncryptedDevicesAndBackupHub(
     onBack: () -> Unit,
     deviceViewModel: DeviceManagementViewModel,
     labyrinthViewModel: LabyrinthViewModel,
+    showBackButton: Boolean = true,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -213,8 +216,10 @@ fun EncryptedDevicesAndBackupHub(
     val cardShape = RoundedCornerShape(24.dp)
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
                     Text(
                         text = "Encrypted Devices & Backup",
@@ -224,8 +229,10 @@ fun EncryptedDevicesAndBackupHub(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {
@@ -247,6 +254,7 @@ fun EncryptedDevicesAndBackupHub(
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -17,9 +17,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -35,8 +37,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import blue.catbird.domain.error.UiError
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.theme.DarkThemeMode
@@ -135,6 +139,101 @@ fun CatbirdErrorState(
 }
 
 /**
+ * [UiError]-aware overload of [CatbirdErrorState].
+ *
+ * Routes actions according to [UiError.kind] and [UiError.isRetryable]:
+ * - [UiError.Kind.AUTH]: shows a "Sign in again" button wired to [onSignInAgain] (never Retry).
+ * - [UiError.isRetryable] == true: shows [retryLabel] wired to [onRetry].
+ * - [UiError.isRetryable] == false: hides the primary action button.
+ *
+ * Per `docs/brand/10-delight.md`, error states strictly NEVER display a mascot or bird illustration.
+ */
+@Composable
+fun CatbirdErrorState(
+    error: UiError,
+    modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null,
+    onSignInAgain: (() -> Unit)? = LocalRequestReauthentication.current,
+    retryLabel: String = "Try again",
+    signInLabel: String = "Sign in again",
+    icon: ImageVector? = null,
+    secondaryActions: (@Composable () -> Unit)? = null,
+) {
+    val resolvedIcon =
+        icon ?: when (error.kind) {
+            UiError.Kind.AUTH -> Icons.Outlined.Lock
+            else -> Icons.Filled.CloudOff
+        }
+    val primaryAction: (() -> Unit)?
+    val primaryLabel: String
+    when {
+        error.kind == UiError.Kind.AUTH -> {
+            primaryAction = onSignInAgain
+            primaryLabel = signInLabel
+        }
+        error.isRetryable -> {
+            primaryAction = onRetry
+            primaryLabel = retryLabel
+        }
+        else -> {
+            primaryAction = null
+            primaryLabel = retryLabel
+        }
+    }
+
+    CatbirdErrorState(
+        title = error.title,
+        modifier = modifier,
+        message = error.message,
+        onRetry = primaryAction,
+        retryLabel = primaryLabel,
+        icon = resolvedIcon,
+        secondaryActions = secondaryActions,
+    )
+}
+
+/**
+ * Compact inline error banner for partial load failures or action errors where content remains visible.
+ */
+@Composable
+fun CatbirdInlineErrorBanner(
+    error: UiError,
+    modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null,
+    onSignInAgain: (() -> Unit)? = LocalRequestReauthentication.current,
+    retryLabel: String = "Try again",
+    signInLabel: String = "Sign in again",
+    onDismiss: (() -> Unit)? = null,
+    dismissContentDescription: String = "Dismiss",
+) {
+    val primaryAction: (() -> Unit)?
+    val primaryLabel: String
+    when {
+        error.kind == UiError.Kind.AUTH -> {
+            primaryAction = onSignInAgain
+            primaryLabel = signInLabel
+        }
+        error.isRetryable -> {
+            primaryAction = onRetry
+            primaryLabel = retryLabel
+        }
+        else -> {
+            primaryAction = null
+            primaryLabel = retryLabel
+        }
+    }
+
+    CatbirdInlineErrorBanner(
+        message = error.message,
+        modifier = modifier,
+        onRetry = primaryAction,
+        retryLabel = primaryLabel,
+        onDismiss = onDismiss,
+        dismissContentDescription = dismissContentDescription,
+    )
+}
+
+/**
  * Compact inline error banner for partial load failures or action errors where content remains visible.
  */
 @Composable
@@ -214,6 +313,7 @@ fun CatbirdEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     icon: ImageVector? = null,
+    textDirection: TextDirection = TextDirection.Unspecified,
     companionSlot: (@Composable () -> Unit)? = null,
 ) {
     val surfaceMaterial = LocalCatbirdMaterials.current.glassSubtle
@@ -265,7 +365,7 @@ fun CatbirdEmptyState(
                 }
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = textDirection),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
@@ -275,7 +375,7 @@ fun CatbirdEmptyState(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = message,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = textDirection),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
@@ -287,7 +387,11 @@ fun CatbirdEmptyState(
                         shape = CircleShape,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text(actionLabel)
+                        Text(
+                            text = actionLabel,
+                            style = LocalTextStyle.current.copy(textDirection = textDirection),
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
