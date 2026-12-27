@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.feed.FeedConstants
 import blue.catbird.data.feed.FeedFeedbackManager
 import blue.catbird.data.feed.FeedFeedbackSession
+import blue.catbird.data.feed.FeedInteractionEvent
 import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
+import blue.catbird.data.feed.SavedFeedsHydrator
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.feed.AuthorFilter
 import blue.catbird.domain.feed.FeedDescriptor
@@ -18,8 +20,11 @@ import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.interactions.toggleLikeWithFeedback
 import blue.catbird.services.interactions.toggleRepostWithFeedback
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -43,6 +48,11 @@ data class VideoFeedUiState(
     val errorTitle: String? = null,
 )
 
+data class VideoInteractionError(
+    val message: String,
+    val retry: () -> Unit,
+)
+
 @HiltViewModel
 class VideoFeedViewModel
     @Inject
@@ -50,12 +60,14 @@ class VideoFeedViewModel
         savedStateHandle: SavedStateHandle,
         pagerFactory: FeedPagerFactory,
         feedbackManager: FeedFeedbackManager,
+        savedFeedsHydrator: SavedFeedsHydrator,
         postInteractionService: PostInteractionService,
         profileShadowManager: ProfileShadowManager,
     ) : VideoPagerViewModel(
             savedStateHandle,
             pagerFactory,
             feedbackManager,
+            savedFeedsHydrator,
             postInteractionService,
             profileShadowManager,
         )
@@ -68,12 +80,14 @@ class TrendingVideosViewModel
         savedStateHandle: SavedStateHandle,
         pagerFactory: FeedPagerFactory,
         feedbackManager: FeedFeedbackManager,
+        savedFeedsHydrator: SavedFeedsHydrator,
         postInteractionService: PostInteractionService,
         profileShadowManager: ProfileShadowManager,
     ) : VideoPagerViewModel(
             savedStateHandle,
             pagerFactory,
             feedbackManager,
+            savedFeedsHydrator,
             postInteractionService,
             profileShadowManager,
             FeedConstants.THE_VIDS_FEED_URI,
@@ -84,6 +98,7 @@ abstract class VideoPagerViewModel
         private val savedStateHandle: SavedStateHandle,
         private val pagerFactory: FeedPagerFactory,
         private val feedbackManager: FeedFeedbackManager,
+        private val savedFeedsHydrator: SavedFeedsHydrator,
         private val postInteractionService: PostInteractionService,
         private val profileShadowManager: ProfileShadowManager,
         val feedUri: String? = savedStateHandle.get<String>("feedUri"),
@@ -94,6 +109,9 @@ abstract class VideoPagerViewModel
 
         private val _uiState = MutableStateFlow(VideoFeedUiState())
         val uiState: StateFlow<VideoFeedUiState> = _uiState.asStateFlow()
+
+        private val _interactionErrors = MutableSharedFlow<VideoInteractionError>(extraBufferCapacity = 4)
+        val interactionErrors: SharedFlow<VideoInteractionError> = _interactionErrors.asSharedFlow()
 
         private var pager: FeedPager? = null
         private var feedbackSession: FeedFeedbackSession? = null
@@ -117,6 +135,26 @@ abstract class VideoPagerViewModel
                     descriptor = descriptor,
                 )
             pager = p
+
+            if (!feedUri.isNullOrBlank()) {
+                viewModelScope.launch {
+                    val sourceInfo =
+                        savedFeedsHydrator
+                            .hydrateGenerators(listOf(feedUri))
+                            .getOrNull()
+                            ?.firstOrNull()
+                    val session = feedbackManager.sessionFor(sourceInfo)
+                    feedbackSession = session
+                    val currentState = _uiState.value
+                    currentState.items.getOrNull(currentState.currentIndex)?.let { activeItem ->
+                        session.onItemSeen(
+                            postUri = activeItem.post.uri,
+                            feedContext = activeItem.feedContext,
+                            reqId = activeItem.reqId,
+                        )
+                    }
+                }
+            }
 
             viewModelScope.launch {
                 combine(p.state, profileShadowManager.filteredAuthorDids, ::Pair).collect { (pageState, hiddenDids) ->
@@ -211,14 +249,94 @@ abstract class VideoPagerViewModel
         }
 
         fun toggleLike(post: FeedPost) {
+            val item = itemFor(post.uri)
+            val wasLiked = post.isLiked || post.likeUri != null
             viewModelScope.launch {
-                postInteractionService.toggleLikeWithFeedback(post, feedbackSession)
+                postInteractionService
+                    .toggleLikeWithFeedback(
+                        post = post,
+                        feedbackSession = feedbackSession,
+                        feedContext = item?.feedContext ?: post.feedContext,
+                        reqId = item?.reqId ?: post.reqId,
+                    ).onFailure {
+                        _interactionErrors.tryEmit(
+                            VideoInteractionError(
+                                message = if (wasLiked) "Couldn't remove like" else "Couldn't like post",
+                                retry = { toggleLike(latestPost(post)) },
+                            ),
+                        )
+                    }
             }
         }
 
         fun toggleRepost(post: FeedPost) {
+            val item = itemFor(post.uri)
+            val wasReposted = post.isReposted || post.repostUri != null
             viewModelScope.launch {
-                postInteractionService.toggleRepostWithFeedback(post, feedbackSession)
+                postInteractionService
+                    .toggleRepostWithFeedback(
+                        post = post,
+                        feedbackSession = feedbackSession,
+                        feedContext = item?.feedContext ?: post.feedContext,
+                        reqId = item?.reqId ?: post.reqId,
+                    ).onFailure {
+                        _interactionErrors.tryEmit(
+                            VideoInteractionError(
+                                message = if (wasReposted) "Couldn't undo repost" else "Couldn't repost",
+                                retry = { toggleRepost(latestPost(post)) },
+                            ),
+                        )
+                    }
             }
         }
+
+        fun toggleBookmark(post: FeedPost) {
+            val wasBookmarked = post.isBookmarked
+            viewModelScope.launch {
+                postInteractionService
+                    .toggleBookmark(post)
+                    .onFailure {
+                        _interactionErrors.tryEmit(
+                            VideoInteractionError(
+                                message = if (wasBookmarked) "Couldn't remove bookmark" else "Couldn't save bookmark",
+                                retry = { toggleBookmark(latestPost(post)) },
+                            ),
+                        )
+                    }
+            }
+        }
+
+        fun showMore(post: FeedPost) {
+            val session = feedbackSession ?: return
+            if (!session.enabled) return
+            val item = itemFor(post.uri)
+            session.send(
+                event = FeedInteractionEvent.REQUEST_MORE,
+                postUri = post.uri,
+                feedContext = item?.feedContext ?: post.feedContext,
+                reqId = item?.reqId ?: post.reqId,
+            )
+        }
+
+        fun showLess(post: FeedPost) {
+            pager?.showLess(post.uri)
+            val session = feedbackSession ?: return
+            if (!session.enabled) return
+            val item = itemFor(post.uri)
+            session.send(
+                event = FeedInteractionEvent.REQUEST_LESS,
+                postUri = post.uri,
+                feedContext = item?.feedContext ?: post.feedContext,
+                reqId = item?.reqId ?: post.reqId,
+            )
+        }
+
+        override fun onCleared() {
+            feedbackSession?.flush()
+            super.onCleared()
+        }
+
+        private fun itemFor(postUri: String): VideoFeedItem? = _uiState.value.items.firstOrNull { it.post.uri == postUri }
+
+        private fun latestPost(fallback: FeedPost): FeedPost = itemFor(fallback.uri)?.post ?: fallback
     }
