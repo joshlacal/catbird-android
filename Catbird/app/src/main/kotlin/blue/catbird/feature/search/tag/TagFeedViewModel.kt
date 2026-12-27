@@ -4,9 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.data.repository.TopicSearchMode
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.TabPage
+import blue.catbird.navigation.Routes
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.net.URLDecoder
 import java.net.URLEncoder
 import javax.inject.Inject
 
@@ -54,6 +55,7 @@ class TagFeedViewModel
         private val _uiState: MutableStateFlow<TagFeedUiState>
         val uiState: StateFlow<TagFeedUiState>
 
+        private val topicModes = mutableMapOf<TagSort, TopicSearchMode>()
         private val fetchJobs = mutableMapOf<TagSort, Job>()
 
         init {
@@ -69,12 +71,7 @@ class TagFeedViewModel
                     val sub = if (authorParam != null) "From @$authorParam" else null
                     Quad(ellipsizedTitle, q, f, sub)
                 } else {
-                    val decoded =
-                        try {
-                            URLDecoder.decode(rawTopic ?: "", "UTF-8")
-                        } catch (_: Exception) {
-                            rawTopic ?: ""
-                        }
+                    val decoded = Routes.decodeRouteParam(rawTopic.orEmpty())
                     Quad(decoded, decoded, SearchFilters(), null)
                 }
 
@@ -155,8 +152,7 @@ class TagFeedViewModel
                     "https://bsky.app/hashtag/${URLEncoder.encode(tag, "UTF-8")}"
                 }
             } else {
-                val topic = rawTopic.orEmpty()
-                "https://bsky.app/topic/${URLEncoder.encode(topic, "UTF-8")}"
+                Routes.topicShareUrl(query)
             }
         }
 
@@ -181,13 +177,19 @@ class TagFeedViewModel
             }
             fetchJobs[sort] =
                 viewModelScope.launch {
+                    val order = if (sort == TagSort.LATEST) "recent" else "top"
                     val result =
-                        searchRepository.searchPosts(
-                            query = query,
-                            filters = filters,
-                            sort = if (sort == TagSort.LATEST) "recent" else "top",
-                            cursor = cursor,
-                        )
+                        if (isHashtag) {
+                            searchRepository.searchPosts(query, filters, order, cursor)
+                        } else {
+                            val mode = if (cursor == null) TopicSearchMode.DECLARED else topicModes.getValue(sort)
+                            searchRepository.searchTopicPosts(query, order, cursor, mode).map { response ->
+                                ensureActive()
+                                // A failed refresh leaves the old page and its cursor mode intact.
+                                topicModes[sort] = response.mode
+                                response.page
+                            }
+                        }
 
                     ensureActive()
                     result

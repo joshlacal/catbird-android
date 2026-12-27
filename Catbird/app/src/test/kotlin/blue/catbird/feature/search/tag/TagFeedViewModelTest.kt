@@ -2,9 +2,12 @@ package blue.catbird.feature.search.tag
 
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.data.repository.TopicPostPage
+import blue.catbird.data.repository.TopicSearchMode
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.PostSearchPage
+import blue.catbird.domain.search.SearchFilters
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import io.mockk.coEvery
@@ -64,6 +67,8 @@ class TagFeedViewModelTest {
         every { postShadowManager.revision } returns MutableStateFlow(0L)
         every { postShadowManager.mergeInto(any()) } answers { firstArg() }
         coEvery { searchRepository.searchPosts(any(), any(), any(), any()) } returns page("at://post/1", "cur1")
+        coEvery { searchRepository.searchTopicPosts(any(), any(), any(), any()) } returns
+            page("at://post/1", "cur1").map { TopicPostPage(it, TopicSearchMode.DECLARED) }
     }
 
     @After
@@ -103,6 +108,8 @@ class TagFeedViewModelTest {
             assertEquals("#cats", vm.uiState.value.title)
             assertEquals("From @alice.bsky.social", vm.uiState.value.subtitle)
             assertTrue(vm.buildShareUrl().contains("author=alice.bsky.social"))
+            coVerify { searchRepository.searchPosts("#cats", SearchFilters(author = "alice.bsky.social"), "top", null) }
+            coVerify(exactly = 0) { searchRepository.searchTopicPosts(any(), any(), any(), any()) }
         }
 
     @Test
@@ -113,7 +120,22 @@ class TagFeedViewModelTest {
             advanceUntilIdle()
 
             assertEquals("Machine Learning", vm.uiState.value.title)
-            assertTrue(vm.buildShareUrl().contains("topic/"))
+            assertEquals("https://bsky.app/topic/Machine%20Learning", vm.buildShareUrl())
+            coVerify { searchRepository.searchTopicPosts("Machine Learning", "top", null, TopicSearchMode.DECLARED) }
+            coVerify(exactly = 0) { searchRepository.searchPosts(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `restored topic arguments decode exactly once for search and sharing`() =
+        runTest {
+            val encoded = "C%2B%2B+%252B%2F%23%E7%8C%AB"
+            val handle = SavedStateHandle(mapOf("topic" to encoded))
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            advanceUntilIdle()
+
+            assertEquals("C++ %2B/#猫", vm.uiState.value.title)
+            assertEquals("https://bsky.app/topic/C%2B%2B%20%252B%2F%23%E7%8C%AB", vm.buildShareUrl())
+            coVerify { searchRepository.searchTopicPosts("C++ %2B/#猫", "top", null, TopicSearchMode.DECLARED) }
         }
 
     private fun page(
@@ -156,7 +178,9 @@ class TagFeedViewModelTest {
     fun `slow latest stays isolated and completes once even across switches`() =
         runTest {
             val latest = CompletableDeferred<Result<PostSearchPage>>()
-            coEvery { searchRepository.searchPosts(any(), any(), "recent", null) } coAnswers { latest.await() }
+            coEvery { searchRepository.searchTopicPosts("birds", "recent", null, TopicSearchMode.DECLARED) } coAnswers {
+                latest.await().map { TopicPostPage(it, TopicSearchMode.DECLARED) }
+            }
             val vm = tagFeed("topic")
             advanceUntilIdle()
             vm.selectSort(TagSort.LATEST)
@@ -181,7 +205,55 @@ class TagFeedViewModelTest {
                     .single()
                     .uri,
             )
-            coVerify(exactly = 1) { searchRepository.searchPosts(any(), any(), "recent", null) }
+            coVerify(exactly = 1) { searchRepository.searchTopicPosts("birds", "recent", null, TopicSearchMode.DECLARED) }
+        }
+
+    @Test
+    fun `each topic tab keeps its cursor mode until a successful refresh`() =
+        runTest {
+            val declared = TopicSearchMode.DECLARED
+            val keyword = TopicSearchMode.KEYWORD
+            coEvery { searchRepository.searchTopicPosts("birds", "top", null, declared) } returns
+                page("fallback", "first").map { TopicPostPage(it, keyword) } andThen
+                Result.failure<TopicPostPage>(Exception("offline")) andThen
+                page("declared", "reset").map { TopicPostPage(it, declared) }
+            coEvery { searchRepository.searchTopicPosts("birds", "top", "first", keyword) } returns
+                Result.failure<TopicPostPage>(Exception("offline")) andThen
+                page("fallback2").map { TopicPostPage(it, keyword) }
+
+            val vm = tagFeed("topic")
+            advanceUntilIdle()
+            vm.selectSort(TagSort.LATEST)
+            advanceUntilIdle()
+            vm.loadMore()
+            advanceUntilIdle()
+            coVerify { searchRepository.searchTopicPosts("birds", "recent", "cur1", declared) }
+            vm.selectSort(TagSort.TOP)
+            vm.refresh()
+            advanceUntilIdle()
+            assertEquals("offline", vm.uiState.value.page.error)
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals("first", vm.uiState.value.page.failedCursor)
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals(
+                listOf("fallback", "fallback2"),
+                vm.uiState.value.page.items
+                    .map { it.uri },
+            )
+            coVerify(exactly = 2) { searchRepository.searchTopicPosts("birds", "top", "first", keyword) }
+            vm.refresh()
+            advanceUntilIdle()
+            assertEquals(
+                "declared",
+                vm.uiState.value.page.items
+                    .single()
+                    .uri,
+            )
+            vm.loadMore()
+            advanceUntilIdle()
+            coVerify { searchRepository.searchTopicPosts("birds", "top", "reset", declared) }
         }
 
     @Test
