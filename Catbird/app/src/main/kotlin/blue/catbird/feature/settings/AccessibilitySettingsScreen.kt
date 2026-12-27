@@ -21,12 +21,10 @@ import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -97,7 +95,7 @@ fun AccessibilitySettingsScreen(
                         checked = uiState.reduceMotion,
                         onCheckedChange = viewModel::setReduceMotion,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    SettingsGroupDivider()
                     SettingsSwitchRow(
                         title = stringResource(R.string.accessibility_increase_contrast),
                         description =
@@ -123,7 +121,7 @@ fun AccessibilitySettingsScreen(
                         checked = uiState.requireAltText,
                         onCheckedChange = viewModel::setRequireAltText,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    SettingsGroupDivider()
                     SettingsSwitchRow(
                         title = "Display larger alt text badges",
                         description = "Enlarge the ALT badge indicator displayed on media items.",
@@ -178,12 +176,10 @@ fun AccessibilitySettingsScreen(
 
 @Composable
 private fun AccessibilityGroup(content: @Composable () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    SettingsGroupCard(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
-        Column { content() }
+        content()
     }
 }
 
@@ -195,13 +191,8 @@ private fun AccessibilityLivePreviewCard(
 ) {
     val hapticController = rememberHapticFeedbackController(hapticsDisabled = hapticsDisabled)
 
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+    SettingsGroupCard(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Column(
             modifier =
