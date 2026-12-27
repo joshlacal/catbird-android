@@ -30,8 +30,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -93,6 +95,7 @@ internal fun ChatBluemojiSheet(
     onDismiss: () -> Unit,
     imageModel: (BluemojiItem) -> Any = { it.imageUrl },
 ) {
+    val browseState = key(ownerDid) { rememberSaveableStateHolder() }
     var item by remember(ownerDid) { mutableStateOf<BluemojiItem?>(null) }
     var failed by remember(ownerDid) { mutableStateOf(false) }
     LaunchedEffect(ownerDid, item) {
@@ -127,18 +130,20 @@ internal fun ChatBluemojiSheet(
                 )
             }
             // A chat attachment can only read from the catalog, never publish.
-            BluemojiPickerContent(
-                did = ownerDid,
-                allowSticker = false,
-                search = search,
-                onSelect = { selected, _ ->
-                    failed = false
-                    item = selected
-                },
-                onDismiss = onDismiss,
-                onAdd = null,
-                imageModel = imageModel,
-            )
+            browseState.SaveableStateProvider("browse") {
+                BluemojiPickerContent(
+                    did = ownerDid,
+                    allowSticker = false,
+                    search = search,
+                    onSelect = { selected, _ ->
+                        failed = false
+                        item = selected
+                    },
+                    onDismiss = onDismiss,
+                    onAdd = null,
+                    imageModel = imageModel,
+                )
+            }
         } else {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Preparing Bluemoji…")
