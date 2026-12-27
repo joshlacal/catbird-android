@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recent_searches">Búsquedas recientes</string>
+    <string name="recent_search_edit">Editar búsqueda reciente %1$s</string>
+    <string name="recent_search_remove">Eliminar búsqueda reciente %1$s</string>
+    <string name="recent_search_editor">Editar búsqueda reciente</string>
+    <plurals name="recent_search_filters">
+        <item quantity="one">%1$d filtro</item>
+        <item quantity="many">%1$d filtros</item>
+        <item quantity="other">%1$d filtros</item>
+    </plurals>
+</resources>
