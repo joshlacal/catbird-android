@@ -86,10 +86,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.chat.BskyConvoSession
 import blue.catbird.domain.model.BlueskyMessage
+import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.feature.chat.ChatBubbleText
 import blue.catbird.feature.chat.ChatCompositionProbe
 import blue.catbird.feature.chat.LocalChatCompositionProbe
 import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
+import blue.catbird.feature.chat.components.ChatMessageActionsSheet
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
 import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
 import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
@@ -516,14 +518,16 @@ fun BskyConversationScreen(
 
     // Message context actions sheet
     selectedMessageForActions?.let { msg ->
-        MessageActionsSheet(
-            message = msg,
-            isRequest = uiState.isRequest,
+        val isUnsettled = msg.isPending || msg.deliveryStatus != MessageDeliveryStatus.DELIVERED
+        ChatMessageActionsSheet(
+            copyableText = msg.text.takeIf { it.isNotBlank() },
+            canReact = !uiState.isRequest && !msg.isDeleted && !isUnsettled,
+            canReply = !msg.isDeleted && !isUnsettled,
             onDismiss = { selectedMessageForActionsId = null },
             onReact = { emoji -> viewModel.toggleReaction(msg.id, emoji) },
             onReply = { viewModel.setReplyTarget(msg) },
-            onDeleteForSelf = { viewModel.deleteMessage(msg.id) },
-            onReport = { selectedMessageForReportId = msg.id },
+            onDeleteForSelf = if (!isUnsettled) ({ viewModel.deleteMessage(msg.id) }) else null,
+            onReport = if (!isUnsettled && !msg.isFromMe) ({ selectedMessageForReportId = msg.id }) else null,
         )
     }
 

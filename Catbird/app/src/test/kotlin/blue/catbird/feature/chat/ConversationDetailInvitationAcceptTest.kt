@@ -35,7 +35,6 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationDetailInvitationAcceptTest {
-
     private val testDispatcher = StandardTestDispatcher()
 
     private val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
@@ -53,9 +52,10 @@ class ConversationDetailInvitationAcceptTest {
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        every { sessionManager.getSession() } returns mockk(relaxed = true) {
-            every { did } returns "did:plc:me"
-        }
+        every { sessionManager.getSession() } returns
+            mockk(relaxed = true) {
+                every { did } returns "did:plc:me"
+            }
         every { mlsSdkManager.observeConversation(any()) } returns emptyFlow()
         every { mlsSdkManager.observeReactions(any()) } returns emptyFlow()
         every { mlsSdkManager.getConversationSnapshot(any()) } returns null
@@ -68,7 +68,7 @@ class ConversationDetailInvitationAcceptTest {
     }
 
     private fun createViewModel(
-        savedStateHandle: SavedStateHandle = SavedStateHandle(mapOf("conversationId" to convoId))
+        savedStateHandle: SavedStateHandle = SavedStateHandle(mapOf("conversationId" to convoId)),
     ): ConversationDetailViewModel {
         return ConversationDetailViewModel(
             savedStateHandle = savedStateHandle,
@@ -87,172 +87,185 @@ class ConversationDetailInvitationAcceptTest {
     }
 
     @Test
-    fun `checkPendingInvitation sets isPendingInvitation true when pending`() = runTest {
-        coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
+    fun `checkPendingInvitation sets isPendingInvitation true when pending`() =
+        runTest {
+            coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
 
-        val vm = createViewModel()
-        advanceUntilIdle()
+            val vm = createViewModel()
+            advanceUntilIdle()
 
-        assertTrue(vm.uiState.value.isPendingInvitation)
-    }
-
-    @Test
-    fun `checkPendingInvitation sets isPendingInvitation false when not pending`() = runTest {
-        coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns false
-
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        assertFalse(vm.uiState.value.isPendingInvitation)
-    }
+            assertTrue(vm.uiState.value.isPendingInvitation)
+        }
 
     @Test
-    fun `acceptInvitation invokes mlsClient acceptConversation and clears pending state`() = runTest {
-        coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
-        coEvery { mlsClient.acceptConversation(convoId) } returns Unit
+    fun `checkPendingInvitation sets isPendingInvitation false when not pending`() =
+        runTest {
+            coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns false
 
-        val vm = createViewModel()
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.isPendingInvitation)
+            val vm = createViewModel()
+            advanceUntilIdle()
 
-        vm.acceptInvitation()
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { mlsClient.acceptConversation(convoId) }
-        assertFalse(vm.uiState.value.isPendingInvitation)
-        assertFalse(vm.uiState.value.isAcceptingInvitation)
-        assertNull(vm.uiState.value.error)
-    }
+            assertFalse(vm.uiState.value.isPendingInvitation)
+        }
 
     @Test
-    fun `acceptInvitation handles error and cleans error message without message= prefix`() = runTest {
-        coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
-        coEvery { mlsClient.acceptConversation(convoId) } throws MlsException.InvalidArgument(
-            "message=Failed to commit welcome"
-        )
+    fun `acceptInvitation invokes mlsClient acceptConversation and clears pending state`() =
+        runTest {
+            coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
+            coEvery { mlsClient.acceptConversation(convoId) } returns Unit
 
-        val vm = createViewModel()
-        advanceUntilIdle()
+            val vm = createViewModel()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isPendingInvitation)
 
-        vm.acceptInvitation()
-        advanceUntilIdle()
+            vm.acceptInvitation()
+            advanceUntilIdle()
 
-        assertFalse(vm.uiState.value.isAcceptingInvitation)
-        assertEquals("Failed to commit welcome", vm.uiState.value.error)
-    }
-
-    @Test
-    fun `declineInvitation leaves conversation and triggers didLeave`() = runTest {
-        coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
-
-        val vm = createViewModel()
-        advanceUntilIdle()
-
-        vm.declineInvitation()
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { mlsClient.leaveConversation(convoId) }
-        assertTrue(vm.uiState.value.didLeave)
-    }
+            coVerify(exactly = 1) { mlsClient.acceptConversation(convoId) }
+            assertFalse(vm.uiState.value.isPendingInvitation)
+            assertFalse(vm.uiState.value.isAcceptingInvitation)
+            assertNull(vm.uiState.value.error)
+        }
 
     @Test
-    fun `sendMessage is blocked when isPendingInvitation is true and retains draft`() = runTest {
-        coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
-        val savedState = SavedStateHandle(mapOf("conversationId" to convoId))
-        val vm = createViewModel(savedState)
-        advanceUntilIdle()
+    fun `acceptInvitation handles error and cleans error message without message= prefix`() =
+        runTest {
+            coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
+            coEvery { mlsClient.acceptConversation(convoId) } throws
+                MlsException.InvalidArgument(
+                    "message=Failed to commit welcome",
+                )
 
-        vm.sendMessage("My pending draft")
-        advanceUntilIdle()
+            val vm = createViewModel()
+            advanceUntilIdle()
 
-        // messageProcessor.sendMessage must not be called
-        coVerify(exactly = 0) { messageProcessor.sendMessage(any(), any(), any()) }
+            vm.acceptInvitation()
+            advanceUntilIdle()
 
-        // UI state shows invitation error and restored draft
-        assertEquals("Accept this invitation before sending messages.", vm.uiState.value.error)
-        assertEquals("My pending draft", vm.uiState.value.draftRestored)
-
-        // Draft store and SavedStateHandle retain draft
-        assertEquals("My pending draft", savedState.get<String>("draft_$convoId"))
-        assertEquals("My pending draft", savedState.get<String>("draft_text"))
-        assertEquals("My pending draft", draftStore.get(convoId))
-    }
+            assertFalse(vm.uiState.value.isAcceptingInvitation)
+            assertEquals("Failed to commit welcome", vm.uiState.value.error)
+        }
 
     @Test
-    fun `sendMessage retains draft when message sending throws exception`() = runTest {
-        coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns false
-        coEvery { messageProcessor.sendMessage(convoId, "Hello world", any()) } throws RuntimeException(
-            "Network timeout"
-        )
+    fun `declineInvitation leaves conversation and triggers didLeave`() =
+        runTest {
+            coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
 
-        val savedState = SavedStateHandle(mapOf("conversationId" to convoId))
-        val vm = createViewModel(savedState)
-        advanceUntilIdle()
+            val vm = createViewModel()
+            advanceUntilIdle()
 
-        vm.sendMessage("Hello world")
-        advanceUntilIdle()
+            vm.declineInvitation()
+            advanceUntilIdle()
 
-        assertEquals("Network timeout", vm.uiState.value.error)
-        assertEquals("Hello world", vm.uiState.value.draftRestored)
-        assertEquals("Hello world", savedState.get<String>("draft_$convoId"))
-        assertEquals("Hello world", draftStore.get(convoId))
-    }
+            coVerify(exactly = 1) { mlsClient.leaveConversation(convoId) }
+            assertTrue(vm.uiState.value.didLeave)
+        }
 
     @Test
-    fun `sendMessage failure with invitation rejection flips isPendingInvitation to true and retains draft`() = runTest {
-        coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns false
-        coEvery { messageProcessor.sendMessage(convoId, "Attempted text", any()) } throws MlsException.InvalidArgument(
-            "message=Accept this invitation before sending messages."
-        )
+    fun `sendMessage is blocked when isPendingInvitation is true and retains draft`() =
+        runTest {
+            coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns true
+            val savedState = SavedStateHandle(mapOf("conversationId" to convoId))
+            val vm = createViewModel(savedState)
+            advanceUntilIdle()
 
-        val savedState = SavedStateHandle(mapOf("conversationId" to convoId))
-        val vm = createViewModel(savedState)
-        advanceUntilIdle()
-        assertFalse(vm.uiState.value.isPendingInvitation)
+            vm.sendMessage("My pending draft")
+            advanceUntilIdle()
 
-        vm.sendMessage("Attempted text")
-        advanceUntilIdle()
+            // messageProcessor.sendMessage must not be called
+            coVerify(exactly = 0) { messageProcessor.sendMessage(any(), any(), any()) }
 
-        assertTrue(vm.uiState.value.isPendingInvitation)
-        assertEquals("Accept this invitation before sending messages.", vm.uiState.value.error)
-        assertEquals("Attempted text", vm.uiState.value.draftRestored)
-        assertEquals("Attempted text", savedState.get<String>("draft_$convoId"))
-        assertEquals("Attempted text", draftStore.get(convoId))
-    }
+            // UI state shows invitation error and restored draft
+            assertEquals("Accept this invitation before sending messages.", vm.uiState.value.error)
+            assertEquals("My pending draft", vm.uiState.value.draftRestored)
+
+            // Draft store and SavedStateHandle retain draft
+            assertEquals("My pending draft", savedState.get<String>("draft_$convoId"))
+            assertEquals("My pending draft", savedState.get<String>("draft_text"))
+            assertEquals("My pending draft", draftStore.get(convoId))
+        }
+
+    @Test
+    fun `sendMessage marks queued bubble failed when message sending throws exception`() =
+        runTest {
+            coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns false
+            coEvery { messageProcessor.sendMessage(convoId, "Hello world", any()) } throws
+                RuntimeException(
+                    "Network timeout",
+                )
+
+            val savedState = SavedStateHandle(mapOf("conversationId" to convoId))
+            val vm = createViewModel(savedState)
+            advanceUntilIdle()
+
+            vm.sendMessage("Hello world")
+            advanceUntilIdle()
+
+            assertEquals("Network timeout", vm.uiState.value.error)
+            val failed =
+                vm.uiState.value.messages
+                    .single()
+            assertEquals("Hello world", failed.text)
+            assertEquals(blue.catbird.domain.model.MessageDeliveryStatus.FAILED_RETRYABLE, failed.deliveryStatus)
+        }
+
+    @Test
+    fun `sendMessage failure with invitation rejection flips isPendingInvitation to true and retains draft`() =
+        runTest {
+            coEvery { mlsClient.isConversationPendingInvitation(convoId) } returns false
+            coEvery { messageProcessor.sendMessage(convoId, "Attempted text", any()) } throws
+                MlsException.InvalidArgument(
+                    "message=Accept this invitation before sending messages.",
+                )
+
+            val savedState = SavedStateHandle(mapOf("conversationId" to convoId))
+            val vm = createViewModel(savedState)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isPendingInvitation)
+
+            vm.sendMessage("Attempted text")
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.isPendingInvitation)
+            assertEquals("Accept this invitation before sending messages.", vm.uiState.value.error)
+            assertEquals("Attempted text", vm.uiState.value.draftRestored)
+            assertEquals("Attempted text", savedState.get<String>("draft_$convoId"))
+            assertEquals("Attempted text", draftStore.get(convoId))
+        }
 
     @Test
     fun `cleanErrorMessage strips message= prefix and handles diverse exceptions`() {
         assertEquals(
             "Accept this invitation before sending messages.",
-            ConversationDetailViewModel.cleanErrorMessage("message=Accept this invitation before sending messages.")
+            ConversationDetailViewModel.cleanErrorMessage("message=Accept this invitation before sending messages."),
         )
         assertEquals(
             "Accept this invitation before sending messages.",
-            ConversationDetailViewModel.cleanErrorMessage("message=message=Accept this invitation before sending messages.")
+            ConversationDetailViewModel.cleanErrorMessage("message=message=Accept this invitation before sending messages."),
         )
         assertEquals(
             "Storage corrupted",
             ConversationDetailViewModel.cleanErrorMessage(
-                MlsException.StorageFailed("message=Storage corrupted")
-            )
+                MlsException.StorageFailed("message=Storage corrupted"),
+            ),
         )
         assertEquals(
             "Invalid signature",
             ConversationDetailViewModel.cleanErrorMessage(
-                MlsException.Cryptography("Invalid signature")
-            )
+                MlsException.Cryptography("Invalid signature"),
+            ),
         )
         assertEquals(
             "Conversation paused. Reset to continue.",
             ConversationDetailViewModel.cleanErrorMessage(
-                RuntimeException("ConversationQuarantined: bad_commit")
-            )
+                RuntimeException("ConversationQuarantined: bad_commit"),
+            ),
         )
         assertEquals(
             "Something broke",
             ConversationDetailViewModel.cleanErrorMessage(
-                RuntimeException("message=Something broke")
-            )
+                RuntimeException("message=Something broke"),
+            ),
         )
     }
 }

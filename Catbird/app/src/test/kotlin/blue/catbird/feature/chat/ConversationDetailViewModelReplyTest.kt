@@ -162,7 +162,7 @@ class ConversationDetailViewModelReplyTest {
         }
 
     @Test
-    fun `failed send restores both the unsent text and newer typing`() =
+    fun `failed send marks queued bubble failed without overwriting newer typing`() =
         runTest {
             val sent = CompletableDeferred<MessageEntity>()
             coEvery { messageProcessor.sendMessage(any(), any(), any()) } coAnswers { sent.await() }
@@ -175,8 +175,12 @@ class ConversationDetailViewModelReplyTest {
             sent.completeExceptionally(IllegalStateException("Offline"))
             advanceUntilIdle()
 
-            assertEquals("first\nnext draft", vm.getDraft())
-            assertEquals(vm.getDraft(), vm.uiState.value.draftRestored)
+            assertEquals("next draft", vm.getDraft())
+            val failed =
+                vm.uiState.value.messages
+                    .last()
+            assertEquals("first", failed.text)
+            assertEquals(blue.catbird.domain.model.MessageDeliveryStatus.FAILED_RETRYABLE, failed.deliveryStatus)
         }
 
     @Test
