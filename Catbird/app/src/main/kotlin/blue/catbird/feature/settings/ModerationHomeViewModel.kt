@@ -16,6 +16,7 @@ import blue.catbird.services.moderation.LabelerSubscriptionService
 import blue.catbird.services.moderation.LabelerView
 import blue.catbird.services.moderation.RegionalModerationAuthorities
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import javax.inject.Inject
@@ -76,17 +78,23 @@ class ModerationHomeViewModel
     ) : ViewModel() {
         private val _isRemovingUnavailable = MutableStateFlow(false)
         private val _asyncCounts = MutableStateFlow(AsyncModerationCounts())
+        private val _refreshTicks = MutableStateFlow(0L)
 
         init {
             viewModelScope.launch {
-                accountManager.currentDid.collectLatest { did ->
-                    if (did == null) {
-                        _asyncCounts.value = AsyncModerationCounts()
-                        return@collectLatest
+                combine(accountManager.currentDid, _refreshTicks) { did, _ -> did }
+                    .collectLatest { did ->
+                        if (did == null) {
+                            _asyncCounts.value = AsyncModerationCounts()
+                            return@collectLatest
+                        }
+                        hydrateAsyncCounts(did)
                     }
-                    hydrateAsyncCounts(did)
-                }
             }
+        }
+
+        fun refreshAsyncCounts() {
+            _refreshTicks.update { it + 1 }
         }
 
         val uiState: StateFlow<ModerationHomeUiState> =
@@ -168,19 +176,19 @@ class ModerationHomeViewModel
             coroutineScope {
                 val inboxDeferred =
                     async {
-                        runCatching { moderationInboxRepository.counts(did).total.toInt() }.getOrNull()
+                        runCatchingNonCancellation { moderationInboxRepository.counts(did).total.toInt() }
                     }
                 val modListsDeferred =
                     async {
-                        runCatching { listSubscriptionRepository.getSubscribedModLists().getOrNull()?.size }.getOrNull()
+                        runCatchingNonCancellation { listSubscriptionRepository.getSubscribedModLists().getOrNull()?.size }
                     }
                 val mutedAccountsDeferred =
                     async {
-                        runCatching { moderationRepository.getMutedAccounts().getOrNull() }.getOrNull()
+                        runCatchingNonCancellation { moderationRepository.getMutedAccounts().getOrNull() }
                     }
                 val blockedAccountsDeferred =
                     async {
-                        runCatching { moderationRepository.getBlockedAccounts().getOrNull() }.getOrNull()
+                        runCatchingNonCancellation { moderationRepository.getBlockedAccounts().getOrNull() }
                     }
 
                 val inboxUnread = inboxDeferred.await()
@@ -199,6 +207,15 @@ class ModerationHomeViewModel
                     )
             }
         }
+
+        private inline fun <T> runCatchingNonCancellation(block: () -> T): T? =
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
 
         fun setAdultContentEnabled(enabled: Boolean) {
             viewModelScope.launch {

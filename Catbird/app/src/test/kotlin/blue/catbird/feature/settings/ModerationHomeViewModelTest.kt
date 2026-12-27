@@ -221,4 +221,43 @@ class ModerationHomeViewModelTest {
             assertEquals(1, hydrated.blockedAccountsCount)
             assertTrue(hydrated.blockedAccountsHasMore)
         }
+
+    @Test
+    fun `refreshAsyncCounts re-hydrates updated counts and account switch cancels in-flight fetch`() =
+        runTest {
+            val firstDidGate = CompletableDeferred<ToolsOzoneInboxGetUnreadCountUnreadCounts>()
+            coEvery { moderationInboxRepository.counts("did:plc:me") } coAnswers { firstDidGate.await() }
+            coEvery { moderationInboxRepository.counts("did:plc:other") } returns
+                ToolsOzoneInboxGetUnreadCountUnreadCounts(total = 7L, reports = 4L, subjects = 2L, accountStatus = 1)
+
+            val vm =
+                ModerationHomeViewModel(
+                    preferencesRepository = preferencesRepository,
+                    labelerSubscriptionService = labelerSubscriptionService,
+                    moderationRepository = moderationRepository,
+                    listSubscriptionRepository = listSubscriptionRepository,
+                    moderationInboxRepository = moderationInboxRepository,
+                    accountManager = accountManager,
+                )
+
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            testDispatcher.scheduler.runCurrent()
+
+            // Switch accounts while first hydration is suspended: in-flight fetch must cancel cleanly.
+            currentDidFlow.value = "did:plc:other"
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(7, vm.uiState.value.moderationInboxUnreadCount)
+
+            // Returning to screen calls refreshAsyncCounts() and picks up updated counts.
+            coEvery { moderationInboxRepository.counts("did:plc:other") } returns
+                ToolsOzoneInboxGetUnreadCountUnreadCounts(total = 1L, reports = 1L, subjects = 0L, accountStatus = 0)
+            coEvery { moderationRepository.getMutedAccounts(null) } returns
+                Result.success(ProfilePage(profiles = listOf(sampleProfile("m1")), cursor = null))
+
+            vm.refreshAsyncCounts()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(1, vm.uiState.value.moderationInboxUnreadCount)
+            assertEquals(1, vm.uiState.value.mutedAccountsCount)
+        }
 }
