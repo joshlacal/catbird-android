@@ -212,8 +212,12 @@ fun ComposerFooter(
                     AssistChip(
                         onClick = { onAcceptLanguage(suggestion.languageCode) },
                         label = { Text("Write in $langName?", style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     )
-                    IconButton(onClick = onDismissLanguage) {
+                    IconButton(
+                        onClick = onDismissLanguage,
+                        modifier = Modifier.size(48.dp),
+                    ) {
                         Icon(Icons.Default.Close, contentDescription = "Dismiss")
                     }
                     VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
@@ -266,7 +270,7 @@ fun ComposerFooter(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -274,12 +278,22 @@ fun ComposerFooter(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
                         )
-                        Row {
-                            TextButton(onClick = { onAcceptLanguage(suggestion.languageCode) }) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = { onAcceptLanguage(suggestion.languageCode) },
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
                                 Text("Yes", fontWeight = FontWeight.Bold)
                             }
-                            TextButton(onClick = onDismissLanguage) {
+                            TextButton(
+                                onClick = onDismissLanguage,
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
                                 Text("Dismiss")
                             }
                         }

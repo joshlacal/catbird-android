@@ -8,6 +8,7 @@ import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.feature.composer.state.insertBluemoji
+import blue.catbird.feature.composer.state.removeBluemojiPlacement
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -193,5 +194,54 @@ class BluemojiInsertionTest {
         val restored = DraftMapper.fromServerDraft(draft, emptyMap())
         assertEquals(listOf("Hi :wave:", ":wave:", "Hello there :wave:", "Hello :wave:"), restored.posts.map { it.text.trim() })
         assertTrue(restored.posts.all { it.bluemojiPlacements.isEmpty() && it.bluemojiSticker == null })
+    }
+
+    @Test
+    fun removeBluemojiPlacementDeletesShortcodeAndPreservesSurroundingText() {
+        val initial = ComposerPostDraft(text = "Morning light over the harbor #photography")
+        val inserted = initial.insertBluemoji(wave, 29, 29).draft
+        assertEquals("Morning light over the harbor :wave: #photography", inserted.text)
+        val placement = inserted.bluemojiPlacements.single()
+
+        val removed = inserted.removeBluemojiPlacement(placement)
+        assertEquals("Morning light over the harbor #photography", removed.draft.text)
+        assertTrue(removed.draft.bluemojiPlacements.isEmpty())
+        assertEquals(30, removed.cursor)
+    }
+
+    @Test
+    fun removeBluemojiPlacementShiftsLaterPlacementsCleanly() {
+        val other = wave.copy(uri = wave.uri + "2", name = ":spark:")
+        val first = ComposerPostDraft(text = "Hello").insertBluemoji(wave, 5, 5)
+        val second = first.draft.insertBluemoji(other, first.cursor, first.cursor)
+        val third = second.draft.insertBluemoji(wave, second.cursor, second.cursor)
+        assertEquals("Hello :wave: :spark: :wave: ", third.draft.text)
+        assertEquals(3, third.draft.bluemojiPlacements.size)
+
+        val removedFirst = third.draft.removeBluemojiPlacement(third.draft.bluemojiPlacements[0]).draft
+        assertEquals("Hello :spark: :wave: ", removedFirst.text)
+        assertEquals(2, removedFirst.bluemojiPlacements.size)
+        for (p in removedFirst.bluemojiPlacements) {
+            assertEquals(p.item.name, removedFirst.text.substring(p.start, p.end))
+        }
+
+        val removedLast = removedFirst.removeBluemojiPlacement(removedFirst.bluemojiPlacements[1]).draft
+        assertEquals("Hello :spark: ", removedLast.text)
+        val remaining = removedLast.bluemojiPlacements.single()
+        assertEquals(other, remaining.item)
+        assertEquals(":spark:", removedLast.text.substring(remaining.start, remaining.end))
+    }
+
+    @Test
+    fun removeBluemojiActionClearsSolePlacementAndMarksDirty() {
+        val initial = ComposerThreadState()
+        val insertedDraft = initial.activePost.insertBluemoji(wave, 0, 0).draft
+        val inserted = composerReduce(initial, ComposerAction.InsertBluemoji(insertedDraft))
+        val placement = inserted.activePost.bluemojiPlacements.single()
+
+        val removed = composerReduce(inserted, ComposerAction.RemoveBluemoji(inserted.activePost.id, placement))
+        assertTrue(removed.isDirty)
+        assertEquals("", removed.activePost.text)
+        assertTrue(removed.activePost.bluemojiPlacements.isEmpty())
     }
 }

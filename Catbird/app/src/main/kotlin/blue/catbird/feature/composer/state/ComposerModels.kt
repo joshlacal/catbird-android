@@ -233,6 +233,11 @@ sealed interface ComposerAction {
         val draft: ComposerPostDraft,
     ) : ComposerAction
 
+    data class RemoveBluemoji(
+        val postId: String,
+        val placement: BluemojiPlacement,
+    ) : ComposerAction
+
     data class SetSticker(
         val postId: String,
         val item: BluemojiItem?,

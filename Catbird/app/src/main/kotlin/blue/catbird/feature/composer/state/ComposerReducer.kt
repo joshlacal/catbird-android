@@ -79,6 +79,13 @@ fun composerReduce(
                 .copy(isDirty = true)
         }
 
+        is ComposerAction.RemoveBluemoji -> {
+            state
+                .updatePost(action.postId) { post ->
+                    post.removeBluemojiPlacement(action.placement).draft
+                }.copy(isDirty = true)
+        }
+
         is ComposerAction.SetSticker -> {
             state
                 .updatePost(action.postId) { post ->
