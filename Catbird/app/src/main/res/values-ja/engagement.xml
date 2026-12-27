@@ -1,0 +1,14 @@
+<resources>
+    <string name="engagement_likes">いいねした人</string>
+    <string name="engagement_reposts">リポストした人</string>
+    <string name="engagement_quotes">引用</string>
+    <string name="engagement_empty_likes">いいねはまだありません</string>
+    <string name="engagement_empty_reposts">リポストはまだありません</string>
+    <string name="engagement_empty_quotes">引用はまだありません</string>
+    <string name="engagement_failed">リストを読み込めませんでした</string>
+    <string name="engagement_more_likes">いいねの続きを読み込めませんでした</string>
+    <string name="engagement_more_reposts">リポストの続きを読み込めませんでした</string>
+    <string name="engagement_more_quotes">引用の続きを読み込めませんでした</string>
+    <string name="engagement_retry">再試行</string>
+    <string name="engagement_back">戻る</string>
+</resources>

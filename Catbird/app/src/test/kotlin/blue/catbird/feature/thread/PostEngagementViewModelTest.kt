@@ -171,4 +171,34 @@ class PostEngagementViewModelTest {
             coVerify(exactly = 1) { postInteractionRepo.toggleBookmark(post) }
             assertEquals("Couldn’t update bookmark", vm.quoteActionErrors.first())
         }
+
+    @Test
+    fun failedSparsePageKeepsItsCursorOnReturnAndStopsOnACycle() =
+        runTest {
+            val person = RepostUser("did:example:alice", "alice.test", "Alice", null)
+            coEvery { threadRepo.getPostReposts(postUri, null, 50) } returns Result.success(RepostsList(emptyList(), "next"))
+            coEvery { threadRepo.getPostReposts(postUri, "next", 50) } returnsMany
+                listOf(
+                    Result.failure(IllegalStateException("offline")),
+                    Result.success(RepostsList(listOf(person), "last")),
+                )
+            coEvery { threadRepo.getPostReposts(postUri, "last", 50) } returns Result.success(RepostsList(listOf(person), "next"))
+            val vm = makeViewModel()
+            vm.loadInitial(EngagementKind.REPOSTS)
+            advanceUntilIdle()
+            vm.loadMore(EngagementKind.REPOSTS)
+            advanceUntilIdle()
+            vm.loadInitial(EngagementKind.REPOSTS)
+            advanceUntilIdle()
+            coVerify(exactly = 1) { threadRepo.getPostReposts(postUri, null, 50) }
+            assertEquals("next", vm.repostedBy.value.cursor)
+            assertEquals("offline", vm.repostedBy.value.error)
+            vm.loadMore(EngagementKind.REPOSTS)
+            advanceUntilIdle()
+            assertNull(vm.repostedBy.value.error)
+            vm.loadMore(EngagementKind.REPOSTS)
+            advanceUntilIdle()
+            assertEquals(listOf(person), vm.repostedBy.value.items)
+            assertNull(vm.repostedBy.value.cursor)
+        }
 }

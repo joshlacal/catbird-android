@@ -1,8 +1,10 @@
 package blue.catbird.feature.thread
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.R
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.PostInteractionRepository
 import blue.catbird.data.repository.ThreadRepository
@@ -34,7 +36,15 @@ import timber.log.Timber
 import java.net.URLDecoder
 import javax.inject.Inject
 
-enum class EngagementKind { LIKES, REPOSTS, QUOTES }
+enum class EngagementKind(
+    @StringRes val title: Int,
+    @StringRes val emptyMessage: Int,
+    @StringRes val pageFailure: Int,
+) {
+    LIKES(R.string.engagement_likes, R.string.engagement_empty_likes, R.string.engagement_more_likes),
+    REPOSTS(R.string.engagement_reposts, R.string.engagement_empty_reposts, R.string.engagement_more_reposts),
+    QUOTES(R.string.engagement_quotes, R.string.engagement_empty_quotes, R.string.engagement_more_quotes),
+}
 
 data class EngagementUiState<T>(
     val items: List<T> = emptyList(),
@@ -100,12 +110,24 @@ class PostEngagementViewModel
             }
         }
 
+        private val started = mutableSetOf<EngagementKind>()
+        private val visitedCursors = mutableMapOf<EngagementKind, MutableSet<String>>()
+
         fun loadInitial(kind: EngagementKind) {
-            when (kind) {
-                EngagementKind.LIKES -> if (_likedBy.value.items.isEmpty()) refresh(kind)
-                EngagementKind.REPOSTS -> if (_repostedBy.value.items.isEmpty()) refresh(kind)
-                EngagementKind.QUOTES -> if (_quotes.value.items.isEmpty()) refresh(kind)
-            }
+            // A page can have zero visible rows after filtering and still have a retryable cursor.
+            if (started.add(kind)) refresh(kind)
+        }
+
+        private fun nextCursor(
+            kind: EngagementKind,
+            reset: Boolean,
+            current: String?,
+            next: String?,
+        ): String? {
+            val visited = visitedCursors.getOrPut(kind) { mutableSetOf() }
+            if (reset) visited.clear()
+            current?.let(visited::add)
+            return next?.takeIf { it.isNotBlank() && it !in visited }
         }
 
         fun refresh(kind: EngagementKind) {
@@ -148,11 +170,12 @@ class PostEngagementViewModel
                         threadRepository
                             .getPostLikes(postUri, cursor = cursor, limit = 50)
                             .onSuccess { res ->
+                                val next = nextCursor(kind, reset, cursor, res.cursor)
                                 _likedBy.update { current ->
-                                    val newItems = if (reset) res.users else (current.items + res.users).distinctBy { it.did }
+                                    val newItems = (if (reset) res.users else current.items + res.users).distinctBy { it.did }
                                     current.copy(
                                         items = newItems,
-                                        cursor = res.cursor,
+                                        cursor = next,
                                         isLoading = false,
                                         isLoadingMore = false,
                                         error = null,
@@ -181,11 +204,12 @@ class PostEngagementViewModel
                         threadRepository
                             .getPostReposts(postUri, cursor = cursor, limit = 50)
                             .onSuccess { res ->
+                                val next = nextCursor(kind, reset, cursor, res.cursor)
                                 _repostedBy.update { current ->
-                                    val newItems = if (reset) res.users else (current.items + res.users).distinctBy { it.did }
+                                    val newItems = (if (reset) res.users else current.items + res.users).distinctBy { it.did }
                                     current.copy(
                                         items = newItems,
-                                        cursor = res.cursor,
+                                        cursor = next,
                                         isLoading = false,
                                         isLoadingMore = false,
                                         error = null,
@@ -219,11 +243,12 @@ class PostEngagementViewModel
                                     withContext(defaultDispatcher) {
                                         res.posts.mapNotNull { it.toFeedPost(includeAuthorModeration = true) }
                                     }
+                                val next = nextCursor(kind, reset, cursor, res.cursor)
                                 _quotes.update { current ->
                                     val newItems = (if (reset) mapped else current.items + mapped).distinctBy { it.uri }
                                     current.copy(
                                         items = newItems,
-                                        cursor = res.cursor,
+                                        cursor = next,
                                         isLoading = false,
                                         isLoadingMore = false,
                                         error = null,
