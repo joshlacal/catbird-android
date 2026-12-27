@@ -169,14 +169,30 @@ class ExpressiveNavigationJourneyTest {
 
     private fun openSettings() {
         awaitNode(hasContentDescription("Open feeds")).performClick()
-        val settings = awaitNode(hasText("Settings"))
-        settings.assertIsDisplayed()
+        val discover = awaitNode(hasText("Discover")).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val manage = awaitNode(hasText("Manage")).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val circles = awaitNode(hasText("Circles")).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        awaitNode(hasText("Saved")).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        awaitNode(hasText("Lists")).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        awaitNode(hasText("Profile") and !isSelectable()).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val settings = awaitNode(hasText("Settings")).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val density = compose.density.density
+        val headerBottomDp =
+            maxOf(
+                discover.fetchSemanticsNode().touchBoundsInRoot.bottom,
+                manage.fetchSemanticsNode().touchBoundsInRoot.bottom,
+            ) / density
+        val circlesTopDp = circles.fetchSemanticsNode().touchBoundsInRoot.top / density
+        assertTrue(
+            "Expected >= 8dp gap between Discover/Manage ($headerBottomDp) and Circles ($circlesTopDp)",
+            circlesTopDp - headerBottomDp >= 7.9f,
+        )
         captureExpressiveScreen("navigation-feed-drawer")
         settings.performClick()
     }
 
     private fun openTab(label: String) {
-        val tab = awaitNode(hasText(label) and isSelectable())
+        val tab = awaitNode((hasText(label) or hasContentDescription(label)) and isSelectable())
         tab.performClick()
         tab.assertIsSelected()
     }
