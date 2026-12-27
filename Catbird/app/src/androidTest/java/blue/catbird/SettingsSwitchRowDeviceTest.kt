@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -29,6 +30,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import blue.catbird.feature.settings.SettingsSwitchRow
@@ -91,7 +94,7 @@ class SettingsSwitchRowDeviceTest {
             .assertIsOff()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
-        ui.onNodeWithText(description, useUnmergedTree = true).performTouchInput { click() }
+        tapEnglishDescription(description)
         row.assertIsOn()
         captureExpressiveScreen("switch-$direction", ui.onRoot())
         ui.onNodeWithText("Email 2FA", useUnmergedTree = true).performTouchInput { click() }
@@ -103,5 +106,18 @@ class SettingsSwitchRowDeviceTest {
         row.assertIsOn()
         ui.onNodeWithText("Show automation label").assertIsNotEnabled().performTouchInput { click() }
         ui.runOnIdle { assertEquals(listOf(true, false, true), changes) }
+    }
+
+    private fun tapEnglishDescription(description: String) {
+        val supportingText = ui.onNodeWithText(description, useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        supportingText
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(layouts)
+        // The row mirrors with the UI. An English sentence still ends with punctuation on the right.
+        assertEquals(ResolvedTextDirection.Ltr, layouts.single().getParagraphDirection(0))
+        supportingText.performTouchInput { click() }
     }
 }

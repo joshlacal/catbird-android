@@ -17,6 +17,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Switch
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 
 private val STACKED_SWITCH_ROW_MAX_WIDTH = 360.dp
@@ -119,7 +121,10 @@ private fun StandardSettingsSwitchRow(
                 ),
         colors = ListItemDefaults.colors(containerColor = containerColor),
         headlineContent = headlineContent,
-        supportingContent = description?.let { text -> { Text(text) } },
+        supportingContent =
+            description?.let { text ->
+                { Text(text, style = LocalTextStyle.current.copy(textDirection = TextDirection.Content)) }
+            },
         leadingContent = leadingContent,
         trailingContent = { SettingsSwitchTrailing(checked = checked, enabled = enabled, isLoading = isLoading) },
     )
@@ -165,7 +170,7 @@ private fun StackedSettingsSwitchRow(
         }
         Text(
             text = description,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -217,7 +222,7 @@ internal fun EncryptedChatOptInCard(
                 Text("Encrypted Chat", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Off by default. Standard Bluesky DMs always remain active.",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                 )
             }
             Switch(
