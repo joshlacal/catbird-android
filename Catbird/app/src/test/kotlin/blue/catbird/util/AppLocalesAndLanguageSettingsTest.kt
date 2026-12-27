@@ -69,6 +69,17 @@ class AppLocalesAndLanguageSettingsTest {
         out[name] = items
     }
 
+    private fun resolveStringValue(
+        value: String,
+        strings: Map<String, String>,
+        visited: MutableSet<String> = mutableSetOf(),
+    ): String {
+        val trimmed = value.trim()
+        val refKey = trimmed.takeIf { it.startsWith("@string/") }?.removePrefix("@string/")
+        val target = refKey?.takeIf { visited.add(it) }?.let { strings[it] }
+        return if (target != null) resolveStringValue(target, strings, visited) else value
+    }
+
     private fun extractFormatSpecifiers(value: String): List<String> =
         formatSpecifierRegex
             .findAll(value)
@@ -120,8 +131,8 @@ class AppLocalesAndLanguageSettingsTest {
         if (extra.isNotEmpty()) failures += "$prefix extra strings: $extra"
         for ((key, enVal) in defaultStrings) {
             val locVal = localizedStrings[key] ?: continue
-            val enSpecs = extractFormatSpecifiers(enVal)
-            val locSpecs = extractFormatSpecifiers(locVal)
+            val enSpecs = extractFormatSpecifiers(resolveStringValue(enVal, defaultStrings))
+            val locSpecs = extractFormatSpecifiers(resolveStringValue(locVal, localizedStrings))
             if (enSpecs != locSpecs) {
                 failures += "$prefix format mismatch for '$key': en=$enSpecs vs $tag=$locSpecs"
             }

@@ -592,7 +592,9 @@ private fun FeedSliceRowItem(
     val repost = if (isTop) (row.slice.reason as? FeedReason.Repost) ?: (itemPost.reason as? FeedReason.Repost) else null
     val parent = itemPost.reply?.parentAuthor?.takeIf { row.showReplyTo }
     Column(modifier = modifier) {
-        repost?.let { RepostHeader(it) }
+        repost?.let { reason ->
+            RepostHeader(reason, onClick = { onAuthorClick(reason.by.did) })
+        }
         if (parent != null) {
             Text(
                 text = stringResource(R.string.feed_replying_to, parent.handle),

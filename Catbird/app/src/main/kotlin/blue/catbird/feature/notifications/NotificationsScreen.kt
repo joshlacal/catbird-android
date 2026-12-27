@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -226,7 +227,7 @@ internal fun NotificationsContent(
                                 strokeWidth = 2.dp,
                             )
                         }
-                        IconButton(onClick = onTogglePriority) {
+                        IconButton(onClick = onTogglePriority, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = if (uiState.isPriorityOnly) Icons.Filled.Person else Icons.Filled.FilterList,
                                 contentDescription =
@@ -243,7 +244,8 @@ internal fun NotificationsContent(
                                     },
                             )
                         }
-                        IconButton(onClick = onSettingsClick) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(onClick = onSettingsClick, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Filled.Settings,
                                 contentDescription = "Notification settings",
@@ -272,6 +274,7 @@ internal fun NotificationsContent(
                         if (uiState.isPriorityOnly) {
                             {
                                 InputChip(
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                     selected = true,
                                     onClick = onTogglePriority,
                                     label = { Text(stringResource(R.string.misc_following_only)) },
@@ -421,39 +424,7 @@ internal fun NotificationsContent(
 
                             if (visibleItems.isEmpty()) {
                                 item(key = "empty_state") {
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = 64.dp, start = 24.dp, end = 24.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        CatbirdEmptyState(
-                                            title = if (uiState.hasMore) "No matching notifications" else "No notifications yet!",
-                                            message =
-                                                if (uiState.hasMore) {
-                                                    null
-                                                } else {
-                                                    "Likes, reposts, replies, and mentions will appear here."
-                                                },
-                                            actionLabel =
-                                                if (uiState.hasMore &&
-                                                    !uiState.isLoadingMore
-                                                ) {
-                                                    "Load older notifications"
-                                                } else {
-                                                    null
-                                                },
-                                            onAction = if (uiState.hasMore && !uiState.isLoadingMore) onLoadMore else null,
-                                            companionSlot = {
-                                                CatbirdBirdCompanion(
-                                                    size = 64.dp,
-                                                    role = BirdRole.COMPANION,
-                                                    mood = BirdMood.NEUTRAL,
-                                                )
-                                            },
-                                        )
-                                    }
+                                    NotificationEmptyState(uiState, onLoadMore)
                                 }
                             } else {
                                 items(
@@ -564,3 +535,49 @@ internal fun NotificationsContent(
         }
     }
 }
+
+@Composable
+private fun NotificationEmptyState(
+    state: NotificationsUiState,
+    onLoadMore: () -> Unit,
+) {
+    val mentions = state.filter == NotificationFilter.MENTIONS
+    val title =
+        when {
+            state.isLoadingMore -> R.string.notifications_empty_loading
+            state.hasMore -> R.string.notifications_empty_filtered
+            mentions -> R.string.notifications_empty_mentions
+            else -> R.string.notifications_empty_all
+        }
+    val canLoad = state.hasMore && !state.isLoadingMore
+    CatbirdEmptyState(
+        title = stringResource(title),
+        message = notificationEmptyHint(state),
+        actionLabel = if (canLoad) stringResource(R.string.notifications_empty_older) else null,
+        onAction = if (canLoad) onLoadMore else null,
+        textDirection = TextDirection.Content,
+        // Prioritize the paging action over artwork when older activity may exist.
+        companionSlot =
+            if (state.hasMore || state.isLoadingMore) {
+                null
+            } else {
+                {
+                    CatbirdBirdCompanion(
+                        size = 64.dp,
+                        role = BirdRole.COMPANION,
+                        mood = BirdMood.NEUTRAL,
+                    )
+                }
+            },
+    )
+}
+
+@Composable
+private fun notificationEmptyHint(state: NotificationsUiState): String? =
+    when {
+        state.isLoadingMore || state.hasMore -> null
+        state.filter == NotificationFilter.MENTIONS && state.mentionsListDisabled -> null
+        state.isPriorityOnly -> stringResource(R.string.notifications_empty_following)
+        state.filter == NotificationFilter.MENTIONS -> stringResource(R.string.notifications_empty_mentions_hint)
+        else -> stringResource(R.string.notifications_empty_all_hint)
+    }

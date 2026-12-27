@@ -170,12 +170,62 @@ class ExpressiveFeedTest {
         }
         val labels = listOf("Reposted by Moss Journal", "Replying to @moss.example")
         for ((index, author) in listOf("Jo Blake", "River Journal").withIndex()) {
-            val label = ui.onNodeWithText(labels[index]).getUnclippedBoundsInRoot()
+            val label = ui.onNodeWithText(labels[index], useUnmergedTree = true).getUnclippedBoundsInRoot()
             val name = ui.onNodeWithText(author, useUnmergedTree = true).getUnclippedBoundsInRoot()
             assertEquals(label.left.value, name.left.value, 1f)
             assertEquals(8f, (name.top - label.bottom).value, 1f)
         }
         captureExpressiveScreen("feed-context", ui.onRoot())
+    }
+
+    @Test
+    fun repostBannerOpensTheReposterAndThePostStillOpensItsThread() {
+        val source = post("moss", "Moss Journal With A Much Longer Display Name", "A bird in the marsh.")
+        val repost = post("jo", "Jo Blake", "An early start.").copy(reason = FeedReason.Repost(source.author, source.indexedAt))
+        val slice = FeedSlice(repost.uri, listOf(repost), repost.uri, isIncompleteThread = false)
+        val opened = mutableListOf<String>()
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        ui.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(
+                LocalDensity provides Density(density, fontScale = 2f),
+                LocalLayoutDirection provides direction,
+            ) {
+                CatbirdTheme(dynamicColor = false) {
+                    FeedPageList(
+                        state =
+                            FeedPageState(
+                                rows = listOf(FeedRow.Slice(slice, 0, showReplyTo = false, key = repost.uri)),
+                                hasMore = false,
+                            ),
+                        descriptor = FeedDescriptor.Following,
+                        listState = rememberLazyListState(),
+                        onRefresh = {},
+                        onLoadMore = {},
+                        onRetryLoadMore = {},
+                        onPostClick = { opened += "thread:${it.uri}" },
+                        onAuthorClick = { opened += "profile:$it" },
+                        onLikeClick = {},
+                        onRepostClick = {},
+                        modifier = Modifier.width(320.dp),
+                    )
+                }
+            }
+        }
+        for (next in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            ui.runOnIdle {
+                direction = next
+                opened.clear()
+            }
+            val banner = ui.onNodeWithText("Reposted by ${source.author.displayName}")
+            banner.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            val bounds = banner.getUnclippedBoundsInRoot()
+            assertTrue("Banner leaves the row: $bounds", bounds.left >= 0.dp && bounds.right <= 320.dp)
+            captureExpressiveScreen("repost-banner-$next", ui.onRoot())
+            banner.performClick()
+            ui.onNodeWithText("An early start.", useUnmergedTree = true).performClick()
+            ui.runOnIdle { assertEquals(listOf("profile:${source.author.did}", "thread:${repost.uri}"), opened) }
+        }
     }
 
     @Test
