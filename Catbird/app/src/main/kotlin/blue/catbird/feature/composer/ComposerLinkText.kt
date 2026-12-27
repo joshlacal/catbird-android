@@ -6,6 +6,16 @@ import blue.catbird.feature.composer.state.ComposerPostDraft
 
 internal val composerLinkPattern = Regex("""https?://[^\s<>\[\]()'"]*[^\s<>\[\]()'"\.,;:!?]""")
 
+/** A catalog alias can touch a URL after editing. Preserve UTF-16 offsets and never mask typed lookalikes. */
+internal fun ComposerPostDraft.linkDetectionText(): String {
+    if (bluemojiPlacements.isEmpty()) return text
+    val masked = text.toCharArray()
+    for (placement in bluemojiPlacements) {
+        if (placement.matches(text)) masked.fill(' ', placement.start, placement.end)
+    }
+    return masked.concatToString()
+}
+
 /** Match the original editor URL, never a redirect, substring or prefix of a longer URL. */
 private fun String.linkRange(url: String): IntRange? =
     composerLinkPattern
@@ -21,7 +31,7 @@ private fun Char?.isLinkStart() = this == null || isWhitespace() || this in "([<
 private fun Char?.isLinkEnd() = this == null || isWhitespace() || this in ")]>\"'.,;:!?"
 
 internal val ComposerPostDraft.cardOnlyLink: Boolean
-    get() = linkUrl?.let { text.linkRange(it) == null } == true
+    get() = linkUrl?.let { linkDetectionText().linkRange(it) == null } == true
 
 internal fun ComposerPostDraft.needsLinkRecovery(preview: ResolvedLink.External?): Boolean = cardOnlyLink && (hasMedia || preview == null)
 
@@ -33,7 +43,7 @@ internal data class LinkTextEdit(
 /** Change only one token. UpdateText uses this caret to retain selected Bluemoji instances. */
 internal fun ComposerPostDraft.linkTextEdit(preview: ResolvedLink.External?): LinkTextEdit? {
     val url = linkUrl?.takeIf { it.isNotBlank() } ?: return null
-    val range = text.linkRange(url)
+    val range = linkDetectionText().linkRange(url)
     return when {
         range == null -> {
             val separator = if (text.isEmpty() || text.last().isWhitespace()) "" else " "

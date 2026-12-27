@@ -2,4 +2,6 @@
     <string name="link_hide_url">Hide URL in text</string>
     <string name="link_show_url">Show URL in text</string>
     <string name="link_card_recovery">This card can’t be included. Show the URL in the text or remove the card before posting.</string>
+    <string name="link_remove_preview">Remove link</string>
+    <string name="link_preview_loading">Loading link preview…</string>
 </resources>

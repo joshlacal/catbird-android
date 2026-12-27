@@ -73,7 +73,7 @@ class LinkTextTest {
         assertFalse(ComposerUiState(threadState = thread.value).canPost)
         tap(show, "unavailable-$direction")
         ui.runOnIdle { assertEquals(initial.text, thread.value.activePost.text) }
-        ui.onNodeWithContentDescription("Remove link").performScrollTo().performTouchInput { click() }
+        ui.onNodeWithContentDescription(ui.activity.getString(R.string.link_remove_preview)).performScrollTo().performTouchInput { click() }
         ui.onNodeWithText(hide).assertDoesNotExist()
         ui.runOnIdle {
             assertEquals(null, thread.value.activePost.linkUrl)

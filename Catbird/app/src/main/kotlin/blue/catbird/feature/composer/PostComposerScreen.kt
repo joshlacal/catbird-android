@@ -98,6 +98,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -1520,9 +1521,8 @@ internal fun ComposerLinkPreviewCard(
     modifier: Modifier = Modifier,
 ) {
     val displayHost =
-        remember(url, resolvedLink) {
-            val raw = resolvedLink?.uri?.ifBlank { url } ?: url
-            runCatching { raw.toUri().host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { raw }
+        remember(url) {
+            runCatching { url.toUri().host?.removePrefix("www.") }.getOrNull().orEmpty().ifBlank { url }
         }
     val hasRichMetadata =
         resolvedLink != null &&
@@ -1557,7 +1557,8 @@ internal fun ComposerLinkPreviewCard(
                         modifier =
                             Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(6.dp),
+                                .padding(6.dp)
+                                .size(48.dp),
                     ) {
                         Surface(
                             shape = CircleShape,
@@ -1565,7 +1566,7 @@ internal fun ComposerLinkPreviewCard(
                         ) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "Remove link",
+                                contentDescription = stringResource(R.string.link_remove_preview),
                                 modifier = Modifier.padding(4.dp),
                             )
                         }
@@ -1583,7 +1584,7 @@ internal fun ComposerLinkPreviewCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = displayHost,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1595,7 +1596,7 @@ internal fun ComposerLinkPreviewCard(
                             if (title.isNotBlank()) {
                                 Text(
                                     text = title,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -1605,7 +1606,7 @@ internal fun ComposerLinkPreviewCard(
                             if (desc.isNotBlank()) {
                                 Text(
                                     text = desc,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -1625,8 +1626,8 @@ internal fun ComposerLinkPreviewCard(
                                     strokeWidth = 2.dp,
                                 )
                                 Text(
-                                    text = "Loading link preview...",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = stringResource(R.string.link_preview_loading),
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -1635,11 +1636,9 @@ internal fun ComposerLinkPreviewCard(
                         else -> {
                             Text(
                                 text = url,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 2.dp),
                             )
                         }
@@ -1647,26 +1646,36 @@ internal fun ComposerLinkPreviewCard(
                 }
 
                 if (resolvedLink?.thumbUrl.isNullOrBlank()) {
-                    IconButton(onClick = onRemoveLink) {
-                        Icon(Icons.Default.Close, contentDescription = "Remove link")
+                    IconButton(onClick = onRemoveLink, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.link_remove_preview))
                     }
                 }
             }
-            val show = linkPost.cardOnlyLink
-            if (!isLoading && linkPost.needsLinkRecovery(resolvedLink)) {
-                Text(
-                    text = stringResource(R.string.link_card_recovery),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                )
-            }
-            TextButton(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp).heightIn(min = 48.dp),
-                enabled = onChangeLinkText != null && linkPost.linkTextEdit(resolvedLink) != null,
-                onClick = { onChangeLinkText?.invoke(linkPost) },
-            ) {
-                Text(stringResource(if (show) R.string.link_show_url else R.string.link_hide_url))
-            }
+            LinkCaptionAction(linkPost, resolvedLink, isLoading, onChangeLinkText)
         }
+    }
+}
+
+@Composable
+private fun LinkCaptionAction(
+    linkPost: ComposerPostDraft,
+    resolvedLink: ResolvedLink.External?,
+    isLoading: Boolean,
+    onChangeLinkText: ((ComposerPostDraft) -> Unit)?,
+) {
+    val show = linkPost.cardOnlyLink
+    if (!isLoading && linkPost.needsLinkRecovery(resolvedLink)) {
+        Text(
+            text = stringResource(R.string.link_card_recovery),
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+            modifier = Modifier.padding(horizontal = 14.dp),
+        )
+    }
+    TextButton(
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp).heightIn(min = 48.dp),
+        enabled = onChangeLinkText != null && linkPost.linkTextEdit(resolvedLink) != null,
+        onClick = { onChangeLinkText?.invoke(linkPost) },
+    ) {
+        Text(stringResource(if (show) R.string.link_show_url else R.string.link_hide_url))
     }
 }

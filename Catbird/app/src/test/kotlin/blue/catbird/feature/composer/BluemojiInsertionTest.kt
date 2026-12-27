@@ -51,6 +51,34 @@ class BluemojiInsertionTest {
     }
 
     @Test
+    fun treatsOnlyCatalogAliasesAsBoundariesWhenTheyTouchTheLink() {
+        val url = "https://example.org/post"
+        val preview = ResolvedLink.External(url, "Post", "", null)
+        val selected = ComposerPostDraft(text = url, linkUrl = url).insertBluemoji(wave, url.length, url.length).draft
+        val joined = "$url:wave: $url"
+        val state = ComposerThreadState(posts = listOf(selected))
+        val adjacent = composerReduce(state, ComposerAction.UpdateText(selected.id, "$url:wave: ", url.length))
+        val post = composerReduce(adjacent, ComposerAction.UpdateText(selected.id, joined, joined.length)).activePost
+        val edit = checkNotNull(post.linkTextEdit(preview))
+        val hidden = composerReduce(ComposerThreadState(posts = listOf(post)), ComposerAction.UpdateText(post.id, edit.text, edit.cursor))
+        assertEquals(":wave: $url", hidden.activePost.text)
+        assertEquals(
+            0,
+            hidden.activePost.bluemojiPlacements
+                .single()
+                .start,
+        )
+        assertEquals(
+            wave,
+            hidden.activePost.bluemojiPlacements
+                .single()
+                .item,
+        )
+        assertEquals("$url:wave: ", post.copy(bluemojiPlacements = emptyList()).linkTextEdit(preview)?.text)
+        assertTrue(post.copy(linkUrl = "$url:wave").cardOnlyLink)
+    }
+
+    @Test
     fun replacesReversedSelectionAndKeepsUnicodeAroundIt() {
         val text = "🦢 hi 世界"
         val result = ComposerPostDraft(text = text).insertBluemoji(wave, 5, 3)

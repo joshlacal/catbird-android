@@ -1290,7 +1290,7 @@ class PostComposerViewModel
             if (ui.activePost.id == original.id) {
                 activeMentionToken = null
                 searchJob?.cancel()
-                prevLinks = detectLinksInText(edit.text)
+                prevLinks = detectLinksInText(_uiState.value.activePost.linkDetectionText())
                 _uiState.update {
                     it.copy(
                         mentionSuggestions = emptyList(),
@@ -1340,7 +1340,10 @@ class PostComposerViewModel
             }
 
             // Link suggestions
-            val nextLinks = detectLinksInText(text)
+            val editedPost =
+                _uiState.value.threadState.posts
+                    .firstOrNull { it.id == postId }
+            val nextLinks = detectLinksInText(editedPost?.linkDetectionText() ?: text)
             val suggestedUrl =
                 linkSuggester.suggest(
                     immediate = false,
