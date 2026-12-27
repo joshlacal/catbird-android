@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notifications_empty_all">No notifications</string>
+    <string name="notifications_empty_all_hint">Likes, follows and reposts will appear here.</string>
+    <string name="notifications_empty_mentions">No mentions</string>
+    <string name="notifications_empty_mentions_hint">Replies, quotes and mentions will appear here.</string>
+    <string name="notifications_empty_filtered">No recent matches</string>
+    <string name="notifications_empty_older">Load older notifications</string>
+    <string name="notifications_empty_following">Only activity from people you follow appears here.</string>
+    <string name="notifications_empty_loading">Checking older notifications…</string>
+</resources>
