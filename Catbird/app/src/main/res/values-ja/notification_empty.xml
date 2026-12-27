@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notifications_empty_all">通知はありません</string>
+    <string name="notifications_empty_all_hint">いいねやフォロー、リポストがここに表示されます。</string>
+    <string name="notifications_empty_mentions">メンションはありません</string>
+    <string name="notifications_empty_mentions_hint">返信、引用、メンションがここに表示されます。</string>
+    <string name="notifications_empty_filtered">該当する最近の通知はありません</string>
+    <string name="notifications_empty_older">過去の通知を読み込む</string>
+    <string name="notifications_empty_following">フォロー中のユーザーのアクティビティのみ表示されます。</string>
+    <string name="notifications_empty_loading">過去の通知を確認中…</string>
+</resources>

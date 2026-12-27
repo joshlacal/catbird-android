@@ -31,9 +31,13 @@ data class BluemojiClaim(
         }
 
         fun fromSticker(embed: JsonObject): BluemojiClaim? {
-            val type = embed.string("\$type")
-            if (type != MOJI_STICKER && type != "$MOJI_STICKER#view") return null
-            return (embed["sticker"] as? JsonObject)?.let(::parse)
+            val sticker = embed["sticker"] as? JsonObject ?: return null
+            return when (embed.string("\$type")) {
+                MOJI_STICKER -> parse(sticker)
+                // Only a record reference identifies artwork in a view. A raw sticker can also use did + name.
+                "$MOJI_STICKER#view" -> parse(sticker)?.takeIf { it.uri != null && it.cid != null }
+                else -> null
+            }
         }
 
         private fun parse(obj: JsonObject): BluemojiClaim? {

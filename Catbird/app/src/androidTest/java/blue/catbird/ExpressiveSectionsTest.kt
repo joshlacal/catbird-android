@@ -124,7 +124,7 @@ class ExpressiveSectionsTest {
         compose.runOnIdle { assertEquals("did:example:0", openedAuthor) }
         compose.onNodeWithText("Mentions").assertIsNotSelected().performClick()
         compose.onNodeWithText("Mentions").assertIsSelected().performClick()
-        compose.onNodeWithText("No notifications yet!").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.notifications_empty_mentions)).assertIsDisplayed()
         compose.onNodeWithText("All").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unread"))
         compose.onNodeWithContentDescription("Filter by followed users only").performClick()
         compose.onNodeWithText("Following only").performClick()
