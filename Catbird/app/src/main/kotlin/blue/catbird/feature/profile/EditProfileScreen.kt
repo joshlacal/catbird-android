@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.MediaOverlayIconBadge
 import blue.catbird.ui.components.MediaOverlayIconButton
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.insets.nestedScaffoldImePadding
 import coil3.compose.AsyncImage
 
@@ -135,9 +137,11 @@ fun EditProfileScreen(
 
     Scaffold(
         modifier = Modifier.nestedScaffoldImePadding(),
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Edit Profile", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     IconButton(
@@ -186,7 +190,8 @@ fun EditProfileScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(padding),
+                        .padding(padding)
+                        .consumeWindowInsets(padding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
@@ -198,6 +203,7 @@ fun EditProfileScreen(
                         .fillMaxSize()
                         .padding(padding)
                         .consumeWindowInsets(padding)
+                        .imePadding()
                         .verticalScroll(rememberScrollState()),
             ) {
                 // Banner + Avatar container (matching ProfileScreen header style)

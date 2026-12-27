@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.theme.topBarInlineTitleStyle
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 private const val LARGE_TEXT_WRAP_THRESHOLD = 1.3f
 private const val MAX_BAR_HEIGHT_SCALE = 1.5f
@@ -53,7 +54,7 @@ fun CatbirdTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     expandedHeight: Dp = catbirdTopAppBarExpandedHeight(),
-    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    windowInsets: WindowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
     scrollBehavior: TopAppBarScrollBehavior? = null,
     expressive: Boolean = false,
@@ -96,7 +97,7 @@ fun CatbirdTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     expandedHeight: Dp = catbirdTopAppBarExpandedHeight(),
-    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    windowInsets: WindowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
     scrollBehavior: TopAppBarScrollBehavior? = null,
     expressive: Boolean = false,

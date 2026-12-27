@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,6 +78,7 @@ import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.moderation.ModerationDetailsSheet
 import blue.catbird.ui.moderation.ScreenHider
 
@@ -194,7 +195,6 @@ fun ProfileScreen(
                             }
                         onComposerClick(mention)
                     },
-                    modifier = Modifier.displayCutoutPadding(),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     shape = MaterialTheme.shapes.large,
@@ -230,7 +230,8 @@ fun ProfileScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(padding),
+                        .padding(padding)
+                        .consumeWindowInsets(padding),
             ) {
                 LazyColumn(
                     state = listState,
@@ -566,8 +567,10 @@ private fun ProfileErrorScreen(
     onBack: () -> Unit,
 ) {
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
                     Text(
                         text = if (isResolveError) "Oops!" else "Not Found",
@@ -588,6 +591,7 @@ private fun ProfileErrorScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .consumeWindowInsets(padding)
                     .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {

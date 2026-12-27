@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -63,6 +61,7 @@ import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
 import blue.catbird.ui.components.AltTextButton
 import blue.catbird.ui.components.MediaOverlayIconButton
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.video.pip.LocalVideoPipManager
 import kotlinx.coroutines.delay
 
@@ -223,8 +222,7 @@ internal fun VideoFullscreenOverlayChrome(
             contentDescription = "Close",
             modifier =
                 Modifier
-                    .statusBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                     .padding(8.dp)
                     .align(Alignment.TopStart),
         )
@@ -236,8 +234,7 @@ internal fun VideoFullscreenOverlayChrome(
                 contentDescription = "Picture in Picture",
                 modifier =
                     Modifier
-                        .statusBarsPadding()
-                        .displayCutoutPadding()
+                        .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                         .padding(8.dp)
                         .align(Alignment.TopEnd),
             )
@@ -249,8 +246,7 @@ internal fun VideoFullscreenOverlayChrome(
                 modifier =
                     Modifier
                         .align(Alignment.BottomStart)
-                        .navigationBarsPadding()
-                        .displayCutoutPadding()
+                        .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                         .padding(16.dp),
             )
         }
@@ -305,8 +301,7 @@ fun TabletopVideoControls(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(24.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {

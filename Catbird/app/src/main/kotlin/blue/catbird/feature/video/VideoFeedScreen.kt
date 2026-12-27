@@ -13,16 +13,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -113,6 +111,7 @@ import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.moderation.ModeratedPostContent
 import kotlinx.coroutines.delay
 
@@ -260,8 +259,7 @@ internal fun VideoFeedPager(
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                     .padding(start = 16.dp, top = 8.dp)
                     .size(48.dp)
                     .background(Color.Black, CircleShape),
@@ -319,8 +317,7 @@ private fun VideoFeedDarkFallbackSurface(
                 modifier =
                     Modifier
                         .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .displayCutoutPadding()
+                        .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                         .padding(start = 16.dp, top = 8.dp)
                         .size(48.dp),
             ) {
@@ -526,8 +523,7 @@ private fun VideoFeedPageItem(
             modifier =
                 Modifier
                     .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.topOverlayInsets())
                     .padding(end = 16.dp, top = 8.dp),
         )
 
@@ -536,8 +532,7 @@ private fun VideoFeedPageItem(
             modifier =
                 Modifier
                     .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE)
                     .background(Color.Black, MaterialTheme.shapes.medium)
                     .padding(horizontal = 8.dp),
@@ -591,9 +586,7 @@ private fun VideoFeedPageItem(
             modifier =
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
-                    .statusBarsPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(top = 64.dp, end = 16.dp, bottom = SCRUB_BAR_CLEARANCE),
         )
 
@@ -606,8 +599,7 @@ private fun VideoFeedPageItem(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(Color.Black)
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(horizontal = 16.dp),
         ) {
             Slider(
