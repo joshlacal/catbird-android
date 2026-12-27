@@ -774,7 +774,10 @@ class ProfileRefreshAndLabelerLikeTest {
             assertEquals(null, vm.uiState.value.error)
             assertEquals(1, events.size)
             assertTrue(events.first() is ProfileEvent.Error)
-            assertEquals("Network unavailable", (events.first() as ProfileEvent.Error).message)
+            assertEquals(
+                "We couldn't refresh this profile right now. Please try again.",
+                (events.first() as ProfileEvent.Error).message,
+            )
         }
 
     @Test
