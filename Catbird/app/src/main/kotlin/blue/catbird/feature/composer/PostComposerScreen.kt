@@ -10,9 +10,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,25 +22,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.Close
@@ -46,7 +53,7 @@ import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -69,7 +76,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,13 +93,19 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +117,7 @@ import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.data.bluemoji.BluemojiPlacement
 import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.composer.drafts.DraftsSheet
@@ -112,12 +125,12 @@ import blue.catbird.feature.composer.drafts.IncompleteDraftDialog
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
-import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.services.posting.PublishStage
-import blue.catbird.theme.CatbirdMotionIntent
-import blue.catbird.theme.CatbirdMotionSpecs
+import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.MediaOverlayIconButton
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import coil3.compose.AsyncImage
@@ -194,6 +207,15 @@ fun PostComposerScreen(
 
     var showCancelPrompt by rememberSaveable { mutableStateOf(false) }
     var postToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeVideoPostId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uiState.isPosting, uiState.threadState.posts) {
+        if (uiState.isPosting) {
+            activeVideoPostId = null
+        } else if (activeVideoPostId != null && uiState.threadState.posts.none { it.id == activeVideoPostId && it.video != null }) {
+            activeVideoPostId = null
+        }
+    }
 
     val addPhotoSticker = rememberPhotoSticker(viewModel)
     val cropImage = rememberCropImage(viewModel::onImageCropped, viewModel::reportCropFailure)
@@ -278,7 +300,7 @@ fun PostComposerScreen(
     }
 
     val predictiveProgress = remember { Animatable(0f) }
-    val gestureReturnSpec = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE)
+    val gestureReturnSpec = CatbirdMotion.spatialFast<Float>()
 
     PredictiveBackHandler(enabled = requiresConfirmation) { progress ->
         try {
@@ -294,6 +316,10 @@ fun PostComposerScreen(
 
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val windowHeightDp = with(LocalDensity.current) { windowHeightPx.toDp() }
+    // A compact-height window can have less than two control rows left above the IME.
+    val inlineActions = isLandscape && windowHeightDp < 480.dp && WindowInsets.isImeVisible
 
     val stage = uiState.publishStage
     val postButtonText =
@@ -327,23 +353,25 @@ fun PostComposerScreen(
                 if (clip) shape = RoundedCornerShape(20.dp * progress)
             },
         topBar = {
-            ComposerTopBar(
-                title =
-                    when {
-                        uiState.isReplying -> "Reply"
-                        uiState.isQuoting -> "Quote"
-                        uiState.threadState.isThread -> "Thread"
-                        else -> "New Post"
-                    },
-                postLabel = postButtonText,
-                canPost = uiState.canPost,
-                isPosting = uiState.isPosting,
-                draftSaveStatus = uiState.draftSaveStatus,
-                onRetrySaveDraft = { confirmDraftAction("Retry save", viewModel::retrySaveDraft) },
-                onClose = ::handleBackPress,
-                onDrafts = if (uiState.isReplying || unresolved) null else viewModel::openDrafts,
-                onPost = viewModel::publish,
-            )
+            if (!inlineActions) {
+                ComposerTopBar(
+                    title =
+                        when {
+                            uiState.isReplying -> "Reply"
+                            uiState.isQuoting -> "Quote"
+                            uiState.threadState.isThread -> "Thread"
+                            else -> "New Post"
+                        },
+                    postLabel = postButtonText,
+                    canPost = uiState.canPost,
+                    isPosting = uiState.isPosting,
+                    draftSaveStatus = uiState.draftSaveStatus,
+                    onRetrySaveDraft = { confirmDraftAction("Retry save", viewModel::retrySaveDraft) },
+                    onClose = ::handleBackPress,
+                    onDrafts = if (uiState.isReplying || unresolved) null else viewModel::openDrafts,
+                    onPost = viewModel::publish,
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {},
@@ -352,14 +380,7 @@ fun PostComposerScreen(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
             ),
     ) { innerPadding ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding)
-                    .imePadding(),
-        ) {
+        val contextCards: @Composable () -> Unit = {
             uiState.error?.let { errorMessage ->
                 Card(
                     shape = RoundedCornerShape(16.dp),
@@ -574,12 +595,42 @@ fun PostComposerScreen(
                     }
                 }
             }
+        }
+        val mentionStrip: @Composable () -> Unit = {
+            if (uiState.mentionSuggestions.isNotEmpty() || uiState.mentionQueryActive) {
+                MentionSuggestionsStrip(
+                    suggestions = uiState.mentionSuggestions,
+                    isLoading = uiState.mentionQueryActive,
+                    isLandscape = isLandscape,
+                    onSelectMention = { profile -> viewModel.acceptMention(profile.handle) },
+                )
+            }
+        }
 
+        ComposerEditorPane(
+            inlineActions = inlineActions,
+            contextCards = contextCards,
+            onClose = ::handleBackPress,
+            trailingActions = {
+                Box(Modifier.widthIn(max = 176.dp)) { mentionStrip() }
+                val keyboard = LocalSoftwareKeyboardController.current
+                IconButton(onClick = { keyboard?.hide() }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.KeyboardHide, contentDescription = stringResource(R.string.composer_hide_keyboard))
+                }
+                PublishButton(postButtonText, uiState.canPost, uiState.isPosting, viewModel::publish)
+            },
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding(),
+        ) {
             LazyColumn(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .adaptiveContentWidth()
                         .imeNestedScroll(),
             ) {
                 itemsIndexed(uiState.threadState.posts, key = { _, post -> post.id }) { index, post ->
@@ -601,6 +652,7 @@ fun PostComposerScreen(
                         onFocus = { viewModel.dispatch(ComposerAction.FocusPost(post.id)) },
                         onTextChange = { text, start, end -> viewModel.onTextChanged(post.id, text, end, start) },
                         onRemoveSticker = { viewModel.dispatch(ComposerAction.SetSticker(post.id, null)) },
+                        onRemoveBluemoji = { placement -> viewModel.removeBluemoji(post.id, placement) },
                         onRemovePost = {
                             if (!post.isEmpty) {
                                 postToDeleteId = post.id
@@ -631,7 +683,17 @@ fun PostComposerScreen(
                         onCropImage = cropImage,
                         onPhotoSticker = addPhotoSticker,
                         onRetryPhoto = { viewModel.retryPhoto(post.id, it) },
-                        onRemoveVideo = { viewModel.removeVideo(post.id) },
+                        isVideoPlaybackActive = activeVideoPostId == post.id,
+                        onToggleVideoPlayback = {
+                            activeVideoPostId = if (activeVideoPostId == post.id) null else post.id
+                        },
+                        onStopVideoPlayback = {
+                            if (activeVideoPostId == post.id) activeVideoPostId = null
+                        },
+                        onRemoveVideo = {
+                            if (activeVideoPostId == post.id) activeVideoPostId = null
+                            viewModel.removeVideo(post.id)
+                        },
                         onRemoveGif = { viewModel.dispatch(ComposerAction.RemoveGif(post.id)) },
                         onChangeLinkText = if (uiState.isPosting || uiState.publishQueued) null else viewModel::changeLinkText,
                         onRemoveLink = { url -> viewModel.dispatch(ComposerAction.DismissLink(post.id, url)) },
@@ -640,16 +702,8 @@ fun PostComposerScreen(
                 }
             }
 
-            // Mention autocomplete strip docked directly above ComposerFooter
-            if (uiState.mentionSuggestions.isNotEmpty() || uiState.mentionQueryActive) {
-                MentionSuggestionsStrip(
-                    suggestions = uiState.mentionSuggestions,
-                    isLoading = uiState.mentionQueryActive,
-                    isLandscape = isLandscape,
-                    onSelectMention = { profile -> viewModel.acceptMention(profile.handle) },
-                )
-            }
-
+            if (inlineActions) return@ComposerEditorPane
+            mentionStrip()
             // Footer docked directly above soft keyboard
             ComposerFooter(
                 activePost = uiState.activePost,
@@ -657,7 +711,7 @@ fun PostComposerScreen(
                 requireAltText = uiState.requireAltText,
                 suggestedLanguage = uiState.suggestedLanguage,
                 isLandscape = isLandscape,
-                onPublish = if (isLandscape) viewModel::publish else null,
+                onPublish = null,
                 canPost = uiState.canPost,
                 isPosting = uiState.isPosting,
                 postButtonText = postButtonText,
@@ -890,13 +944,16 @@ fun PostComposerScreen(
             settings = uiState.threadState.threadgate,
             quotesDisabled = uiState.threadState.quotesDisabled,
             myLists = uiState.myLists,
-            isDirty = true,
+            isDirty = uiState.isInteractionSettingsDirty,
             replySettingsDisabled = uiState.isReplying,
             onChange = { tg, qd ->
                 viewModel.dispatch(ComposerAction.SetThreadgate(tg))
                 viewModel.dispatch(ComposerAction.SetQuotesDisabled(qd))
             },
-            onSave = { _ -> showInteractionSettings = false },
+            onSave = { persistAsDefault ->
+                viewModel.saveInteractionSettings(persistAsDefault)
+                showInteractionSettings = false
+            },
             onDismiss = { showInteractionSettings = false },
         )
     }
@@ -904,7 +961,7 @@ fun PostComposerScreen(
     if (showLanguageSheet) {
         LanguageSheet(
             current = uiState.threadState.languages,
-            history = remember(viewModel) { viewModel.postLanguageHistory },
+            history = uiState.postLanguageHistory,
             onSave = { languages, useForNewPosts ->
                 viewModel.applyLanguages(languages, useForNewPosts)
                 showLanguageSheet = false
@@ -925,6 +982,67 @@ fun PostComposerScreen(
     }
 }
 
+@Composable
+private fun ComposerEditorPane(
+    inlineActions: Boolean,
+    contextCards: @Composable () -> Unit,
+    onClose: () -> Unit,
+    trailingActions: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    editor: @Composable ColumnScope.() -> Unit,
+) {
+    Row(
+        modifier = if (inlineActions) modifier.padding(horizontal = 8.dp) else modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (inlineActions) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Close")
+            }
+            Column(Modifier.widthIn(max = 176.dp).verticalScroll(rememberScrollState())) { contextCards() }
+        }
+        // Keep the text field in the same composition slot as the keyboard opens and closes.
+        Column(Modifier.weight(1f)) {
+            if (!inlineActions) contextCards()
+            editor()
+        }
+        if (inlineActions) trailingActions()
+    }
+}
+
+@Composable
+private fun PublishButton(
+    postLabel: String,
+    canPost: Boolean,
+    isPosting: Boolean,
+    onPost: () -> Unit,
+    grouped: Boolean = false,
+) {
+    Button(
+        onClick = onPost,
+        modifier = Modifier.heightIn(min = 48.dp),
+        enabled = canPost && !isPosting,
+        shape =
+            if (!grouped) {
+                CircleShape
+            } else {
+                RoundedCornerShape(topStart = 7.dp, bottomStart = 7.dp, topEnd = 24.dp, bottomEnd = 24.dp)
+            },
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        if (isPosting) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp).semantics { contentDescription = postLabel },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Text(text = postLabel, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ComposerTopBar(
@@ -939,26 +1057,43 @@ internal fun ComposerTopBar(
     onRetrySaveDraft: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    TopAppBar(
-        title = {
+    Layout(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(scheme.surface)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        content = {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Close")
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onDrafts != null) {
+                    FilledTonalIconButton(
+                        onClick = onDrafts,
+                        modifier = Modifier.size(48.dp),
+                        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 7.dp, bottomEnd = 7.dp),
+                        colors =
+                            IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = scheme.tertiaryContainer,
+                                contentColor = scheme.onTertiaryContainer,
+                            ),
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Drafts", modifier = Modifier.size(20.dp))
+                    }
+                }
+                PublishButton(postLabel, canPost, isPosting, onPost, grouped = onDrafts != null)
+            }
             Text(
                 text = title,
                 style = expressiveTopAppBarTitleStyle(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
             )
-        },
-        navigationIcon = {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "Close")
-            }
-        },
-        actions = {
-            Row(
-                modifier = Modifier.padding(end = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Box {
                 if (onDrafts != null) {
                     when (draftSaveStatus) {
                         is DraftSaveStatus.Saving -> {
@@ -966,7 +1101,6 @@ internal fun ComposerTopBar(
                                 text = "Saving...",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 4.dp),
                             )
                         }
                         is DraftSaveStatus.Saved -> {
@@ -974,13 +1108,13 @@ internal fun ComposerTopBar(
                                 text = "Saved",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 4.dp),
                             )
                         }
                         is DraftSaveStatus.Error -> {
                             if (!draftSaveStatus.isLimitReached && onRetrySaveDraft != null) {
                                 TextButton(
                                     onClick = onRetrySaveDraft,
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 ) {
                                     Text(
@@ -994,44 +1128,46 @@ internal fun ComposerTopBar(
                         }
                         DraftSaveStatus.Idle -> {}
                     }
-                    FilledTonalIconButton(
-                        onClick = onDrafts,
-                        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 7.dp, bottomEnd = 7.dp),
-                        colors =
-                            IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = scheme.tertiaryContainer,
-                                contentColor = scheme.onTertiaryContainer,
-                            ),
-                    ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "Drafts", modifier = Modifier.size(20.dp))
-                    }
-                }
-                Button(
-                    onClick = onPost,
-                    enabled = canPost && !isPosting,
-                    shape =
-                        if (onDrafts == null) {
-                            CircleShape
-                        } else {
-                            RoundedCornerShape(topStart = 7.dp, bottomStart = 7.dp, topEnd = 24.dp, bottomEnd = 24.dp)
-                        },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    if (isPosting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp).semantics { contentDescription = postLabel },
-                            color = scheme.onSurfaceVariant,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text(text = postLabel, fontWeight = FontWeight.Bold)
-                    }
                 }
             }
         },
-        modifier = Modifier.displayCutoutPadding(),
+        measurePolicy = composerTopBarMeasurePolicy,
     )
 }
+
+private val composerTopBarMeasurePolicy =
+    MeasurePolicy { (close, actions, heading, status), constraints ->
+        val gap = 8.dp.roundToPx()
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val navigation = close.measure(loose)
+        val buttons = actions.measure(loose.copy(maxWidth = (width - navigation.width - gap).coerceAtLeast(0)))
+        // Keep the controls together. If the title needs more space, give it its own
+        // line as in a medium app bar. Autosave must never displace the title.
+        val label = heading.measure(loose.copy(maxWidth = (width - gap).coerceAtLeast(0)))
+        val inlineSpace = width - navigation.width - buttons.width - 2 * gap
+        val stacked = label.width > inlineSpace
+        val lineWidth = if (stacked) width - gap else inlineSpace
+        val save = status.measure(loose.copy(maxWidth = lineWidth.coerceAtLeast(0)))
+        val wrapSave = save.width > 0 && label.width + gap + save.width > lineWidth
+        val titleHeight = if (wrapSave) label.height + save.height else maxOf(label.height, save.height)
+        val controlsHeight = maxOf(56.dp.roundToPx(), navigation.height, buttons.height)
+        val height = if (stacked) controlsHeight + gap + titleHeight else maxOf(controlsHeight, titleHeight)
+        layout(width, height) {
+            val rowHeight = if (stacked) controlsHeight else height
+            navigation.placeRelative(0, (rowHeight - navigation.height) / 2)
+            buttons.placeRelative(width - buttons.width, (rowHeight - buttons.height) / 2)
+            val start = if (stacked) gap else navigation.width + gap
+            val top = if (stacked) controlsHeight + gap else (height - titleHeight) / 2
+            if (wrapSave) {
+                label.placeRelative(start, top)
+                save.placeRelative(start, top + label.height)
+            } else {
+                label.placeRelative(start, top + (titleHeight - label.height) / 2)
+                save.placeRelative(start + lineWidth - save.width, top + (titleHeight - save.height) / 2)
+            }
+        }
+    }
 
 @Composable
 internal fun ComposerPostCard(
@@ -1043,6 +1179,7 @@ internal fun ComposerPostCard(
     onFocus: () -> Unit,
     onTextChange: (String, Int, Int) -> Unit,
     onRemoveSticker: () -> Unit,
+    onRemoveBluemoji: (BluemojiPlacement) -> Unit = {},
     onRemovePost: () -> Unit,
     onRemoveImage: (String) -> Unit,
     onEditAlt: (String, String) -> Unit,
@@ -1067,6 +1204,9 @@ internal fun ComposerPostCard(
     isQuoteLoading: Boolean = false,
     pendingCursorSelection: CursorSelectionRequest? = null,
     onConsumeCursorSelection: (Long) -> Unit = {},
+    isVideoPlaybackActive: Boolean = false,
+    onToggleVideoPlayback: () -> Unit = {},
+    onStopVideoPlayback: () -> Unit = {},
 ) {
     val avatarSize = if (isLandscape) 32.dp else 44.dp
     Column(
@@ -1142,7 +1282,7 @@ internal fun ComposerPostCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         )
                     },
-                    minLines = 3,
+                    minLines = if (isLandscape) 1 else 3,
                     colors =
                         TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,
@@ -1167,7 +1307,11 @@ internal fun ComposerPostCard(
         }
 
         if (post.hasBluemoji) {
-            BluemojiDraftPreview(post, onRemoveSticker)
+            BluemojiDraftPreview(
+                post = post,
+                onRemoveSticker = onRemoveSticker,
+                onRemoveBluemoji = onRemoveBluemoji,
+            )
         }
 
         // Keep recovery visible even when the failed item is at the end of a long gallery.
@@ -1192,52 +1336,86 @@ internal fun ComposerPostCard(
             ) {
                 itemsIndexed(post.images, key = { _, image -> image.id }) { position, img ->
                     if (img.importSource != null) return@itemsIndexed
-                    ComposerPhotoFrame(post, position, movePhoto) {
+                    ComposerPhotoFrame(
+                        post = post,
+                        position = position,
+                        onMove = movePhoto,
+                        actions = {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AltBadgeChip(
+                                    altText = img.altText,
+                                    requireAltText = requireAltText,
+                                    onClick = { onEditAlt(img.id, img.altText) },
+                                    actionLabel =
+                                        stringResource(
+                                            if (img.altText.isBlank()) R.string.photo_description_add else R.string.photo_description_edit,
+                                            position + 1,
+                                            post.images.size,
+                                        ),
+                                )
+                                IconButton(
+                                    onClick = { onCropImage(CropTarget(post.id, img.id, img.uri)) },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Crop,
+                                        contentDescription = "Crop",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRemoveImage(img.id) },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Remove",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            if (onPhotoSticker != null) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .padding(horizontal = 2.dp),
+                                    horizontalArrangement = Arrangement.Start,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    IconButton(
+                                        onClick = { onPhotoSticker(CropTarget(post.id, img.id, img.uri)) },
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.AddReaction,
+                                            contentDescription = "Add sticker to photo ${position + 1}",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    ) {
                         AsyncImage(
                             model = img.uri,
                             contentDescription = img.altText,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
-                        )
-                        Row(
-                            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth().padding(4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            FilledTonalIconButton(
-                                onClick = { onCropImage(CropTarget(post.id, img.id, img.uri)) },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(Icons.Default.Crop, contentDescription = "Crop", modifier = Modifier.size(20.dp))
-                            }
-                            FilledTonalIconButton(
-                                onClick = { onRemoveImage(img.id) },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        if (onPhotoSticker != null) {
-                            FilledTonalIconButton(
-                                onClick = { onPhotoSticker(CropTarget(post.id, img.id, img.uri)) },
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(48.dp),
-                            ) {
-                                Icon(Icons.Default.AddReaction, contentDescription = "Add sticker to photo ${position + 1}")
-                            }
-                        }
-                        AltBadgeChip(
-                            altText = img.altText,
-                            requireAltText = requireAltText,
-                            onClick = { onEditAlt(img.id, img.altText) },
-                            actionLabel =
-                                stringResource(
-                                    if (img.altText.isBlank()) R.string.photo_description_add else R.string.photo_description_edit,
-                                    position + 1,
-                                    post.images.size,
-                                ),
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(4.dp),
                         )
                     }
                 }
@@ -1247,61 +1425,16 @@ internal fun ComposerPostCard(
         // Video preview
         post.video?.let { vid ->
             Spacer(modifier = Modifier.height(8.dp))
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text =
-                                    when (vid) {
-                                        is ComposerVideoState.Idle -> "Video attached"
-                                        is ComposerVideoState.Transcoding -> "Transcoding (${(vid.progress * 100).toInt()}%)"
-                                        is ComposerVideoState.Uploading -> "Uploading (${(vid.progress * 100).toInt()}%)"
-                                        is ComposerVideoState.Processing -> "Processing..."
-                                        is ComposerVideoState.Done -> "Video ready"
-                                        is ComposerVideoState.Error -> "Video error: ${vid.message}"
-                                    },
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            AltBadgeChip(
-                                altText = vid.altText,
-                                requireAltText = requireAltText,
-                                onClick = { onEditVideoAlt(vid.altText) },
-                                modifier = Modifier.testTag("video_alt_badge"),
-                            )
-                            CaptionBadgeChip(
-                                captionCount = vid.captions.size,
-                                onClick = onEditVideoCaptions,
-                                modifier = Modifier.testTag("video_caption_badge"),
-                            )
-                            IconButton(onClick = onRemoveVideo) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove video")
-                            }
-                        }
-                    }
-                }
-            }
+            ComposerVideoPreviewCard(
+                video = vid,
+                requireAltText = requireAltText,
+                isPlaybackActive = isVideoPlaybackActive,
+                onTogglePlayback = onToggleVideoPlayback,
+                onStopPlayback = onStopVideoPlayback,
+                onEditAlt = onEditVideoAlt,
+                onEditCaptions = onEditVideoCaptions,
+                onRemove = onRemoveVideo,
+            )
         }
 
         // GIF preview
@@ -1320,17 +1453,15 @@ internal fun ComposerPostCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                IconButton(
+                MediaOverlayIconButton(
                     onClick = onRemoveGif,
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Remove GIF",
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
                             .padding(6.dp),
-                ) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
-                        Icon(Icons.Default.Close, contentDescription = "Remove GIF", modifier = Modifier.padding(4.dp))
-                    }
-                }
+                )
                 AltBadgeChip(
                     altText = gif.alt,
                     requireAltText = requireAltText,
@@ -1520,17 +1651,18 @@ internal fun AltBadgeChip(
         when {
             hasAlt -> MaterialTheme.colorScheme.primaryContainer
             requireAltText -> MaterialTheme.colorScheme.errorContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            else -> MaterialTheme.colorScheme.surfaceContainer
         }
     val contentColor =
         when {
             hasAlt -> MaterialTheme.colorScheme.onPrimaryContainer
             requireAltText -> MaterialTheme.colorScheme.onErrorContainer
-            else -> MaterialTheme.colorScheme.onSurface
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     Box(
         modifier =
             modifier
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = actionLabel ?: if (hasAlt) "Edit alt text: $altText" else "Add alt text",
@@ -1591,25 +1723,15 @@ internal fun ComposerLinkPreviewCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    IconButton(
+                    MediaOverlayIconButton(
                         onClick = onRemoveLink,
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.link_remove_preview),
                         modifier =
                             Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(48.dp),
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = stringResource(R.string.link_remove_preview),
-                                modifier = Modifier.padding(4.dp),
-                            )
-                        }
-                    }
+                                .padding(6.dp),
+                    )
                 }
             }
 

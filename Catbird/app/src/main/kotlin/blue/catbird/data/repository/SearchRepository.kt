@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.data.mapper.toDomain
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.FeedGenerator
@@ -21,6 +22,7 @@ import blue.catbird.petrel.generated.AppBskyActorGetProfilesParameters
 import blue.catbird.petrel.generated.AppBskyActorSearchActorsParameters
 import blue.catbird.petrel.generated.AppBskyActorSearchActorsTypeaheadParameters
 import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
+import blue.catbird.petrel.generated.AppBskyFeedSearchPostsV2Output
 import blue.catbird.petrel.generated.AppBskyGraphDefsStarterPackView
 import blue.catbird.petrel.generated.AppBskyGraphSearchStarterPacksV2Parameters
 import blue.catbird.petrel.generated.AppBskyUnspeccedDefsTrendView
@@ -41,6 +43,7 @@ import blue.catbird.petrel.generated.searchPostsV2
 import blue.catbird.petrel.generated.searchStarterPacksV2
 import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.forContentList
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -64,6 +67,13 @@ interface SearchRepository {
         sort: String = "top",
         cursor: String? = null,
     ): Result<PostSearchPage>
+
+    suspend fun searchTopicPosts(
+        topic: String,
+        sort: String,
+        cursor: String?,
+        mode: TopicSearchMode,
+    ): Result<TopicPostPage>
 
     suspend fun searchFeeds(
         query: String,
@@ -128,6 +138,7 @@ class SearchRepositoryImpl
                         handle = actor.handle.toString(),
                         displayName = actor.displayName,
                         avatarUrl = actor.avatar?.toString(),
+                        verification = actor.verification?.toDomain(),
                     )
                 }
             }
@@ -166,21 +177,37 @@ class SearchRepositoryImpl
                     atProtoClient.app.bsky.feed
                         .searchPostsV2(params)
                 val data = response.data ?: error("searchPostsV2 failed (code ${response.responseCode})")
-                PostSearchPage(
-                    posts =
-                        data.posts
-                            .mapNotNull {
-                                it.toFeedPost(
-                                    includeAuthorModeration = true,
-                                    errorMessage = "Failed to map PostView in SearchRepository",
-                                )
-                            }.distinctBy { it.uri }
-                            .mapNotNull(moderationEngine::forContentList),
-                    cursor = data.cursor,
-                    hasMore = data.cursor != null,
-                    detectedQueryLanguages = data.detectedQueryLanguages.orEmpty(),
-                )
+                data.toPostPage()
             }
+
+        override suspend fun searchTopicPosts(
+            topic: String,
+            sort: String,
+            cursor: String?,
+            mode: TopicSearchMode,
+        ): Result<TopicPostPage> =
+            runCatching {
+                val (data, usedMode) = atProtoClient.topicPosts(topic, sort, cursor, mode)
+                TopicPostPage(data.toPostPage(), usedMode)
+            }.onFailure {
+                if (it is CancellationException || it is Error) throw it
+            }
+
+        private fun AppBskyFeedSearchPostsV2Output.toPostPage(): PostSearchPage =
+            PostSearchPage(
+                posts =
+                    posts
+                        .mapNotNull {
+                            it.toFeedPost(
+                                includeAuthorModeration = true,
+                                errorMessage = "Failed to map PostView in SearchRepository",
+                            )
+                        }.distinctBy { it.uri }
+                        .mapNotNull(moderationEngine::forContentList),
+                cursor = cursor,
+                hasMore = cursor != null,
+                detectedQueryLanguages = detectedQueryLanguages.orEmpty(),
+            )
 
         override suspend fun searchFeeds(
             query: String,
@@ -295,6 +322,7 @@ class SearchRepositoryImpl
                 isFollowing = viewer?.following != null,
                 followUri = viewer?.following?.value,
                 isFollowedBy = viewer?.followedBy != null,
+                verification = verification?.toDomain(),
             )
 
         private fun AppBskyActorDefsProfileViewDetailed.toProfileView(): ProfileView =
@@ -307,6 +335,7 @@ class SearchRepositoryImpl
                 isFollowing = viewer?.following != null,
                 followUri = viewer?.following?.value,
                 isFollowedBy = viewer?.followedBy != null,
+                verification = verification?.toDomain(),
             )
 
         private fun AppBskyActorDefsProfileViewBasic.toProfileView(): ProfileView =
@@ -319,6 +348,7 @@ class SearchRepositoryImpl
                 isFollowing = viewer?.following != null,
                 followUri = viewer?.following?.value,
                 isFollowedBy = viewer?.followedBy != null,
+                verification = verification?.toDomain(),
             )
 
         private fun AppBskyFeedDefsGeneratorView.toFeedGenerator(): FeedGenerator =

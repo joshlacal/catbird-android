@@ -65,15 +65,15 @@ class PostComposerLandscapeImeTest {
             )
         }
 
-        // Banner in portrait contains "Are you writing in French?" or "Are you writing in fr?"
-        composeTestRule.onNodeWithText("Yes").assertIsDisplayed().performClick()
+        // Portrait language prompt shows "Use <Language>" and a separate dismiss icon
+        composeTestRule.onNodeWithText("Use French").assertIsDisplayed().performClick()
         assertEquals("fr", acceptedLanguage)
 
         composeTestRule.onNodeWithContentDescription("Add image").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Add video").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Add GIF").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Languages").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Interaction settings").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Languages").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Interaction settings").assertIsDisplayed()
     }
 
     @Test
@@ -227,8 +227,8 @@ class PostComposerLandscapeImeTest {
                     .assertIsDisplayed()
                     .performClick()
             } else {
-                // In portrait: standard banner with "Yes", standard action row
-                composeTestRule.onNodeWithText("Yes").assertIsDisplayed()
+                // In portrait: language prompt with "Use Spanish", standard action row
+                composeTestRule.onNodeWithText("Use Spanish").assertIsDisplayed()
                 composeTestRule
                     .onNodeWithContentDescription("Add image")
                     .performScrollTo()

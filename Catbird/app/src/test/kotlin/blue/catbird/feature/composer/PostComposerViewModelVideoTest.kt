@@ -128,7 +128,12 @@ class PostComposerViewModelVideoTest {
             assertNull(viewModel.uiState.value.error)
             assertNotNull(activePost.video)
             assertTrue(activePost.video is ComposerVideoState.Done)
-            assertEquals("content://video/1", (activePost.video as ComposerVideoState.Done).uri)
+            val doneVideo = activePost.video as ComposerVideoState.Done
+            assertEquals("content://video/1", doneVideo.uri)
+            assertEquals(thumbUri.toString(), doneVideo.thumbnailUri)
+            assertEquals(45_000L, doneVideo.durationMs)
+            assertEquals(1920, doneVideo.width)
+            assertEquals(1080, doneVideo.height)
 
             // Mutual exclusivity: images cleared
             assertTrue(activePost.images.isEmpty())

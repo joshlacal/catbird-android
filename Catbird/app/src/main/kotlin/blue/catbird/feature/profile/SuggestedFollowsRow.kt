@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,8 +113,12 @@ private fun SuggestedFollowCard(
     onToggleFollow: () -> Unit,
 ) {
     val displayName = profile.displayName?.takeIf { it.isNotBlank() } ?: profile.handle
+    val fontScale = LocalDensity.current.fontScale
     Card(
-        modifier = Modifier.width((144.dp * LocalDensity.current.fontScale).coerceIn(144.dp, 232.dp)),
+        modifier =
+            Modifier
+                .widthIn(min = 130.dp, max = 220.dp)
+                .width((144.dp * fontScale).coerceIn(130.dp, 220.dp)),
         shape = RoundedCornerShape(12.dp),
         colors =
             CardDefaults.cardColors(
@@ -140,7 +145,7 @@ private fun SuggestedFollowCard(
                 text = displayName,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
@@ -149,7 +154,7 @@ private fun SuggestedFollowCard(
                 text = "@${profile.handle}",
                 style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
@@ -166,14 +171,24 @@ private fun SuggestedFollowCard(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .semantics { contentDescription = actionLabel }
-        val padding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+        val padding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         if (profile.isFollowing) {
             OutlinedButton(onClick = onToggleFollow, modifier = action, contentPadding = padding) {
-                Text(stringResource(R.string.suggested_follows_following), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = stringResource(R.string.suggested_follows_following),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                )
             }
         } else {
             Button(onClick = onToggleFollow, modifier = action, contentPadding = padding) {
-                Text(stringResource(R.string.suggested_follows_follow), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = stringResource(R.string.suggested_follows_follow),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }

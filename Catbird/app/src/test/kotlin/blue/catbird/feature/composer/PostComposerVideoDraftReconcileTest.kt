@@ -252,4 +252,35 @@ class PostComposerVideoDraftReconcileTest {
         val blobJson = (back.posts.single().video as ComposerVideoState.Done).blobJson
         assertEquals(uploadedBlob, VideoBlobCodec.decode(blobJson))
     }
+
+    @Test
+    fun `reconcileVideoUploads backfills missing thumbnail and duration for restored draft`() =
+        runTest(testDispatcher) {
+            val videoUri = Uri.parse("file:///draft/v_backfill.mp4")
+            val thumbUri = Uri.parse("file:///cache/thumb_backfill.jpg")
+            coEvery { videoMetadataExtractor.extract(videoUri, any()) } returns
+                ExtractedVideoMetadata(
+                    durationMs = 24_000L,
+                    width = 1920,
+                    height = 1080,
+                    sizeBytes = 2_000_000L,
+                    mimeType = "video/mp4",
+                    thumbnailUri = thumbUri,
+                )
+            coEvery { draftRepository.loadDraftState(any()) } returns
+                threadWith(ComposerVideoState.Idle(videoUri.toString()), ref = "video:backfill")
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.selectDraft(mockk(relaxed = true))
+            advanceUntilIdle()
+
+            val video = vm.uiState.value.activePost.video
+            assertNotNull(video)
+            assertEquals(thumbUri.toString(), video!!.thumbnailUri)
+            assertEquals(24_000L, video.durationMs)
+            assertEquals(1920, video.width)
+            assertEquals(1080, video.height)
+        }
 }

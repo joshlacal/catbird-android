@@ -19,6 +19,7 @@ import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewDetailed
 import blue.catbird.petrel.generated.AppBskyActorDefsStatusView
 import blue.catbird.petrel.generated.AppBskyActorDefsStatusViewEmbedUnion
+import blue.catbird.petrel.generated.AppBskyActorDefsVerificationState
 import blue.catbird.petrel.generated.AppBskyActorDefsViewerState
 import blue.catbird.petrel.generated.ComAtprotoLabelDefsLabel
 import java.time.Instant
@@ -47,27 +48,27 @@ fun AppBskyActorDefsProfileViewDetailed.toDomain(): ProfileDetailed =
             },
         pinnedPostUri = pinnedPost?.uri?.value,
         pinnedPostCid = pinnedPost?.cid?.value,
-        verification =
-            verification?.let { v ->
-                VerificationState(
-                    verifications =
-                        v.verifications?.map { ver ->
-                            VerificationView(
-                                issuerDid = ver.issuer.toString(),
-                                issuerHandle = ver.issuerHandle?.toString(),
-                                uri = ver.uri.value,
-                                isValid = ver.isValid ?: true,
-                                createdAt = ver.createdAt.toString(),
-                            )
-                        } ?: emptyList(),
-                    verifiedStatus = v.verifiedStatus ?: "none",
-                    trustedVerifierStatus = v.trustedVerifierStatus ?: "none",
-                )
-            },
+        verification = verification?.toDomain(),
         labels = labels.toLabelStrings(),
         labelValues = labels.toDomainLabels(),
         indexedAt = indexedAt?.toString(),
         status = status?.toDomainLiveStatus(),
+    )
+
+fun AppBskyActorDefsVerificationState.toDomain(): VerificationState =
+    VerificationState(
+        verifications =
+            verifications?.map { ver ->
+                VerificationView(
+                    issuerDid = ver.issuer.toString(),
+                    issuerHandle = ver.issuerHandle?.toString(),
+                    uri = ver.uri.value,
+                    isValid = ver.isValid ?: true,
+                    createdAt = ver.createdAt.toString(),
+                )
+            } ?: emptyList(),
+        verifiedStatus = verifiedStatus ?: "none",
+        trustedVerifierStatus = trustedVerifierStatus ?: "none",
     )
 
 fun AppBskyActorDefsViewerState.toDomain(): ProfileViewerState =
@@ -114,6 +115,7 @@ fun AppBskyActorDefsProfileView.toProfileView(): ProfileView =
             viewer?.activitySubscription?.let {
                 ActivitySubscription(post = it.post, reply = it.reply)
             },
+        verification = verification?.toDomain(),
     )
 
 fun AppBskyActorDefsProfileViewDetailed.toProfileView(): ProfileView =
@@ -130,6 +132,7 @@ fun AppBskyActorDefsProfileViewDetailed.toProfileView(): ProfileView =
         labels = labels.toLabelStrings(),
         labelValues = labels.toDomainLabels(),
         status = status?.toDomainLiveStatus(),
+        verification = verification?.toDomain(),
     )
 
 fun AppBskyActorDefsProfileViewBasic.toProfileView(): ProfileView =
@@ -146,6 +149,7 @@ fun AppBskyActorDefsProfileViewBasic.toProfileView(): ProfileView =
         labels = labels.toLabelStrings(),
         labelValues = labels.toDomainLabels(),
         status = status?.toDomainLiveStatus(),
+        verification = verification?.toDomain(),
     )
 
 private fun List<ComAtprotoLabelDefsLabel>?.toLabelStrings(): List<String> = orEmpty().map { it.`val` }

@@ -271,12 +271,12 @@ fun CollectionMemberCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayText,
+                AuthorNameWithBadge(
+                    displayName = displayText,
+                    verification = member.verification,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    badgeSize = 15.dp,
                 )
                 Text(
                     text = "@${member.handle}",

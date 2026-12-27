@@ -1,6 +1,8 @@
 package blue.catbird.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,8 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.feed.FeedConstants
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.auth.LoginScreen
@@ -78,6 +82,10 @@ import blue.catbird.ui.video.LocalVideoFeedLauncher
 import blue.catbird.ui.video.VideoFeedEntry
 import blue.catbird.ui.video.VideoFeedLauncher
 import blue.catbird.util.InAppBrowser
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 
 /**
  * SavedStateHandle key on the [Routes.HOME] back-stack entry. CatbirdScaffold
@@ -108,6 +116,16 @@ private fun isModalRoute(route: String?): Boolean {
     val base = route?.substringBefore('?') ?: ""
     return base == Routes.POST_COMPOSER.substringBefore('?') ||
         base == Routes.STARTER_PACK_WIZARD.substringBefore('?')
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface CatbirdNavHostAuthEntryPoint {
+    fun settingsRepository(): SettingsRepository
+
+    fun accountManager(): AccountManager
+
+    fun sessionManager(): SessionManager
 }
 
 @Composable
@@ -161,7 +179,8 @@ fun CatbirdNavHost(
                         val targetRoute = targetState.destination.route
                         val initialRoute = initialState.destination.route
                         when {
-                            reduceMotion || isTopLevelTabSwitch(initialRoute, targetRoute) -> {
+                            reduceMotion -> EnterTransition.None
+                            isTopLevelTabSwitch(initialRoute, targetRoute) -> {
                                 fadeIn(animationSpec = effects)
                             }
                             isModalRoute(targetRoute) -> {
@@ -182,7 +201,8 @@ fun CatbirdNavHost(
                         val targetRoute = targetState.destination.route
                         val initialRoute = initialState.destination.route
                         when {
-                            reduceMotion || isTopLevelTabSwitch(initialRoute, targetRoute) -> {
+                            reduceMotion -> ExitTransition.None
+                            isTopLevelTabSwitch(initialRoute, targetRoute) -> {
                                 fadeOut(animationSpec = effects)
                             }
                             isModalRoute(initialRoute) -> {
@@ -203,7 +223,8 @@ fun CatbirdNavHost(
                     popEnterTransition = {
                         val initialRoute = initialState.destination.route
                         when {
-                            reduceMotion || isModalRoute(initialRoute) -> {
+                            reduceMotion -> EnterTransition.None
+                            isModalRoute(initialRoute) -> {
                                 fadeIn(animationSpec = effects)
                             }
                             else -> {
@@ -218,7 +239,7 @@ fun CatbirdNavHost(
                     popExitTransition = {
                         val initialRoute = initialState.destination.route
                         when {
-                            reduceMotion -> fadeOut(animationSpec = effects)
+                            reduceMotion -> ExitTransition.None
                             isModalRoute(initialRoute) -> {
                                 slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Down,
@@ -346,6 +367,7 @@ fun CatbirdNavHost(
                             onNavigateToList = { uri -> navController.navigate(Routes.listDetail(uri)) },
                             onNavigateToStarterPack = { uri -> navController.navigate(Routes.starterPack(uri)) },
                             onGroupDetailClick = { id -> navController.navigate(Routes.groupDetail(id)) },
+                            onOpenChatSettings = { navController.navigate(Routes.SETTINGS_CHAT) },
                             onOpenLabyrinthSettings = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                             onOpenDeviceManagement = { navController.navigate(Routes.DEVICE_MANAGEMENT) },
                         )
@@ -362,10 +384,22 @@ fun CatbirdNavHost(
                     // Detail screens
                     composable(Routes.LOGIN) {
                         val ctx = LocalContext.current
-                        val settingsRepo = remember(ctx) { SettingsRepository(ctx) }
+                        val authEntryPoint =
+                            remember(ctx) {
+                                runCatching {
+                                    EntryPointAccessors.fromApplication(
+                                        ctx.applicationContext,
+                                        CatbirdNavHostAuthEntryPoint::class.java,
+                                    )
+                                }.getOrNull()
+                            }
+                        val settingsRepo = remember(ctx, authEntryPoint) { authEntryPoint?.settingsRepository() ?: SettingsRepository(ctx) }
                         LoginScreen(
                             onLoginSuccess = {
-                                val target = if (!settingsRepo.onboardingCompleted) Routes.ONBOARDING else Routes.HOME
+                                val activeDid =
+                                    authEntryPoint?.accountManager()?.currentDid?.value
+                                        ?: authEntryPoint?.sessionManager()?.getSession()?.did
+                                val target = if (!settingsRepo.isOnboardingCompleted(activeDid)) Routes.ONBOARDING else Routes.HOME
                                 navController.navigate(target) {
                                     popUpTo(0) { inclusive = true }
                                     launchSingleTop = true
@@ -401,9 +435,23 @@ fun CatbirdNavHost(
                             ),
                     ) {
                         val ctx = LocalContext.current
+                        val authEntryPoint =
+                            remember(ctx) {
+                                runCatching {
+                                    EntryPointAccessors.fromApplication(
+                                        ctx.applicationContext,
+                                        CatbirdNavHostAuthEntryPoint::class.java,
+                                    )
+                                }.getOrNull()
+                            }
+                        val settingsRepo = remember(ctx, authEntryPoint) { authEntryPoint?.settingsRepository() ?: SettingsRepository(ctx) }
                         LoginScreen(
                             onLoginSuccess = {
-                                navController.navigate(Routes.HOME) {
+                                val activeDid =
+                                    authEntryPoint?.accountManager()?.currentDid?.value
+                                        ?: authEntryPoint?.sessionManager()?.getSession()?.did
+                                val target = if (!settingsRepo.isOnboardingCompleted(activeDid)) Routes.ONBOARDING else Routes.HOME
+                                navController.navigate(target) {
                                     popUpTo(0) { inclusive = true }
                                     launchSingleTop = true
                                 }
@@ -417,9 +465,19 @@ fun CatbirdNavHost(
                         )
                     }
 
+                    val navigateBackToHome: () -> Unit = {
+                        if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
+                            navController.navigate(Routes.HOME) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
                     composable(Routes.CIRCLES) {
                         CirclesScreen(
                             onBack = { navController.popBackStack() },
+                            onBackToHome = navigateBackToHome,
                             onOpenCircle = { space -> navController.navigate(Routes.circleFeed(space)) },
                             onOpenEncryptedSetup = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                         )
@@ -428,6 +486,7 @@ fun CatbirdNavHost(
                         val space = requireNotNull(entry.arguments?.getString("space"))
                         CirclesScreen(
                             onBack = { navController.popBackStack() },
+                            onBackToHome = navigateBackToHome,
                             onOpenThread = { uri -> navController.navigate(Routes.circleThread(space, uri)) },
                             onOpenEncryptedSetup = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                         )
@@ -445,6 +504,7 @@ fun CatbirdNavHost(
                     ) {
                         CirclesScreen(
                             onBack = { navController.popBackStack() },
+                            onBackToHome = navigateBackToHome,
                             onOpenEncryptedSetup = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                         )
                     }
@@ -500,6 +560,11 @@ fun CatbirdNavHost(
                             onLikedByClick = { uri -> navController.navigate(Routes.postLikedBy(uri)) },
                             onRepostedByClick = { uri -> navController.navigate(Routes.postRepostedBy(uri)) },
                             onQuotesClick = { uri -> navController.navigate(Routes.postQuotes(uri)) },
+                            onOpenBskyConversation = { convoId, pendingEmbedUri ->
+                                navController.navigate(
+                                    Routes.bskyConversation(convoId = convoId, pendingEmbedUri = pendingEmbedUri),
+                                )
+                            },
                         )
                     }
 
@@ -554,7 +619,7 @@ fun CatbirdNavHost(
                             onComposerClick = { mention ->
                                 navController.navigate(Routes.composer(mention = mention))
                             },
-                            onNavigateToChat = { did -> navController.navigate(Routes.newConversation(did)) },
+                            onNavigateToChat = { convoId -> navController.navigate(Routes.bskyConversation(convoId)) },
                             onInviteFriends = { navController.navigate(Routes.INVITE_FRIENDS) },
                             onReplyToPost = { uri ->
                                 navController.navigate(Routes.composer(replyToUri = uri))
@@ -755,6 +820,11 @@ fun CatbirdNavHost(
                                     nullable = true
                                     defaultValue = null
                                 },
+                                navArgument("outboxId") {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                },
                             ),
                     ) { backStackEntry ->
                         val replyToUri =
@@ -787,6 +857,14 @@ fun CatbirdNavHost(
                             backStackEntry.arguments?.getString("sharedVideoUri")?.takeUnless {
                                 it == "{sharedVideoUri}" || it.isBlank()
                             }
+                        val outboxId =
+                            backStackEntry.arguments?.getString("outboxId")?.let {
+                                if (it == "{outboxId}" || it.isBlank()) {
+                                    null
+                                } else {
+                                    runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
+                                }
+                            }
 
                         backStackEntry.arguments?.putString("replyToUri", replyToUri)
                         backStackEntry.arguments?.putString("quoteUri", quoteUri)
@@ -794,6 +872,7 @@ fun CatbirdNavHost(
                         backStackEntry.arguments?.putString("initialText", initialText)
                         backStackEntry.arguments?.putString("sharedImageUris", sharedImageUris)
                         backStackEntry.arguments?.putString("sharedVideoUri", sharedVideoUri)
+                        backStackEntry.arguments?.putString("outboxId", outboxId)
 
                         PostComposerScreen(
                             onClose = { navController.popBackStack() },
@@ -842,6 +921,8 @@ fun CatbirdNavHost(
                             onLikedByClick = { uri -> navController.navigate(Routes.feedLikedBy(uri)) },
                             onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
                             onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
+                            onNewPost = { navController.navigate(Routes.composer()) },
+                            onNavigateToRoute = navController::navigate,
                         )
                     }
 

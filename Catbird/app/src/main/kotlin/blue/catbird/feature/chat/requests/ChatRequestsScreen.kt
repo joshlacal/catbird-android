@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +31,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,9 +44,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.feature.chat.bluesky.ReportMessageDialog
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
+import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +59,11 @@ fun ChatRequestsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var reportingConvo by remember { mutableStateOf<BlueskyConvo?>(null) }
+    var reportingTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(uiState.currentUserDid) {
+        reportingTarget = null
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         uiState.snackbarMessage?.let { msg ->
@@ -68,10 +73,11 @@ fun ChatRequestsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("Chat Requests") },
+            CatbirdTopAppBar(
+                title = "Chat Requests",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -93,7 +99,8 @@ fun ChatRequestsScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) {
             if (uiState.isLoading) {
                 Box(
@@ -135,7 +142,7 @@ fun ChatRequestsScreen(
                         uiState.requests,
                         key = { it.id },
                     ) { convo ->
-                        val requester = convo.members.firstOrNull()
+                        val requester = convo.primaryPartner(uiState.currentUserDid)
                         val displayName = requester?.effectiveDisplayName ?: "Unknown"
                         val handle = requester?.handle ?: ""
                         val preview = convo.lastMessage?.text.orEmpty()
@@ -156,7 +163,12 @@ fun ChatRequestsScreen(
                                     viewModel.reject(convo.id)
                                 }
                             },
-                            onReport = { reportingConvo = convo },
+                            onReport =
+                                if (requester != null) {
+                                    { reportingTarget = convo.id to requester.did }
+                                } else {
+                                    null
+                                },
                         )
                     }
                 }
@@ -164,16 +176,13 @@ fun ChatRequestsScreen(
         }
     }
 
-    reportingConvo?.let { convo ->
-        val requester = convo.members.firstOrNull()
+    reportingTarget?.let { (convoId, requesterDid) ->
         ReportMessageDialog(
             title = "Report Account",
-            onDismiss = { reportingConvo = null },
+            onDismiss = { reportingTarget = null },
             onSubmit = { reasonType, details ->
-                reportingConvo = null
-                if (requester != null) {
-                    viewModel.report(convo.id, requester.did, reasonType, details)
-                }
+                reportingTarget = null
+                viewModel.report(convoId, requesterDid, reasonType, details)
             },
         )
     }
@@ -190,7 +199,7 @@ private fun RequestItemRow(
     onAccept: () -> Unit,
     onReject: () -> Unit,
     onBlock: () -> Unit,
-    onReport: () -> Unit,
+    onReport: (() -> Unit)?,
 ) {
     var showRejectMenu by remember { mutableStateOf(false) }
 
@@ -282,9 +291,10 @@ private fun RequestItemRow(
                     )
                     DropdownMenuItem(
                         text = { Text("Report") },
+                        enabled = onReport != null,
                         onClick = {
                             showRejectMenu = false
-                            onReport()
+                            onReport?.invoke()
                         },
                     )
                 }

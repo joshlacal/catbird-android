@@ -13,4 +13,13 @@
     <string name="post_language_scope">All accounts on this device</string>
     <string name="post_language_recent">Reuse a previous selection</string>
     <string name="post_language_all">All languages</string>
+    <string name="post_interaction_title">Interaction settings</string>
+    <string name="post_reply_everyone">Anybody can reply</string>
+    <string name="post_reply_restricted">Replies limited</string>
+    <string name="post_reply_everyone_short">Anyone</string>
+    <string name="post_reply_restricted_short">Limited</string>
+    <string name="post_language_none_short">None</string>
+    <string name="post_language_more">%1$s +%2$d</string>
+    <string name="post_language_use">Use %1$s</string>
+    <string name="post_language_dismiss">Dismiss language suggestion</string>
 </resources>

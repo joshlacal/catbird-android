@@ -42,7 +42,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +62,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.prefs.model.MutedWord
 import blue.catbird.data.prefs.model.MutedWordTarget
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import java.time.Instant
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -75,7 +75,7 @@ fun MutedWordsScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var wordToDelete by remember { mutableStateOf<MutedWord?>(null) }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

@@ -39,6 +39,7 @@ data class NotificationAuthor(
     val isFollowedByViewer: Boolean = false,
     val followingUri: String? = null,
     val labels: List<LabelValue> = emptyList(),
+    val verification: VerificationState? = null,
 )
 
 enum class NotificationReason(
@@ -93,6 +94,9 @@ data class NotificationItem(
     val subjectStarterPackName: String? = null,
     val isFollowBack: Boolean = false,
 ) {
+    val isUnread: Boolean
+        get() = !primary.isRead || additional.any { !it.isRead }
+
     val authors: List<NotificationAuthor>
         get() =
             (listOf(primary.author) + additional.map { it.author })

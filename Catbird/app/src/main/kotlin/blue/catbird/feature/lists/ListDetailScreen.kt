@@ -82,7 +82,9 @@ import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import blue.catbird.ui.components.AuthorNameWithBadge
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CollectionDetailHeaderCard
 import blue.catbird.ui.components.CollectionMemberCard
@@ -606,7 +608,7 @@ private fun CurateListContent(
                     } else {
                         LazyColumn(
                             state = feedListState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.adaptiveContentWidth(),
                             contentPadding = PaddingValues(bottom = 80.dp),
                         ) {
                             items(state.feedPosts, key = { it.uri }) { post ->
@@ -628,7 +630,7 @@ private fun CurateListContent(
                 ListDetailTab.PEOPLE -> {
                     LazyColumn(
                         state = membersListState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.adaptiveContentWidth(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -695,7 +697,7 @@ private fun ModListAboutContent(
     ) {
         LazyColumn(
             state = membersListState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.adaptiveContentWidth(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -893,12 +895,12 @@ private fun ListAddRemoveMemberDialog(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = profile.displayName ?: profile.handle,
+                                    AuthorNameWithBadge(
+                                        displayName = profile.displayName ?: profile.handle,
+                                        verification = profile.verification,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        badgeSize = 15.dp,
                                     )
                                     Text(
                                         text = "@${profile.handle}",

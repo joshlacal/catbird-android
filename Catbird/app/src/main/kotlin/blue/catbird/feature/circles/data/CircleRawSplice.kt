@@ -1,7 +1,5 @@
 package blue.catbird.feature.circles.data
 
-import blue.catbird.mls.CircleOwnerStateDto
-import blue.catbird.mls.MlsSdkManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -10,7 +8,6 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import java.time.Instant
 
 internal object CircleRawSplice {
     private val json = Json { ignoreUnknownKeys = true }
@@ -234,73 +231,6 @@ internal object CircleRawSplice {
             "Sealed Circle post envelope failed safety verification."
         }
     }
-
-    fun parsePendingRemovalDids(existing: CircleOwnerStateDto?): Set<String> {
-        val pendingObj =
-            existing
-                ?.pendingOpsJson
-                ?.takeIf { it.isNotBlank() }
-                ?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
-                ?: return emptySet()
-        return pendingObj.keys
-            .filter { it.startsWith(ACL_TOMBSTONE_PREFIX) }
-            .map { MlsSdkManager.stripDidFragment(it.removePrefix(ACL_TOMBSTONE_PREFIX)) }
-            .filter { it.isNotBlank() }
-            .toSet()
-    }
-
-    fun buildOwnerStateUpdate(
-        circleId: String,
-        spaceUri: String,
-        keyVersion: ULong,
-        existing: CircleOwnerStateDto?,
-        addedDids: List<String> = emptyList(),
-        pendingRemovalDid: String? = null,
-        pendingRemovalRotated: Boolean = true,
-    ): CircleOwnerStateDto {
-        val joinedObj =
-            existing
-                ?.joinedAtVersionJson
-                ?.takeIf { it.isNotBlank() }
-                ?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
-        val joinedMap = LinkedHashMap<String, Long>()
-        joinedObj?.forEach { (k, v) -> (v as? JsonPrimitive)?.longOrNull?.let { joinedMap[k] = it } }
-        for (did in addedDids) {
-            if (did !in joinedMap) joinedMap[did] = keyVersion.toLong()
-        }
-        val pendingObj =
-            existing
-                ?.pendingOpsJson
-                ?.takeIf { it.isNotBlank() }
-                ?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
-        val pendingMap = LinkedHashMap<String, String>()
-        pendingObj?.forEach { (k, v) -> (v as? JsonPrimitive)?.content?.let { pendingMap[k] = it } }
-        if (pendingRemovalDid != null) {
-            val canonicalRemoval = MlsSdkManager.stripDidFragment(pendingRemovalDid)
-            joinedMap.keys.removeAll { MlsSdkManager.canonicalDidEquals(it, canonicalRemoval) }
-            pendingMap["$ACL_TOMBSTONE_PREFIX$canonicalRemoval"] =
-                if (pendingRemovalRotated) "aclRemovePending:rotated" else "aclRemovePending"
-        }
-        val joinedJson =
-            buildJsonObject {
-                joinedMap.forEach { (k, v) -> put(k, v) }
-            }.toString()
-        val pendingJson =
-            buildJsonObject {
-                pendingMap.forEach { (k, v) -> put(k, v) }
-            }.toString()
-        return CircleOwnerStateDto(
-            circleId = circleId,
-            spaceUri = spaceUri,
-            currentKeyVersion = maxOf(existing?.currentKeyVersion ?: 0uL, keyVersion),
-            joinedAtVersionJson = joinedJson,
-            pendingOpsJson = pendingJson,
-            updatedAt = Instant.now().toString(),
-            recordCid = existing?.recordCid,
-        )
-    }
-
-    private const val ACL_TOMBSTONE_PREFIX = "__acl__:"
 
     private fun buildInnerBskyPost(
         text: String,

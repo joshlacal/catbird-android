@@ -4,31 +4,38 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
@@ -36,6 +43,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -49,17 +57,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.explore.ExploreContent
 import blue.catbird.feature.search.explore.ExploreViewModel
 import blue.catbird.feature.video.TrendingVideosViewModel
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.theme.topBarInlineTitleStyle
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.SectionTabs
 import kotlinx.coroutines.launch
@@ -198,8 +209,11 @@ fun SearchScreen(
                                     if (uiState.inputText.isNotEmpty()) {
                                         IconButton(
                                             onClick = {
-                                                viewModel.updateInput("")
-                                                if (!searchActive) viewModel.clearSearch()
+                                                if (searchActive) {
+                                                    viewModel.updateInput("")
+                                                } else {
+                                                    viewModel.clearQuery()
+                                                }
                                             },
                                         ) {
                                             Icon(Icons.Default.Clear, contentDescription = "Clear search")
@@ -281,7 +295,7 @@ fun SearchScreen(
                             onProfileRemove = { viewModel.removeRecentProfile(it.did) },
                         )
                     } else {
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(modifier = Modifier.adaptiveContentWidth()) {
                             // "Search for 'query'" action row
                             item {
                                 Row(
@@ -351,7 +365,7 @@ fun SearchScreen(
                     .padding(padding),
         ) {
             if (uiState.showResults) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.adaptiveContentWidth()) {
                     // Detected languages admonition (shown on Top & Latest tabs)
                     if (uiState.selectedTab in listOf(SearchTab.TOP, SearchTab.LATEST)) {
                         DetectedLanguagesBanner(
@@ -362,6 +376,17 @@ fun SearchScreen(
                     }
 
                     SearchResultTabs(uiState.visibleTabs, uiState.selectedTab, viewModel::selectTab)
+                    if (uiState.filters.activeCount > 0) {
+                        ActiveSearchFiltersStrip(
+                            filters = uiState.filters,
+                            fixedAuthor = uiState.fixedAuthor,
+                            onUpdateFilters = viewModel::applyFilters,
+                            onClearFilters = viewModel::clearFilters,
+                        )
+                    }
+                    if (uiState.selectedTab in listOf(SearchTab.PEOPLE, SearchTab.FEEDS, SearchTab.STARTER_PACKS)) {
+                        PostFiltersUnavailableHint()
+                    }
                     HorizontalDivider(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -509,6 +534,158 @@ internal fun SearchResultTabs(
         },
         onSelect = onSelect,
     )
+}
+
+internal data class ActiveFilterChip(
+    val key: String,
+    val label: String,
+    val onRemove: () -> SearchFilters,
+)
+
+internal fun activeSearchFilterChips(
+    filters: SearchFilters,
+    fixedAuthor: String? = null,
+): List<ActiveFilterChip> =
+    buildList {
+        addPostScopeFilterChips(filters)
+        addAccountFilterChips(filters, fixedAuthor)
+        addContentFilterChips(filters)
+    }
+
+private fun MutableList<ActiveFilterChip>.addPostScopeFilterChips(filters: SearchFilters) {
+    when (filters.replies) {
+        "none" -> add(ActiveFilterChip("replies", "No replies") { filters.copy(replies = null) })
+        "only" -> add(ActiveFilterChip("replies", "Replies only") { filters.copy(replies = null) })
+    }
+    if (filters.media) {
+        add(ActiveFilterChip("media", "Has media") { filters.copy(media = false) })
+    }
+    if (filters.video) {
+        add(ActiveFilterChip("video", "Has video") { filters.copy(video = false) })
+    }
+    if (filters.following) {
+        add(ActiveFilterChip("following", "Following") { filters.copy(following = false) })
+    }
+    if (filters.fromMe) {
+        add(ActiveFilterChip("fromMe", "From: me") { filters.copy(fromMe = false) })
+    }
+}
+
+private fun MutableList<ActiveFilterChip>.addAccountFilterChips(
+    filters: SearchFilters,
+    fixedAuthor: String?,
+) {
+    filters.author?.takeIf { it.isNotBlank() && it != fixedAuthor }?.let { author ->
+        add(ActiveFilterChip("author", "From: @${author.removePrefix("@")}") { filters.copy(author = null) })
+    }
+    filters.excludeAuthor?.takeIf { it.isNotBlank() }?.let { author ->
+        add(
+            ActiveFilterChip("excludeAuthor", "Exclude: @${author.removePrefix("@")}") {
+                filters.copy(excludeAuthor = null)
+            },
+        )
+    }
+    filters.mentions?.takeIf { it.isNotBlank() }?.let { mentions ->
+        add(ActiveFilterChip("mentions", "Mentions: @${mentions.removePrefix("@")}") { filters.copy(mentions = null) })
+    }
+    filters.excludeMentions?.takeIf { it.isNotBlank() }?.let { mentions ->
+        add(
+            ActiveFilterChip("excludeMentions", "No mentions: @${mentions.removePrefix("@")}") {
+                filters.copy(excludeMentions = null)
+            },
+        )
+    }
+}
+
+private fun MutableList<ActiveFilterChip>.addContentFilterChips(filters: SearchFilters) {
+    addOptionalChip(filters.domain, "domain", { "Domain: $it" }) { filters.copy(domain = null) }
+    addOptionalChip(filters.excludeDomain, "excludeDomain", { "No domain: $it" }) { filters.copy(excludeDomain = null) }
+    addOptionalChip(filters.url, "url", { "URL: $it" }) { filters.copy(url = null) }
+    addOptionalChip(filters.excludeUrl, "excludeUrl", { "No URL: $it" }) { filters.copy(excludeUrl = null) }
+    addOptionalChip(filters.tag, "tag", { "#${it.removePrefix("#")}" }) { filters.copy(tag = null) }
+    addOptionalChip(filters.excludeTag, "excludeTag", { "Exclude #${it.removePrefix("#")}" }) { filters.copy(excludeTag = null) }
+    addOptionalChip(filters.lang, "lang", { "Lang: $it" }) { filters.copy(lang = null) }
+    addOptionalChip(filters.since, "since", { "Since: $it" }) { filters.copy(since = null) }
+    addOptionalChip(filters.until, "until", { "Until: $it" }) { filters.copy(until = null) }
+}
+
+private fun MutableList<ActiveFilterChip>.addOptionalChip(
+    value: String?,
+    key: String,
+    label: (String) -> String,
+    onRemove: () -> SearchFilters,
+) {
+    value?.takeIf { it.isNotBlank() }?.let { nonBlank ->
+        add(ActiveFilterChip(key = key, label = label(nonBlank), onRemove = onRemove))
+    }
+}
+
+@Composable
+internal fun ActiveSearchFiltersStrip(
+    filters: SearchFilters,
+    fixedAuthor: String?,
+    onUpdateFilters: (SearchFilters) -> Unit,
+    onClearFilters: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val chips = remember(filters, fixedAuthor) { activeSearchFilterChips(filters, fixedAuthor) }
+    if (chips.isEmpty()) return
+
+    LazyRow(
+        modifier = modifier.fillMaxWidth().testTag("active_search_filters_strip"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(chips, key = { it.key }) { chip ->
+            InputChip(
+                selected = true,
+                onClick = { onUpdateFilters(chip.onRemove()) },
+                label = { Text(chip.label) },
+                trailingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Remove ${chip.label} filter",
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
+        }
+        item(key = "clear_filters") {
+            TextButton(
+                onClick = onClearFilters,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text("Clear filters")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PostFiltersUnavailableHint(modifier: Modifier = Modifier) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .testTag("post_filters_unavailable_hint"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Info,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = "Post filters are available on Top and Latest tabs.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
