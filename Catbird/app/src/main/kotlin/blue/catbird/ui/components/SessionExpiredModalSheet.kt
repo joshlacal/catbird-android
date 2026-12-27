@@ -50,9 +50,9 @@ fun SessionExpiredModalSheet(
     onSignInAgain: () -> Unit,
     onSwitchAccount: () -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
     isSubmitting: Boolean = false,
     errorMessage: String? = null,
-    modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -76,9 +76,9 @@ fun SessionExpiredModalSheet(
 internal fun SessionExpiredSheetContent(
     onSignInAgain: () -> Unit,
     onSwitchAccount: () -> Unit,
+    modifier: Modifier = Modifier,
     isSubmitting: Boolean = false,
     errorMessage: String? = null,
-    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier =

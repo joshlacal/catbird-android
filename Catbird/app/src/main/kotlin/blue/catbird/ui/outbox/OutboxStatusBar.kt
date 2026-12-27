@@ -138,8 +138,8 @@ fun OutboxQueueSheet(
     onRemoveAction: (String) -> Unit,
     onRetryAll: () -> Unit,
     onDismiss: () -> Unit,
-    onSignInAgain: (() -> Unit)? = LocalRequestReauthentication.current,
     modifier: Modifier = Modifier,
+    onSignInAgain: (() -> Unit)? = LocalRequestReauthentication.current,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val hasRetryableFailures =

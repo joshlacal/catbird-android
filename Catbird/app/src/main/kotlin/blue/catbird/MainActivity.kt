@@ -64,6 +64,7 @@ import blue.catbird.ui.video.pip.PipVideoSurface
 import blue.catbird.ui.video.pip.VideoPipManager
 import blue.catbird.util.InAppBrowser
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -374,6 +375,8 @@ class MainActivity : AppCompatActivity() {
                                             try {
                                                 val authUrl = authRepository.beginReauthGatewayLogin()
                                                 InAppBrowser.openUrl(this@MainActivity, authUrl, useInApp = true)
+                                            } catch (e: CancellationException) {
+                                                throw e
                                             } catch (e: Exception) {
                                                 Timber.w(e, "Failed to start in-app re-authentication")
                                                 reauthErrorMessage =
