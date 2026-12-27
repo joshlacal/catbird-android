@@ -333,7 +333,6 @@ abstract class VideoPagerViewModel
 
         override fun onCleared() {
             feedbackSession?.flush()
-            super.onCleared()
         }
 
         private fun itemFor(postUri: String): VideoFeedItem? = _uiState.value.items.firstOrNull { it.post.uri == postUri }
