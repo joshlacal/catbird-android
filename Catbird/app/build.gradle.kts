@@ -849,6 +849,9 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
 
+    // Google Play Billing (one-time consumable tip jar)
+    implementation(libs.play.billing.ktx)
+
     // Google Fonts
     implementation(libs.androidx.compose.ui.text.google.fonts)
 
