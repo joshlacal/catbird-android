@@ -553,7 +553,7 @@ fun PostCard(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                 itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -567,7 +567,7 @@ fun PostCard(
                                 )
                                 if (timeAgo.isNotBlank()) {
                                     Text(
-                                        text = "· $timeAgo",
+                                        text = " · $timeAgo",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -1319,47 +1319,7 @@ private fun QuoteEmbedCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             val largeText = LocalDensity.current.fontScale > 1.3f
-            Row(verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically) {
-                AvatarImage(
-                    avatarUrl = quote.author.avatarUrl,
-                    displayName = quote.author.displayName ?: quote.author.handle,
-                    size = 20.dp,
-                )
-                FlowRow(
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val distinctName = quote.author.displayName?.takeIf { it.isNotBlank() && it != quote.author.handle }
-                    if (distinctName != null) {
-                        AuthorNameWithBadge(
-                            displayName = distinctName,
-                            verification = quote.author.verification,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = if (largeText) 3 else 2,
-                            badgeSize = 14.dp,
-                        )
-                        Text(
-                            text = "@${quote.author.handle}",
-                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = if (largeText) 2 else 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        AuthorNameWithBadge(
-                            displayName = "@${quote.author.handle}",
-                            verification = quote.author.verification,
-                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = if (largeText) 2 else 1,
-                            badgeSize = 14.dp,
-                        )
-                    }
-                }
-            }
+            QuoteEmbedAuthorRow(quote = quote, largeText = largeText)
             val media = quote.embed
             val caption = media.authoredCaption(quote.text, quote.facets)
             if (caption.isNotBlank()) {
@@ -1377,6 +1337,54 @@ private fun QuoteEmbedCard(
                 BluemojiSticker(media, quote.uri, Modifier.padding(top = 8.dp), compact = true, caption = caption)
             } else {
                 QuoteMediaThumbnails(embed = media, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuoteEmbedAuthorRow(
+    quote: QuotePost,
+    largeText: Boolean,
+) {
+    Row(verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically) {
+        AvatarImage(
+            avatarUrl = quote.author.avatarUrl,
+            displayName = quote.author.displayName ?: quote.author.handle,
+            size = 20.dp,
+        )
+        FlowRow(
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            val distinctName = quote.author.displayName?.takeIf { it.isNotBlank() && it != quote.author.handle }
+            if (distinctName != null) {
+                AuthorNameWithBadge(
+                    displayName = distinctName,
+                    verification = quote.author.verification,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = if (largeText) 3 else 2,
+                    badgeSize = 14.dp,
+                )
+                Text(
+                    text = "@${quote.author.handle}",
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (largeText) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                AuthorNameWithBadge(
+                    displayName = "@${quote.author.handle}",
+                    verification = quote.author.verification,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (largeText) 2 else 1,
+                    badgeSize = 14.dp,
+                )
             }
         }
     }

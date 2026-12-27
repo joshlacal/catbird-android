@@ -273,6 +273,7 @@ class VideoFeedViewModelTest {
 
             coVerify { postInteractionService.toggleRepost(targetPost) }
         }
+
     @Test
     fun `supported feed hydrates feedback session, replays seen, sends signals, and flushes on clear`() =
         runTest {

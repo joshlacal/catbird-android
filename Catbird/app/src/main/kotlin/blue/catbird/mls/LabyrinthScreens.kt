@@ -1202,6 +1202,7 @@ internal fun LabyrinthRecoveryCodeCard(
 @Composable
 fun LabyrinthBackupScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: LabyrinthViewModel = hiltViewModel(),
     deviceViewModel: blue.catbird.feature.settings.DeviceManagementViewModel = hiltViewModel(),
 ) {
@@ -1210,5 +1211,6 @@ fun LabyrinthBackupScreen(
         onBack = onBack,
         deviceViewModel = deviceViewModel,
         labyrinthViewModel = viewModel,
+        showBackButton = showBackButton,
     )
 }

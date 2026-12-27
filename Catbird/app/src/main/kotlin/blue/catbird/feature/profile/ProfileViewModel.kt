@@ -1077,6 +1077,7 @@ class ProfileViewModel
                 postInteractionService.toggleBookmark(post)
             }
         }
+
         fun openDirectMessage() {
             val targetDid = uiState.value.profile?.did ?: resolvedDid.takeIf { it.isNotBlank() } ?: return
             val canStart = myDid != null && targetDid != myDid && !isStartingChatState.value

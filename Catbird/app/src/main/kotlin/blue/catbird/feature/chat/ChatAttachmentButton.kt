@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -42,6 +41,7 @@ import blue.catbird.R
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
 import blue.catbird.feature.composer.BluemojiPickerContent
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,7 +118,7 @@ internal fun ChatBluemojiSheet(
         onReview(prepared)
         onDismiss()
     }
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = { BottomSheetDefaults.DragHandle(width = 48.dp) },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

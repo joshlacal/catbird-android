@@ -10,7 +10,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -30,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.MembershipPickerRowItem
 import blue.catbird.ui.components.MembershipPickerSheetContent
 import coil3.compose.AsyncImage
@@ -45,7 +45,7 @@ fun AddToListsSheet(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateSheet by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),

@@ -29,7 +29,12 @@ object ImageOrientationNormalizer {
         width: Int,
         height: Int,
         orientation: Int,
-    ): Pair<Int, Int> = blue.catbird.services.media.orientedDimensions(width, height, orientation)
+    ): Pair<Int, Int> =
+        if (swapsDimensions(orientation)) {
+            height to width
+        } else {
+            width to height
+        }
 
     /**
      * Returns an upright [Bitmap] for [orientation], recycling [bitmap] if a new instance is created.

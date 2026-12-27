@@ -12,7 +12,6 @@ import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldDestinationItem
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
-import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.feature.chat.bluesky.BskyConversationScreen
+import blue.catbird.ui.adaptive.CatbirdListDetailScaffold
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
@@ -56,7 +56,7 @@ fun calculateChatBubbleMaxWidth(paneWidth: Dp): Dp = paneWidth * 0.80f
  * Adaptive scaffold for Chats:
  * - Single pane (compact screens / phones): List pane with navigation to detail pane.
  * - Dual pane (expanded screens / tablets & unfolded foldables): Side-by-side list and detail panes.
- * Uses [NavigableListDetailPaneScaffold] with built-in predictive back handling.
+ * Uses [CatbirdListDetailScaffold] with draggable divider, snap anchors, and built-in predictive back handling.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
@@ -97,7 +97,7 @@ fun ConversationAdaptiveScaffold(
         )
     val coroutineScope = rememberCoroutineScope()
     val isSinglePane = navigator.scaffoldDirective.maxHorizontalPartitions == 1
-    val showDetailBackButton = isSinglePane || navigator.canNavigateBack(BackNavigationBehavior.PopUntilContentChange)
+    val selectedConversation = navigator.currentDestination?.contentKey
 
     LaunchedEffect(initialConversation) {
         if (initialConversation != null && navigator.currentDestination?.contentKey != initialConversation) {
@@ -105,10 +105,10 @@ fun ConversationAdaptiveScaffold(
         }
     }
 
-    NavigableListDetailPaneScaffold(
+    CatbirdListDetailScaffold(
         navigator = navigator,
         defaultBackBehavior = BackNavigationBehavior.PopUntilContentChange,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier,
         listPane = {
             AnimatedPane(modifier = Modifier.fillMaxSize()) {
                 ConversationListScreen(
@@ -128,12 +128,13 @@ fun ConversationAdaptiveScaffold(
                     onOpenChatSettings = onOpenChatSettings,
                     onOpenLabyrinthSettings = onOpenLabyrinthSettings,
                     onOpenDeviceManagement = onOpenDeviceManagement,
+                    selectedConversation = selectedConversation,
                 )
             }
         },
-        detailPane = {
+        detailPane = { showDetailBackButton ->
             AnimatedPane(modifier = Modifier.fillMaxSize()) {
-                when (val active = navigator.currentDestination?.contentKey) {
+                when (val active = selectedConversation) {
                     is SelectedConversation.Mls -> {
                         ConversationDetailScreen(
                             conversationId = active.conversationId,

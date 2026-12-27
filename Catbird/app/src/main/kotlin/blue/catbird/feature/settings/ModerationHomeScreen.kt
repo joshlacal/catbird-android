@@ -80,6 +80,7 @@ fun ModerationHomeScreen(
     onNavigateToBlockedAccounts: () -> Unit = {},
     onNavigateToVerificationSettings: () -> Unit = {},
     onNavigateToLabeler: (String) -> Unit = {},
+    showBackButton: Boolean = true,
     moderationInboxTitle: @Composable () -> String = { stringResource(R.string.inbox_title) },
     viewModel: ModerationHomeViewModel = hiltViewModel(),
 ) {
@@ -95,8 +96,10 @@ fun ModerationHomeScreen(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Moderation", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )
@@ -127,79 +130,17 @@ fun ModerationHomeScreen(
         ) {
             // ── Section 1: Moderation Tools ──────────────────────────
             item {
-                Text(
-                    text = "Moderation tools",
-                    style = expressiveSectionHeaderStyle(),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+                ModerationToolsSection(
+                    uiState = uiState,
+                    moderationInboxTitle = moderationInboxTitle(),
+                    onNavigateToModerationInbox = onNavigateToModerationInbox,
+                    onNavigateToInteractionSettings = onNavigateToInteractionSettings,
+                    onOpenMutedWords = { showMutedWordsSheet = true },
+                    onNavigateToModLists = onNavigateToModLists,
+                    onNavigateToMutedAccounts = onNavigateToMutedAccounts,
+                    onNavigateToBlockedAccounts = onNavigateToBlockedAccounts,
+                    onNavigateToVerificationSettings = onNavigateToVerificationSettings,
                 )
-                SettingsGroupCard {
-                    val inboxValue = uiState.moderationInboxUnreadCount?.let { "$it unread" }
-                    val mutedWordsValue = "${uiState.activeMutedWordsCount} active"
-                    val modListsValue =
-                        uiState.subscribedModListsCount?.let { count ->
-                            if (count == 1) "1 list" else "$count lists"
-                        }
-                    val mutedAccountsValue =
-                        uiState.mutedAccountsCount?.let { count ->
-                            if (uiState.mutedAccountsHasMore) "$count+ muted" else "$count muted"
-                        }
-                    val blockedAccountsValue =
-                        uiState.blockedAccountsCount?.let { count ->
-                            if (uiState.blockedAccountsHasMore) "$count+ blocked" else "$count blocked"
-                        }
-                    val verificationValue =
-                        if (uiState.verificationBadgesHidden) "Badges hidden" else "Badges shown"
-
-                    SettingsNavigationRow(
-                        leadingIcon = Icons.Default.Inbox,
-                        title = moderationInboxTitle(),
-                        value = inboxValue,
-                        onClick = onNavigateToModerationInbox,
-                    )
-                    SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
-                    SettingsNavigationRow(
-                        leadingIcon = Icons.Default.ChatBubbleOutline,
-                        title = "Interaction settings",
-                        value = uiState.interactionDefaultsSummary,
-                        onClick = onNavigateToInteractionSettings,
-                    )
-                    SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
-                    SettingsNavigationRow(
-                        leadingIcon = Icons.Default.VisibilityOff,
-                        title = "Muted words & tags",
-                        value = mutedWordsValue,
-                        onClick = { showMutedWordsSheet = true },
-                    )
-                    SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
-                    SettingsNavigationRow(
-                        leadingIcon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                        title = "Moderation lists",
-                        value = modListsValue,
-                        onClick = onNavigateToModLists,
-                    )
-                    SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
-                    SettingsNavigationRow(
-                        leadingIcon = Icons.AutoMirrored.Filled.VolumeOff,
-                        title = "Muted accounts",
-                        value = mutedAccountsValue,
-                        onClick = onNavigateToMutedAccounts,
-                    )
-                    SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
-                    SettingsNavigationRow(
-                        leadingIcon = Icons.Default.Block,
-                        title = "Blocked accounts",
-                        value = blockedAccountsValue,
-                        onClick = onNavigateToBlockedAccounts,
-                    )
-                    SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
-                    SettingsNavigationRow(
-                        leadingIcon = Icons.Default.VerifiedUser,
-                        title = "Verification settings",
-                        value = verificationValue,
-                        onClick = onNavigateToVerificationSettings,
-                    )
-                }
             }
 
             // ── Section 2: Content Filters ───────────────────────────
@@ -440,6 +381,93 @@ private fun LabelerItemCard(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun ModerationToolsSection(
+    uiState: ModerationHomeUiState,
+    moderationInboxTitle: String,
+    onNavigateToModerationInbox: () -> Unit,
+    onNavigateToInteractionSettings: () -> Unit,
+    onOpenMutedWords: () -> Unit,
+    onNavigateToModLists: () -> Unit,
+    onNavigateToMutedAccounts: () -> Unit,
+    onNavigateToBlockedAccounts: () -> Unit,
+    onNavigateToVerificationSettings: () -> Unit,
+) {
+    Text(
+        text = "Moderation tools",
+        style = expressiveSectionHeaderStyle(),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+    )
+    SettingsGroupCard {
+        val inboxValue = uiState.moderationInboxUnreadCount?.let { "$it unread" }
+        val mutedWordsValue = "${uiState.activeMutedWordsCount} active"
+        val modListsValue =
+            uiState.subscribedModListsCount?.let { count ->
+                if (count == 1) "1 list" else "$count lists"
+            }
+        val mutedAccountsValue =
+            uiState.mutedAccountsCount?.let { count ->
+                if (uiState.mutedAccountsHasMore) "$count+ muted" else "$count muted"
+            }
+        val blockedAccountsValue =
+            uiState.blockedAccountsCount?.let { count ->
+                if (uiState.blockedAccountsHasMore) "$count+ blocked" else "$count blocked"
+            }
+        val verificationValue =
+            if (uiState.verificationBadgesHidden) "Badges hidden" else "Badges shown"
+
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.Inbox,
+            title = moderationInboxTitle,
+            value = inboxValue,
+            onClick = onNavigateToModerationInbox,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.ChatBubbleOutline,
+            title = "Interaction settings",
+            value = uiState.interactionDefaultsSummary,
+            onClick = onNavigateToInteractionSettings,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.VisibilityOff,
+            title = "Muted words & tags",
+            value = mutedWordsValue,
+            onClick = onOpenMutedWords,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.AutoMirrored.Filled.FormatListBulleted,
+            title = "Moderation lists",
+            value = modListsValue,
+            onClick = onNavigateToModLists,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.AutoMirrored.Filled.VolumeOff,
+            title = "Muted accounts",
+            value = mutedAccountsValue,
+            onClick = onNavigateToMutedAccounts,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.Block,
+            title = "Blocked accounts",
+            value = blockedAccountsValue,
+            onClick = onNavigateToBlockedAccounts,
+        )
+        SettingsGroupDivider(startIndent = 52.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+        SettingsNavigationRow(
+            leadingIcon = Icons.Default.VerifiedUser,
+            title = "Verification settings",
+            value = verificationValue,
+            onClick = onNavigateToVerificationSettings,
+        )
     }
 }
 

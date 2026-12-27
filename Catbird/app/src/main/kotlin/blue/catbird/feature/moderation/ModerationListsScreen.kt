@@ -65,6 +65,7 @@ import coil3.compose.AsyncImage
 fun ModerationListsScreen(
     onBack: () -> Unit,
     onNavigateToList: (String) -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: ModerationListsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -75,8 +76,10 @@ fun ModerationListsScreen(
             CatbirdTopAppBar(
                 title = "Moderation Lists",
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {

@@ -180,6 +180,7 @@ class OutboxStatusViewModelTest {
             errorMessage = if (status == OutboxStatus.FAILED_TERMINAL) "Post too long" else null,
             idempotencyKey = "k-$id",
         )
+
     @Test
     fun `canEdit is true only for failed CREATE_POST items and false for pending, in-flight, or non-post actions`() =
         runTest {

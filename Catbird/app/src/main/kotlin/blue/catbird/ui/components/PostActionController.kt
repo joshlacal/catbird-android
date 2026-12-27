@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -59,7 +58,7 @@ import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.navigation.Routes
 import blue.catbird.services.interactions.PostShareService
 import blue.catbird.services.translation.TranslationService
-import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import blue.catbird.ui.richtext.RichTextLinkHost
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -469,10 +468,9 @@ internal fun ChatSharePickerSheet(
             }
         }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {

@@ -43,6 +43,7 @@ import blue.catbird.ui.insets.CatbirdWindowInsets
 @Composable
 fun BetaFeaturesScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: BetaFeaturesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -55,11 +56,13 @@ fun BetaFeaturesScreen(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Beta Features", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

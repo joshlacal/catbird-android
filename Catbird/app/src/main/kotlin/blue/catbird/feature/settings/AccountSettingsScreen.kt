@@ -71,6 +71,7 @@ fun AccountSettingsScreen(
     onBack: () -> Unit,
     onSignedOut: () -> Unit = {},
     onBrowseRepository: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: AccountSettingsViewModel = hiltViewModel(),
     changePasswordViewModel: ChangePasswordViewModel = hiltViewModel(),
     changeHandleViewModel: ChangeHandleViewModel = hiltViewModel(),
@@ -108,11 +109,13 @@ fun AccountSettingsScreen(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Account", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

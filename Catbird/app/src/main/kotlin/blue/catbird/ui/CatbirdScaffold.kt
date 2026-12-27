@@ -578,7 +578,7 @@ internal fun CatbirdDestinationScaffold(
                             tabModifier
                         },
                     icon = {
-                        NavigationIconLabel(destination, labels) {
+                        NavigationIconLabel(destination, labels, layoutType) {
                             BadgedBox(badge = {
                                 if (count.isNotBlank()) Badge { Text(count) }
                             }) {

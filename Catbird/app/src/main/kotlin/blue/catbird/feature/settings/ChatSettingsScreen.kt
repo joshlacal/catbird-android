@@ -48,6 +48,7 @@ import blue.catbird.ui.insets.CatbirdWindowInsets
 fun ChatSettingsScreen(
     onBack: () -> Unit,
     onOpenLabyrinthSettings: (() -> Unit)? = null,
+    showBackButton: Boolean = true,
     viewModel: ChatSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -68,8 +69,10 @@ fun ChatSettingsScreen(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Chat Settings", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )
@@ -159,45 +162,31 @@ fun ChatSettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
+                SettingsGroupCard(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    columnModifier = Modifier.selectableGroup(),
                 ) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .selectableGroup()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        val effectiveEncrypted = uiState.encryptedAllowIncoming
-                        RadioOptionRow(
-                            title = "Everybody",
-                            selected = effectiveEncrypted == AllowIncoming.ALL,
-                            enabled = uiState.hasEncryptedDeclaration,
-                            onClick = { viewModel.setEncryptedAllowIncoming(AllowIncoming.ALL) },
-                        )
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        )
-                        RadioOptionRow(
-                            title = "People I follow",
-                            selected = effectiveEncrypted == AllowIncoming.FOLLOWING,
-                            enabled = uiState.hasEncryptedDeclaration,
-                            onClick = { viewModel.setEncryptedAllowIncoming(AllowIncoming.FOLLOWING) },
-                        )
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        )
-                        RadioOptionRow(
-                            title = "No one",
-                            selected = effectiveEncrypted == AllowIncoming.NONE,
-                            enabled = uiState.hasEncryptedDeclaration,
-                            onClick = { viewModel.setEncryptedAllowIncoming(AllowIncoming.NONE) },
-                        )
-                    }
+                    val effectiveEncrypted = uiState.encryptedAllowIncoming
+                    RadioOptionRow(
+                        title = "Everybody",
+                        selected = effectiveEncrypted == AllowIncoming.ALL,
+                        enabled = uiState.hasEncryptedDeclaration,
+                        onClick = { viewModel.setEncryptedAllowIncoming(AllowIncoming.ALL) },
+                    )
+                    SettingsGroupDivider(startIndent = 0.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+                    RadioOptionRow(
+                        title = "People I follow",
+                        selected = effectiveEncrypted == AllowIncoming.FOLLOWING,
+                        enabled = uiState.hasEncryptedDeclaration,
+                        onClick = { viewModel.setEncryptedAllowIncoming(AllowIncoming.FOLLOWING) },
+                    )
+                    SettingsGroupDivider(startIndent = 0.dp, endIndent = 0.dp, verticalPadding = 0.dp)
+                    RadioOptionRow(
+                        title = "No one",
+                        selected = effectiveEncrypted == AllowIncoming.NONE,
+                        enabled = uiState.hasEncryptedDeclaration,
+                        onClick = { viewModel.setEncryptedAllowIncoming(AllowIncoming.NONE) },
+                    )
                 }
 
                 uiState.encryptedError?.let { msg ->

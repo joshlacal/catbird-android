@@ -276,8 +276,7 @@ internal fun VideoFeedPager(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
+                    .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = SCRUB_BAR_CLEARANCE + 8.dp),
         )

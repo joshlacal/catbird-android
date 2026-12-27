@@ -12,7 +12,6 @@ import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
 import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldDestinationItem
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
-import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +34,7 @@ import blue.catbird.feature.settings.privacy.PrivacySecurityScreen
 import blue.catbird.feature.settings.repobrowser.RepositoryBrowserScreen
 import blue.catbird.feature.smartfilters.SmartFiltersScreen
 import blue.catbird.navigation.Routes
+import blue.catbird.ui.adaptive.CatbirdListDetailScaffold
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
@@ -50,6 +50,13 @@ import kotlinx.parcelize.Parcelize
 sealed interface SettingsDestination : Parcelable {
     val route: String
 
+    /**
+     * True for sub-routes opened from inside another settings detail screen (e.g., Moderation -> Muted Accounts).
+     * Used by [SettingsAdaptiveScaffold] to keep the detail back button visible when stacked in dual-pane mode.
+     */
+    val isNested: Boolean
+        get() = false
+
     @Parcelize
     data object Account : SettingsDestination {
         @IgnoredOnParcel
@@ -60,6 +67,9 @@ sealed interface SettingsDestination : Parcelable {
     data object RepositoryBrowser : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.REPOSITORY_BROWSER
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
@@ -72,6 +82,9 @@ sealed interface SettingsDestination : Parcelable {
     data object PrivacyActivity : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_PRIVACY_ACTIVITY
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
@@ -84,36 +97,54 @@ sealed interface SettingsDestination : Parcelable {
     data object ModerationInbox : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.MODERATION_INBOX
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
     data object ModerationMuted : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.MODERATION_MUTED
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
     data object ModerationBlocked : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.MODERATION_BLOCKED
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
     data object ModerationLists : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.MODERATION_LISTS
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
     data object ModerationInteraction : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.MODERATION_INTERACTION_SETTINGS
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
     data object ModerationVerification : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.MODERATION_VERIFICATION_SETTINGS
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
@@ -126,12 +157,18 @@ sealed interface SettingsDestination : Parcelable {
     data object NotificationsActivity : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_NOTIFICATIONS_ACTIVITY
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
     data object SmartFilters : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SMART_FILTERS
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
@@ -144,18 +181,27 @@ sealed interface SettingsDestination : Parcelable {
     data object ExternalMedia : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_EXTERNAL_MEDIA
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
     data object FollowingFeedPrefs : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_FOLLOWING_FEED_PREFS
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
     data object ThreadPrefs : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_THREAD_PREFS
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
@@ -204,6 +250,9 @@ sealed interface SettingsDestination : Parcelable {
     data object Labyrinth : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_LABYRINTH
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
     }
 
     @Parcelize
@@ -332,8 +381,11 @@ fun SettingsAdaptiveScaffold(
             initialDestination = initialDestination,
         )
 
-    NavigableListDetailPaneScaffold(
+    val isNestedDetail = currentActiveDestination?.isNested == true && navigator.canNavigateBack()
+
+    CatbirdListDetailScaffold(
         navigator = navigator,
+        isNestedDetail = isNestedDetail,
         modifier =
             modifier
                 .fillMaxSize()
@@ -359,9 +411,9 @@ fun SettingsAdaptiveScaffold(
                 )
             }
         },
-        detailPane = {
+        detailPane = { showDetailBackButton ->
             AnimatedPane(modifier = Modifier.fillMaxSize()) {
-                when (val active = currentActiveDestination) {
+                when (currentActiveDestination) {
                     SettingsDestination.Account -> {
                         AccountSettingsScreen(
                             onBack = onDetailBack,
@@ -371,9 +423,14 @@ fun SettingsAdaptiveScaffold(
                                     navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.RepositoryBrowser)
                                 }
                             },
+                            showBackButton = showDetailBackButton,
                         )
                     }
-                    SettingsDestination.RepositoryBrowser -> RepositoryBrowserScreen(onBack = onDetailBack)
+                    SettingsDestination.RepositoryBrowser ->
+                        RepositoryBrowserScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     SettingsDestination.Privacy -> {
                         PrivacySecurityScreen(
                             onBack = onDetailBack,
@@ -382,10 +439,14 @@ fun SettingsAdaptiveScaffold(
                                     navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.PrivacyActivity)
                                 }
                             },
+                            showBackButton = showDetailBackButton,
                         )
                     }
                     SettingsDestination.PrivacyActivity -> {
-                        ActivityPrivacyScreen(onBack = onDetailBack)
+                        ActivityPrivacyScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.Moderation -> {
                         ModerationHomeScreen(
@@ -421,6 +482,7 @@ fun SettingsAdaptiveScaffold(
                                 }
                             },
                             onNavigateToLabeler = onNavigateToProfile,
+                            showBackButton = showDetailBackButton,
                         )
                     }
                     SettingsDestination.ModerationInbox -> {
@@ -428,31 +490,41 @@ fun SettingsAdaptiveScaffold(
                             onNavigateBack = onDetailBack,
                             onNavigateToProfile = onNavigateToProfile,
                             onNavigateToThread = onNavigateToThread,
+                            showBackButton = showDetailBackButton,
                         )
                     }
                     SettingsDestination.ModerationMuted -> {
                         MutedAccountsScreen(
                             onBack = onDetailBack,
                             onNavigateToProfile = onNavigateToProfile,
+                            showBackButton = showDetailBackButton,
                         )
                     }
                     SettingsDestination.ModerationBlocked -> {
                         BlockedAccountsScreen(
                             onBack = onDetailBack,
                             onNavigateToProfile = onNavigateToProfile,
+                            showBackButton = showDetailBackButton,
                         )
                     }
                     SettingsDestination.ModerationLists -> {
                         ModerationListsScreen(
                             onBack = onDetailBack,
                             onNavigateToList = onNavigateToList,
+                            showBackButton = showDetailBackButton,
                         )
                     }
                     SettingsDestination.ModerationInteraction -> {
-                        PostInteractionDefaultsScreen(onNavigateBack = onDetailBack)
+                        PostInteractionDefaultsScreen(
+                            onNavigateBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.ModerationVerification -> {
-                        VerificationSettingsScreen(onBack = onDetailBack)
+                        VerificationSettingsScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.Notifications -> {
                         NotificationSettingsScreen(
@@ -462,15 +534,21 @@ fun SettingsAdaptiveScaffold(
                                     navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.NotificationsActivity)
                                 }
                             },
+                            showBackButton = showDetailBackButton,
                         )
                     }
                     SettingsDestination.NotificationsActivity -> {
                         ActivityNotificationSettingsScreen(
                             onBack = onDetailBack,
                             onProfileClick = onNavigateToProfile,
+                            showBackButton = showDetailBackButton,
                         )
                     }
-                    SettingsDestination.SmartFilters -> SmartFiltersScreen(onBack = onDetailBack)
+                    SettingsDestination.SmartFilters ->
+                        SmartFiltersScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     SettingsDestination.ContentMedia -> {
                         ContentMediaSettingsScreen(
                             onBack = onDetailBack,
@@ -494,34 +572,62 @@ fun SettingsAdaptiveScaffold(
                                     navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ThreadPrefs)
                                 }
                             },
+                            showBackButton = showDetailBackButton,
                         )
                     }
                     SettingsDestination.ExternalMedia -> {
-                        ExternalMediaSettingsScreen(onBack = onDetailBack)
+                        ExternalMediaSettingsScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.FollowingFeedPrefs -> {
-                        FollowingFeedPrefsScreen(onBack = onDetailBack)
+                        FollowingFeedPrefsScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.ThreadPrefs -> {
-                        ThreadPrefsScreen(onBack = onDetailBack)
+                        ThreadPrefsScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.Appearance -> {
-                        AppearanceSettingsScreen(onBack = onDetailBack)
+                        AppearanceSettingsScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.Accessibility -> {
-                        AccessibilitySettingsScreen(onBack = onDetailBack)
+                        AccessibilitySettingsScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.Languages -> {
-                        LanguageSettingsScreen(onBack = onDetailBack)
+                        LanguageSettingsScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.AppIcon -> {
-                        AppIconSettingsScreen(onBack = onDetailBack)
+                        AppIconSettingsScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.AutomationLabel -> {
-                        AutomationLabelScreen(onBack = onDetailBack)
+                        AutomationLabelScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.BetaFeatures -> {
-                        BetaFeaturesScreen(onBack = onDetailBack)
+                        BetaFeaturesScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.Chat -> {
                         ChatSettingsScreen(
@@ -531,16 +637,26 @@ fun SettingsAdaptiveScaffold(
                                     navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.Labyrinth)
                                 }
                             },
+                            showBackButton = showDetailBackButton,
                         )
                     }
                     SettingsDestination.Labyrinth -> {
-                        blue.catbird.mls.LabyrinthBackupScreen(onBack = onDetailBack)
+                        blue.catbird.mls.LabyrinthBackupScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.Devices -> {
-                        DeviceManagementScreen(onBack = onDetailBack)
+                        DeviceManagementScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     SettingsDestination.About -> {
-                        AboutScreen(onBack = onDetailBack)
+                        AboutScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
                     }
                     null -> {
                         SettingsDetailEmptyPlaceholder()

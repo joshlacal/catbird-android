@@ -59,6 +59,7 @@ import blue.catbird.ui.insets.CatbirdWindowInsets
 fun ActivityNotificationSettingsScreen(
     onBack: () -> Unit,
     onProfileClick: (String) -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: ActivityNotificationSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -70,11 +71,13 @@ fun ActivityNotificationSettingsScreen(
             CatbirdTopAppBar(
                 title = "Activity notifications",
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

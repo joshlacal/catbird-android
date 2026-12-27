@@ -293,6 +293,7 @@ class BskyConversationViewModelTest {
         assertTrue(message.exceedsByteLimit)
         assertTrue(!message.canSend(hasEmbed = true))
     }
+
     @Test
     fun `loadViewerRelationship sets blockedMe from profile viewer blockedBy`() =
         runTest {

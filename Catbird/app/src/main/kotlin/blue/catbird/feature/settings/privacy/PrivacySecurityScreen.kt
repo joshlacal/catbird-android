@@ -94,6 +94,7 @@ import kotlinx.coroutines.launch
 fun PrivacySecurityScreen(
     onBack: () -> Unit,
     onNavigateToActivityPrivacy: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: PrivacySecurityViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -136,11 +137,13 @@ fun PrivacySecurityScreen(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Privacy and Security", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )
@@ -521,11 +524,7 @@ private fun AppLockSettingsCard(
             )
 
             if (isAppLockEnabled) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 72.dp, end = 16.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                )
+                SettingsGroupDivider(startIndent = 72.dp, endIndent = 16.dp, verticalPadding = 0.dp)
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text("Lock scope") },
@@ -547,11 +546,7 @@ private fun AppLockSettingsCard(
                     modifier = Modifier.clickable(onClick = onLockScopeClick),
                 )
 
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 72.dp, end = 16.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                )
+                SettingsGroupDivider(startIndent = 72.dp, endIndent = 16.dp, verticalPadding = 0.dp)
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text("Auto-lock timeout") },
@@ -574,11 +569,7 @@ private fun AppLockSettingsCard(
                 )
 
                 if (lockScope == LockScope.PRIVATE_CHATS_ONLY) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 72.dp, end = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                    )
+                    SettingsGroupDivider(startIndent = 72.dp, endIndent = 16.dp, verticalPadding = 0.dp)
                     SettingsSwitchRow(
                         title = "Lock encrypted chats",
                         description = "Require unlock before opening MLS chats",

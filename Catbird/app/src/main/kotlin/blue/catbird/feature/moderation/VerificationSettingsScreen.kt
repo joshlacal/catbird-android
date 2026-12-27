@@ -45,6 +45,7 @@ import blue.catbird.ui.components.CatbirdTopAppBar
 @Composable
 fun VerificationSettingsScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: VerificationSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -63,8 +64,10 @@ fun VerificationSettingsScreen(
             CatbirdTopAppBar(
                 title = "Verification Settings",
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )

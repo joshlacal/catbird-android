@@ -359,6 +359,7 @@ class ConversationListViewModelTest {
         assertFalse(viewModel.uiState.value.isSpacesBannerDismissed)
         assertNull(dismissedKeyFlow.value)
     }
+
     @Test
     fun `resolveOtherMemberDid excludes signed-in user and rejects group chats`() =
         runTest {

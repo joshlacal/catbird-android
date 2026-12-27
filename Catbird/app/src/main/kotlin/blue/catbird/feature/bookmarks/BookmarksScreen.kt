@@ -87,6 +87,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.PostCard
@@ -194,7 +195,7 @@ internal fun BookmarksContent(
             LazyColumn(
                 state = visibleList,
                 verticalArrangement = if (posts.isEmpty()) Arrangement.Center else Arrangement.Top,
-                modifier = Modifier.fillMaxSize().testTag("bookmarks_list"),
+                modifier = Modifier.adaptiveContentWidth().testTag("bookmarks_list"),
             ) {
                 if (uiState.loadFailure == BookmarkLoadFailure.Refresh && uiState.posts.isNotEmpty()) {
                     item(key = "refresh") {

@@ -50,7 +50,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -78,6 +77,7 @@ import blue.catbird.data.repository.PrefCategory
 import blue.catbird.data.repository.PrefInclude
 import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,6 +85,7 @@ import blue.catbird.ui.insets.CatbirdWindowInsets
 fun NotificationSettingsScreen(
     onBack: () -> Unit,
     onNavigateToActivitySettings: (() -> Unit)? = null,
+    showBackButton: Boolean = true,
     viewModel: NotificationSettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -119,11 +120,13 @@ fun NotificationSettingsScreen(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = { Text("Notification settings", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )
@@ -339,7 +342,7 @@ internal fun PrefEditBottomSheet(
 
     val sheetState = rememberModalBottomSheetState()
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

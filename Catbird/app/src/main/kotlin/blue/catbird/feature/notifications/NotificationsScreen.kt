@@ -98,6 +98,7 @@ fun NotificationsScreen(
     onComposeClick: () -> Unit = {},
     onReplyToPost: (String) -> Unit = onNotificationClick,
     onQuotePost: (String) -> Unit = onNotificationClick,
+    selectedPostUri: String? = null,
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -123,6 +124,7 @@ fun NotificationsScreen(
             onLikeToggle = { viewModel.toggleLike(it) },
             onRepostToggle = { viewModel.toggleRepost(it) },
             onBookmarkToggle = { viewModel.toggleBookmark(it) },
+            isSelected = selectedPostUri != null && item.targetPostUri() == selectedPostUri,
         )
     }
 }

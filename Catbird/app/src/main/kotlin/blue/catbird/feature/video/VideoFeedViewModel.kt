@@ -333,7 +333,6 @@ abstract class VideoPagerViewModel
         }
 
         override fun onCleared() {
-            super.onCleared()
             feedbackSession?.flush()
         }
 

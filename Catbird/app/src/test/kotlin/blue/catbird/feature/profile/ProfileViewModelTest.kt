@@ -526,6 +526,8 @@ class ProfileViewModelTest {
                 )
             val labelerDetails =
                 blue.catbird.domain.model.LabelerDetails(
+                    uri = "at://$labelerDid/app.bsky.labeler.service/self",
+                    cid = "bafyreilabeler1",
                     did = labelerDid,
                     likeCount = 10,
                     likedByViewer = null,
@@ -590,6 +592,7 @@ class ProfileRefreshAndLabelerLikeTest {
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val liveStatusResolver = LiveStatusResolver()
     private val activitySubscriptionRepository: ActivitySubscriptionRepository = mockk(relaxed = true)
+    private val blueskyConversationRepository: BlueskyConversationRepository = mockk(relaxed = true)
 
     @Before
     fun setup() {
@@ -640,6 +643,7 @@ class ProfileRefreshAndLabelerLikeTest {
             sessionManager = sessionManager,
             liveStatusResolver = liveStatusResolver,
             activitySubscriptionRepository = activitySubscriptionRepository,
+            blueskyConversationRepository = blueskyConversationRepository,
         )
 
     @Test

@@ -49,10 +49,11 @@ class CirclesUnavailableCardTest {
                     onToggleLike = {},
                     onEnableCircles = {},
                     onSearchCandidates = { _, _ -> },
-                    onCreateCircle = { _, _, _ -> },
+                    onCreateCircle = { _, _, _, _ -> },
                     onManageMembers = { _, _ -> },
-                    onPublishPost = { _, _, _ -> },
+                    onPublishPost = { _, _, _, _ -> },
                     onModerate = { _, _, _ -> },
+                    onConfirmRoster = {},
                 )
             }
         }
@@ -92,10 +93,11 @@ class CirclesUnavailableCardTest {
                     onToggleLike = {},
                     onEnableCircles = {},
                     onSearchCandidates = { _, _ -> },
-                    onCreateCircle = { _, _, _ -> },
+                    onCreateCircle = { _, _, _, _ -> },
                     onManageMembers = { _, _ -> },
-                    onPublishPost = { _, _, _ -> },
+                    onPublishPost = { _, _, _, _ -> },
                     onModerate = { _, _, _ -> },
+                    onConfirmRoster = {},
                 )
             }
         }
