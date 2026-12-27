@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +83,6 @@ internal fun BluemojiPickerSheet(
     val context = LocalContext.current
     var canUpload by remember(did, allowUpload) { mutableStateOf(false) }
     var uploading by remember(did, allowUpload) { mutableStateOf(false) }
-    var adding by rememberSaveable(did, allowUpload) { mutableStateOf(false) }
     LaunchedEffect(did, allowUpload) {
         canUpload = allowUpload && did != null && catalog.uploadAccess(did) != BluemojiUploadAccess.UNAVAILABLE
     }
@@ -90,36 +90,62 @@ internal fun BluemojiPickerSheet(
         onDismissRequest = { if (!uploading) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !uploading }),
     ) {
-        if (adding && allowUpload && did != null) {
-            BluemojiUploadForm(
-                allowSticker = allowSticker,
-                authorize = {
-                    when (catalog.uploadAccess(did)) {
-                        BluemojiUploadAccess.GRANTED -> true
-                        BluemojiUploadAccess.REQUEST_CREATE -> {
-                            check(viewModel.auth.currentAuthenticatedDidOrNull() == did)
-                            val url = viewModel.auth.beginGatewayScopeUpgrade(listOf(BLUEMOJI_CREATE_SCOPE)).getOrThrow()
-                            InAppBrowser.openUrl(context, url, useInApp = true)
-                            false
+        BluemojiPickerPages(
+            did = did,
+            allowUpload = allowUpload,
+            upload = { account, cancel ->
+                BluemojiUploadForm(
+                    allowSticker = allowSticker,
+                    authorize = {
+                        when (catalog.uploadAccess(account)) {
+                            BluemojiUploadAccess.GRANTED -> true
+                            BluemojiUploadAccess.REQUEST_CREATE -> {
+                                check(viewModel.auth.currentAuthenticatedDidOrNull() == account)
+                                val url = viewModel.auth.beginGatewayScopeUpgrade(listOf(BLUEMOJI_CREATE_SCOPE)).getOrThrow()
+                                InAppBrowser.openUrl(context, url, useInApp = true)
+                                false
+                            }
+                            BluemojiUploadAccess.UNAVAILABLE -> throw BluemojiUploadException(BluemojiUploadFailure.PERMISSION)
                         }
-                        BluemojiUploadAccess.UNAVAILABLE -> throw BluemojiUploadException(BluemojiUploadFailure.PERMISSION)
-                    }
-                },
-                publish = { name, alt, image, sticker -> catalog.upload(did, name, alt, image, sticker) },
-                uploading = uploading,
-                onUploading = { uploading = it },
-                onCancel = { adding = false },
-                onPublished = onSelect,
-            )
+                    },
+                    publish = { name, alt, image, sticker -> catalog.upload(account, name, alt, image, sticker) },
+                    uploading = uploading,
+                    onUploading = { uploading = it },
+                    onCancel = cancel,
+                    onPublished = onSelect,
+                )
+            },
+            browse = { add ->
+                BluemojiPickerContent(
+                    did = did,
+                    allowSticker = allowSticker,
+                    search = catalog::search,
+                    onSelect = onSelect,
+                    onDismiss = onDismiss,
+                    onAdd = if (canUpload) add else null,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+internal fun BluemojiPickerPages(
+    did: String?,
+    allowUpload: Boolean,
+    upload: @Composable (String, () -> Unit) -> Unit,
+    browse: @Composable (() -> Unit) -> Unit,
+) {
+    key(did, allowUpload) {
+        var adding by rememberSaveable { mutableStateOf(false) }
+        val state = rememberSaveableStateHolder()
+        if (adding && allowUpload && did != null) {
+            upload(did) { adding = false }
         } else {
-            BluemojiPickerContent(
-                did = did,
-                allowSticker = allowSticker,
-                search = catalog::search,
-                onSelect = onSelect,
-                onDismiss = onDismiss,
-                onAdd = if (canUpload) ({ adding = true }) else null,
-            )
+            // Preserve the search while publishing, but never restore a cancelled upload.
+            state.SaveableStateProvider("browse") {
+                browse { adding = true }
+            }
         }
     }
 }

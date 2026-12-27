@@ -10,7 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
@@ -31,6 +33,7 @@ import blue.catbird.data.bluemoji.BluemojiPage
 import blue.catbird.feature.composer.BluemojiDraftSticker
 import blue.catbird.feature.composer.BluemojiDraftWarning
 import blue.catbird.feature.composer.BluemojiPickerContent
+import blue.catbird.feature.composer.BluemojiPickerPages
 import blue.catbird.feature.composer.BluemojiUploadForm
 import blue.catbird.feature.composer.ComposerFooter
 import blue.catbird.feature.composer.ConfirmBluemojiPublication
@@ -131,32 +134,14 @@ class BluemojiPickerTest {
 
     @Test
     fun grantedAccountCanReviewAndCancelPublicUploadWithoutPublishing() {
-        val adding = mutableStateOf(false)
+        val account = mutableStateOf(did)
         val restoration = StateRestorationTester(ui)
-        restoration.setContent {
-            CatbirdTheme(dynamicColor = false) {
-                if (adding.value) {
-                    BluemojiUploadForm(
-                        allowSticker = true,
-                        authorize = { error("No permission request expected") },
-                        publish = { _, _, _, _ -> error("No upload expected") },
-                        uploading = false,
-                        onUploading = {},
-                        onCancel = { adding.value = false },
-                        onPublished = { _, _ -> error("No upload expected") },
-                    )
-                } else {
-                    BluemojiPickerContent(
-                        did = did,
-                        allowSticker = true,
-                        search = { _, _, _ -> BluemojiPage(emptyList()) },
-                        onSelect = { _, _ -> },
-                        onDismiss = {},
-                        onAdd = { adding.value = true },
-                    )
-                }
-            }
-        }
+        showPublishingPicker(restoration) { account.value }
+        ui.onNodeWithText("Stickers").performClick()
+        ui.onNodeWithText("My collection").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("wav")
+        ui.mainClock.advanceTimeBy(500)
+        ui.onNodeWithText(":wave:").assertIsDisplayed()
         ui.onNodeWithContentDescription("Publish new Bluemoji").performClick()
         ui.onNodeWithText("public collection", substring = true).assertIsDisplayed()
         ui.onNodeWithText("Publish and insert").assertIsNotEnabled()
@@ -173,7 +158,56 @@ class BluemojiPickerTest {
         val cancel = ui.onNodeWithText("Cancel")
         cancel.performScrollTo().assertIsDisplayed()
         cancel.performClick()
+        ui.mainClock.advanceTimeBy(500)
+        ui.onNodeWithText("wav").assertIsDisplayed()
+        ui.onNodeWithText("Stickers").assertIsSelected()
+        ui.onNodeWithText("My collection").assertIsSelected()
+        ui.onNodeWithText(":wave:").assertIsDisplayed()
+        captureExpressiveScreen("bluemoji-restored", ui.onRoot())
+        ui.runOnIdle { account.value = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" }
+        ui.onNodeWithText("wav").assertDoesNotExist()
+        ui.onNodeWithText("Stickers").assertIsNotSelected()
+        ui.onNodeWithText("My collection").assertIsNotSelected()
         ui.onNodeWithContentDescription("Publish new Bluemoji").assertIsDisplayed()
+    }
+
+    private fun showPublishingPicker(
+        restoration: StateRestorationTester,
+        account: () -> String,
+    ) {
+        val images = items.associateWith(::image)
+        restoration.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                BluemojiPickerPages(
+                    did = account(),
+                    allowUpload = true,
+                    upload = { _, cancel ->
+                        BluemojiUploadForm(
+                            allowSticker = true,
+                            authorize = { error("No permission request expected") },
+                            publish = { _, _, _, _ -> error("No upload expected") },
+                            uploading = false,
+                            onUploading = {},
+                            onCancel = cancel,
+                            onPublished = { _, _ -> error("No upload expected") },
+                        )
+                    },
+                    browse = { add ->
+                        BluemojiPickerContent(
+                            did = account(),
+                            allowSticker = true,
+                            search = { query, repo, _ ->
+                                BluemojiPage(items.filter { query in it.name && it.did == repo })
+                            },
+                            onSelect = { _, _ -> },
+                            onDismiss = {},
+                            onAdd = add,
+                            imageModel = images::getValue,
+                        )
+                    },
+                )
+            }
+        }
     }
 
     @Test
