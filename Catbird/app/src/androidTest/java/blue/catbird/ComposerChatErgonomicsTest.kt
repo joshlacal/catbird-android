@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import blue.catbird.feature.chat.ChatPhotoSelection
 import blue.catbird.feature.chat.components.CHAT_QUICK_REACTIONS
 import blue.catbird.feature.chat.components.ChatQuickReactions
 import blue.catbird.feature.chat.components.PhotoReviewDialog
@@ -115,7 +116,7 @@ class ComposerChatErgonomicsTest {
             CatbirdTheme(dynamicColor = false) {
                 if (showing) {
                     PhotoReviewDialog(
-                        uri = Uri.parse("android.resource://android/drawable/ic_menu_gallery"),
+                        selection = ChatPhotoSelection.Gallery(Uri.parse("android.resource://android/drawable/ic_menu_gallery")),
                         isSending = false,
                         error = null,
                         onDismiss = { showing = false },

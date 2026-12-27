@@ -192,4 +192,72 @@ class ConversationDetailViewModelReplyTest {
                 messageProcessor.sendMessage("convo-1", "plain message", null)
             }
         }
+
+    private fun selection(did: String = "did:plc:me") = ChatPhotoSelection.Bluemoji(did, byteArrayOf(1, 2, 3), 128, 96, "Wave")
+
+    @Test
+    fun `Bluemoji needs confirmation and sends only reviewed PNG while preserving the text draft`() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
+            vm.onComposerTextChanged("Draft stays here")
+            val photo = selection()
+            vm.reviewPhoto(photo)
+            assertEquals(photo, vm.uiState.value.photoForReview)
+            coVerify(exactly = 0) {
+                mlsImageSender.sendImage(any(), any<ByteArray>(), any(), any(), any(), any(), any(), any())
+            }
+            vm.sendReviewedPhoto(mockk(), "Edited alt", "A wave")
+            vm.sendReviewedPhoto(mockk(), "Duplicate", "No")
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                mlsImageSender.sendImage(
+                    conversationId = "convo-1",
+                    imageBytes = photo.png,
+                    width = 128,
+                    height = 96,
+                    altText = "Edited alt",
+                    caption = "A wave",
+                    contentType = "image/png",
+                )
+            }
+            assertNull(vm.uiState.value.photoForReview)
+            assertEquals("Draft stays here", vm.getDraft())
+        }
+
+    @Test
+    fun `cancel and account changes discard Bluemoji before sending`() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
+            vm.reviewPhoto(selection("did:plc:other"))
+            assertNull(vm.uiState.value.photoForReview)
+            vm.reviewPhoto(selection())
+            vm.reviewPhoto(null)
+            vm.sendReviewedPhoto(mockk(), "Cancelled", "")
+            vm.reviewPhoto(selection())
+            every { sessionManager.getSession() } returns null
+            vm.sendReviewedPhoto(mockk(), "Stale", "")
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.photoForReview)
+            coVerify(exactly = 0) {
+                mlsImageSender.sendImage(any(), any<ByteArray>(), any(), any(), any(), any(), any(), any())
+            }
+        }
+
+    @Test
+    fun `failed encrypted send keeps the same reviewed selection for retry`() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
+            val photo = selection()
+            vm.reviewPhoto(photo)
+            coEvery { mlsImageSender.sendImage("convo-1", photo.png, 128, 96, "Wave", "", "image/png") } throws
+                IllegalStateException("offline")
+            vm.sendReviewedPhoto(mockk(), "Wave", "")
+            advanceUntilIdle()
+            assertEquals(photo, vm.uiState.value.photoForReview)
+            assertNotNull(vm.uiState.value.photoSendError)
+            assertEquals(false, vm.uiState.value.isSending)
+        }
 }

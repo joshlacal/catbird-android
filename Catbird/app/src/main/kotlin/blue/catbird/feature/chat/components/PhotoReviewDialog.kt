@@ -1,6 +1,5 @@
 package blue.catbird.feature.chat.components
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,31 +20,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import blue.catbird.feature.chat.ChatPhotoSelection
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import coil3.compose.AsyncImage
 
 @Composable
 internal fun PhotoReviewDialog(
-    uri: Uri,
+    selection: ChatPhotoSelection,
     isSending: Boolean,
     error: String?,
     onDismiss: () -> Unit,
     onSend: (caption: String, alt: String) -> Unit,
 ) {
-    var caption by rememberSaveable(uri) { mutableStateOf("") }
-    var alt by rememberSaveable(uri) { mutableStateOf("") }
+    val model =
+        when (selection) {
+            is ChatPhotoSelection.Gallery -> selection.uri
+            is ChatPhotoSelection.Bluemoji -> selection.png
+        }
+    val bluemoji = selection as? ChatPhotoSelection.Bluemoji
+    var caption by rememberSaveable(selection) { mutableStateOf("") }
+    var alt by rememberSaveable(selection) { mutableStateOf(bluemoji?.alt.orEmpty()) }
     AlertDialog(
         modifier = Modifier.adaptiveDialogWidth(),
         onDismissRequest = { if (!isSending) onDismiss() },
-        title = { Text("Send photo") },
+        title = { Text(if (bluemoji != null) "Send Bluemoji" else "Send photo") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AsyncImage(
-                    model = uri,
-                    contentDescription = "Selected photo",
+                    model = model,
+                    contentDescription = bluemoji?.alt ?: "Selected photo",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp, max = 160.dp),
                 )
@@ -69,10 +75,12 @@ internal fun PhotoReviewDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSend(caption, alt) }, enabled = !isSending) {
+            Button(onClick = { onSend(caption, alt) }, enabled = !isSending, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (isSending) "Sending…" else "Send")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSending) { Text("Cancel") } },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSending, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+        },
     )
 }
