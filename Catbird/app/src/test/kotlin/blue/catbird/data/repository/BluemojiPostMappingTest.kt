@@ -9,6 +9,7 @@ import blue.catbird.petrel.generated.AppBskyActorDefsViewerState
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostViewEmbedUnion
 import blue.catbird.services.moderation.ModerationUi
+import blue.catbird.ui.components.authoredCaption
 import blue.catbird.ui.components.inlineBluemoji
 import blue.catbird.ui.richtext.RichTextSpans
 import kotlinx.serialization.json.Json
@@ -42,6 +43,28 @@ class BluemojiPostMappingTest {
         "indexedAt":"2026-01-01T00:00:00Z"
         """.trimIndent()
     private val post = Json.decodeFromString<AppBskyFeedDefsPostView>("""{$metadata,"record":$record}""")
+
+    @Test
+    fun onlyExactUnfacetedStickerAliasBelongsToMedia() {
+        val media = FeedEmbed.Sticker(claim.name, claim)
+        assertEquals("", media.authoredCaption(claim.name, emptyList()))
+        assertEquals("", media.copy(claim = null).authoredCaption(claim.name, emptyList()))
+        for (text in listOf(" :bird:", ":bird: ", "Fly :bird:", ":Bird:", ":other:")) {
+            assertEquals(text, media.authoredCaption(text, emptyList()))
+        }
+        val features =
+            listOf(
+                FacetFeature.Bluemoji(claim),
+                FacetFeature.Bluemoji(claim.copy(did = "did:plc:other")),
+                FacetFeature.Link("https://example.org/bird"),
+                FacetFeature.Hashtag("bird"),
+            )
+        for (feature in features) {
+            val facets = listOf(RichTextFacet(0, claim.name.length, feature))
+            assertEquals(claim.name, media.authoredCaption(claim.name, facets))
+        }
+        assertEquals(claim.name, null.authoredCaption(claim.name, emptyList()))
+    }
 
     @Test
     fun missingViewPreservesRecordStickerAndFacetsInFeedAndCache() {

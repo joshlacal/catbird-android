@@ -63,6 +63,80 @@ class BluemojiPostDisplayTest {
             timeAgo = "2026-01-01T08:01:00Z",
         )
 
+    private val stickerOnly = post.copy(text = claim.name, facets = emptyList())
+    private val quotedClaim = claim.copy(name = ":sunrise:")
+    private val quotedSticker =
+        QuotePost(
+            uri = post.postUri + "-quote",
+            cid = "",
+            author = FeedAuthor(did, "river.test", "River", null),
+            text = quotedClaim.name,
+            indexedAt = post.timeAgo,
+            embed = FeedEmbed.Sticker(quotedClaim.name, quotedClaim),
+        )
+
+    private fun showStickerPosts(reader: BluemojiReader) {
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                CompositionLocalProvider(LocalBluemojiReader provides reader) {
+                    Surface {
+                        Column {
+                            PostCard(stickerOnly)
+                            PostCard(
+                                stickerOnly.copy(
+                                    postUri = post.postUri + "-reply",
+                                    text = "Beautiful!",
+                                    embed = FeedEmbed.Record(quotedSticker),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolvedStickerReplacesBareAliasInFeedAndQuote() {
+        val pixels = requireNotNull(context.getDrawable(R.drawable.entry_perched_catbird)).toBitmap().asImageBitmap()
+        showStickerPosts(BluemojiReader { ref, _ -> BluemojiPixels(pixels, if (ref == claim) "Perched catbird" else "Quoted bird") })
+        ui.onNodeWithContentDescription("Perched catbird", useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("Quoted bird", useUnmergedTree = true).assertExists()
+        captureExpressiveScreen("sticker-only", ui.onRoot())
+        ui.onNodeWithText(claim.name, useUnmergedTree = true).assertDoesNotExist()
+        ui.onNodeWithText(quotedClaim.name, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun unavailableStickerKeepsExactlyOneBareAliasInFeedAndQuote() {
+        showStickerPosts(BluemojiReader { _, _ -> null })
+        ui.onNodeWithText(claim.name, useUnmergedTree = true).assertExists()
+        ui.onNodeWithText(quotedClaim.name, useUnmergedTree = true).assertExists()
+        captureExpressiveScreen("sticker-offline", ui.onRoot())
+    }
+
+    @Test
+    fun linkedAliasRemainsInteractiveAlongsideSticker() {
+        val pixels = requireNotNull(context.getDrawable(R.drawable.entry_perched_catbird)).toBitmap().asImageBitmap()
+        val link = "https://example.org/bird"
+        val linked = stickerOnly.copy(facets = listOf(RichTextFacet(0, claim.name.length, FacetFeature.Link(link))))
+        var selected: RichLinkTarget? = null
+        ui.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                CompositionLocalProvider(
+                    LocalBluemojiReader provides BluemojiReader { _, _ -> BluemojiPixels(pixels, "Perched catbird") },
+                    LocalRichTextLinkHandler provides RichTextLinkHandler { selected = it },
+                ) {
+                    Surface { PostCard(linked) }
+                }
+            }
+        }
+        ui.onNodeWithContentDescription("Perched catbird", useUnmergedTree = true).assertExists()
+        captureExpressiveScreen("sticker-link", ui.onRoot())
+        ui.onNodeWithText(claim.name, useUnmergedTree = true).performFirstLinkClick()
+        ui.runOnIdle { assertEquals(link, (selected as? RichLinkTarget.Url)?.url) }
+    }
+
     @Test
     fun feedInlineAndStickerAndQuotedMediaRenderWithVerifiedDescriptions() {
         val pixels = requireNotNull(context.getDrawable(R.drawable.entry_perched_catbird)).toBitmap().asImageBitmap()

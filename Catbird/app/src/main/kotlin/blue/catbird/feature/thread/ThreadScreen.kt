@@ -86,6 +86,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.repository.postEmbed
 import blue.catbird.data.repository.postFacets
+import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.domain.model.toDisplayCount
@@ -114,6 +115,7 @@ import blue.catbird.ui.components.PostMenuActions
 import blue.catbird.ui.components.PostMenuRequest
 import blue.catbird.ui.components.PostMenuSheet
 import blue.catbird.ui.components.PostShareMenu
+import blue.catbird.ui.components.authoredCaption
 import blue.catbird.ui.components.computePostMenuVisibility
 import blue.catbird.ui.components.toPostMenuTarget
 import blue.catbird.ui.delight.FeedbackMoment
@@ -720,6 +722,8 @@ private fun RootPostItem(
     val record = remember(post.record) { decodePostRecord(post) }
     val text = record?.text ?: ((post.record as? JsonObject)?.get("text") as? JsonPrimitive)?.content.orEmpty()
     val facets = remember(post) { post.postFacets() }
+    val embed = remember(post) { runCatching { post.postEmbed() }.getOrNull() }
+    val caption = embed.authoredCaption(text, facets)
     val postUri = post.uri.value
     val translationFlow =
         remember(translationService, postUri) {
@@ -863,9 +867,9 @@ private fun RootPostItem(
         }
 
         // Post body
-        if (text.isNotEmpty()) {
+        if (caption.isNotEmpty()) {
             BluemojiPostText(
-                text = text,
+                text = caption,
                 facets = facets,
                 postUri = post.uri.value,
                 mediaUi = mediaUi,
@@ -882,9 +886,10 @@ private fun RootPostItem(
         )
 
         ThreadPostEmbed(
-            post = post,
+            postUri = postUri,
+            embed = embed,
             mediaUi = mediaUi,
-            caption = text,
+            caption = caption,
             createdAt = record?.createdAt?.value,
             onPostClick = onPostClick,
             modifier = Modifier.padding(top = 12.dp),
@@ -1081,6 +1086,8 @@ private fun ThreadRowItem(
     val record = remember(post.record) { decodePostRecord(post) }
     val text = record?.text ?: ((post.record as? JsonObject)?.get("text") as? JsonPrimitive)?.content.orEmpty()
     val facets = remember(post) { post.postFacets() }
+    val embed = remember(post) { runCatching { post.postEmbed() }.getOrNull() }
+    val caption = embed.authoredCaption(text, facets)
     val postUri = post.uri.value
     val translationFlow =
         remember(translationService, postUri) {
@@ -1254,9 +1261,9 @@ private fun ThreadRowItem(
                     }
                 }
 
-                if (text.isNotEmpty()) {
+                if (caption.isNotEmpty()) {
                     BluemojiPostText(
-                        text = text,
+                        text = caption,
                         facets = facets,
                         postUri = post.uri.value,
                         mediaUi = mediaUi,
@@ -1272,9 +1279,10 @@ private fun ThreadRowItem(
                 )
 
                 ThreadPostEmbed(
-                    post = post,
+                    postUri = postUri,
+                    embed = embed,
                     mediaUi = mediaUi,
-                    caption = text,
+                    caption = caption,
                     createdAt = record?.createdAt?.value,
                     onPostClick = onQuotePostClick,
                     modifier = Modifier.padding(top = 8.dp),
@@ -1600,23 +1608,20 @@ private fun ReadMoreUpRow(onClick: () -> Unit) {
 
 @Composable
 private fun ThreadPostEmbed(
-    post: AppBskyFeedDefsPostView,
+    postUri: String,
+    embed: FeedEmbed?,
     mediaUi: ModerationUi?,
     caption: String,
     createdAt: String?,
     onPostClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val embed =
-        remember(post) {
-            runCatching { post.postEmbed() }.getOrNull()
-        }
     if (embed != null) {
-        ModeratedPostContent(post.uri.value, mediaUi) {
+        ModeratedPostContent(postUri, mediaUi) {
             PostEmbed(
                 embed = embed,
                 caption = caption,
-                postUri = post.uri.value,
+                postUri = postUri,
                 createdAt = createdAt,
                 onQuotePostClick = onPostClick,
                 modifier = modifier,
