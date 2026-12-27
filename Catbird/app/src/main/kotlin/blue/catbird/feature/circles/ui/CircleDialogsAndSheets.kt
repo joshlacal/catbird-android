@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Warning
@@ -120,6 +121,60 @@ internal fun EnableCirclesConsentCard(
                 ) {
                     Text(stringResource(R.string.circle_retry))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CirclesUnavailableCard(
+    availability: CircleAvailability,
+    busy: Boolean,
+    onBackToHome: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDisabled = availability == CircleAvailability.Disabled
+    Card(
+        modifier = modifier.fillMaxWidth().padding(16.dp).testTag("circles_unavailable_card"),
+        shape = CatbirdCornerShapes.xl,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(
+                    imageVector = Icons.Default.CloudOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            if (isDisabled) R.string.circle_disabled_title else R.string.circle_unsupported_title,
+                        ),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            Text(
+                text = stringResource(if (isDisabled) R.string.circle_disabled else R.string.circle_unsupported),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick = onBackToHome,
+                shape = CatbirdCornerShapes.pill,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("circles_back_to_home_cta"),
+            ) {
+                Text(stringResource(R.string.circle_back_to_home))
+            }
+            OutlinedButton(
+                onClick = onRetry,
+                enabled = !busy,
+                shape = CatbirdCornerShapes.pill,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("circles_unavailable_retry_cta"),
+            ) {
+                Text(stringResource(R.string.circle_retry))
             }
         }
     }

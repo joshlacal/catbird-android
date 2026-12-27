@@ -170,6 +170,18 @@ class AuthRepository(
     private val _scopeUpgradeVersion = MutableStateFlow(0L)
     val scopeUpgradeVersion: StateFlow<Long> = _scopeUpgradeVersion.asStateFlow()
 
+    private val _pdsSupportsSpacesByDid = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val pdsSupportsSpacesByDid: StateFlow<Map<String, Boolean>> = _pdsSupportsSpacesByDid.asStateFlow()
+
+    fun pdsSupportsSpaces(did: String): Boolean? = _pdsSupportsSpacesByDid.value[MlsSdkManager.normalizeAccountDid(did)]
+
+    private fun recordPdsSupportsSpaces(
+        canonicalDid: String,
+        supported: Boolean?,
+    ) {
+        if (supported != null) _pdsSupportsSpacesByDid.update { it + (canonicalDid to supported) }
+    }
+
     private val _lastScopeUpgradeError = MutableStateFlow<String?>(null)
     val lastScopeUpgradeError: StateFlow<String?> = _lastScopeUpgradeError.asStateFlow()
 
@@ -789,7 +801,7 @@ class AuthRepository(
             authenticatedApiEndpoint = authenticatedApiEndpoint,
             pdsSupportsSpaces = pdsSupportsSpaces,
             grantedOauthScopes = grantedScopes,
-        )
+        ).also { recordPdsSupportsSpaces(canonicalDid, it.pdsSupportsSpaces) }
     }
 
     private fun scheduleAuthenticatedMLSWork() {
@@ -1070,6 +1082,7 @@ class AuthRepository(
                 accountManager.refresh()
                 wipe
             } finally {
+                _pdsSupportsSpacesByDid.update { it - MlsSdkManager.normalizeAccountDid(did) }
                 mlsSdkManager.endAccountTeardown(did)
             }
         }
@@ -1101,6 +1114,7 @@ class AuthRepository(
                 }
                 wipe
             } finally {
+                _pdsSupportsSpacesByDid.update { it - MlsSdkManager.normalizeAccountDid(did) }
                 mlsSdkManager.endAccountTeardown(did)
             }
         }
@@ -1919,6 +1933,7 @@ class AuthRepository(
                     resetGatewayClient()
                     _authState.value = AuthState.Unauthenticated
                 }
+                _pdsSupportsSpacesByDid.value = emptyMap()
                 currentDid?.let { mlsSdkManager.endAccountTeardown(it) }
             }
             wipe

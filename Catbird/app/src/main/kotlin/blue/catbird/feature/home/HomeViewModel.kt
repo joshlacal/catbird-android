@@ -13,13 +13,19 @@ import blue.catbird.data.prefs.model.SavedFeed
 import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.feature.circles.data.CircleAvailability
+import blue.catbird.feature.circles.data.CircleReadRepository
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.util.Tid
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -31,6 +37,7 @@ data class HomeUiState(
     val noFeedsPinned: Boolean = false,
     val userAvatarUrl: String? = null,
     val currentUserDid: String = "",
+    val circlesEntryVisible: Boolean = false,
 )
 
 @HiltViewModel
@@ -43,6 +50,7 @@ class HomeViewModel
         private val accountManager: AccountManager,
         private val authRepository: AuthRepository,
         private val profileRepository: ProfileRepository,
+        private val circleReadRepository: CircleReadRepository,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(HomeUiState())
         val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -51,6 +59,88 @@ class HomeViewModel
             loadUserAvatar()
             observePinnedFeeds()
             observeSavedFeeds()
+            observeCirclesEligibility()
+        }
+
+        private fun observeCirclesEligibility() {
+            viewModelScope.launch {
+                var lastObservedDid: String? = null
+                var lastScopeUpgradeVersion: Long? = null
+                combine(
+                    authRepository.authState,
+                    authRepository.scopeUpgradeVersion,
+                    authRepository.pdsSupportsSpacesByDid,
+                ) { auth, scopeVersion, pdsSupportsByDid ->
+                    val did = (auth as? AuthState.Authenticated)?.did?.takeIf { it.isNotBlank() }
+                    val knownPdsSupportsSpaces = did?.let { pdsSupportsByDid[MlsSdkManager.normalizeAccountDid(it)] }
+                    Triple(did, scopeVersion, knownPdsSupportsSpaces)
+                }.distinctUntilChanged().collectLatest { (did, scopeVersion, knownPdsSupportsSpaces) ->
+                    handleEligibilityTransition(did, scopeVersion, lastObservedDid, lastScopeUpgradeVersion)
+                    lastObservedDid = did
+                    lastScopeUpgradeVersion = scopeVersion
+                    if (did == null) {
+                        _uiState.update { it.copy(circlesEntryVisible = false) }
+                        return@collectLatest
+                    }
+                    resolveAndObserveCirclesForAccount(did, knownPdsSupportsSpaces)
+                }
+            }
+        }
+
+        private fun handleEligibilityTransition(
+            did: String?,
+            scopeVersion: Long,
+            lastObservedDid: String?,
+            lastScopeUpgradeVersion: Long?,
+        ) {
+            if (!MlsSdkManager.canonicalDidEquals(lastObservedDid, did)) {
+                _uiState.update { it.copy(circlesEntryVisible = false) }
+                if (did == null) {
+                    circleReadRepository.invalidateCapabilities()
+                } else if (lastObservedDid != null) {
+                    circleReadRepository.invalidateCapabilities(lastObservedDid)
+                }
+            } else if (lastScopeUpgradeVersion != null && scopeVersion != lastScopeUpgradeVersion) {
+                did?.let { circleReadRepository.invalidateCapabilities(it) }
+            }
+        }
+
+        private suspend fun resolveAndObserveCirclesForAccount(
+            did: String,
+            knownPdsSupportsSpaces: Boolean?,
+        ) {
+            if (knownPdsSupportsSpaces == false) {
+                _uiState.update { it.copy(circlesEntryVisible = false) }
+                runCatching {
+                    circleReadRepository.resolveCapabilities(accountDid = did, knownPdsSupportsSpaces = false)
+                }
+                return
+            }
+
+            val resolved =
+                try {
+                    circleReadRepository.resolveCapabilities(
+                        accountDid = did,
+                        knownPdsSupportsSpaces = knownPdsSupportsSpaces,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+
+            if (!isActiveAccountDid(did)) return
+            _uiState.update { it.copy(circlesEntryVisible = resolved?.availability?.isCirclesEntryVisible() == true) }
+
+            circleReadRepository.observeCapabilities(did).collect { cached ->
+                if (!isActiveAccountDid(did)) return@collect
+                _uiState.update { it.copy(circlesEntryVisible = cached?.availability?.isCirclesEntryVisible() == true) }
+            }
+        }
+
+        private fun isActiveAccountDid(did: String): Boolean {
+            val activeDid = (authRepository.authState.value as? AuthState.Authenticated)?.did
+            return MlsSdkManager.canonicalDidEquals(activeDid, did)
         }
 
         private fun loadUserAvatar() {
@@ -166,3 +256,6 @@ class HomeViewModel
             }
         }
     }
+
+internal fun CircleAvailability.isCirclesEntryVisible(): Boolean =
+    this != CircleAvailability.Unsupported && this != CircleAvailability.Disabled

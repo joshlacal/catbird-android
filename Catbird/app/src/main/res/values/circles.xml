@@ -9,11 +9,14 @@
     <string name="circle_retry">Try again</string>
     <string name="circle_load_more">Load more</string>
     <string name="circle_failed">Couldn’t load Circles for this account. Check your connection and access, then try again.</string>
-    <string name="circle_unsupported">Your account’s server does not support this version of Circles.</string>
+    <string name="circle_unsupported_title">Circles isn’t supported on this server</string>
+    <string name="circle_unsupported">Your account’s current server does not support private Circles yet. You can keep using all standard Bluesky feeds and messaging in Catbird.</string>
     <string name="circle_access_required" tools:ignore="UnusedResources">Enable Circles permissions for your account to view and post in private Circles.</string>
     <string name="circle_session_expired">Your Circle authorization expired. Re-authorize to continue.</string>
     <string name="circle_removed">You no longer have access to this Circle.</string>
-    <string name="circle_disabled">Circles is unavailable for this account.</string>
+    <string name="circle_disabled_title">Circles is currently unavailable</string>
+    <string name="circle_disabled">Private Circles is temporarily disabled on this server. You can keep using all standard Bluesky feeds and messaging in Catbird.</string>
+    <string name="circle_back_to_home">Back to Home</string>
     <string name="circle_list_empty">You haven’t joined or created any Circles yet.</string>
     <string name="circle_feed_empty">There are no posts in this Circle yet.</string>
     <string name="circle_post_unavailable">This post is unavailable.</string>

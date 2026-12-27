@@ -341,10 +341,15 @@ fun CatbirdScaffold(
                                 scope.launch { drawerState.close() }
                                 navController.navigate(Routes.FEED_DISCOVERY)
                             },
-                            onNavigateToCircles = {
-                                scope.launch { drawerState.close() }
-                                navController.navigate(Routes.CIRCLES)
-                            },
+                            onNavigateToCircles =
+                                if (homeUiState.circlesEntryVisible) {
+                                    {
+                                        scope.launch { drawerState.close() }
+                                        navController.navigate(Routes.CIRCLES)
+                                    }
+                                } else {
+                                    null
+                                },
                             onNavigateToBookmarks = {
                                 scope.launch { drawerState.close() }
                                 navController.navigate(Routes.BOOKMARKS)

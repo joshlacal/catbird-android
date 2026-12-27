@@ -417,9 +417,19 @@ fun CatbirdNavHost(
                         )
                     }
 
+                    val navigateBackToHome: () -> Unit = {
+                        if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
+                            navController.navigate(Routes.HOME) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
                     composable(Routes.CIRCLES) {
                         CirclesScreen(
                             onBack = { navController.popBackStack() },
+                            onBackToHome = navigateBackToHome,
                             onOpenCircle = { space -> navController.navigate(Routes.circleFeed(space)) },
                             onOpenEncryptedSetup = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                         )
@@ -428,6 +438,7 @@ fun CatbirdNavHost(
                         val space = requireNotNull(entry.arguments?.getString("space"))
                         CirclesScreen(
                             onBack = { navController.popBackStack() },
+                            onBackToHome = navigateBackToHome,
                             onOpenThread = { uri -> navController.navigate(Routes.circleThread(space, uri)) },
                             onOpenEncryptedSetup = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                         )
@@ -445,6 +456,7 @@ fun CatbirdNavHost(
                     ) {
                         CirclesScreen(
                             onBack = { navController.popBackStack() },
+                            onBackToHome = navigateBackToHome,
                             onOpenEncryptedSetup = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                         )
                     }
