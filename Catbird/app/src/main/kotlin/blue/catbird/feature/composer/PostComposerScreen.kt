@@ -609,10 +609,7 @@ fun PostComposerScreen(
                             }
                         },
                         onRemoveImage = { imgId -> viewModel.dispatch(ComposerAction.RemoveImage(post.id, imgId)) },
-                        onEditAlt = { imgId, alt ->
-                            editingAltTarget = AltTextTarget.Image(post.id, imgId)
-                            editingAltText = alt
-                        },
+                        onEditAlt = { imgId, _ -> editingAltTarget = AltTextTarget.Image(post.id, imgId) },
                         onMoveImage =
                             if (uiState.isPosting) {
                                 null
@@ -709,21 +706,30 @@ fun PostComposerScreen(
         }
     }
 
-    // Alt text dialog (supports image, video, and GIF)
     editingAltTarget?.let { target ->
-        AltTextDialog(
-            initialText = editingAltText,
-            label = target.label,
-            onSave = { alt ->
-                when (target) {
-                    is AltTextTarget.Image -> viewModel.dispatch(ComposerAction.SetAlt(target.postId, target.imageId, alt))
-                    is AltTextTarget.Video -> viewModel.dispatch(ComposerAction.SetVideoAlt(target.postId, alt))
-                    is AltTextTarget.Gif -> viewModel.dispatch(ComposerAction.SetGifAlt(target.postId, alt))
-                }
-                editingAltTarget = null
-            },
-            onDismissRequest = { editingAltTarget = null },
-        )
+        if (target is AltTextTarget.Image) {
+            PhotoDescriptionDialog(
+                thread = uiState.threadState,
+                postId = target.postId,
+                imageId = target.imageId,
+                onSave = viewModel::dispatch,
+                onDismiss = { editingAltTarget = null },
+            )
+        } else {
+            AltTextDialog(
+                initialText = editingAltText,
+                label = target.label,
+                onSave = { alt ->
+                    if (target is AltTextTarget.Video) {
+                        viewModel.dispatch(ComposerAction.SetVideoAlt(target.postId, alt))
+                    } else {
+                        viewModel.dispatch(ComposerAction.SetGifAlt(target.postId, alt))
+                    }
+                    editingAltTarget = null
+                },
+                onDismissRequest = { editingAltTarget = null },
+            )
+        }
     }
 
     pendingDraftAction?.let { action ->
@@ -1204,6 +1210,12 @@ internal fun ComposerPostCard(
                             altText = img.altText,
                             requireAltText = requireAltText,
                             onClick = { onEditAlt(img.id, img.altText) },
+                            actionLabel =
+                                stringResource(
+                                    if (img.altText.isBlank()) R.string.photo_description_add else R.string.photo_description_edit,
+                                    position + 1,
+                                    post.images.size,
+                                ),
                             modifier =
                                 Modifier
                                     .align(Alignment.BottomStart)
@@ -1483,6 +1495,7 @@ internal fun AltBadgeChip(
     requireAltText: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    actionLabel: String? = null,
 ) {
     val hasAlt = altText.isNotBlank()
     val containerColor =
@@ -1502,7 +1515,7 @@ internal fun AltBadgeChip(
             modifier
                 .clickable(
                     role = Role.Button,
-                    onClickLabel = if (hasAlt) "Edit alt text: $altText" else "Add alt text",
+                    onClickLabel = actionLabel ?: if (hasAlt) "Edit alt text: $altText" else "Add alt text",
                     onClick = onClick,
                 ).minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center,
