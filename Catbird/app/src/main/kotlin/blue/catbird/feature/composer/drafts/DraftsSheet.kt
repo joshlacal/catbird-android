@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,13 +69,19 @@ fun DraftsSheet(
     onDeleteDraft: (DraftSummary) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    hasUnsavedEdits: Boolean = false,
+    pendingDraftSelection: DraftSummary? = null,
+    isSavingDraft: Boolean = false,
+    onSaveAndSwitch: () -> Unit = {},
+    onDiscardAndSwitch: () -> Unit = {},
+    onCancelSwitch: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var draftToDelete by remember { mutableStateOf<DraftSummary?>(null) }
 
     CatbirdModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSavingDraft) onDismiss() },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -155,9 +162,13 @@ fun DraftsSheet(
                                 summary = summary,
                                 isDeleting = state.deletingDraftId == summary.id,
                                 onClick = {
-                                    scope.launch {
-                                        sheetState.hide()
+                                    if (hasUnsavedEdits) {
                                         onDraftSelected(summary)
+                                    } else {
+                                        scope.launch {
+                                            sheetState.hide()
+                                            onDraftSelected(summary)
+                                        }
                                     }
                                 },
                                 onDelete = { draftToDelete = summary },
@@ -201,6 +212,90 @@ fun DraftsSheet(
             },
         )
     }
+
+    if (pendingDraftSelection != null) {
+        ReplaceCurrentPostDialog(
+            isSavingDraft = isSavingDraft,
+            onSaveAndSwitch = onSaveAndSwitch,
+            onDiscardAndSwitch = onDiscardAndSwitch,
+            onCancel = onCancelSwitch,
+        )
+    }
+}
+
+@Composable
+internal fun ReplaceCurrentPostDialog(
+    isSavingDraft: Boolean,
+    onSaveAndSwitch: () -> Unit,
+    onDiscardAndSwitch: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!isSavingDraft) onCancel() },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = "Replace current post?",
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Text(
+                text = "You have unsaved edits. Save them to Drafts before opening another draft?",
+            )
+        },
+        confirmButton = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onSaveAndSwitch,
+                    enabled = !isSavingDraft,
+                    shape = CircleShape,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = if (isSavingDraft) "Saving..." else "Save & switch",
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                TextButton(
+                    onClick = onDiscardAndSwitch,
+                    enabled = !isSavingDraft,
+                    shape = CircleShape,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Discard & switch",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                TextButton(
+                    onClick = onCancel,
+                    enabled = !isSavingDraft,
+                    shape = CircleShape,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = "Cancel",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable

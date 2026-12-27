@@ -34,6 +34,7 @@ import org.junit.Test
 class PostComposerViewModelReplyTest {
     private val testDispatcher = StandardTestDispatcher()
     private val postingService = mockk<PostingService>()
+    private val draftRepository = mockk<blue.catbird.data.repository.DraftRepository>(relaxed = true)
     private val atProtoClient = mockk<ATProtoClient>(relaxed = true)
 
     @Before
@@ -54,7 +55,7 @@ class PostComposerViewModelReplyTest {
             searchRepository = mockk(relaxed = true),
             linkResolver = mockk(relaxed = true),
             gifRepository = mockk(relaxed = true),
-            draftRepository = mockk(relaxed = true),
+            draftRepository = draftRepository,
             settingsRepository = mockk(relaxed = true),
             preferencesRepository = mockk(relaxed = true),
             languageSuggester = mockk(relaxed = true),
@@ -289,5 +290,26 @@ class PostComposerViewModelReplyTest {
             assertEquals(targetUri, replyTo.parentUri)
             assertEquals(rootUri, replyTo.rootUri)
             assertEquals(rootCid, replyTo.rootCid)
+        }
+
+    @Test
+    fun `saveDraft in reply mode performs no draft repository save and does not close composer`() =
+        runTest {
+            val targetUri = "at://did:plc:123/app.bsky.feed.post/parent"
+            val viewModel = createViewModel(SavedStateHandle(mapOf("replyToUri" to targetUri)))
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isReplying)
+
+            val activeId = viewModel.uiState.value.activePost.id
+            viewModel.onTextChanged(activeId, "Unsaved reply text", 18)
+
+            viewModel.saveDraft(closeOnSuccess = true)
+            viewModel.saveDraft(closeOnSuccess = false)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { draftRepository.save(any(), any()) }
+            assertNull(viewModel.uiState.value.threadState.draftId)
+            assertEquals(DraftSaveStatus.Idle, viewModel.uiState.value.draftSaveStatus)
+            assertEquals("Unsaved reply text", viewModel.uiState.value.activePost.text)
         }
 }

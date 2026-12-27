@@ -812,25 +812,12 @@ fun PostComposerScreen(
             },
         )
     } else if (showCancelPrompt && uiState.isReplying) {
-        AlertDialog(
-            onDismissRequest = { showCancelPrompt = false },
-            title = { Text("Discard reply?") },
-            text = { Text("Replies can't be saved as drafts. If you leave now, your reply will be lost.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showCancelPrompt = false
-                        onClose()
-                    },
-                ) {
-                    Text("Discard", color = MaterialTheme.colorScheme.error)
-                }
+        DiscardReplyDialog(
+            onDiscard = {
+                showCancelPrompt = false
+                onClose()
             },
-            dismissButton = {
-                TextButton(onClick = { showCancelPrompt = false }) {
-                    Text("Keep editing")
-                }
-            },
+            onKeepEditing = { showCancelPrompt = false },
         )
     } else if (showCancelPrompt && hasBluemoji) {
         val unsaved = uiState.threadState.isDirty
@@ -885,11 +872,21 @@ fun PostComposerScreen(
     if (uiState.showDraftsSheet) {
         DraftsSheet(
             state = uiState.draftsPanelState,
+            hasUnsavedEdits = uiState.hasUnsavedDraftEdits,
+            pendingDraftSelection = uiState.pendingDraftSelection,
+            isSavingDraft = uiState.isSavingDraft,
             onRetry = viewModel::loadDrafts,
             onDraftSelected = { draft ->
-                viewModel.closeDrafts()
-                confirmDraftAction("Switch drafts", { viewModel.selectDraft(draft) }, switching = true)
+                if (uiState.hasUnsavedDraftEdits) {
+                    viewModel.selectDraft(draft)
+                } else {
+                    viewModel.closeDrafts()
+                    confirmDraftAction("Switch drafts", { viewModel.selectDraft(draft) }, switching = true)
+                }
             },
+            onSaveAndSwitch = viewModel::saveAndSwitchDraft,
+            onDiscardAndSwitch = viewModel::discardAndSwitchDraft,
+            onCancelSwitch = viewModel::cancelPendingDraftSwitch,
             onDeleteDraft = viewModel::deleteDraft,
             onDismiss = viewModel::closeDrafts,
         )
@@ -1842,4 +1839,45 @@ private fun LinkCaptionAction(
     ) {
         Text(stringResource(if (show) R.string.link_show_url else R.string.link_hide_url))
     }
+}
+
+@Composable
+internal fun DiscardReplyDialog(
+    onDiscard: () -> Unit,
+    onKeepEditing: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onKeepEditing,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = "Discard reply?",
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Text("Replies cannot be saved as drafts. Discard this reply?")
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDiscard,
+                shape = CircleShape,
+            ) {
+                Text(
+                    text = "Discard",
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onKeepEditing,
+                shape = CircleShape,
+            ) {
+                Text("Keep editing")
+            }
+        },
+    )
 }
