@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -20,7 +21,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -80,6 +83,10 @@ class SuggestedFollowsTest {
         val name = "suggestions-$width-$direction"
         captureExpressiveScreen(name, surface)
         val activity = compose.activity
+        val heading = compose.onNodeWithText(activity.getString(R.string.suggested_follows_title), useUnmergedTree = true)
+        val lines = mutableListOf<TextLayoutResult>()
+        heading.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(lines) }
+        assertEquals(1, lines.single().lineCount)
         val dismiss = compose.onNodeWithContentDescription(activity.getString(R.string.suggested_follows_dismiss))
         val profile = compose.onNodeWithText("@sky.example")
         val follow = compose.onNodeWithContentDescription(activity.getString(R.string.suggested_follows_follow_handle, first.handle))
