@@ -60,7 +60,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -92,6 +94,7 @@ import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
+import blue.catbird.ui.isNarrowWindow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -212,7 +215,7 @@ fun FeedScreen(
                 onViewFullThread = { onPostClick(it) },
                 onDiscoverClick = onDiscoverFeeds,
                 onNavigateToRoute = onNavigateToRoute,
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = FeedListPadding,
             )
         }
     }
@@ -255,6 +258,9 @@ fun FeedScreen(
     }
 }
 
+// Keep the final post clear of the 56dp compose button and both 16dp gutters.
+internal val FeedListPadding = PaddingValues(bottom = 88.dp)
+
 @Composable
 internal fun FeedComposeAction(
     expanded: Boolean,
@@ -264,9 +270,11 @@ internal fun FeedComposeAction(
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val containerColor = CatbirdGradients.composeFabContainerColor(accentColor = accent, darkTheme = isDark)
     val contentColor = CatbirdGradients.composeFabContentColor(accentColor = accent, darkTheme = isDark)
+    val density = LocalDensity.current
+    val compact = isNarrowWindow(LocalWindowInfo.current.containerSize.width, density) || density.fontScale > 1.1f
     ExtendedFloatingActionButton(
         onClick = onClick,
-        expanded = expanded,
+        expanded = expanded && !compact,
         shape = CatbirdCornerShapes.pill,
         containerColor = containerColor,
         contentColor = contentColor,
@@ -319,7 +327,7 @@ internal fun FeedHeader(
             navigationIcon = {
                 FilledTonalIconButton(
                     onClick = onOpenFeeds,
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(start = 8.dp).size(48.dp),
                     shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 6.dp, bottomEnd = 16.dp),
                     colors =
                         IconButtonDefaults.filledTonalIconButtonColors(
@@ -333,7 +341,7 @@ internal fun FeedHeader(
             actions = {
                 IconButton(
                     onClick = onOpenAccount,
-                    modifier = Modifier.padding(end = 8.dp),
+                    modifier = Modifier.padding(end = 8.dp).size(48.dp),
                 ) {
                     if (avatarUrl.isNullOrBlank()) {
                         Icon(Icons.Outlined.AccountCircle, contentDescription = "Open account menu")
@@ -374,7 +382,7 @@ private fun FeedSwitcher(
     }
     LazyRow(
         state = rowState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             Modifier

@@ -6,10 +6,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.data.auth.AuthState
@@ -121,6 +124,23 @@ class ExpressiveNavigationJourneyTest {
         awaitNode(hasText("Mentions")).assertIsDisplayed()
         openTab("Home")
         awaitNode(hasContentDescription("Open feeds")).assertIsDisplayed()
+    }
+
+    @Test
+    fun searchOpensVideoFeedAndReturnsToDiscovery() {
+        openTab("Search")
+        val list = awaitNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Trending on Bluesky")))
+        list.performScrollToNode(hasText("Trending videos"))
+        val videos = awaitNode(hasText("Trending videos"))
+        videos.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        awaitNode(hasContentDescription("Trending options")).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        captureExpressiveScreen("search-discovery")
+        videos.performClick()
+        val back = awaitNode(hasContentDescription("Back"))
+        back.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        captureExpressiveScreen("search-video-feed")
+        back.performClick()
+        awaitNode(hasText("Trending videos")).assertIsDisplayed()
     }
 
     @Test

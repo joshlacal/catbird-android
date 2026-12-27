@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
@@ -20,6 +21,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import blue.catbird.data.feed.FeedConstants
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.auth.LoginScreen
 import blue.catbird.feature.bookmarks.BookmarksScreen
@@ -61,7 +63,9 @@ import blue.catbird.feature.thread.PostLikedByScreen
 import blue.catbird.feature.thread.PostQuotesScreen
 import blue.catbird.feature.thread.PostRepostedByScreen
 import blue.catbird.feature.thread.ThreadScreen
+import blue.catbird.feature.video.TrendingVideosViewModel
 import blue.catbird.feature.video.VideoFeedScreen
+import blue.catbird.feature.video.VideoFeedViewModel
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.components.PostActionControllerHost
@@ -279,6 +283,9 @@ fun CatbirdNavHost(
                             ),
                     ) {
                         SearchScreen(
+                            onVideoClick = { uri ->
+                                navController.navigate(Routes.videoFeed(FeedConstants.THE_VIDS_FEED_URI, startPostUri = uri))
+                            },
                             onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                             onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                             onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
@@ -291,6 +298,9 @@ fun CatbirdNavHost(
                     }
                     composable(Routes.SEARCH) {
                         SearchScreen(
+                            onVideoClick = { uri ->
+                                navController.navigate(Routes.videoFeed(FeedConstants.THE_VIDS_FEED_URI, startPostUri = uri))
+                            },
                             onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                             onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                             onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
@@ -900,8 +910,22 @@ fun CatbirdNavHost(
                                     defaultValue = null
                                 },
                             ),
-                    ) {
+                    ) { entry ->
+                        // Reuse Search's live list. A new request may already have a different ranking.
+                        val searchEntry =
+                            remember(entry) {
+                                navController.previousBackStackEntry?.takeIf {
+                                    entry.arguments?.getString("feedUri") == FeedConstants.THE_VIDS_FEED_URI &&
+                                        it.destination.route in setOf(Routes.SEARCH, Routes.SEARCH_ROUTE)
+                                }
+                            }
                         VideoFeedScreen(
+                            viewModel =
+                                if (searchEntry != null) {
+                                    hiltViewModel<TrendingVideosViewModel>(searchEntry)
+                                } else {
+                                    hiltViewModel<VideoFeedViewModel>()
+                                },
                             onBack = { navController.popBackStack() },
                             onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                             onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },

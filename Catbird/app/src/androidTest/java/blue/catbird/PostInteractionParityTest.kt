@@ -34,6 +34,40 @@ class PostInteractionParityTest {
     val ui = createComposeRule()
 
     @Test
+    fun compactPostUsesWholeWidthForActionsWithoutShrinkingTargets() {
+        val post =
+            PostCardData(
+                authorName = "Robin",
+                authorHandle = "robin.test",
+                authorAvatarUrl = null,
+                authorDid = "did:plc:robin",
+                text = "Spring migration",
+            )
+        ui.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, 1f)) {
+                CatbirdTheme(dynamicColor = false) {
+                    Box(Modifier.width(320.dp)) {
+                        PostCard(post = post, onBookmarkClick = {})
+                    }
+                }
+            }
+        }
+
+        val targets = listOf("Reply", "Repost", "Like", "Bookmark", "Share")
+        val bounds = targets.map { ui.onNodeWithContentDescription(it).getUnclippedBoundsInRoot() }
+        for (target in bounds) {
+            assertTrue("Target $target", target.width >= 47.5.dp && target.height >= 47.5.dp)
+            assertEquals(bounds.first().top, target.top)
+        }
+        for ((first, second) in bounds.zipWithNext()) {
+            assertTrue("Action gap", second.left - first.right >= 7.5.dp)
+        }
+        assertEquals(16f, bounds.first().left.value, 0.5f)
+        assertEquals(304f, bounds.last().right.value, 0.5f)
+    }
+
+    @Test
     fun compactPostAtDoubleFontScaleWrapsReachableActionsWithGapsAndHonorsReplyGate() {
         var bookmarks = 0
         val post =

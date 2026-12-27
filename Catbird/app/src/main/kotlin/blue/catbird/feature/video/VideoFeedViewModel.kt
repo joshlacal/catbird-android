@@ -3,6 +3,7 @@ package blue.catbird.feature.video
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.feed.FeedConstants
 import blue.catbird.data.feed.FeedFeedbackManager
 import blue.catbird.data.feed.FeedFeedbackSession
 import blue.catbird.data.feed.FeedPager
@@ -47,12 +48,46 @@ class VideoFeedViewModel
     @Inject
     constructor(
         savedStateHandle: SavedStateHandle,
+        pagerFactory: FeedPagerFactory,
+        feedbackManager: FeedFeedbackManager,
+        postInteractionService: PostInteractionService,
+        profileShadowManager: ProfileShadowManager,
+    ) : VideoPagerViewModel(
+            savedStateHandle,
+            pagerFactory,
+            feedbackManager,
+            postInteractionService,
+            profileShadowManager,
+        )
+
+/** Owned by the Search back stack entry. Both previews and playback use this exact moderated page. */
+@HiltViewModel
+class TrendingVideosViewModel
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        pagerFactory: FeedPagerFactory,
+        feedbackManager: FeedFeedbackManager,
+        postInteractionService: PostInteractionService,
+        profileShadowManager: ProfileShadowManager,
+    ) : VideoPagerViewModel(
+            savedStateHandle,
+            pagerFactory,
+            feedbackManager,
+            postInteractionService,
+            profileShadowManager,
+            FeedConstants.THE_VIDS_FEED_URI,
+        )
+
+abstract class VideoPagerViewModel
+    protected constructor(
+        private val savedStateHandle: SavedStateHandle,
         private val pagerFactory: FeedPagerFactory,
         private val feedbackManager: FeedFeedbackManager,
         private val postInteractionService: PostInteractionService,
         private val profileShadowManager: ProfileShadowManager,
+        val feedUri: String? = savedStateHandle.get<String>("feedUri"),
     ) : ViewModel() {
-        val feedUri: String? = savedStateHandle.get<String>("feedUri")
         val authorDid: String? = savedStateHandle.get<String>("authorDid")
         val filterWire: String? = savedStateHandle.get<String>("filter")
         val startPostUri: String? = savedStateHandle.get<String>("startPostUri")
@@ -137,6 +172,17 @@ class VideoFeedViewModel
                         )
                 }
             }
+        }
+
+        /** Resolve by URI at tap time, since a hidden author can shift the indices between frames. */
+        fun selectPreview(postUri: String?): Boolean {
+            val state = _uiState.value
+            val index = if (postUri == null) 0 else state.items.indexOfFirst { it.post.uri == postUri }
+            if (index < 0) return false
+            savedStateHandle["startPostUri"] = postUri
+            hasInitializedStartIndex = true
+            _uiState.value = state.copy(currentIndex = index)
+            return true
         }
 
         fun retry() {

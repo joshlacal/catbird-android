@@ -379,6 +379,7 @@ fun PostCard(
         remember(post, timeAgo, isBookmarked) {
             buildPostA11yDescription(post, timeAgo, isBookmarked)
         }
+    val bookmarkIcon = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
     val cardInteractionSource = remember { MutableInteractionSource() }
     val isCardPressed by cardInteractionSource.collectIsPressedAsState()
     val cardScale by animateFloatAsState(
@@ -388,7 +389,7 @@ fun PostCard(
     )
 
     ModeratedPostColumn(post, modifier) {
-        Row(
+        Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -491,390 +492,404 @@ fun PostCard(
                         interactionSource = cardInteractionSource,
                         indication = null,
                         onClick = onPostClick,
-                    ).padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ).padding(
+                        start = PostSpacing.Margin,
+                        end = PostSpacing.Margin,
+                        top = PostSpacing.Top,
+                        bottom = PostSpacing.Bottom,
+                    ),
         ) {
-            val connectorColor = MaterialTheme.colorScheme.outlineVariant
-            Box(contentAlignment = Alignment.TopCenter) {
-                if (threadConnectorAbove) {
-                    // Span the Row's 12dp top padding so the line meets the parent row.
-                    Box(
-                        modifier =
-                            Modifier
-                                .align(Alignment.TopCenter)
-                                .offset(y = (-12).dp)
-                                .width(2.dp)
-                                .height(12.dp)
-                                .background(connectorColor),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(PostSpacing.AvatarGap),
+            ) {
+                val connectorColor = MaterialTheme.colorScheme.outlineVariant
+                Box(contentAlignment = Alignment.TopCenter) {
+                    if (threadConnectorAbove) {
+                        // Continue the connector through the post inset to the visible avatar.
+                        Box(
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .offset(y = -PostSpacing.Top)
+                                    .width(PostSpacing.ConnectorWidth)
+                                    .height(PostSpacing.Top + PostSpacing.AvatarInset)
+                                    .background(connectorColor),
+                        )
+                    }
+                    AvatarImage(
+                        avatarUrl = post.authorAvatarUrl,
+                        displayName = post.authorName,
+                        size = PostSpacing.Avatar,
+                        onClick = onAuthorClick,
                     )
                 }
-                AvatarImage(
-                    avatarUrl = post.authorAvatarUrl,
-                    displayName = post.authorName,
-                    size = 42.dp,
-                    onClick = onAuthorClick,
-                )
-            }
 
-            Column(modifier = Modifier.weight(1f)) {
-                // M3 Expressive two-tier author header with top-right overflow button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                Column(modifier = Modifier.weight(1f)) {
+                    // M3 Expressive two-tier author header with top-right overflow button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = post.authorName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (timeAgo.isNotBlank()) {
+                                    Text(
+                                        text = " · $timeAgo",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                             Text(
-                                text = post.authorName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                text = "@${post.authorHandle}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
                             )
-                            if (timeAgo.isNotBlank()) {
-                                Text(
-                                    text = " · $timeAgo",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
+                        }
+
+                        Box {
+                            IconButton(
+                                modifier = Modifier.size(48.dp),
+                                onClick = {
+                                    if (effectiveOverflowClick != null) {
+                                        effectiveOverflowClick.invoke()
+                                    } else {
+                                        showOverflowMenu = true
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MoreVert,
+                                    contentDescription = "More options",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            if (showOverflowMenu) {
+                                DropdownMenu(
+                                    expanded = showOverflowMenu,
+                                    onDismissRequest = { showOverflowMenu = false },
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    onShowMoreClick?.let { showMore ->
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.ThumbUp,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            text = { Text("Show more like this") },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                showMore()
+                                            },
+                                        )
+                                    }
+                                    onShowLessClick?.let { showLess ->
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.ThumbDown,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            text = { Text("Show less like this") },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                showLess()
+                                            },
+                                        )
+                                    }
+                                    onBookmarkClick?.let { bookmarkAction ->
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = bookmarkIcon,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                bookmarkAction()
+                                            },
+                                        )
+                                    }
+                                    if (post.text.isNotBlank()) {
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.ContentCopy,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            text = { Text("Copy post text") },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                clipboard?.setPrimaryClip(ClipData.newPlainText("Post Text", post.text))
+                                                Toast.makeText(context, "Copied post text", Toast.LENGTH_SHORT).show()
+                                            },
+                                        )
+                                    }
+                                    onMuteAuthorClick?.let { muteAction ->
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Outlined.VolumeMute,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            text = { Text("Mute author") },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                muteAction()
+                                            },
+                                        )
+                                    }
+                                    onBlockAuthorClick?.let { blockAction ->
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Block,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            text = { Text("Block author") },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                blockAction()
+                                            },
+                                        )
+                                    }
+                                    onReportClick?.let { reportAction ->
+                                        DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Flag,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            text = {
+                                                Text(
+                                                    text = "Report post",
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                reportAction()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
+                    }
+
+                    // Post body with facet highlighting (@mentions, #hashtags, links)
+                    if (post.text.isNotBlank()) {
                         Text(
-                            text = "@${post.authorHandle}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            text = rememberHighlightedPostText(post.text, facets = post.facets),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
+                        if (postActionController != null && post.postUri.isNotBlank()) {
+                            val translationService = postActionController.translationService
+                            val translationFlow =
+                                remember(translationService, post.postUri) {
+                                    translationService.observeState(post.postUri)
+                                }
+                            val translationState by translationFlow.collectAsStateWithLifecycle(
+                                initialValue = translationService.currentState(post.postUri),
+                            )
+                            InlinePostTranslation(
+                                state = translationState,
+                                onHide = { translationService.clear(post.postUri) },
+                                onRetry = { postActionController.translate(post.toPostMenuTarget()) },
+                            )
+                        }
                     }
 
-                    Box {
-                        IconButton(
-                            modifier = Modifier.size(48.dp),
-                            onClick = {
-                                if (effectiveOverflowClick != null) {
-                                    effectiveOverflowClick.invoke()
-                                } else {
-                                    showOverflowMenu = true
-                                }
-                            },
+                    // Media + quote embeds
+                    if (post.embed != null) {
+                        ModeratedPostContent(post.postUri, post.moderationMediaUi?.takeUnless { it == post.moderationListUi }) {
+                            PostEmbed(
+                                embed = post.embed,
+                                postUri = post.postUri,
+                                createdAt = post.createdAt,
+                                onQuotePostClick = onQuotePostClick,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Let actions use the avatar gutter too. At 320dp the five targets
+            // fit across the post, but cannot fit in the narrower text column.
+            PostActionRow(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = PostSpacing.ActionsGap),
+            ) {
+                ActionButton(
+                    icon = CatbirdIcons.messageSquare,
+                    count = post.replyCount,
+                    contentDescription = "Reply",
+                    enabled = !post.viewerReplyDisabled,
+                    onClick = {
+                        hapticController.performTap()
+                        onReplyClick()
+                    },
+                )
+                val semanticColors = LocalCatbirdSemanticColors.current
+                val isReposted = post.repostUri != null
+                val repostColor = if (isReposted) semanticColors.repost else MaterialTheme.colorScheme.onSurfaceVariant
+                var showRepostMenu by remember { mutableStateOf(false) }
+                Box {
+                    ActionButton(
+                        icon = CatbirdIcons.repeat2,
+                        count = post.repostCount,
+                        contentDescription = "Repost",
+                        tint = repostColor,
+                        activeContainerColor = semanticColors.repost.copy(alpha = 0.14f),
+                        isActive = isReposted,
+                        onClick = {
+                            hapticController.performTap()
+                            showRepostMenu = true
+                        },
+                    )
+                    if (showRepostMenu) {
+                        DropdownMenu(
+                            expanded = showRepostMenu,
+                            onDismissRequest = { showRepostMenu = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.MoreVert,
-                                contentDescription = "More options",
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = CatbirdIcons.repeat2,
+                                        contentDescription = null,
+                                        tint = repostColor,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                text = { Text(if (isReposted) "Undo repost" else "Repost") },
+                                onClick = {
+                                    showRepostMenu = false
+                                    feedback.play(
+                                        if (isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                                        view = view,
+                                        hapticHelper = hapticController,
+                                    )
+                                    onRepostClick()
+                                },
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FormatQuote,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                text = { Text("Quote") },
+                                enabled = !post.viewerEmbeddingDisabled,
+                                onClick = {
+                                    showRepostMenu = false
+                                    hapticController.performTap()
+                                    onQuoteClick()
+                                },
                             )
                         }
-                        if (showOverflowMenu) {
-                            DropdownMenu(
-                                expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false },
-                                shape = RoundedCornerShape(18.dp),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                onShowMoreClick?.let { showMore ->
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.ThumbUp,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        },
-                                        text = { Text("Show more like this") },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            showMore()
-                                        },
-                                    )
-                                }
-                                onShowLessClick?.let { showLess ->
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.ThumbDown,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        },
-                                        text = { Text("Show less like this") },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            showLess()
-                                        },
-                                    )
-                                }
-                                onBookmarkClick?.let { bookmarkAction ->
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        },
-                                        text = { Text(if (isBookmarked) "Remove bookmark" else "Bookmark") },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            bookmarkAction()
-                                        },
-                                    )
-                                }
-                                if (post.text.isNotBlank()) {
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.ContentCopy,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        },
-                                        text = { Text("Copy post text") },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            clipboard?.setPrimaryClip(ClipData.newPlainText("Post Text", post.text))
-                                            Toast.makeText(context, "Copied post text", Toast.LENGTH_SHORT).show()
-                                        },
-                                    )
-                                }
-                                onMuteAuthorClick?.let { muteAction ->
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Outlined.VolumeMute,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        },
-                                        text = { Text("Mute author") },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            muteAction()
-                                        },
-                                    )
-                                }
-                                onBlockAuthorClick?.let { blockAction ->
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Block,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        },
-                                        text = { Text("Block author") },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            blockAction()
-                                        },
-                                    )
-                                }
-                                onReportClick?.let { reportAction ->
-                                    DropdownMenuItem(
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Flag,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        },
-                                        text = {
-                                            Text(
-                                                text = "Report post",
-                                                color = MaterialTheme.colorScheme.error,
-                                            )
-                                        },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            reportAction()
-                                        },
-                                    )
-                                }
+                    }
+                }
+                val isLiked = post.likeUri != null
+                val (likeIcon, likeColor) =
+                    if (isLiked) {
+                        Icons.Filled.Favorite to semanticColors.like
+                    } else {
+                        CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                ActionButton(
+                    icon = likeIcon,
+                    count = post.likeCount,
+                    contentDescription = "Like",
+                    tint = likeColor,
+                    activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
+                    isActive = isLiked,
+                    onClick = {
+                        feedback.play(
+                            if (isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
+                            view = view,
+                            hapticHelper = hapticController,
+                        )
+                        onLikeClick()
+                    },
+                )
+                val bookmarkColor = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                ActionButton(
+                    icon = bookmarkIcon,
+                    count = 0,
+                    contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+                    tint = bookmarkColor,
+                    activeContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    isActive = isBookmarked,
+                    enabled = onBookmarkClick != null,
+                    onClick = {
+                        hapticController.performTap()
+                        onBookmarkClick?.invoke()
+                    },
+                )
+                ActionButton(
+                    icon = Icons.Outlined.Share,
+                    count = 0,
+                    contentDescription = "Share",
+                    onClick = {
+                        hapticController.performTap()
+                        if (effectiveShareClick != null) {
+                            effectiveShareClick()
+                        } else if (post.postUri.isNotBlank()) {
+                            val rkey = post.postUri.substringAfterLast('/')
+                            val handleOrDid = post.authorHandle.ifBlank { post.authorDid }
+                            val url = "https://bsky.app/profile/$handleOrDid/post/$rkey"
+                            shareScope.launch {
+                                PostCardServicesCache.shareService(context).shareUrl(url)
                             }
                         }
-                    }
-                }
-
-                // Post body with facet highlighting (@mentions, #hashtags, links)
-                if (post.text.isNotBlank()) {
-                    Text(
-                        text = rememberHighlightedPostText(post.text, facets = post.facets),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    if (postActionController != null && post.postUri.isNotBlank()) {
-                        val translationService = postActionController.translationService
-                        val translationFlow =
-                            remember(translationService, post.postUri) {
-                                translationService.observeState(post.postUri)
-                            }
-                        val translationState by translationFlow.collectAsStateWithLifecycle(
-                            initialValue = translationService.currentState(post.postUri),
-                        )
-                        InlinePostTranslation(
-                            state = translationState,
-                            onHide = { translationService.clear(post.postUri) },
-                            onRetry = { postActionController.translate(post.toPostMenuTarget()) },
-                        )
-                    }
-                }
-
-                // Media + quote embeds
-                if (post.embed != null) {
-                    ModeratedPostContent(post.postUri, post.moderationMediaUi?.takeUnless { it == post.moderationListUi }) {
-                        PostEmbed(
-                            embed = post.embed,
-                            postUri = post.postUri,
-                            createdAt = post.createdAt,
-                            onQuotePostClick = onQuotePostClick,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                    }
-                }
-                PostActionRow(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                ) {
-                    ActionButton(
-                        icon = CatbirdIcons.messageSquare,
-                        count = post.replyCount,
-                        contentDescription = "Reply",
-                        enabled = !post.viewerReplyDisabled,
-                        onClick = {
-                            hapticController.performTap()
-                            onReplyClick()
-                        },
-                    )
-                    val semanticColors = LocalCatbirdSemanticColors.current
-                    val isReposted = post.repostUri != null
-                    val repostColor = if (isReposted) semanticColors.repost else MaterialTheme.colorScheme.onSurfaceVariant
-                    var showRepostMenu by remember { mutableStateOf(false) }
-                    Box {
-                        ActionButton(
-                            icon = CatbirdIcons.repeat2,
-                            count = post.repostCount,
-                            contentDescription = "Repost",
-                            tint = repostColor,
-                            activeContainerColor = semanticColors.repost.copy(alpha = 0.14f),
-                            isActive = isReposted,
-                            onClick = {
-                                hapticController.performTap()
-                                showRepostMenu = true
-                            },
-                        )
-                        if (showRepostMenu) {
-                            DropdownMenu(
-                                expanded = showRepostMenu,
-                                onDismissRequest = { showRepostMenu = false },
-                                shape = RoundedCornerShape(18.dp),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = CatbirdIcons.repeat2,
-                                            contentDescription = null,
-                                            tint = repostColor,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    text = { Text(if (isReposted) "Undo repost" else "Repost") },
-                                    onClick = {
-                                        showRepostMenu = false
-                                        feedback.play(
-                                            if (isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
-                                            view = view,
-                                            hapticHelper = hapticController,
-                                        )
-                                        onRepostClick()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.FormatQuote,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    text = { Text("Quote") },
-                                    enabled = !post.viewerEmbeddingDisabled,
-                                    onClick = {
-                                        showRepostMenu = false
-                                        hapticController.performTap()
-                                        onQuoteClick()
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    val isLiked = post.likeUri != null
-                    val (likeIcon, likeColor) =
-                        if (isLiked) {
-                            Icons.Filled.Favorite to semanticColors.like
-                        } else {
-                            CatbirdIcons.heart to MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    ActionButton(
-                        icon = likeIcon,
-                        count = post.likeCount,
-                        contentDescription = "Like",
-                        tint = likeColor,
-                        activeContainerColor = semanticColors.like.copy(alpha = 0.14f),
-                        isActive = isLiked,
-                        onClick = {
-                            feedback.play(
-                                if (isLiked) FeedbackMoment.UNLIKE else FeedbackMoment.LIKE,
-                                view = view,
-                                hapticHelper = hapticController,
-                            )
-                            onLikeClick()
-                        },
-                    )
-                    val bookmarkIcon = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
-                    val bookmarkColor = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    ActionButton(
-                        icon = bookmarkIcon,
-                        count = 0,
-                        contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
-                        tint = bookmarkColor,
-                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        isActive = isBookmarked,
-                        enabled = onBookmarkClick != null,
-                        onClick = {
-                            hapticController.performTap()
-                            onBookmarkClick?.invoke()
-                        },
-                    )
-                    ActionButton(
-                        icon = Icons.Outlined.Share,
-                        count = 0,
-                        contentDescription = "Share",
-                        onClick = {
-                            hapticController.performTap()
-                            if (effectiveShareClick != null) {
-                                effectiveShareClick()
-                            } else if (post.postUri.isNotBlank()) {
-                                val rkey = post.postUri.substringAfterLast('/')
-                                val handleOrDid = post.authorHandle.ifBlank { post.authorDid }
-                                val url = "https://bsky.app/profile/$handleOrDid/post/$rkey"
-                                shareScope.launch {
-                                    PostCardServicesCache.shareService(context).shareUrl(url)
-                                }
-                            }
-                        },
-                    )
-                }
+                    },
+                )
             }
         }
 
@@ -1023,6 +1038,26 @@ internal fun RepostHeader(repost: FeedReason.Repost) {
     }
 }
 
+internal object PostSpacing {
+    val Margin = 16.dp
+    val Top = 20.dp
+    val Bottom = 16.dp
+    val Avatar = 40.dp
+    val AvatarTarget = 48.dp
+    val AvatarInset = (AvatarTarget - Avatar) / 2
+    val AvatarGap = 12.dp
+    val TextStart = Margin + AvatarTarget + AvatarGap
+    val ConnectorWidth = 2.dp
+    val ConnectorStart = Margin + (AvatarTarget - ConnectorWidth) / 2
+    val ActionsGap = 12.dp
+}
+
+// FlowRow accounts for spacing when breaking lines. Distribute the remaining
+// width between targets, preserving a minimum gutter even at large text sizes.
+private object PostActionArrangement : Arrangement.Horizontal by Arrangement.SpaceBetween {
+    override val spacing = 8.dp
+}
+
 @Composable
 internal fun PostActionRow(
     modifier: Modifier = Modifier,
@@ -1030,7 +1065,7 @@ internal fun PostActionRow(
 ) {
     FlowRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = PostActionArrangement,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) { content() }
@@ -1207,7 +1242,7 @@ private fun QuoteEmbedCard(
                 text = placeholder,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
             )
         }
         return
@@ -1226,7 +1261,7 @@ private fun QuoteEmbedCard(
                 .clip(RoundedCornerShape(20.dp))
                 .clickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AvatarImage(
                     avatarUrl = quote.author.avatarUrl,
@@ -1450,10 +1485,10 @@ private fun ImageEmbed(
             val rows = images.chunked(2)
             Column(
                 modifier = modifier,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for ((rowIndex, row) in rows.withIndex()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((columnIndex, img) in row.withIndex()) {
                             val currentIndex = rowIndex * 2 + columnIndex
                             val request =
@@ -1638,7 +1673,7 @@ private fun ExternalEmbed(
             }
 
             if (params?.hideDetails != true) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     if (domain.isNotBlank()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

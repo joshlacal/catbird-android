@@ -120,7 +120,7 @@ fun CatbirdErrorState(
                     Button(
                         onClick = onRetry,
                         shape = CircleShape,
-                        modifier = Modifier.heightIn(min = 44.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(retryLabel)
                     }
@@ -285,7 +285,7 @@ fun CatbirdEmptyState(
                     Button(
                         onClick = onAction,
                         shape = CircleShape,
-                        modifier = Modifier.heightIn(min = 44.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(actionLabel)
                     }

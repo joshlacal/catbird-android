@@ -596,7 +596,7 @@ internal fun CatbirdDestinationScaffold(
  * True when the app window (not the whole screen) is narrower than 360dp, e.g. a phone in
  * split-screen. An unmeasured (0) container counts as wide until the first layout.
  */
-private fun isNarrowWindow(
+internal fun isNarrowWindow(
     containerWidthPx: Int,
     density: Density,
 ): Boolean = containerWidthPx > 0 && with(density) { containerWidthPx.toDp() } < 360.dp
