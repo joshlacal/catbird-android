@@ -235,7 +235,6 @@ class FeedPageViewModel
 
         override fun onCleared() {
             feedbackSession?.flush()
-            super.onCleared()
         }
 
         fun removeFeed(feedUri: String) {
