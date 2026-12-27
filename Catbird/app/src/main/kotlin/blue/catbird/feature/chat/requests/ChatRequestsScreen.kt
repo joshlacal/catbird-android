@@ -135,7 +135,7 @@ fun ChatRequestsScreen(
                         uiState.requests,
                         key = { it.id },
                     ) { convo ->
-                        val requester = convo.members.firstOrNull()
+                        val requester = convo.primaryPartner(uiState.currentUserDid)
                         val displayName = requester?.effectiveDisplayName ?: "Unknown"
                         val handle = requester?.handle ?: ""
                         val preview = convo.lastMessage?.text.orEmpty()
@@ -156,7 +156,12 @@ fun ChatRequestsScreen(
                                     viewModel.reject(convo.id)
                                 }
                             },
-                            onReport = { reportingConvo = convo },
+                            onReport =
+                                if (requester != null) {
+                                    { reportingConvo = convo }
+                                } else {
+                                    null
+                                },
                         )
                     }
                 }
@@ -165,17 +170,19 @@ fun ChatRequestsScreen(
     }
 
     reportingConvo?.let { convo ->
-        val requester = convo.members.firstOrNull()
-        ReportMessageDialog(
-            title = "Report Account",
-            onDismiss = { reportingConvo = null },
-            onSubmit = { reasonType, details ->
-                reportingConvo = null
-                if (requester != null) {
+        val requester = convo.primaryPartner(uiState.currentUserDid)
+        if (requester != null) {
+            ReportMessageDialog(
+                title = "Report Account",
+                onDismiss = { reportingConvo = null },
+                onSubmit = { reasonType, details ->
+                    reportingConvo = null
                     viewModel.report(convo.id, requester.did, reasonType, details)
-                }
-            },
-        )
+                },
+            )
+        } else {
+            reportingConvo = null
+        }
     }
 }
 
@@ -190,7 +197,7 @@ private fun RequestItemRow(
     onAccept: () -> Unit,
     onReject: () -> Unit,
     onBlock: () -> Unit,
-    onReport: () -> Unit,
+    onReport: (() -> Unit)?,
 ) {
     var showRejectMenu by remember { mutableStateOf(false) }
 
@@ -282,9 +289,10 @@ private fun RequestItemRow(
                     )
                     DropdownMenuItem(
                         text = { Text("Report") },
+                        enabled = onReport != null,
                         onClick = {
                             showRejectMenu = false
-                            onReport()
+                            onReport?.invoke()
                         },
                     )
                 }

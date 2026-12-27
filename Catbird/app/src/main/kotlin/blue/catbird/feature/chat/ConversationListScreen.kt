@@ -189,10 +189,7 @@ fun ConversationListScreen(
             },
             onGoToProfile = {
                 bskyActionTarget = null
-                val otherDid =
-                    target.convo.members
-                        .firstOrNull()
-                        ?.did
+                val otherDid = target.otherMemberDid
                 if (otherDid != null && onNavigateToProfile != null) {
                     onNavigateToProfile(otherDid)
                 }

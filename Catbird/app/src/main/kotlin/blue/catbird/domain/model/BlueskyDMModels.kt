@@ -21,9 +21,18 @@ data class BlueskyConvo(
     val lastMessageAt: Date?
         get() = lastMessage?.sentAt
 
+    /** Members excluding the current user. Returns empty when [currentUserDid] is null or blank. */
+    fun otherMembers(currentUserDid: String?): List<BlueskyProfile> {
+        if (currentUserDid.isNullOrBlank()) return emptyList()
+        return members.filter { it.did != currentUserDid }
+    }
+
+    /** Primary non-viewer participant, or `null` when none can be resolved safely. */
+    fun primaryPartner(currentUserDid: String?): BlueskyProfile? = otherMembers(currentUserDid).firstOrNull()
+
     /** Displayable title built from member names, excluding the current user. */
     fun displayName(currentUserDid: String): String {
-        val others = members.filter { it.did != currentUserDid }
+        val others = otherMembers(currentUserDid)
         return when {
             others.isEmpty() -> "You"
             others.size == 1 -> others.first().effectiveDisplayName
@@ -32,7 +41,7 @@ data class BlueskyConvo(
     }
 
     /** Avatars of other participants. */
-    fun otherAvatars(currentUserDid: String): List<String?> = members.filter { it.did != currentUserDid }.map { it.avatarUrl }
+    fun otherAvatars(currentUserDid: String): List<String?> = otherMembers(currentUserDid).map { it.avatarUrl }
 }
 
 data class BlueskyMessage(

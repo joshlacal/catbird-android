@@ -156,7 +156,7 @@ class BskyConversationViewModel
             viewModelScope.launch {
                 session.state.collect { sessionState ->
                     val convo = sessionState.convo
-                    val otherMember = convo?.members?.firstOrNull { it.did != myDid }
+                    val otherMember = convo?.primaryPartner(myDid)
                     val isRequest = convo?.status == "request"
 
                     val restoredReplyTargetId: String? = savedStateHandle[KEY_REPLY_TARGET_ID]
@@ -207,7 +207,7 @@ class BskyConversationViewModel
                         it.copy(
                             blockedByMe = profile.isBlocked,
                             blockUri = profile.blockUri,
-                            blockedMe = false, // profile basic info
+                            blockedMe = profile.viewer.blockedBy,
                         )
                     }
                 }
