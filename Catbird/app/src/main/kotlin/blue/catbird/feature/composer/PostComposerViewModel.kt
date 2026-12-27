@@ -651,6 +651,8 @@ class PostComposerViewModel
             }
             if (currentUi.threadState.posts.all { it.isEmpty }) return
             if (currentUi.isSavingDraft) return
+            val deleting = currentUi.draftsPanelState.deletingDraftId
+            if (deleting != null && deleting == currentUi.threadState.draftId) return
             // Pin media keys in state so this and later autosaves reuse the same DraftMediaStore files.
             _uiState.update { it.copy(threadState = DraftMapper.withStableLocalRefs(it.threadState)) }
             val stateSnapshot = _uiState.value.threadState
@@ -803,36 +805,41 @@ class PostComposerViewModel
 
         fun deleteDraft(summary: DraftSummary) {
             viewModelScope.launch {
+                if (_uiState.value.draftsPanelState.deletingDraftId != null) return@launch
                 _uiState.update {
                     it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = summary.id))
                 }
-                draftRepository
-                    .delete(summary.id, summary.localRefs)
-                    .onSuccess {
-                        _uiState.update { ui ->
-                            val updatedThread =
-                                if (ui.threadState.draftId == summary.id) {
-                                    ui.threadState.copy(draftId = null)
-                                } else {
-                                    ui.threadState
-                                }
-                            ui.copy(
-                                threadState = updatedThread,
-                                autosaveDisabledForLimit = false,
-                                draftsPanelState =
-                                    ui.draftsPanelState.copy(
-                                        drafts = ui.draftsPanelState.drafts.filterNot { it.id == summary.id },
-                                        deletingDraftId = null,
-                                    ),
-                            )
-                        }
-                    }.onFailure { err ->
-                        _uiState.update {
-                            it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = null))
-                        }
-                        _events.emit(ComposerEvent.ShowToast(err.message ?: "Failed to delete draft"))
-                    }
+                try {
+                    // Finish an update already on the wire before removing its server draft.
+                    if (_uiState.value.threadState.draftId == summary.id) activeSaveJob?.join()
+                    val ui = _uiState.value
+                    val shared =
+                        ui.draftsPanelState.drafts
+                            .filterNot { it.id == summary.id }
+                            .flatMapTo(mutableSetOf()) { it.localRefs }
+                    val unused = summary.localRefs - DraftMapper.localRefs(ui.threadState) - shared
+                    draftRepository
+                        .delete(summary.id, unused)
+                        .onSuccess { detachDeletedDraft(summary.id) }
+                        .onFailure { err -> _events.emit(ComposerEvent.ShowToast(err.message ?: "Failed to delete draft")) }
+                } finally {
+                    _uiState.update { it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = null)) }
+                }
             }
+        }
+
+        private fun detachDeletedDraft(id: String) {
+            val active = _uiState.value.threadState.draftId == id
+            if (active) autosaveJob?.cancel()
+            _uiState.update { ui ->
+                ui.copy(
+                    threadState = if (active) ui.threadState.copy(draftId = null, isDirty = true) else ui.threadState,
+                    draftSaveStatus = if (active) DraftSaveStatus.Idle else ui.draftSaveStatus,
+                    autosaveDisabledForLimit = false,
+                    draftsPanelState = ui.draftsPanelState.copy(drafts = ui.draftsPanelState.drafts.filterNot { it.id == id }),
+                )
+            }
+            if (active) persistState(_uiState.value.threadState)
         }
 
         fun openGifPicker() {
