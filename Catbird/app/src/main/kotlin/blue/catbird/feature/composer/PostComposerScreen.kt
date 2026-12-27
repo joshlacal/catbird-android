@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -69,7 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +87,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -94,6 +96,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -921,63 +924,25 @@ internal fun ComposerTopBar(
     onRetrySaveDraft: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    TopAppBar(
-        title = {
-            Text(
-                text = title,
-                style = expressiveTopAppBarTitleStyle(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        navigationIcon = {
-            IconButton(onClick = onClose) {
+    Layout(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(scheme.surface)
+                .windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        content = {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Close, contentDescription = "Close")
             }
-        },
-        actions = {
             Row(
-                modifier = Modifier.padding(end = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onDrafts != null) {
-                    when (draftSaveStatus) {
-                        is DraftSaveStatus.Saving -> {
-                            Text(
-                                text = "Saving...",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 4.dp),
-                            )
-                        }
-                        is DraftSaveStatus.Saved -> {
-                            Text(
-                                text = "Saved",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 4.dp),
-                            )
-                        }
-                        is DraftSaveStatus.Error -> {
-                            if (!draftSaveStatus.isLimitReached && onRetrySaveDraft != null) {
-                                TextButton(
-                                    onClick = onRetrySaveDraft,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                ) {
-                                    Text(
-                                        text = "Retry save",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = scheme.error,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                        }
-                        DraftSaveStatus.Idle -> {}
-                    }
                     FilledTonalIconButton(
                         onClick = onDrafts,
+                        modifier = Modifier.size(48.dp),
                         shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 7.dp, bottomEnd = 7.dp),
                         colors =
                             IconButtonDefaults.filledTonalIconButtonColors(
@@ -990,6 +955,7 @@ internal fun ComposerTopBar(
                 }
                 Button(
                     onClick = onPost,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     enabled = canPost && !isPosting,
                     shape =
                         if (onDrafts == null) {
@@ -1010,10 +976,86 @@ internal fun ComposerTopBar(
                     }
                 }
             }
+            Text(
+                text = title,
+                style = expressiveTopAppBarTitleStyle(),
+                modifier = Modifier.semantics { heading() },
+            )
+            Box {
+                if (onDrafts != null) {
+                    when (draftSaveStatus) {
+                        is DraftSaveStatus.Saving -> {
+                            Text(
+                                text = "Saving...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        is DraftSaveStatus.Saved -> {
+                            Text(
+                                text = "Saved",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        is DraftSaveStatus.Error -> {
+                            if (!draftSaveStatus.isLimitReached && onRetrySaveDraft != null) {
+                                TextButton(
+                                    onClick = onRetrySaveDraft,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                ) {
+                                    Text(
+                                        text = "Retry save",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = scheme.error,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                        DraftSaveStatus.Idle -> {}
+                    }
+                }
+            }
         },
-        modifier = Modifier.displayCutoutPadding(),
+        measurePolicy = composerTopBarMeasurePolicy,
     )
 }
+
+private val composerTopBarMeasurePolicy =
+    MeasurePolicy { (close, actions, heading, status), constraints ->
+        val gap = 8.dp.roundToPx()
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val navigation = close.measure(loose)
+        val buttons = actions.measure(loose.copy(maxWidth = (width - navigation.width - gap).coerceAtLeast(0)))
+        // Keep the controls together. If the title needs more space, give it its own
+        // line as in a medium app bar. Autosave must never displace the title.
+        val label = heading.measure(loose.copy(maxWidth = (width - gap).coerceAtLeast(0)))
+        val inlineSpace = width - navigation.width - buttons.width - 2 * gap
+        val stacked = label.width > inlineSpace
+        val lineWidth = if (stacked) width - gap else inlineSpace
+        val save = status.measure(loose.copy(maxWidth = lineWidth.coerceAtLeast(0)))
+        val wrapSave = save.width > 0 && label.width + gap + save.width > lineWidth
+        val titleHeight = if (wrapSave) label.height + save.height else maxOf(label.height, save.height)
+        val controlsHeight = maxOf(56.dp.roundToPx(), navigation.height, buttons.height)
+        val height = if (stacked) controlsHeight + gap + titleHeight else maxOf(controlsHeight, titleHeight)
+        layout(width, height) {
+            val rowHeight = if (stacked) controlsHeight else height
+            navigation.placeRelative(0, (rowHeight - navigation.height) / 2)
+            buttons.placeRelative(width - buttons.width, (rowHeight - buttons.height) / 2)
+            val start = if (stacked) gap else navigation.width + gap
+            val top = if (stacked) controlsHeight + gap else (height - titleHeight) / 2
+            if (wrapSave) {
+                label.placeRelative(start, top)
+                save.placeRelative(start, top + label.height)
+            } else {
+                label.placeRelative(start, top + (titleHeight - label.height) / 2)
+                save.placeRelative(start + lineWidth - save.width, top + (titleHeight - save.height) / 2)
+            }
+        }
+    }
 
 @Composable
 internal fun ComposerPostCard(
