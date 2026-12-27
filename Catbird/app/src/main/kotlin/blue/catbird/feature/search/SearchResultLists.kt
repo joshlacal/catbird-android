@@ -49,6 +49,7 @@ import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.ui.components.AuthorNameWithBadge
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
@@ -253,12 +254,12 @@ private fun PersonRowItem(
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = profile.displayName ?: profile.handle,
+            AuthorNameWithBadge(
+                displayName = profile.displayName ?: profile.handle,
+                verification = profile.verification,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Bold,
+                badgeSize = 16.dp,
             )
             Text(
                 text = "@${profile.handle}",

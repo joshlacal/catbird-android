@@ -21,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -39,6 +40,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
+import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.settings.ThemeMode
@@ -53,13 +55,16 @@ import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.AccountScopedShell
 import blue.catbird.ui.CatbirdScaffold
+import blue.catbird.ui.components.LocalHideVerificationBadges
 import blue.catbird.ui.security.AppLockOverlay
 import blue.catbird.ui.video.pip.LocalVideoPipManager
 import blue.catbird.ui.video.pip.PipVideoSurface
 import blue.catbird.ui.video.pip.VideoPipManager
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -83,6 +88,8 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var mlsInitializer: MLSInitializer
 
     @Inject lateinit var settingsRepository: SettingsRepository
+
+    @Inject lateinit var preferencesRepository: PreferencesRepository
 
     @Inject lateinit var biometricAuthManager: BiometricAuthManager
 
@@ -304,6 +311,12 @@ class MainActivity : AppCompatActivity() {
                 useEditorialTypography = fontFamily == blue.catbird.data.settings.AppFontFamily.THEME,
             ) {
                 val baseDensity = LocalDensity.current
+                val hideVerificationBadges by
+                    remember(preferencesRepository) {
+                        preferencesRepository.preferences
+                            .map { it.verificationHideBadges }
+                            .distinctUntilChanged()
+                    }.collectAsStateWithLifecycle(initialValue = false)
                 CompositionLocalProvider(
                     LocalDensity provides
                         Density(
@@ -311,6 +324,7 @@ class MainActivity : AppCompatActivity() {
                             fontScale = baseDensity.fontScale * textSize.scale,
                         ),
                     LocalVideoPipManager provides videoPipManager,
+                    LocalHideVerificationBadges provides hideVerificationBadges,
                 ) {
                     val authState by authRepository.authState.collectAsStateWithLifecycle()
                     val isAuthenticated = authState is AuthState.Authenticated

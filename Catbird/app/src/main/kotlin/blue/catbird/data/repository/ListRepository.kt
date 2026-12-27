@@ -2,6 +2,7 @@ package blue.catbird.data.repository
 
 import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.mapper.toDomain
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedPage
@@ -449,5 +450,6 @@ internal fun AppBskyGraphDefsListItemView.toDomainMember(): ListMember {
         isBlocked = isBlocked,
         isMuted = isMuted,
         followingUri = viewer?.following?.value,
+        verification = subject.verification?.toDomain(),
     )
 }

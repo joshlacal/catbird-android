@@ -84,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.data.mapper.toDomain
 import blue.catbird.data.repository.postEmbed
 import blue.catbird.data.repository.postFacets
 import blue.catbird.domain.model.FeedEmbed
@@ -104,6 +105,7 @@ import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.ActionButton
+import blue.catbird.ui.components.AuthorNameWithBadge
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.BluemojiPostText
 import blue.catbird.ui.components.InlinePostTranslation
@@ -842,12 +844,13 @@ private fun RootPostItem(
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = authorName,
+                val authorVerification = remember(post.author.verification) { post.author.verification?.toDomain() }
+                AuthorNameWithBadge(
+                    displayName = authorName,
+                    verification = authorVerification,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    badgeSize = 16.dp,
                 )
                 Text(
                     text = "@$authorHandle",
@@ -1236,12 +1239,13 @@ private fun ThreadRowItem(
             Column(modifier = Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = authorName,
+                        val authorVerification = remember(post.author.verification) { post.author.verification?.toDomain() }
+                        AuthorNameWithBadge(
+                            displayName = authorName,
+                            verification = authorVerification,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            badgeSize = 15.dp,
                         )
                         Text(
                             text = "@$authorHandle",

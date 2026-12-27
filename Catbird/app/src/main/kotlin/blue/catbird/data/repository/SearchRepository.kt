@@ -1,5 +1,6 @@
 package blue.catbird.data.repository
 
+import blue.catbird.data.mapper.toDomain
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.FeedGenerator
@@ -128,6 +129,7 @@ class SearchRepositoryImpl
                         handle = actor.handle.toString(),
                         displayName = actor.displayName,
                         avatarUrl = actor.avatar?.toString(),
+                        verification = actor.verification?.toDomain(),
                     )
                 }
             }
@@ -295,6 +297,7 @@ class SearchRepositoryImpl
                 isFollowing = viewer?.following != null,
                 followUri = viewer?.following?.value,
                 isFollowedBy = viewer?.followedBy != null,
+                verification = verification?.toDomain(),
             )
 
         private fun AppBskyActorDefsProfileViewDetailed.toProfileView(): ProfileView =
@@ -307,6 +310,7 @@ class SearchRepositoryImpl
                 isFollowing = viewer?.following != null,
                 followUri = viewer?.following?.value,
                 isFollowedBy = viewer?.followedBy != null,
+                verification = verification?.toDomain(),
             )
 
         private fun AppBskyActorDefsProfileViewBasic.toProfileView(): ProfileView =
@@ -319,6 +323,7 @@ class SearchRepositoryImpl
                 isFollowing = viewer?.following != null,
                 followUri = viewer?.following?.value,
                 isFollowedBy = viewer?.followedBy != null,
+                verification = verification?.toDomain(),
             )
 
         private fun AppBskyFeedDefsGeneratorView.toFeedGenerator(): FeedGenerator =

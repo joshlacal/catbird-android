@@ -39,6 +39,7 @@ data class NotificationAuthor(
     val isFollowedByViewer: Boolean = false,
     val followingUri: String? = null,
     val labels: List<LabelValue> = emptyList(),
+    val verification: VerificationState? = null,
 )
 
 enum class NotificationReason(

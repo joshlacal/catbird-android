@@ -68,7 +68,6 @@ import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.ResolvedLiveStatus
 import blue.catbird.feature.profile.live.LiveStatusDialog
-import blue.catbird.feature.profile.verification.VerificationBadge
 import blue.catbird.feature.profile.verification.VerificationsDialog
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationDecision
@@ -77,6 +76,8 @@ import blue.catbird.ui.components.BlockConfirmDialog
 import blue.catbird.ui.components.ImageLightbox
 import blue.catbird.ui.components.KnownFollowersRow
 import blue.catbird.ui.components.LiveAvatar
+import blue.catbird.ui.components.LocalHideVerificationBadges
+import blue.catbird.ui.components.VerificationBadge
 import blue.catbird.ui.moderation.LabelsAppliedPill
 import blue.catbird.ui.moderation.PostAlerts
 import coil3.compose.AsyncImage
@@ -172,9 +173,10 @@ fun ProfileHeader(
     val isFollowedBy = profile.viewer.followedBy != null
     val isLabeler = profile.associated.isLabeler
 
+    val effectiveHideBadges = hideBadgesPref || LocalHideVerificationBadges.current
     val badgeState =
-        remember(profile.verification, hideBadgesPref) {
-            badgeState(profile.verification, hideBadges = hideBadgesPref)
+        remember(profile.verification, effectiveHideBadges) {
+            badgeState(profile.verification, hideBadges = effectiveHideBadges)
         }
 
     if (showAvatarLightbox && profile.avatarUrl != null) {
