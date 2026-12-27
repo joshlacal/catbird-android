@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import blue.catbird.theme.CatbirdMotion
 
@@ -41,6 +42,7 @@ internal fun <T : Enum<T>> SectionTabs(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     unreadTab: T? = null,
+    tabSpacing: Dp = 3.dp,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val selectedIndex = tabs.indexOf(selected)
@@ -56,7 +58,7 @@ internal fun <T : Enum<T>> SectionTabs(
         state = state,
         modifier = modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(tabSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->

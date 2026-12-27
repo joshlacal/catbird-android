@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -38,6 +39,7 @@ import blue.catbird.feature.search.tag.TagFeedUiState
 import blue.catbird.feature.search.tag.TagSort
 import blue.catbird.theme.CatbirdTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -96,12 +98,14 @@ class TagFeedTabsTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
+        assertTabGap(top, latest)
         val results = ui.onNode(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
         results.performScrollToIndex(8)
         ui.onNodeWithText("Robin 8", useUnmergedTree = true).assertIsDisplayed()
         latest.performTouchInput { click() }
         latest.assertIsSelected()
         top.assertIsNotSelected()
+        assertTabGap(top, latest)
         ui.onNodeWithText("Lark 0", useUnmergedTree = true).assertIsDisplayed()
         captureExpressiveScreen("$shot-latest", ui.onNodeWithTag("tag-feed"))
         results.performScrollToIndex(4)
@@ -113,6 +117,16 @@ class TagFeedTabsTest {
         latest.performClick()
         ui.onNodeWithText("Lark 4", useUnmergedTree = true).assertIsDisplayed()
         ui.runOnIdle { assertEquals(listOf(TagSort.LATEST, TagSort.TOP, TagSort.LATEST), selections) }
+    }
+
+    private fun assertTabGap(
+        top: SemanticsNodeInteraction,
+        latest: SemanticsNodeInteraction,
+    ) {
+        val a = top.fetchSemanticsNode().touchBoundsInRoot
+        val b = latest.fetchSemanticsNode().touchBoundsInRoot
+        val gap = maxOf(a.left, b.left) - minOf(a.right, b.right)
+        assertTrue("Tab hit regions too close: $a and $b", gap >= with(ui.density) { 8.dp.roundToPx() })
     }
 
     private fun posts(bird: String) =
