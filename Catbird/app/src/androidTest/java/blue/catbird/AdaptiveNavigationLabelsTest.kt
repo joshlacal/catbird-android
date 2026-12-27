@@ -9,23 +9,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,6 +39,7 @@ import blue.catbird.navigation.TopLevelDestination
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.CatbirdDestinationScaffold
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,12 +50,18 @@ class AdaptiveNavigationLabelsTest {
 
     private val actions = mutableListOf<TopLevelDestination>()
 
-    private fun showNavigation(compactLargeText: Boolean = false) {
+    private fun showNavigation(
+        compactLargeText: Boolean = false,
+        rtl: Boolean = false,
+    ) {
         ui.setContent {
             var selected by remember { mutableStateOf(TopLevelDestination.Home) }
             val density = LocalDensity.current
             val compact = Density(maxOf(LocalWindowInfo.current.containerSize.width / 320f, density.density), 2f)
-            CompositionLocalProvider(LocalDensity provides if (compactLargeText) compact else density) {
+            CompositionLocalProvider(
+                LocalDensity provides if (compactLargeText) compact else density,
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LocalLayoutDirection.current,
+            ) {
                 CatbirdTheme(dynamicColor = false) {
                     CatbirdDestinationScaffold(
                         layoutType = NavigationSuiteType.NavigationBar,
@@ -59,8 +72,47 @@ class AdaptiveNavigationLabelsTest {
                             actions += it
                             selected = it
                         },
-                    ) { Box(Modifier.fillMaxSize()) }
+                    ) { Box(Modifier.fillMaxSize().testTag("feed-viewport")) }
                 }
+            }
+        }
+    }
+
+    @Test
+    fun scrollingEdgeCannotSelectAnotherTab() = checkBoundary(false)
+
+    @Test
+    fun mirroredScrollingEdgeCannotSelectAnotherTab() = checkBoundary(true)
+
+    private fun checkBoundary(rtl: Boolean) {
+        showNavigation(rtl = rtl)
+        val viewport = ui.onNodeWithTag("feed-viewport").fetchSemanticsNode()
+        val edge = viewport.boundsInRoot.bottom
+        val gutter = with(viewport.layoutInfo.density) { 8.dp.roundToPx() }
+        val barHeight = with(viewport.layoutInfo.density) { 80.dp.roundToPx() }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        captureExpressiveScreen(if (rtl) "boundary-rtl" else "boundary-ltr", ui.onRoot())
+        for (item in TopLevelDestination.entries) {
+            val name = context.getString(item.labelRes)
+            val iconOnly = ui.onAllNodesWithText(name).fetchSemanticsNodes().isEmpty()
+            val tab =
+                if (iconOnly) {
+                    ui.onNode(hasClickAction() and hasContentDescription(name))
+                } else {
+                    ui.onNodeWithText(name)
+                }
+            tab.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            val frame = tab.fetchSemanticsNode().boundsInRoot
+            assertTrue("$item gap: ${frame.top - edge}px", frame.top - edge >= gutter)
+            // Padding outside Material's default minimum would shrink the content viewport.
+            if (iconOnly) assertEquals((barHeight - 2 * gutter).toFloat(), frame.height, 1f)
+            ui.onRoot().performTouchInput { click(Offset(frame.center.x, edge + gutter / 2f)) }
+            ui.runOnIdle { assertEquals(emptyList<TopLevelDestination>(), actions) }
+            ui.onRoot().performTouchInput { click(frame.center) }
+            tab.assertIsSelected()
+            ui.runOnIdle {
+                assertEquals(listOf(item), actions)
+                actions.clear()
             }
         }
     }
