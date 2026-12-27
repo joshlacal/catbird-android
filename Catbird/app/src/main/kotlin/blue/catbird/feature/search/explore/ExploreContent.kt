@@ -84,7 +84,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreContent(
-    videos: VideoFeedUiState,
+    videos: VideoFeedUiState?,
     onVideoClick: (String?) -> Unit,
     onRetryVideos: () -> Unit,
     uiState: ExploreUiState,
@@ -130,8 +130,10 @@ fun ExploreContent(
                 }
             }
 
-            item(key = "trending-videos") {
-                TrendingVideos(videos, onVideoClick, onRetryVideos)
+            if (videos != null) {
+                item(key = "trending-videos") {
+                    TrendingVideos(videos, onVideoClick, onRetryVideos)
+                }
             }
 
             // 2. Discover Feeds Module

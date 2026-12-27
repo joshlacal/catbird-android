@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_motion_contrast">Motion and contrast</string>
+    <string name="accessibility_reduce_motion">Reduce motion</string>
+    <string name="accessibility_reduce_motion_description">Limit animations and sliding transitions in Catbird.</string>
+    <string name="accessibility_reduce_motion_system">Android has turned off animations. They stay off even if you turn this switch off.</string>
+    <string name="accessibility_increase_contrast">Increase contrast</string>
+    <string name="accessibility_increase_contrast_description">Make text, links, and outlines easier to see in Catbird.</string>
+    <string name="accessibility_increase_contrast_system">Use maximum contrast in Catbird. When off, Catbird follows Android’s contrast setting.</string>
+</resources>

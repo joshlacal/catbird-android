@@ -188,6 +188,8 @@ class AccessibilityAndFontPreferencesTest {
         repo.textSize = TextSize.LARGE
         repo.largeAltBadgeEnabled = true
         repo.hapticsDisabled = true
+        repo.reduceMotion = true
+        repo.increaseContrast = true
 
         val emitted: UiPreferences = repo.observeUiPreferences().first()
         assertEquals(ThemeMode.DARK, emitted.themeMode)
@@ -197,5 +199,8 @@ class AccessibilityAndFontPreferencesTest {
         assertEquals(TextSize.LARGE, emitted.textSize)
         assertEquals(true, emitted.largeAltBadgeEnabled)
         assertEquals(true, emitted.hapticsDisabled)
+        assertTrue(emitted.reduceMotion)
+        assertTrue(emitted.increaseContrast)
+        assertEquals(emitted, SettingsRepository(context).uiPreferences)
     }
 }

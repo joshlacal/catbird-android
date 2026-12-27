@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -35,8 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -61,7 +61,7 @@ fun ContentMediaSettingsScreen(
             TopAppBar(
                 title = { Text("Content and Media", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
@@ -72,6 +72,7 @@ fun ContentMediaSettingsScreen(
         },
     ) { paddingValues ->
         LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -137,7 +138,7 @@ fun ContentMediaSettingsScreen(
                 )
             }
 
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+            item { HorizontalDivider() }
 
             // General Media & Browsing Toggles
             item {
@@ -148,66 +149,42 @@ fun ContentMediaSettingsScreen(
             }
 
             item {
-                ListItem(
-                    headlineContent = { Text("Use in-app browser to open links") },
-                    supportingContent = { Text("Open web links inside Catbird using Chrome Custom Tabs") },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.useInAppBrowser,
-                            onCheckedChange = { viewModel.setUseInAppBrowser(it) },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
+                SettingsSwitchRow(
+                    title = "Use in-app browser to open links",
+                    description = "Open web links inside Catbird using Chrome Custom Tabs",
+                    checked = uiState.useInAppBrowser,
+                    onCheckedChange = viewModel::setUseInAppBrowser,
                 )
             }
 
             item {
-                ListItem(
-                    headlineContent = { Text("Autoplay videos and GIFs") },
-                    supportingContent = { Text("Play video content automatically as you scroll") },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.autoplayEnabled,
-                            onCheckedChange = { viewModel.setAutoplayEnabled(it) },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
+                SettingsSwitchRow(
+                    title = "Autoplay videos and GIFs",
+                    description = "Play video content automatically as you scroll",
+                    checked = uiState.autoplayEnabled,
+                    onCheckedChange = viewModel::setAutoplayEnabled,
                 )
             }
 
             item {
-                ListItem(
-                    headlineContent = { Text("Enable trending topics") },
-                    supportingContent = { Text("Show trending topics and tags in search") },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.trendingTopicsEnabled,
-                            onCheckedChange = { viewModel.setTrendingTopicsEnabled(it) },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
+                SettingsSwitchRow(
+                    title = "Enable trending topics",
+                    description = "Show trending topics and tags in search",
+                    checked = uiState.trendingTopicsEnabled,
+                    onCheckedChange = viewModel::setTrendingTopicsEnabled,
                 )
             }
 
-            // No trending-videos surface renders yet (FeedPageList draws no interstitial for
-            // TRENDING_VIDEOS), so the switch would control nothing. Shown once one exists.
-            if (TRENDING_VIDEOS_SURFACE_AVAILABLE) {
-                item {
-                    ListItem(
-                        headlineContent = { Text("Enable trending videos") },
-                        supportingContent = { Text("Show popular videos in your Discover feed") },
-                        trailingContent = {
-                            Switch(
-                                checked = uiState.trendingVideosEnabled,
-                                onCheckedChange = { viewModel.setTrendingVideosEnabled(it) },
-                                modifier = Modifier.semantics { role = Role.Switch },
-                            )
-                        },
-                    )
-                }
+            item {
+                SettingsSwitchRow(
+                    title = "Show trending videos",
+                    description = "Show popular videos in Search.",
+                    checked = uiState.trendingVideosEnabled,
+                    onCheckedChange = viewModel::setTrendingVideosEnabled,
+                )
             }
 
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+            item { HorizontalDivider() }
 
             // Content Filtering (Moderation Labels)
             item {
@@ -218,29 +195,20 @@ fun ContentMediaSettingsScreen(
             }
 
             item {
-                ListItem(
-                    headlineContent = { Text("Enable Adult Content") },
-                    supportingContent = {
-                        Text(
-                            text =
-                                if (uiState.adultContentEnabled) {
-                                    "Adult content is visible. Individual categories can be configured below."
-                                } else {
-                                    "All adult content categories are hidden."
-                                },
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.adultContentEnabled,
-                            onCheckedChange = { viewModel.setAdultContentEnabled(it) },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
+                SettingsSwitchRow(
+                    title = "Enable Adult Content",
+                    description =
+                        if (uiState.adultContentEnabled) {
+                            "Adult content is visible. Individual categories can be configured below."
+                        } else {
+                            "All adult content categories are hidden."
+                        },
+                    checked = uiState.adultContentEnabled,
+                    onCheckedChange = viewModel::setAdultContentEnabled,
                 )
             }
 
-            item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
+            item { HorizontalDivider() }
 
             item {
                 SettingsSectionHeader(
@@ -309,10 +277,11 @@ private fun SegmentedControl(
         modifier =
             modifier
                 .fillMaxWidth()
+                .selectableGroup()
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.forEach { option ->
             val isSelected = selectedOption == option
@@ -347,7 +316,8 @@ private fun SegmentedControl(
                         .weight(1f)
                         .clip(CircleShape)
                         .background(backgroundColor)
-                        .clickable(enabled = enabled) { onOptionSelected(option) }
+                        .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton) { onOptionSelected(option) }
+                        .heightIn(min = 48.dp)
                         .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -361,6 +331,3 @@ private fun SegmentedControl(
         }
     }
 }
-
-/** Flip when a Discover trending-videos module reads `trendingVideosDisabled`. */
-internal const val TRENDING_VIDEOS_SURFACE_AVAILABLE = false

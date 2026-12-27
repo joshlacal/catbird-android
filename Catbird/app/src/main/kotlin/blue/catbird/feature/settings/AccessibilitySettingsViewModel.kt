@@ -3,6 +3,7 @@ package blue.catbird.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.data.settings.UiPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,7 +16,19 @@ data class AccessibilityUiState(
     val largeAltBadgeEnabled: Boolean = false,
     val hapticsDisabled: Boolean = false,
     val interfaceSoundsEnabled: Boolean = true,
+    val reduceMotion: Boolean = false,
+    val increaseContrast: Boolean = false,
 )
+
+private fun UiPreferences.accessibilityState(requireAltText: Boolean) =
+    AccessibilityUiState(
+        requireAltText = requireAltText,
+        largeAltBadgeEnabled = largeAltBadgeEnabled,
+        hapticsDisabled = hapticsDisabled,
+        interfaceSoundsEnabled = interfaceSoundsEnabled,
+        reduceMotion = reduceMotion,
+        increaseContrast = increaseContrast,
+    )
 
 @HiltViewModel
 class AccessibilitySettingsViewModel
@@ -25,28 +38,23 @@ class AccessibilitySettingsViewModel
     ) : ViewModel() {
         val uiState: StateFlow<AccessibilityUiState> =
             combine(
+                settingsRepository.observeUiPreferences(),
                 settingsRepository.observeRequireAltText(),
-                settingsRepository.observeLargeAltBadgeEnabled(),
-                settingsRepository.observeHapticsDisabled(),
-                settingsRepository.observeInterfaceSoundsEnabled(),
-            ) { requireAlt, largeBadge, haptics, interfaceSounds ->
-                AccessibilityUiState(
-                    requireAltText = requireAlt,
-                    largeAltBadgeEnabled = largeBadge,
-                    hapticsDisabled = haptics,
-                    interfaceSoundsEnabled = interfaceSounds,
-                )
+            ) { settings, requireAlt ->
+                settings.accessibilityState(requireAlt)
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000),
-                initialValue =
-                    AccessibilityUiState(
-                        requireAltText = settingsRepository.requireAltText,
-                        largeAltBadgeEnabled = settingsRepository.largeAltBadgeEnabled,
-                        hapticsDisabled = settingsRepository.hapticsDisabled,
-                        interfaceSoundsEnabled = settingsRepository.interfaceSoundsEnabled,
-                    ),
+                initialValue = settingsRepository.uiPreferences.accessibilityState(settingsRepository.requireAltText),
             )
+
+        fun setReduceMotion(enabled: Boolean) {
+            settingsRepository.reduceMotion = enabled
+        }
+
+        fun setIncreaseContrast(enabled: Boolean) {
+            settingsRepository.increaseContrast = enabled
+        }
 
         fun setRequireAltText(enabled: Boolean) {
             settingsRepository.requireAltText = enabled

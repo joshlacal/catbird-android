@@ -121,6 +121,7 @@ abstract class VideoPagerViewModel
             viewModelScope.launch {
                 combine(p.state, profileShadowManager.filteredAuthorDids, ::Pair).collect { (pageState, hiddenDids) ->
                     val videoItems = mutableListOf<VideoFeedItem>()
+                    val seenUris = mutableSetOf<String>()
 
                     for (slice in pageState.slices) {
                         val post = slice.post
@@ -133,7 +134,7 @@ abstract class VideoPagerViewModel
                                 is FeedEmbed.LinkedRecord -> embed.media as? FeedEmbed.Video
                                 else -> null
                             }
-                        if (videoEmbed != null) {
+                        if (videoEmbed != null && seenUris.add(post.uri)) {
                             videoItems.add(
                                 VideoFeedItem(
                                     post = post,
@@ -194,6 +195,8 @@ abstract class VideoPagerViewModel
             if (index in items.indices) {
                 _uiState.value = _uiState.value.copy(currentIndex = index)
                 val currentItem = items[index]
+                savedStateHandle["startPostUri"] = currentItem.post.uri
+                hasInitializedStartIndex = true
                 feedbackSession?.onItemSeen(
                     postUri = currentItem.post.uri,
                     feedContext = currentItem.feedContext,

@@ -58,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -114,13 +116,7 @@ fun VideoFeedScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     if (uiState.isLoading) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
+        VideoFeedDarkFallbackSurface(onBack = onBack) {
             CircularProgressIndicator(color = Color.White)
         }
         return
@@ -162,53 +158,56 @@ fun VideoFeedScreen(
         return
     }
 
-    val pagerState =
-        rememberPagerState(
-            initialPage = uiState.currentIndex.coerceIn(0, uiState.items.size - 1),
-            pageCount = { uiState.items.size },
-        )
-
-    LaunchedEffect(pagerState.currentPage) {
-        viewModel.onPageChanged(pagerState.currentPage)
-    }
-
     var controls by rememberSaveable(stateSaver = VideoFeedControlsSaver) {
         mutableStateOf(VideoFeedControlsState())
     }
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-    ) {
-        VerticalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-        ) { pageIndex ->
-            val item = uiState.items[pageIndex]
-            val isCurrentPage = pagerState.currentPage == pageIndex
-
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                ModeratedPostContent(item.post.uri, item.post.moderationListUi) {
-                    val mediaUi = item.post.moderationMediaUi?.takeUnless { it == item.post.moderationListUi }
-                    ModeratedPostContent(item.post.uri, mediaUi) {
-                        VideoFeedPageItem(
-                            item = item,
-                            isPlaying = isCurrentPage,
-                            muted = controls.muted,
-                            captionsEnabled = controls.captionsEnabled,
-                            onToggleMute = { controls = controls.toggleMute() },
-                            onToggleCaptions = { controls = controls.toggleCaptions() },
-                            onAuthorClick = { onAuthorClick(item.post.author.did) },
-                            onPostClick = { onPostClick(item.post.uri) },
-                            onLikeClick = { viewModel.toggleLike(item.post) },
-                            onRepostClick = { viewModel.toggleRepost(item.post) },
-                            onReplyClick = { onReplyClick(item.post.uri) },
-                        )
-                    }
+    VideoFeedPager(uiState, onBack, viewModel::onPageChanged) { item, isCurrentPage ->
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            ModeratedPostContent(item.post.uri, item.post.moderationListUi) {
+                val mediaUi = item.post.moderationMediaUi?.takeUnless { it == item.post.moderationListUi }
+                ModeratedPostContent(item.post.uri, mediaUi) {
+                    VideoFeedPageItem(
+                        item = item,
+                        isPlaying = isCurrentPage,
+                        muted = controls.muted,
+                        captionsEnabled = controls.captionsEnabled,
+                        onToggleMute = { controls = controls.toggleMute() },
+                        onToggleCaptions = { controls = controls.toggleCaptions() },
+                        onAuthorClick = { onAuthorClick(item.post.author.did) },
+                        onPostClick = { onPostClick(item.post.uri) },
+                        onLikeClick = { viewModel.toggleLike(item.post) },
+                        onRepostClick = { viewModel.toggleRepost(item.post) },
+                        onReplyClick = { onReplyClick(item.post.uri) },
+                    )
                 }
             }
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun VideoFeedPager(
+    uiState: VideoFeedUiState,
+    onBack: () -> Unit,
+    onPageChanged: (Int) -> Unit,
+    page: @Composable (VideoFeedItem, Boolean) -> Unit,
+) {
+    val initialPage = uiState.currentIndex.coerceIn(0, uiState.items.lastIndex)
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { uiState.items.size })
+    LaunchedEffect(pagerState) {
+        // A restored numeric index may no longer refer to the URI resolved by the feed.
+        if (pagerState.currentPage != initialPage) pagerState.scrollToPage(initialPage)
+        snapshotFlow { pagerState.currentPage }.collect { onPageChanged(it) }
+    }
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        VerticalPager(
+            state = pagerState,
+            key = { uiState.items[it].post.uri },
+            modifier = Modifier.fillMaxSize(),
+        ) { pageIndex ->
+            page(uiState.items[pageIndex], pagerState.currentPage == pageIndex)
         }
 
         // Top bar
@@ -299,28 +298,41 @@ private fun VideoFeedPageItem(
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val audioAttributes =
+        remember {
+            AudioAttributes
+                .Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build()
+        }
     // Keyed on the stream: a recycled pager slot must not keep playing the previous video.
     val exoPlayer =
         remember(item.playlistUrl) {
-            ExoPlayer.Builder(context).build().apply {
-                repeatMode = Player.REPEAT_MODE_ONE
-                val mediaItem = MediaItem.fromUri(item.playlistUrl.toUri())
-                setMediaItem(mediaItem)
-                prepare()
-            }
+            ExoPlayer
+                .Builder(context)
+                .setHandleAudioBecomingNoisy(true)
+                .build()
+                .apply {
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    setMediaItem(MediaItem.fromUri(item.playlistUrl.toUri()))
+                    prepare()
+                }
         }
     var playback by remember(item.playlistUrl) { mutableStateOf(VideoFeedPlaybackState()) }
 
-    LaunchedEffect(isPlaying) {
+    LaunchedEffect(exoPlayer, isPlaying) {
         playback = playback.onPageActiveChanged(isPlaying)
+    }
+
+    LaunchedEffect(exoPlayer, muted) {
+        // A silent clip must not interrupt audio from another app.
+        exoPlayer.setAudioAttributes(audioAttributes, !muted)
+        exoPlayer.volume = if (muted) 0f else 1f
     }
 
     LaunchedEffect(exoPlayer, playback.shouldPlay) {
         if (playback.shouldPlay) exoPlayer.play() else exoPlayer.pause()
-    }
-
-    LaunchedEffect(exoPlayer, muted) {
-        exoPlayer.volume = if (muted) 0f else 1f
     }
 
     DisposableEffect(lifecycleOwner, exoPlayer) {
@@ -350,6 +362,18 @@ private fun VideoFeedPageItem(
     DisposableEffect(exoPlayer) {
         val listener =
             object : Player.Listener {
+                override fun onPlayWhenReadyChanged(
+                    playWhenReady: Boolean,
+                    reason: Int,
+                ) {
+                    val externalPause =
+                        reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
+                            reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+                    if (!playWhenReady && externalPause && playback.isActivePage) {
+                        playback = playback.copy(userPaused = true)
+                    }
+                }
+
                 override fun onTracksChanged(newTracks: Tracks) {
                     tracks = newTracks
                 }
@@ -390,7 +414,6 @@ private fun VideoFeedPageItem(
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
-                    player = exoPlayer
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     layoutParams =
@@ -401,6 +424,8 @@ private fun VideoFeedPageItem(
                 }
             },
             modifier = Modifier.fillMaxSize(),
+            onRelease = { it.player = null },
+            update = { it.player = exoPlayer },
         )
 
         // Tap anywhere on the video to pause or resume.
