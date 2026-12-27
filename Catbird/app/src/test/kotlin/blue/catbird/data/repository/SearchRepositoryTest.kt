@@ -236,7 +236,12 @@ class SearchRepositoryTest {
             val result = repo.searchTopicPosts("from:birds", "top", null, TopicSearchMode.DECLARED).getOrThrow()
             assertEquals(listOf("limit" to "25", "sort" to "top", "topics" to "from:birds"), sent.captured)
             assertEquals(TopicSearchMode.KEYWORD, result.mode)
-            assertEquals(post.uri.toString(), result.page.posts.single().uri)
+            assertEquals(
+                post.uri.toString(),
+                result.page.posts
+                    .single()
+                    .uri,
+            )
             repo.searchTopicPosts("from:birds", "top", result.page.cursor, result.mode).getOrThrow()
             val first = AppBskyFeedSearchPostsV2Parameters(query = "from:birds", sort = "top", limit = 25)
             assertEquals(listOf(first, first.copy(cursor = "kw")), queries)

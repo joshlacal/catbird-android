@@ -47,7 +47,10 @@ internal suspend fun ATProtoClient.topicPosts(
         }
     }
     // A topic is a literal, even when it looks like a search operator.
-    val result = app.bsky.feed.searchPostsV2(params.copy(query = topic)).checkedData()
+    val result =
+        app.bsky.feed
+            .searchPostsV2(params.copy(query = topic))
+            .checkedData()
     currentCoroutineContext().ensureActive()
     return result to TopicSearchMode.KEYWORD
 }
