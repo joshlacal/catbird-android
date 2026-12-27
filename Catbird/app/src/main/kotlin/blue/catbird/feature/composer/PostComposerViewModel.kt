@@ -49,7 +49,9 @@ import blue.catbird.navigation.ShareIntentParser
 import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.generated.AppBskyActorDefsPostInteractionSettingsPrefPostgateEmbeddingRulesUnion
 import blue.catbird.petrel.generated.AppBskyFeedGetPostsParameters
+import blue.catbird.petrel.generated.AppBskyFeedPostgateDisableRule
 import blue.catbird.petrel.generated.getLists
 import blue.catbird.petrel.generated.getPosts
 import blue.catbird.petrel.generated.getProfile
@@ -76,7 +78,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
@@ -177,11 +178,17 @@ data class ComposerUiState(
     val loadingPreviewUrls: Set<String> = emptySet(),
     /** Inline error for the video captions sheet; null when the last attach succeeded. */
     val captionError: String? = null,
+    val defaultThreadgate: List<ThreadgateSetting> = listOf(ThreadgateSetting.Everybody),
+    val defaultQuotesDisabled: Boolean = false,
 ) {
     val activePost: ComposerPostDraft get() = threadState.activePost
     val isSavingDraft: Boolean get() = draftSaveStatus is DraftSaveStatus.Saving
     val showDraftsSheet: Boolean get() = activePanel == ComposerPanel.DRAFTS
     val showGifPicker: Boolean get() = activePanel == ComposerPanel.GIF
+    val hasInteractionSettingsChanges: Boolean
+        get() =
+            (!isReplying && threadState.threadgate.toSet() != defaultThreadgate.toSet()) ||
+                threadState.quotesDisabled != defaultQuotesDisabled
 
     val canPost: Boolean
         get() {
@@ -284,6 +291,7 @@ class PostComposerViewModel
 
         private val json = Json { ignoreUnknownKeys = true }
         private var isRestored: Boolean = false
+        private var hasManualInteractionSettings: Boolean = false
 
         companion object {
             internal const val AUTOSAVE_DEBOUNCE_MS = 3_000L
@@ -402,7 +410,13 @@ class PostComposerViewModel
                 }
             }
 
-            _uiState.update { it.copy(threadState = state) }
+            _uiState.update {
+                it.copy(
+                    threadState = state,
+                    defaultThreadgate = initThreadgate,
+                    defaultQuotesDisabled = initQuotesDisabled,
+                )
+            }
 
             state.posts.firstOrNull()?.let { firstPost ->
                 val attachedQuote = firstPost.quoteUri
@@ -478,20 +492,32 @@ class PostComposerViewModel
                 }
             }
 
-            if (!isRestored) {
-                viewModelScope.launch {
-                    preferencesRepository.preferences
-                        .drop(if (isRestored) 1 else 0)
-                        .map { it.postInteractionSettings }
-                        .distinctUntilChanged()
-                        .collect { pref ->
-                            if (!isRestored) {
-                                val (settings, quotesDisabled) = threadgateSettingsFromPref(pref)
-                                dispatch(ComposerAction.SetThreadgate(settings))
-                                dispatch(ComposerAction.SetQuotesDisabled(quotesDisabled))
-                            }
+            viewModelScope.launch {
+                preferencesRepository.preferences
+                    .map { it.postInteractionSettings }
+                    .distinctUntilChanged()
+                    .collect { pref ->
+                        val (settings, quotesDisabled) = threadgateSettingsFromPref(pref)
+                        _uiState.update { ui ->
+                            val shouldSeedThread =
+                                !isRestored &&
+                                    !hasManualInteractionSettings &&
+                                    ui.threadState.draftId == null
+                            ui.copy(
+                                threadState =
+                                    if (shouldSeedThread) {
+                                        ui.threadState.copy(
+                                            threadgate = settings,
+                                            quotesDisabled = quotesDisabled,
+                                        )
+                                    } else {
+                                        ui.threadState
+                                    },
+                                defaultThreadgate = settings,
+                                defaultQuotesDisabled = quotesDisabled,
+                            )
                         }
-                }
+                    }
             }
 
             viewModelScope.launch {
@@ -573,6 +599,14 @@ class PostComposerViewModel
 
         fun dispatch(action: ComposerAction) {
             if (action is ComposerAction.Clear || action is ComposerAction.RestoreFromDraft) selections.clear()
+            when (action) {
+                is ComposerAction.SetThreadgate,
+                is ComposerAction.SetQuotesDisabled,
+                is ComposerAction.RestoreFromDraft,
+                -> hasManualInteractionSettings = true
+                is ComposerAction.Clear -> hasManualInteractionSettings = false
+                else -> Unit
+            }
             val previousState = _uiState.value.threadState
             val next = composerReduce(previousState, action)
             _uiState.update { it.copy(threadState = next) }
@@ -1439,6 +1473,45 @@ class PostComposerViewModel
             dismissSuggestedLanguage()
         }
 
+        fun saveInteractionDefaults() {
+            val thread = _uiState.value.threadState
+            val settings = thread.threadgate
+            val quotesDisabled = thread.quotesDisabled
+            viewModelScope.launch {
+                try {
+                    val threadgateAllow = settings.toActorDefsAllowUnion()
+                    val postgateRules =
+                        if (quotesDisabled) {
+                            listOf(
+                                AppBskyActorDefsPostInteractionSettingsPrefPostgateEmbeddingRulesUnion.DisableRule(
+                                    AppBskyFeedPostgateDisableRule(),
+                                ),
+                            )
+                        } else {
+                            emptyList()
+                        }
+
+                    val result = preferencesRepository.setPostInteractionSettings(threadgateAllow, postgateRules)
+                    if (result.isSuccess) {
+                        _uiState.update {
+                            it.copy(
+                                defaultThreadgate = settings,
+                                defaultQuotesDisabled = quotesDisabled,
+                            )
+                        }
+                    } else {
+                        Timber.w(result.exceptionOrNull(), "Failed to save interaction defaults")
+                        _events.emit(ComposerEvent.ShowToast("Failed to save default interaction settings"))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to save interaction defaults")
+                    _events.emit(ComposerEvent.ShowToast("Failed to save default interaction settings"))
+                }
+            }
+        }
+
         fun acceptSuggestedLanguage(langCode: String) {
             dispatch(ComposerAction.SetLanguages(listOf(langCode)))
             _uiState.update { it.copy(suggestedLanguage = null) }
@@ -1952,6 +2025,7 @@ class PostComposerViewModel
             _uiState.update {
                 it.copy(
                     isPosting = true,
+                    publishStage = null,
                     error = null,
                     canQueueOffline = false,
                     errorIsTransient = false,
@@ -1964,7 +2038,7 @@ class PostComposerViewModel
                         _uiState.value.threadState.posts
                             .filterNot { it.isEmpty }
                     if (nonTrailingPosts.isEmpty()) {
-                        _uiState.update { it.copy(isPosting = false) }
+                        _uiState.update { it.copy(isPosting = false, publishStage = null) }
                         return@launch
                     }
 
@@ -1993,7 +2067,7 @@ class PostComposerViewModel
                         }
 
                         savedStateHandle.remove<String>("composerState")
-                        _uiState.update { it.copy(isPosting = false, postedUri = rootUri) }
+                        _uiState.update { it.copy(isPosting = false, publishStage = null, postedUri = rootUri) }
                         _events.emit(ComposerEvent.PostSuccess(rootUri))
                     } else {
                         val failure = result.exceptionOrNull()
@@ -2009,6 +2083,7 @@ class PostComposerViewModel
                         _uiState.update {
                             it.copy(
                                 isPosting = false,
+                                publishStage = null,
                                 isOnline = online,
                                 error = err,
                                 canQueueOffline = eligibleForOutbox,
@@ -2026,6 +2101,7 @@ class PostComposerViewModel
                     _uiState.update {
                         it.copy(
                             isPosting = false,
+                            publishStage = null,
                             isOnline = online,
                             error =
                                 ComposerErrorCopy.publishErrorMessage(
@@ -2037,6 +2113,8 @@ class PostComposerViewModel
                             errorIsTransient = transient,
                         )
                     }
+                } finally {
+                    _uiState.update { it.copy(publishStage = null) }
                 }
             }
         }

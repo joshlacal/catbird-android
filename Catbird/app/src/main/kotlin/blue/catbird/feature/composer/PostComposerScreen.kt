@@ -295,22 +295,7 @@ fun PostComposerScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    val stage = uiState.publishStage
-    val postButtonText =
-        when {
-            stage != null ->
-                when (stage) {
-                    PublishStage.PROCESSING -> "Processing..."
-                    PublishStage.UPLOADING_IMAGES -> "Uploading..."
-                    PublishStage.UPLOADING_THUMB -> "Uploading..."
-                    PublishStage.POSTING -> "Posting..."
-                }
-            uiState.publishQueued -> "Queued..."
-            uiState.isPosting -> "Posting..."
-            uiState.isReplying -> "Reply"
-            uiState.threadState.isThread -> "Post All"
-            else -> "Post"
-        }
+    val postButtonText = composerPostButtonLabel(uiState)
 
     if (showCancelPrompt) {
         BackHandler { showCancelPrompt = false }
@@ -872,13 +857,18 @@ fun PostComposerScreen(
             settings = uiState.threadState.threadgate,
             quotesDisabled = uiState.threadState.quotesDisabled,
             myLists = uiState.myLists,
-            isDirty = true,
+            isDirty = uiState.hasInteractionSettingsChanges,
             replySettingsDisabled = uiState.isReplying,
             onChange = { tg, qd ->
                 viewModel.dispatch(ComposerAction.SetThreadgate(tg))
                 viewModel.dispatch(ComposerAction.SetQuotesDisabled(qd))
             },
-            onSave = { _ -> showInteractionSettings = false },
+            onSave = { persistAsDefault ->
+                if (persistAsDefault && uiState.hasInteractionSettingsChanges) {
+                    viewModel.saveInteractionDefaults()
+                }
+                showInteractionSettings = false
+            },
             onDismiss = { showInteractionSettings = false },
         )
     }
@@ -904,6 +894,24 @@ fun PostComposerScreen(
             },
             onDismiss = { showSelfLabelSheet = false },
         )
+    }
+}
+
+internal fun composerPostButtonLabel(uiState: ComposerUiState): String {
+    val stage = uiState.publishStage
+    return when {
+        uiState.isPosting && stage != null ->
+            when (stage) {
+                PublishStage.PROCESSING -> "Processing..."
+                PublishStage.UPLOADING_IMAGES -> "Uploading..."
+                PublishStage.UPLOADING_THUMB -> "Uploading..."
+                PublishStage.POSTING -> "Posting..."
+            }
+        uiState.publishQueued -> "Queued..."
+        uiState.isPosting -> "Posting..."
+        uiState.isReplying -> "Reply"
+        uiState.threadState.isThread -> "Post All"
+        else -> "Post"
     }
 }
 

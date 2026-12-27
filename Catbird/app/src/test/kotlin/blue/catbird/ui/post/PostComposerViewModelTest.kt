@@ -82,4 +82,57 @@ class PostComposerViewModelTest {
   fun `canPost is false when text exceeds the character limit`() {
     assertFalse(uiStateWithText("a".repeat(301)).canPost)
   }
+
+    @Test
+    fun `post button label ignores stale publishStage when not posting`() {
+        val base =
+            ComposerUiState(
+                threadState = ComposerThreadState(posts = listOf(ComposerPostDraft(text = "Hello"))),
+                isPosting = false,
+                publishStage = blue.catbird.services.posting.PublishStage.UPLOADING_IMAGES,
+            )
+        val singleLabel =
+            blue.catbird.feature.composer
+                .composerPostButtonLabel(base)
+        assertEquals("Post", singleLabel)
+
+        val thread =
+            base.copy(
+                threadState =
+                    ComposerThreadState(
+                        posts = listOf(ComposerPostDraft(id = "p1", text = "One"), ComposerPostDraft(id = "p2", text = "Two")),
+                    ),
+                publishStage = blue.catbird.services.posting.PublishStage.POSTING,
+            )
+        val threadLabel =
+            blue.catbird.feature.composer
+                .composerPostButtonLabel(thread)
+        assertEquals("Post All", threadLabel)
+
+        val reply = base.copy(isReplying = true)
+        val replyLabel =
+            blue.catbird.feature.composer
+                .composerPostButtonLabel(reply)
+        assertEquals("Reply", replyLabel)
+    }
+
+    @Test
+    fun `post button label shows publishStage while posting`() {
+        val uploading =
+            ComposerUiState(
+                threadState = ComposerThreadState(posts = listOf(ComposerPostDraft(text = "Hello"))),
+                isPosting = true,
+                publishStage = blue.catbird.services.posting.PublishStage.UPLOADING_IMAGES,
+            )
+        val uploadingLabel =
+            blue.catbird.feature.composer
+                .composerPostButtonLabel(uploading)
+        assertEquals("Uploading...", uploadingLabel)
+
+        val posting = uploading.copy(publishStage = blue.catbird.services.posting.PublishStage.POSTING)
+        val postingLabel =
+            blue.catbird.feature.composer
+                .composerPostButtonLabel(posting)
+        assertEquals("Posting...", postingLabel)
+    }
 }

@@ -196,4 +196,63 @@ class ComposerReducerTest {
         assertEquals("Sunset waves", video.altText)
         assertEquals(captions, video.captions)
     }
+
+    @Test
+    fun `setImageCrop on inactive post updates target post and marks thread dirty`() {
+        val post1 =
+            ComposerPostDraft(
+                id = "post-1",
+                images =
+                    listOf(
+                        ComposerImageRef(
+                            id = "img-1",
+                            uri = "file:///cache/original.jpg",
+                            width = 800,
+                            height = 600,
+                            localRefPath = "drafts/original.jpg",
+                        ),
+                    ),
+            )
+        val post2 =
+            ComposerPostDraft(
+                id = "post-2",
+                text = "Second post",
+                images =
+                    listOf(
+                        ComposerImageRef(
+                            id = "img-2",
+                            uri = "file:///cache/second.jpg",
+                            width = 400,
+                            height = 400,
+                        ),
+                    ),
+            )
+        val initial =
+            ComposerThreadState(
+                posts = listOf(post1, post2),
+                activePostIndex = 1,
+                isDirty = false,
+            )
+
+        val updated =
+            composerReduce(
+                initial,
+                ComposerAction.SetImageCrop(
+                    postId = "post-1",
+                    imageId = "img-1",
+                    newUri = "file:///cache/cropped.jpg",
+                    width = 500,
+                    height = 500,
+                ),
+            )
+
+        assertTrue(updated.isDirty)
+        assertEquals(1, updated.activePostIndex)
+        val croppedImage = updated.posts[0].images.single()
+        assertEquals("file:///cache/cropped.jpg", croppedImage.uri)
+        assertEquals(500, croppedImage.width)
+        assertEquals(500, croppedImage.height)
+        assertNull(croppedImage.localRefPath)
+        assertEquals(post2, updated.posts[1])
+    }
 }
