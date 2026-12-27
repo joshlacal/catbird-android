@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -76,20 +78,22 @@ fun ChatSettingsScreen(
     ) { padding ->
         if (uiState.isLoading) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
         } else {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
@@ -110,9 +114,10 @@ fun ChatSettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier
-                            .selectableGroup()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        modifier =
+                            Modifier
+                                .selectableGroup()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                     ) {
                         RadioOptionRow(
                             title = "Everybody",
@@ -161,11 +166,12 @@ fun ChatSettingsScreen(
                             checked = uiState.notificationPrefs.newMessagesPush,
                             onCheckedChange = { checked ->
                                 viewModel.updateNotificationPrefs(
-                                    uiState.notificationPrefs.copy(newMessagesPush = checked)
+                                    uiState.notificationPrefs.copy(newMessagesPush = checked),
                                 )
                             },
                         )
                         HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
                             thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                         )
@@ -174,7 +180,7 @@ fun ChatSettingsScreen(
                             checked = uiState.notificationPrefs.requestsPush,
                             onCheckedChange = { checked ->
                                 viewModel.updateNotificationPrefs(
-                                    uiState.notificationPrefs.copy(requestsPush = checked)
+                                    uiState.notificationPrefs.copy(requestsPush = checked),
                                 )
                             },
                         )
@@ -220,14 +226,14 @@ private fun RadioOptionRow(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(
-                selected = selected,
-                onClick = onClick,
-                role = Role.RadioButton,
-            )
-            .padding(vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .selectable(
+                    selected = selected,
+                    onClick = onClick,
+                    role = Role.RadioButton,
+                ).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
@@ -250,9 +256,15 @@ private fun ToggleSettingRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                ).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -263,7 +275,7 @@ private fun ToggleSettingRow(
         )
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
         )
     }
 }

@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,15 +52,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.settings.EmailFlowState
 import blue.catbird.feature.settings.SettingsSectionHeader
+import blue.catbird.feature.settings.SettingsSwitchRow
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.util.InAppBrowser
@@ -126,11 +124,20 @@ fun PrivacySecurityScreen(
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Column {
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text("Email 2FA") },
-                            supportingContent = {
-                                Text("Require an email confirmation code when signing in to your account.")
+                        SettingsSwitchRow(
+                            title = "Email 2FA",
+                            description = "Require an email confirmation code when signing in to your account.",
+                            checked = uiState.emailAuthFactor,
+                            enabled = uiState.twoFaFlow !is EmailFlowState.Sending,
+                            onCheckedChange = { enable ->
+                                if (!enable) {
+                                    viewModel.toggle2FA(false)
+                                    if (!uiState.email.isNullOrBlank()) {
+                                        showDisable2FADialog = true
+                                    }
+                                } else {
+                                    viewModel.toggle2FA(true)
+                                }
                             },
                             leadingContent = {
                                 PrivacyIconBadge(
@@ -147,23 +154,6 @@ fun PrivacySecurityScreen(
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                )
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = uiState.emailAuthFactor,
-                                    onCheckedChange = { enable ->
-                                        if (!enable) {
-                                            viewModel.toggle2FA(false)
-                                            if (!uiState.email.isNullOrBlank()) {
-                                                showDisable2FADialog = true
-                                            }
-                                        } else {
-                                            viewModel.toggle2FA(true)
-                                        }
-                                    },
-                                    enabled = uiState.twoFaFlow !is EmailFlowState.Sending,
-                                    modifier = Modifier.semantics { role = Role.Switch },
                                 )
                             },
                         )
@@ -236,32 +226,23 @@ fun PrivacySecurityScreen(
                             modifier = Modifier.clickable { onNavigateToActivityPrivacy() },
                         )
                         HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                         )
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text("Logged-out visibility") },
-                            supportingContent = {
-                                Text(
-                                    "Request that your profile and posts be hidden from people who are not signed in. " +
-                                        "Other apps may not honor this request.",
-                                )
-                            },
+                        SettingsSwitchRow(
+                            title = "Logged-out visibility",
+                            description =
+                                "Request that your profile and posts be hidden from people who are not signed in. " +
+                                    "Other apps may not honor this request.",
+                            checked = uiState.pwiOptOut,
+                            enabled = !uiState.pwiPending,
+                            onCheckedChange = { viewModel.togglePwiOptOut() },
                             leadingContent = {
                                 PrivacyIconBadge(
                                     icon = Icons.Filled.VisibilityOff,
                                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                )
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = uiState.pwiOptOut,
-                                    onCheckedChange = { viewModel.togglePwiOptOut() },
-                                    enabled = !uiState.pwiPending,
-                                    modifier = Modifier.semantics { role = Role.Switch },
                                 )
                             },
                         )

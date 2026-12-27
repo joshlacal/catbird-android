@@ -59,7 +59,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -1520,32 +1519,11 @@ private fun RecoveryAndBackupTabContent(
     onGrantPermissions: (() -> Unit)? = null,
 ) {
     // Opt-in toggle
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = cardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Encrypted Chat", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Off by default. Standard Bluesky DMs always remain active.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Switch(
-                checked = mlsEnabled,
-                onCheckedChange = onSetMlsOptIn,
-            )
-        }
-    }
+    EncryptedChatOptInCard(
+        mlsEnabled = mlsEnabled,
+        cardShape = cardShape,
+        onSetMlsOptIn = onSetMlsOptIn,
+    )
 
     LabyrinthEligibilityCard(
         status = spacesStatus,

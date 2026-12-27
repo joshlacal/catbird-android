@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -49,7 +51,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.data.repository.AllowSubscriptions
 import blue.catbird.data.repository.NotificationPref
-import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.ProfileSummary
 import blue.catbird.feature.profile.SubscribeActivitySheet
 import blue.catbird.ui.components.AvatarImage
@@ -77,22 +78,25 @@ fun ActivityNotificationSettingsScreen(
                     }
                 },
             )
-        }
+        },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             // Header explainer card
             item {
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -117,9 +121,10 @@ fun ActivityNotificationSettingsScreen(
             item {
                 val pref = uiState.subscribedPostPref ?: NotificationPref(push = true, list = true)
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Text(
                         text = "Notification channels",
@@ -129,9 +134,17 @@ fun ActivityNotificationSettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .toggleable(
+                                    value = pref.push,
+                                    role = Role.Switch,
+                                    onValueChange = { checked ->
+                                        viewModel.updateSubscribedPostPref(pref.copy(push = checked))
+                                    },
+                                ).padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -144,16 +157,24 @@ fun ActivityNotificationSettingsScreen(
                         }
                         Switch(
                             checked = pref.push,
-                            onCheckedChange = { checked ->
-                                viewModel.updateSubscribedPostPref(pref.copy(push = checked))
-                            },
+                            onCheckedChange = null,
                         )
                     }
 
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .toggleable(
+                                    value = pref.list,
+                                    role = Role.Switch,
+                                    onValueChange = { checked ->
+                                        viewModel.updateSubscribedPostPref(pref.copy(list = checked))
+                                    },
+                                ).padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -166,9 +187,7 @@ fun ActivityNotificationSettingsScreen(
                         }
                         Switch(
                             checked = pref.list,
-                            onCheckedChange = { checked ->
-                                viewModel.updateSubscribedPostPref(pref.copy(list = checked))
-                            },
+                            onCheckedChange = null,
                         )
                     }
                 }
@@ -188,9 +207,10 @@ fun ActivityNotificationSettingsScreen(
             if (uiState.isLoading) {
                 item {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator()
@@ -199,12 +219,14 @@ fun ActivityNotificationSettingsScreen(
             } else if (uiState.subscriptions.isEmpty()) {
                 item {
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -217,7 +239,9 @@ fun ActivityNotificationSettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "You haven't subscribed to any accounts yet. Tap the bell icon on any user's profile to get notified when they post.",
+                                text =
+                                    "You haven't subscribed to any accounts yet. " +
+                                        "Tap the bell icon on any user's profile to get notified when they post.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -227,12 +251,13 @@ fun ActivityNotificationSettingsScreen(
             } else {
                 items(uiState.subscriptions, key = { it.did }) { profile ->
                     val sub = profile.activitySubscription
-                    val subText = when {
-                        sub?.post == true && sub.reply -> "Posts, Replies"
-                        sub?.post == true -> "Posts"
-                        sub?.reply == true -> "Replies"
-                        else -> "Subscribed"
-                    }
+                    val subText =
+                        when {
+                            sub?.post == true && sub.reply -> "Posts, Replies"
+                            sub?.post == true -> "Posts"
+                            sub?.reply == true -> "Replies"
+                            else -> "Subscribed"
+                        }
 
                     ListItem(
                         headlineContent = { Text(profile.displayName ?: profile.handle) },
@@ -259,9 +284,10 @@ fun ActivityNotificationSettingsScreen(
                 if (uiState.isLoadingMore) {
                     item {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -274,9 +300,10 @@ fun ActivityNotificationSettingsScreen(
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
                 ) {
                     Text(
                         text = "Who can subscribe to your activity",
@@ -290,21 +317,22 @@ fun ActivityNotificationSettingsScreen(
                     )
 
                     Column(modifier = Modifier.selectableGroup()) {
-                        val options = listOf(
-                            AllowSubscriptions.FOLLOWERS to "Followers",
-                            AllowSubscriptions.MUTUALS to "Mutuals only",
-                            AllowSubscriptions.NONE to "No one",
-                        )
+                        val options =
+                            listOf(
+                                AllowSubscriptions.FOLLOWERS to "Followers",
+                                AllowSubscriptions.MUTUALS to "Mutuals only",
+                                AllowSubscriptions.NONE to "No one",
+                            )
                         options.forEach { (option, label) ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .selectable(
-                                        selected = uiState.declaration == option,
-                                        role = Role.RadioButton,
-                                        onClick = { viewModel.updateDeclaration(option) },
-                                    )
-                                    .padding(vertical = 8.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .selectable(
+                                            selected = uiState.declaration == option,
+                                            role = Role.RadioButton,
+                                            onClick = { viewModel.updateDeclaration(option) },
+                                        ).padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(

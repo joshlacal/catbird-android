@@ -15,10 +15,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -26,12 +24,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.feature.settings.SettingsSwitchRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,18 +60,22 @@ fun FollowingFeedPrefsScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
         ) {
             item {
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        ),
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -95,44 +95,29 @@ fun FollowingFeedPrefsScreen(
             }
 
             item {
-                ListItem(
-                    headlineContent = { Text("Show replies") },
-                    supportingContent = { Text("Include replies to other users in your feed") },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.showReplies,
-                            onCheckedChange = { viewModel.setShowReplies(it) },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
+                SettingsSwitchRow(
+                    title = "Show replies",
+                    description = "Include replies to other users in your feed",
+                    checked = uiState.showReplies,
+                    onCheckedChange = { viewModel.setShowReplies(it) },
                 )
             }
 
             item {
-                ListItem(
-                    headlineContent = { Text("Show reposts") },
-                    supportingContent = { Text("Include reposted content from people you follow") },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.showReposts,
-                            onCheckedChange = { viewModel.setShowReposts(it) },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
+                SettingsSwitchRow(
+                    title = "Show reposts",
+                    description = "Include reposted content from people you follow",
+                    checked = uiState.showReposts,
+                    onCheckedChange = { viewModel.setShowReposts(it) },
                 )
             }
 
             item {
-                ListItem(
-                    headlineContent = { Text("Show quote posts") },
-                    supportingContent = { Text("Include posts that quote other posts") },
-                    trailingContent = {
-                        Switch(
-                            checked = uiState.showQuotePosts,
-                            onCheckedChange = { viewModel.setShowQuotePosts(it) },
-                            modifier = Modifier.semantics { role = Role.Switch },
-                        )
-                    },
+                SettingsSwitchRow(
+                    title = "Show quote posts",
+                    description = "Include posts that quote other posts",
+                    checked = uiState.showQuotePosts,
+                    onCheckedChange = { viewModel.setShowQuotePosts(it) },
                 )
             }
         }
