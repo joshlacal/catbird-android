@@ -258,6 +258,7 @@ class PostComposerViewModel
         private var prevLinks = emptyList<LinkCardSuggester.DetectedLink>()
 
         private val videoUploadJobs = ConcurrentHashMap<String, Job>()
+        private val videoMetadataBackfillJobs = ConcurrentHashMap<String, Job>()
 
         private val _events = MutableSharedFlow<ComposerEvent>()
         val events: SharedFlow<ComposerEvent> = _events.asSharedFlow()
@@ -815,6 +816,8 @@ class PostComposerViewModel
             // A different draft replaces every post: drop jobs that belong to the old ones.
             videoUploadJobs.values.forEach { it.cancel() }
             videoUploadJobs.clear()
+            videoMetadataBackfillJobs.values.forEach { it.cancel() }
+            videoMetadataBackfillJobs.clear()
             selections.clear()
             activeMentionToken = null
             _uiState.update { it.copy(threadState = restored, pendingCursorSelection = null) }
@@ -1606,7 +1609,14 @@ class PostComposerViewModel
                     _uiState.value.threadState.posts
                         .firstOrNull { it.id == activeId } ?: return@launch
                 if (post.images != original.images || post.bluemojiSticker != null || _uiState.value.isPosting) return@launch
-                val idleState = ComposerVideoState.Idle(uri = uri.toString())
+                val idleState =
+                    ComposerVideoState.Idle(
+                        uri = uri.toString(),
+                        thumbnailUri = metadata.thumbnailUri?.toString(),
+                        durationMs = metadata.durationMs,
+                        width = metadata.width,
+                        height = metadata.height,
+                    )
                 dispatch(ComposerAction.SetVideo(activeId, idleState))
 
                 // Start transcoding and upload pipeline
@@ -1630,7 +1640,51 @@ class PostComposerViewModel
                 if (unfinished && videoUploadJobs[post.id]?.isActive != true) {
                     startVideoUpload(post.id, video.uri.toUri())
                 }
+                if (needsVideoMetadataBackfill(video) && videoMetadataBackfillJobs[post.id]?.isActive != true) {
+                    backfillVideoMetadata(post.id, video.uri)
+                }
             }
+        }
+
+        private fun needsVideoMetadataBackfill(video: ComposerVideoState): Boolean {
+            val thumb = video.thumbnailUri
+            val thumbMissing =
+                thumb.isNullOrBlank() ||
+                    (
+                        thumb.startsWith("file:") &&
+                            runCatching { thumb.toUri().path?.let { !File(it).exists() } ?: true }.getOrDefault(true)
+                    )
+            return thumbMissing || video.durationMs <= 0L
+        }
+
+        private fun backfillVideoMetadata(
+            postId: String,
+            videoUri: String,
+        ) {
+            videoMetadataBackfillJobs[postId]?.cancel()
+            val job =
+                viewModelScope.launch {
+                    try {
+                        val metadata = videoMetadataExtractor.extract(videoUri.toUri(), context.contentResolver) ?: return@launch
+                        dispatch(
+                            ComposerAction.UpdateVideoMetadata(
+                                postId = postId,
+                                uri = videoUri,
+                                thumbnailUri = metadata.thumbnailUri?.toString(),
+                                durationMs = metadata.durationMs,
+                                width = metadata.width,
+                                height = metadata.height,
+                            ),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.w(e, "Failed to backfill video metadata for post %s", postId)
+                    } finally {
+                        videoMetadataBackfillJobs.remove(postId)
+                    }
+                }
+            videoMetadataBackfillJobs[postId] = job
         }
 
         private fun startVideoUpload(
@@ -1757,6 +1811,8 @@ class PostComposerViewModel
         fun removeVideo(postId: String) {
             videoUploadJobs[postId]?.cancel()
             videoUploadJobs.remove(postId)
+            videoMetadataBackfillJobs[postId]?.cancel()
+            videoMetadataBackfillJobs.remove(postId)
             dispatch(ComposerAction.RemoveVideo(postId))
         }
 

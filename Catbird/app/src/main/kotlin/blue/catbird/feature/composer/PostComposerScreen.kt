@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -112,7 +111,6 @@ import blue.catbird.feature.composer.drafts.IncompleteDraftDialog
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
-import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.services.posting.PublishStage
 import blue.catbird.theme.CatbirdMotionIntent
 import blue.catbird.theme.CatbirdMotionSpecs
@@ -194,6 +192,15 @@ fun PostComposerScreen(
 
     var showCancelPrompt by rememberSaveable { mutableStateOf(false) }
     var postToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeVideoPostId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uiState.isPosting, uiState.threadState.posts) {
+        if (uiState.isPosting) {
+            activeVideoPostId = null
+        } else if (activeVideoPostId != null && uiState.threadState.posts.none { it.id == activeVideoPostId && it.video != null }) {
+            activeVideoPostId = null
+        }
+    }
 
     val addPhotoSticker = rememberPhotoSticker(viewModel)
     val cropImage = rememberCropImage(viewModel::onImageCropped, viewModel::reportCropFailure)
@@ -631,7 +638,17 @@ fun PostComposerScreen(
                         onCropImage = cropImage,
                         onPhotoSticker = addPhotoSticker,
                         onRetryPhoto = { viewModel.retryPhoto(post.id, it) },
-                        onRemoveVideo = { viewModel.removeVideo(post.id) },
+                        isVideoPlaybackActive = activeVideoPostId == post.id,
+                        onToggleVideoPlayback = {
+                            activeVideoPostId = if (activeVideoPostId == post.id) null else post.id
+                        },
+                        onStopVideoPlayback = {
+                            if (activeVideoPostId == post.id) activeVideoPostId = null
+                        },
+                        onRemoveVideo = {
+                            if (activeVideoPostId == post.id) activeVideoPostId = null
+                            viewModel.removeVideo(post.id)
+                        },
                         onRemoveGif = { viewModel.dispatch(ComposerAction.RemoveGif(post.id)) },
                         onChangeLinkText = if (uiState.isPosting || uiState.publishQueued) null else viewModel::changeLinkText,
                         onRemoveLink = { url -> viewModel.dispatch(ComposerAction.DismissLink(post.id, url)) },
@@ -1049,6 +1066,9 @@ internal fun ComposerPostCard(
     isQuoteLoading: Boolean = false,
     pendingCursorSelection: CursorSelectionRequest? = null,
     onConsumeCursorSelection: (Long) -> Unit = {},
+    isVideoPlaybackActive: Boolean = false,
+    onToggleVideoPlayback: () -> Unit = {},
+    onStopVideoPlayback: () -> Unit = {},
 ) {
     val avatarSize = if (isLandscape) 32.dp else 44.dp
     Column(
@@ -1229,61 +1249,16 @@ internal fun ComposerPostCard(
         // Video preview
         post.video?.let { vid ->
             Spacer(modifier = Modifier.height(8.dp))
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text =
-                                    when (vid) {
-                                        is ComposerVideoState.Idle -> "Video attached"
-                                        is ComposerVideoState.Transcoding -> "Transcoding (${(vid.progress * 100).toInt()}%)"
-                                        is ComposerVideoState.Uploading -> "Uploading (${(vid.progress * 100).toInt()}%)"
-                                        is ComposerVideoState.Processing -> "Processing..."
-                                        is ComposerVideoState.Done -> "Video ready"
-                                        is ComposerVideoState.Error -> "Video error: ${vid.message}"
-                                    },
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            AltBadgeChip(
-                                altText = vid.altText,
-                                requireAltText = requireAltText,
-                                onClick = { onEditVideoAlt(vid.altText) },
-                                modifier = Modifier.testTag("video_alt_badge"),
-                            )
-                            CaptionBadgeChip(
-                                captionCount = vid.captions.size,
-                                onClick = onEditVideoCaptions,
-                                modifier = Modifier.testTag("video_caption_badge"),
-                            )
-                            IconButton(onClick = onRemoveVideo) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove video")
-                            }
-                        }
-                    }
-                }
-            }
+            ComposerVideoPreviewCard(
+                video = vid,
+                requireAltText = requireAltText,
+                isPlaybackActive = isVideoPlaybackActive,
+                onTogglePlayback = onToggleVideoPlayback,
+                onStopPlayback = onStopVideoPlayback,
+                onEditAlt = onEditVideoAlt,
+                onEditCaptions = onEditVideoCaptions,
+                onRemove = onRemoveVideo,
+            )
         }
 
         // GIF preview

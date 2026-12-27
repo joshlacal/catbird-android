@@ -79,6 +79,7 @@ import blue.catbird.petrel.generated.deleteRecord
 import blue.catbird.petrel.generated.getPosts
 import blue.catbird.petrel.generated.getRecord
 import blue.catbird.petrel.generated.uploadBlob
+import blue.catbird.services.media.ImageOrientationNormalizer
 import blue.catbird.util.Cid
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -1144,35 +1145,77 @@ class PostingService
                 }
             }
 
-        private fun compressImageBytes(rawBytes: ByteArray): ByteArray {
+        internal fun compressImageBytes(rawBytes: ByteArray): ByteArray {
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, options)
-            val origWidth = options.outWidth
-            val origHeight = options.outHeight
-
-            if (origWidth <= MAX_IMAGE_DIMENSION && origHeight <= MAX_IMAGE_DIMENSION && rawBytes.size <= MAX_IMAGE_SIZE) {
+            val orientation = ImageOrientationNormalizer.readOrientation(rawBytes)
+            val canPassThrough =
+                options.outWidth <= 0 ||
+                    options.outHeight <= 0 ||
+                    canPassThroughOrientedImage(options.outWidth, options.outHeight, orientation, rawBytes.size)
+            if (canPassThrough) {
                 return rawBytes
             }
 
-            val scale = maxOf(origWidth.toFloat() / MAX_IMAGE_DIMENSION, origHeight.toFloat() / MAX_IMAGE_DIMENSION, 1f)
-            val targetWidth = (origWidth / scale).toInt().coerceAtLeast(1)
-            val targetHeight = (origHeight / scale).toInt().coerceAtLeast(1)
-
             val decodeOptions =
                 BitmapFactory.Options().apply {
-                    inSampleSize = scale.toInt().coerceAtLeast(1)
+                    inSampleSize = computeImageSampleSize(options.outWidth, options.outHeight)
                 }
-            val bitmap = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOptions) ?: return rawBytes
-            val scaled =
-                if (bitmap.width != targetWidth || bitmap.height != targetHeight) {
-                    bitmap.scale(targetWidth, targetHeight)
-                } else {
-                    bitmap
+            val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOptions)
+            return if (decoded == null) {
+                rawBytes
+            } else {
+                val normalized = ImageOrientationNormalizer.normalize(decoded, orientation)
+                val finalBitmap = scaleDownImageIfNeeded(normalized)
+                try {
+                    val out = ByteArrayOutputStream()
+                    finalBitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    out.toByteArray()
+                } finally {
+                    finalBitmap.recycle()
                 }
+            }
+        }
 
-            val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            return out.toByteArray()
+        private fun canPassThroughOrientedImage(
+            origWidth: Int,
+            origHeight: Int,
+            orientation: Int,
+            byteSize: Int,
+        ): Boolean {
+            if (ImageOrientationNormalizer.requiresTransform(orientation)) return false
+            val (orientedWidth, orientedHeight) =
+                ImageOrientationNormalizer.orientedDimensions(origWidth, origHeight, orientation)
+            val fitsBounds = orientedWidth <= MAX_IMAGE_DIMENSION && orientedHeight <= MAX_IMAGE_DIMENSION
+            return fitsBounds && byteSize <= MAX_IMAGE_SIZE
+        }
+
+        private fun computeImageSampleSize(
+            width: Int,
+            height: Int,
+        ): Int {
+            val longestEdge = maxOf(width, height)
+            var sampleSize = 1
+            while (longestEdge / sampleSize > MAX_IMAGE_DIMENSION) {
+                sampleSize *= 2
+            }
+            return sampleSize
+        }
+
+        private fun scaleDownImageIfNeeded(bitmap: Bitmap): Bitmap {
+            if (bitmap.width <= MAX_IMAGE_DIMENSION && bitmap.height <= MAX_IMAGE_DIMENSION) {
+                return bitmap
+            }
+            val scale =
+                maxOf(
+                    bitmap.width.toFloat() / MAX_IMAGE_DIMENSION,
+                    bitmap.height.toFloat() / MAX_IMAGE_DIMENSION,
+                )
+            val targetWidth = (bitmap.width / scale).toInt().coerceAtLeast(1)
+            val targetHeight = (bitmap.height / scale).toInt().coerceAtLeast(1)
+            return bitmap.scale(targetWidth, targetHeight).also { scaled ->
+                if (scaled !== bitmap) bitmap.recycle()
+            }
         }
 
         private suspend fun openVideoSource(uri: Uri): VideoUploadSource =
@@ -1236,8 +1279,18 @@ class PostingService
                         BitmapFactory.decodeStream(it, null, options)
                     }
                     if (options.outWidth > 0 && options.outHeight > 0) {
+                        val orientation =
+                            ImageOrientationNormalizer.readOrientation(
+                                context.contentResolver.openInputStream(uri),
+                            )
+                        val (orientedWidth, orientedHeight) =
+                            ImageOrientationNormalizer.orientedDimensions(
+                                options.outWidth,
+                                options.outHeight,
+                                orientation,
+                            )
                         blue.catbird.domain.model
-                            .AspectRatio(options.outWidth, options.outHeight)
+                            .AspectRatio(orientedWidth, orientedHeight)
                     } else {
                         null
                     }

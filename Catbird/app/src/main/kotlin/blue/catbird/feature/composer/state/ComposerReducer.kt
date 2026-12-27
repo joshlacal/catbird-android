@@ -181,16 +181,42 @@ fun composerReduce(
                 val existing = post.video
                 val mergedAlt = action.videoState.altText.ifBlank { existing?.altText ?: "" }
                 val mergedCaptions = action.videoState.captions.ifEmpty { existing?.captions ?: emptyList() }
+                val mergedThumb = action.videoState.thumbnailUri?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUri
+                val mergedDuration = action.videoState.durationMs.takeIf { it > 0L } ?: existing?.durationMs ?: 0L
+                val mergedWidth = action.videoState.width.takeIf { it > 0 } ?: existing?.width ?: 0
+                val mergedHeight = action.videoState.height.takeIf { it > 0 } ?: existing?.height ?: 0
                 val mergedVideo =
-                    when (val next = action.videoState) {
-                        is ComposerVideoState.Idle -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                        is ComposerVideoState.Transcoding -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                        is ComposerVideoState.Uploading -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                        is ComposerVideoState.Processing -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                        is ComposerVideoState.Done -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                        is ComposerVideoState.Error -> next.copy(altText = mergedAlt, captions = mergedCaptions)
-                    }
+                    action.videoState.withMetadata(
+                        altText = mergedAlt,
+                        captions = mergedCaptions,
+                        thumbnailUri = mergedThumb,
+                        durationMs = mergedDuration,
+                        width = mergedWidth,
+                        height = mergedHeight,
+                    )
                 post.copy(video = mergedVideo)
+            }
+        }
+
+        is ComposerAction.UpdateVideoMetadata -> {
+            state.updatePost(action.postId) { post ->
+                val current = post.video ?: return@updatePost post
+                if (current.uri != action.uri) return@updatePost post
+                val mergedThumb = action.thumbnailUri?.takeIf { it.isNotBlank() } ?: current.thumbnailUri
+                val mergedDuration = action.durationMs.takeIf { it > 0L } ?: current.durationMs
+                val mergedWidth = action.width.takeIf { it > 0 } ?: current.width
+                val mergedHeight = action.height.takeIf { it > 0 } ?: current.height
+                post.copy(
+                    video =
+                        current.withMetadata(
+                            altText = current.altText,
+                            captions = current.captions,
+                            thumbnailUri = mergedThumb,
+                            durationMs = mergedDuration,
+                            width = mergedWidth,
+                            height = mergedHeight,
+                        ),
+                )
             }
         }
 
@@ -377,6 +403,71 @@ fun composerReduce(
         }
     }
 }
+
+private fun ComposerVideoState.withMetadata(
+    altText: String,
+    captions: List<VideoCaption>,
+    thumbnailUri: String?,
+    durationMs: Long,
+    width: Int,
+    height: Int,
+): ComposerVideoState =
+    when (this) {
+        is ComposerVideoState.Idle ->
+            copy(
+                altText = altText,
+                captions = captions,
+                thumbnailUri = thumbnailUri,
+                durationMs = durationMs,
+                width = width,
+                height = height,
+            )
+        is ComposerVideoState.Transcoding ->
+            copy(
+                altText = altText,
+                captions = captions,
+                thumbnailUri = thumbnailUri,
+                durationMs = durationMs,
+                width = width,
+                height = height,
+            )
+        is ComposerVideoState.Uploading ->
+            copy(
+                altText = altText,
+                captions = captions,
+                thumbnailUri = thumbnailUri,
+                durationMs = durationMs,
+                width = width,
+                height = height,
+            )
+        is ComposerVideoState.Processing ->
+            copy(
+                altText = altText,
+                captions = captions,
+                thumbnailUri = thumbnailUri,
+                durationMs = durationMs,
+                width = width,
+                height = height,
+            )
+        is ComposerVideoState.Done ->
+            copy(
+                altText = altText,
+                captions = captions,
+                thumbnailUri = thumbnailUri,
+                durationMs = durationMs,
+                width = width,
+                height = height,
+            )
+        is ComposerVideoState.Error ->
+            copy(
+                altText = altText,
+                captions = captions,
+                thumbnailUri = thumbnailUri,
+                durationMs = durationMs,
+                width = width,
+                height = height,
+            )
+    }
 
 private inline fun ComposerThreadState.updatePost(
     postId: String,
