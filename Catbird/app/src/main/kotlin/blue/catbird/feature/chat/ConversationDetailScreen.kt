@@ -1,7 +1,6 @@
 package blue.catbird.feature.chat
 
 import android.Manifest
-import android.content.ClipData
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -41,10 +40,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -99,8 +96,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -121,9 +116,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.local.db.entity.ReactionEntity
+import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.chat.components.ChatMessageActionsSheet
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
-import blue.catbird.feature.chat.components.ChatQuickReactions
 import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
 import blue.catbird.feature.chat.components.DecryptedImageBubble
 import blue.catbird.feature.chat.components.EncryptedChatPhoto
@@ -203,6 +199,11 @@ fun ConversationDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showReportSheet by rememberSaveable { mutableStateOf(false) }
     var showBlockConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var selectedMessageForActionsId by remember { mutableStateOf<String?>(null) }
+    val selectedMessageForActions =
+        remember(uiState.messages, selectedMessageForActionsId) {
+            selectedMessageForActionsId?.let { id -> uiState.messages.firstOrNull { it.id == id } }
+        }
     val isMuted = isMutedNow(uiState.mutedUntil)
 
     val context = LocalContext.current
@@ -832,7 +833,14 @@ fun ConversationDetailScreen(
                                 onToggleReaction = { emoji ->
                                     viewModel.toggleReaction(message.id, emoji)
                                 },
-                                onReply = { viewModel.setReplyTarget(message.id) },
+                                onLongPress = {
+                                    val canShowActions =
+                                        message.deliveryStatus == MessageDeliveryStatus.DELIVERED ||
+                                            mlsCopyableText(message.parsedMessage) != null
+                                    if (canShowActions) {
+                                        selectedMessageForActionsId = message.id
+                                    }
+                                },
                                 onQuotedParentClick = onParentClick@{
                                     val pid = replyParentId ?: return@onParentClick
                                     val targetIndex = messages.indexOfFirst { it.id == pid }
@@ -973,6 +981,20 @@ fun ConversationDetailScreen(
     selectedPhoto?.let { photo ->
         EncryptedChatPhotoViewer(photo, onDismiss = { selectedPhoto = null })
     }
+
+    selectedMessageForActions?.let { msg ->
+        val isSettled = msg.deliveryStatus == MessageDeliveryStatus.DELIVERED && !msg.isSystem
+        ChatMessageActionsSheet(
+            copyableText = mlsCopyableText(msg.parsedMessage),
+            canReact = isSettled,
+            canReply = isSettled,
+            onDismiss = { selectedMessageForActionsId = null },
+            onReact = { emoji -> viewModel.toggleReaction(msg.id, emoji) },
+            onReply = { viewModel.setReplyTarget(msg.id) },
+            onDeleteForSelf = null,
+            onReport = null,
+        )
+    }
 }
 
 @Composable
@@ -990,7 +1012,7 @@ private fun MessageBubble(
     replyParentPreview: String?,
     onRetrySend: (String) -> Unit = {},
     onToggleReaction: (String) -> Unit,
-    onReply: () -> Unit,
+    onLongPress: () -> Unit,
     onQuotedParentClick: () -> Unit,
     onImageClick: (EncryptedChatPhoto) -> Unit,
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
@@ -1004,10 +1026,6 @@ private fun MessageBubble(
         remember(message.senderDid) {
             senderColorForDid(message.senderDid)
         }
-    var showReactionsPopup by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboard.current
-    val clipboardScope = rememberCoroutineScope()
-    val copyableText = remember(message.parsedMessage) { mlsCopyableText(message.parsedMessage) }
     val highlightColor by animateColorAsState(
         targetValue =
             if (isHighlighted) {
@@ -1057,45 +1075,7 @@ private fun MessageBubble(
         deliveryStatus = message.deliveryStatus,
         timestampMs = message.timestamp,
         onRetrySend = { onRetrySend(message.id) },
-        onLongClick = { showReactionsPopup = true },
-        overlayMenu = {
-            DropdownMenu(
-                expanded = showReactionsPopup,
-                onDismissRequest = { showReactionsPopup = false },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                ChatQuickReactions(
-                    onReact = { emoji ->
-                        onToggleReaction(emoji)
-                        showReactionsPopup = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Reply") },
-                    leadingIcon = {
-                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
-                    },
-                    onClick = {
-                        showReactionsPopup = false
-                        onReply()
-                    },
-                )
-                copyableText?.let { text ->
-                    DropdownMenuItem(
-                        text = { Text("Copy text") },
-                        leadingIcon = {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null)
-                        },
-                        onClick = {
-                            showReactionsPopup = false
-                            clipboardScope.launch {
-                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", text)))
-                            }
-                        },
-                    )
-                }
-            }
-        },
+        onLongClick = onLongPress,
         reactions =
             if (grouped.isNotEmpty()) {
                 {
@@ -1318,7 +1298,6 @@ internal fun MlsComposerSection(
                     inputValue = TextFieldValue("")
                 },
                 attachmentButton = attachmentButton,
-                isSending = isSending,
                 isQuarantined = isQuarantined,
                 onRecordVoice = onRecordVoice,
             )
@@ -1334,7 +1313,6 @@ private fun MessageInputBar(
     onBlur: () -> Unit = {},
     onSend: () -> Unit,
     attachmentButton: @Composable () -> Unit,
-    isSending: Boolean,
     isQuarantined: Boolean = false,
     onRecordVoice: (() -> Unit)? = null,
 ) {
@@ -1384,14 +1362,7 @@ private fun MessageInputBar(
             enabled = !isQuarantined,
         )
 
-        if (isSending) {
-            Box(
-                modifier = Modifier.size(48.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-            }
-        } else if (value.text.isBlank() && onRecordVoice != null && !isQuarantined) {
+        if (value.text.isBlank() && onRecordVoice != null && !isQuarantined) {
             VoiceRecordButton(
                 enabled = true,
                 onTapRecord = onRecordVoice,
@@ -1400,7 +1371,7 @@ private fun MessageInputBar(
             FilledIconButton(
                 onClick = onSend,
                 enabled = value.text.isNotBlank() && !isQuarantined,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(48.dp).testTag("mls_send_button"),
                 shape = CircleShape,
                 colors =
                     IconButtonDefaults.filledIconButtonColors(
