@@ -1,0 +1,7 @@
+<resources>
+    <string name="incomplete_draft_title">Faltan archivos</string>
+    <string name="incomplete_draft_message">Abre el original donde añadiste los archivos. Un borrador nuevo copiará solo el texto y reemplazará los cambios sin guardar. El original no cambiará.</string>
+    <string name="incomplete_draft_empty">No hay texto para copiar. Abre el borrador donde añadiste los archivos.</string>
+    <string name="incomplete_draft_copy">Copiar solo el texto</string>
+    <string name="incomplete_draft_cancel">Cancelar</string>
+</resources>

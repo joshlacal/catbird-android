@@ -30,6 +30,7 @@ import blue.catbird.domain.model.ReplyRef
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.domain.model.postLanguageTags
 import blue.catbird.feature.composer.drafts.DraftMapper
+import blue.catbird.feature.composer.drafts.DraftRecovery
 import blue.catbird.feature.composer.drafts.DraftsPanelState
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerGif
@@ -164,6 +165,7 @@ data class ComposerUiState(
     val userHandle: String? = null,
     val draftSaveStatus: DraftSaveStatus = DraftSaveStatus.Idle,
     val activePanel: ComposerPanel = ComposerPanel.NONE,
+    val incompleteDraft: DraftSummary? = null,
     val draftsPanelState: DraftsPanelState = DraftsPanelState(),
     val gifPanelState: GifPanelState = GifPanelState(),
     val autosaveDisabledForLimit: Boolean = false,
@@ -269,6 +271,7 @@ class PostComposerViewModel
 
         private var searchJob: Job? = null
         private var activeMentionToken: MentionToken? = null
+        private var draftLoadJob: Job? = null
         private var autosaveJob: Job? = null
         private var activeSaveJob: Job? = null
         private var gifSearchJob: Job? = null
@@ -771,32 +774,61 @@ class PostComposerViewModel
         }
 
         fun selectDraft(summary: DraftSummary) {
-            autosaveJob?.cancel()
-            viewModelScope.launch {
-                val restored = draftRepository.loadDraftState(summary)
-                // A different draft replaces every post: drop jobs that belong to the old ones.
-                videoUploadJobs.values.forEach { it.cancel() }
-                videoUploadJobs.clear()
-                dispatch(ComposerAction.RestoreFromDraft(restored))
-                // Restored videos come back Idle with no job; without this Post waits forever.
-                reconcileVideoUploads()
-                _uiState.update {
-                    it.copy(
-                        activePanel = ComposerPanel.NONE,
-                        draftSaveStatus = DraftSaveStatus.Saved,
-                        mentionSuggestions = emptyList(),
-                        mentionQueryActive = false,
-                    )
+            draftLoadJob?.cancel()
+            draftLoadJob =
+                viewModelScope.launch {
+                    val restored =
+                        try {
+                            draftRepository.loadDraftState(summary)
+                        } catch (_: DraftRepository.MissingDraftMediaException) {
+                            _uiState.update { it.copy(activePanel = ComposerPanel.NONE, incompleteDraft = summary) }
+                            return@launch
+                        }
+                    replaceDraft(restored)
                 }
-                restored.posts.forEach { post ->
-                    val uri = post.quoteUri
-                    if (uri != null && post.quotePreview?.authorHandle.isNullOrBlank()) {
-                        resolveQuoteMetadata(post.id, uri)
-                    }
-                    val link = post.linkUrl
-                    if (link != null) {
-                        resolveLinkPreview(link)
-                    }
+        }
+
+        fun dismissIncompleteDraft() {
+            _uiState.update { it.copy(incompleteDraft = null) }
+        }
+
+        fun copyIncompleteDraftText() {
+            val summary = _uiState.value.incompleteDraft ?: return
+            val copy = DraftRecovery.textCopy(summary.draft) ?: return
+            dismissIncompleteDraft()
+            draftLoadJob = viewModelScope.launch { replaceDraft(copy) }
+        }
+
+        private suspend fun replaceDraft(restored: ComposerThreadState) {
+            // Let a save of the previous composer finish before it can assign its id to a copy.
+            activeSaveJob?.join()
+            autosaveJob?.cancel()
+            // A different draft replaces every post: drop jobs that belong to the old ones.
+            videoUploadJobs.values.forEach { it.cancel() }
+            videoUploadJobs.clear()
+            selections.clear()
+            activeMentionToken = null
+            _uiState.update { it.copy(threadState = restored, pendingCursorSelection = null) }
+            persistState(restored)
+            // Restored videos come back Idle with no job; without this Post waits forever.
+            reconcileVideoUploads()
+            _uiState.update {
+                it.copy(
+                    activePanel = ComposerPanel.NONE,
+                    draftSaveStatus = if (restored.isDirty) DraftSaveStatus.Idle else DraftSaveStatus.Saved,
+                    mentionSuggestions = emptyList(),
+                    mentionQueryActive = false,
+                )
+            }
+            if (restored.isDirty) scheduleAutosave()
+            restored.posts.forEach { post ->
+                val uri = post.quoteUri
+                if (uri != null && post.quotePreview?.authorHandle.isNullOrBlank()) {
+                    resolveQuoteMetadata(post.id, uri)
+                }
+                val link = post.linkUrl
+                if (link != null) {
+                    resolveLinkPreview(link)
                 }
             }
         }

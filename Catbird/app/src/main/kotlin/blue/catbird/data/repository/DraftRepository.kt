@@ -3,6 +3,7 @@ package blue.catbird.data.repository
 import android.content.Context
 import androidx.core.content.edit
 import blue.catbird.feature.composer.drafts.DraftMapper
+import blue.catbird.feature.composer.drafts.DraftRecovery
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.generated.AppBskyDraftCreateDraftInput
@@ -20,7 +21,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -74,6 +74,8 @@ class DraftRepository
         private val mediaStore: DraftMediaStore,
         private val deviceIdProvider: DeviceIdProvider,
     ) {
+        class MissingDraftMediaException : Exception("Draft attachments are unavailable")
+
         class DraftLimitReachedException : Exception("You've reached the maximum number of drafts")
 
         class DraftTextTooLongException : Exception("One or more posts are too long to save as a draft.")
@@ -207,22 +209,7 @@ class DraftRepository
 
         suspend fun loadDraftState(summary: DraftSummary): ComposerThreadState =
             withContext(Dispatchers.IO) {
-                // Captions carried inline (drafts from another client, or an evicted local copy) are
-                // written back to the media store so the composer has a file to upload.
-                summary.draft.posts.forEach { post ->
-                    post.embedVideos?.forEach { vid ->
-                        vid.captions?.forEach { cap ->
-                            val ref = DraftMapper.captionRefPath(vid.localRef.path, cap.lang.toString())
-                            if (cap.content.isNotBlank() && !mediaStore.exists(ref)) {
-                                mediaStore.saveText(ref, cap.content)
-                            }
-                        }
-                    }
-                }
-                val loadedMedia = mutableMapOf<String, File>()
-                summary.localRefs.forEach { refPath ->
-                    mediaStore.load(refPath)?.let { loadedMedia[refPath] = it }
-                }
+                val loadedMedia = DraftRecovery.loadMedia(summary.draft, mediaStore)
                 val state = DraftMapper.fromServerDraft(summary.draft, loadedMedia)
                 state.copy(draftId = summary.id, isDirty = false)
             }
