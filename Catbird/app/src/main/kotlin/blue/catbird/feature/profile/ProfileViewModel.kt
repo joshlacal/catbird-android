@@ -22,6 +22,7 @@ import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.ResolvedLiveStatus
 import blue.catbird.domain.model.StarterPackView
 import blue.catbird.domain.model.adjustDisplayCount
+import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
@@ -168,6 +169,13 @@ class ProfileViewModel
         private val liveStatusResolver: LiveStatusResolver,
         private val activitySubscriptionRepository: ActivitySubscriptionRepository,
     ) : ViewModel() {
+        /**
+         * Field-injected so existing test call sites remain compatible while production
+         * profile blocks always route through [MLSBlockCoordinator].
+         */
+        @Inject
+        lateinit var blockCoordinator: MLSBlockCoordinator
+
         private val rawActorParam: String = savedStateHandle["did"] ?: ""
         private var resolvedDid: String = if (rawActorParam.startsWith("did:")) rawActorParam else ""
 
@@ -774,15 +782,38 @@ class ProfileViewModel
             } else {
                 profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Pending) }
                 viewModelScope.launch {
-                    profileRepository
-                        .blockUser(profileDid)
-                        .onSuccess { newUri ->
-                            profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Set(newUri)) }
-                            _events.emit(ProfileEvent.Toast("Account blocked"))
+                    if (this@ProfileViewModel::blockCoordinator.isInitialized) {
+                        runCatching {
+                            val outcome = blockCoordinator.block(profileDid)
+                            val blockUri =
+                                profileRepository
+                                    .getProfile(profileDid)
+                                    .getOrNull()
+                                    ?.viewer
+                                    ?.blocking ?: "blocked"
+                            profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Set(blockUri)) }
+                            outcome
+                        }.onSuccess { outcome ->
+                            if (outcome.hasPendingOrFailedLeaves) {
+                                _events.emit(ProfileEvent.Error(outcome.summaryMessage()))
+                            } else {
+                                _events.emit(ProfileEvent.Toast(outcome.summaryMessage()))
+                            }
                         }.onFailure {
                             profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Cleared) }
                             _events.emit(ProfileEvent.Error("Failed to block account"))
                         }
+                    } else {
+                        profileRepository
+                            .blockUser(profileDid)
+                            .onSuccess { newUri ->
+                                profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Set(newUri)) }
+                                _events.emit(ProfileEvent.Toast("Account blocked"))
+                            }.onFailure {
+                                profileShadowManager.update(profileDid) { it.copy(blockingUri = ShadowUri.Cleared) }
+                                _events.emit(ProfileEvent.Error("Failed to block account"))
+                            }
+                    }
                 }
             }
         }
