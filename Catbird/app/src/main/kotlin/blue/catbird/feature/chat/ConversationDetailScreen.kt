@@ -149,6 +149,9 @@ import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.PeerRepinProposalInfo
 import blue.catbird.mls.unsupportedAttachmentLabel
+import blue.catbird.security.BiometricPromptHelper
+import blue.catbird.security.findFragmentActivity
+import blue.catbird.security.rememberBiometricAuthManager
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccentColor
@@ -163,6 +166,7 @@ import blue.catbird.ui.components.applyMentionReplacement
 import blue.catbird.ui.components.handleMentionKeyEvent
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.security.AppLockOverlay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -198,6 +202,46 @@ fun ConversationDetailScreen(
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
     val coroutineScope = rememberCoroutineScope()
+    val biometricAuthManager = rememberBiometricAuthManager()
+    val isChatUnlocked by (biometricAuthManager?.isChatUnlocked ?: remember { MutableStateFlow(false) })
+        .collectAsStateWithLifecycle()
+    val isConversationLocked =
+        !isChatUnlocked && biometricAuthManager?.isConversationLocked(conversationId, isMls = true) == true
+    var isAuthenticatingUnlock by remember { mutableStateOf(false) }
+
+    val triggerChatUnlock: () -> Unit = {
+        val activity = context.findFragmentActivity()
+        if (activity != null && !isAuthenticatingUnlock) {
+            isAuthenticatingUnlock = true
+            coroutineScope.launch {
+                try {
+                    val result =
+                        BiometricPromptHelper.authenticate(
+                            activity = activity,
+                            title = "Unlock chat",
+                            subtitle = "Confirm biometric or device credential",
+                        )
+                    if (result is BiometricPromptHelper.AuthResult.Success) {
+                        biometricAuthManager?.unlockChat()
+                    }
+                } finally {
+                    isAuthenticatingUnlock = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isConversationLocked, conversationId) {
+        if (isConversationLocked) {
+            triggerChatUnlock()
+        }
+    }
+
+    if (isConversationLocked) {
+        AppLockOverlay(onUnlockClick = triggerChatUnlock)
+        return
+    }
+
     val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
     val voiceTooShortText = stringResource(R.string.voice_recording_too_short)
     val voiceUnavailableText = stringResource(R.string.voice_recorder_unavailable)

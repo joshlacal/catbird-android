@@ -76,6 +76,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -100,6 +101,9 @@ import blue.catbird.feature.chat.components.TypingIndicatorBubble
 import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.senderColorForDid
+import blue.catbird.security.BiometricPromptHelper
+import blue.catbird.security.findFragmentActivity
+import blue.catbird.security.rememberBiometricAuthManager
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccentColor
@@ -112,6 +116,7 @@ import blue.catbird.ui.components.applyMentionReplacement
 import blue.catbird.ui.components.handleMentionKeyEvent
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.security.AppLockOverlay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -160,8 +165,48 @@ fun BskyConversationScreen(
     val selectedMessageForReport = selectedMessageForReportId?.let { messagesById[it] }
     LocalChatCompositionProbe.current?.let { probe -> SideEffect { probe(ChatCompositionProbe.SCREEN_ROOT) } }
 
+    val context = LocalContext.current
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
+    val biometricAuthManager = rememberBiometricAuthManager()
+    val isChatUnlocked by (biometricAuthManager?.isChatUnlocked ?: remember { MutableStateFlow(false) })
+        .collectAsStateWithLifecycle()
+    val isConversationLocked =
+        !isChatUnlocked && biometricAuthManager?.isConversationLocked(convoId, isMls = false) == true
+    var isAuthenticatingUnlock by remember { mutableStateOf(false) }
+
+    val triggerChatUnlock: () -> Unit = {
+        val activity = context.findFragmentActivity()
+        if (activity != null && !isAuthenticatingUnlock) {
+            isAuthenticatingUnlock = true
+            coroutineScope.launch {
+                try {
+                    val result =
+                        BiometricPromptHelper.authenticate(
+                            activity = activity,
+                            title = "Unlock chat",
+                            subtitle = "Confirm biometric or device credential",
+                        )
+                    if (result is BiometricPromptHelper.AuthResult.Success) {
+                        biometricAuthManager?.unlockChat()
+                    }
+                } finally {
+                    isAuthenticatingUnlock = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isConversationLocked, convoId) {
+        if (isConversationLocked) {
+            triggerChatUnlock()
+        }
+    }
+
+    if (isConversationLocked) {
+        AppLockOverlay(onUnlockClick = triggerChatUnlock)
+        return
+    }
     IncomingMessageFeedbackEffect(
         conversationId = convoId,
         messages = uiState.messages,
