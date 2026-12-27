@@ -59,6 +59,7 @@ import blue.catbird.R
 import blue.catbird.feature.circles.data.CircleAvailability
 import blue.catbird.feature.circles.data.CircleImage
 import blue.catbird.feature.circles.data.CircleInfo
+import blue.catbird.feature.circles.data.CirclePendingAttachment
 import blue.catbird.feature.circles.data.CirclePostItem
 import blue.catbird.feature.circles.data.CircleReportReason
 import blue.catbird.feature.circles.media.CirclePhotos
@@ -112,12 +113,13 @@ internal fun CirclesScreen(
             onToggleLike = model::toggleLike,
             onEnableCircles = model::requestEnableCircles,
             onSearchCandidates = model::searchCandidates,
-            onCreateCircle = { name, desc, members ->
-                model.createCircle(name, desc, members) { createdSpace ->
+            onCreateCircle = { name, desc, members, expectedEncrypted ->
+                model.createCircle(name, desc, members, expectedEncrypted) { createdSpace ->
                     onOpenCircle?.invoke(createdSpace)
                 }
             },
             onManageMembers = model::loadMembersAndManage,
+            onConfirmRoster = { approved -> model.loadMembersAndManage(confirmApprovedDids = approved) },
             onPublishPost = model::publishPost,
             onModerate = model::moderateCircleItem,
         )
@@ -138,9 +140,10 @@ internal fun CirclesContent(
     onToggleLike: (String) -> Unit,
     onEnableCircles: () -> Unit,
     onSearchCandidates: (String, Set<String>) -> Unit,
-    onCreateCircle: (String, String?, List<blue.catbird.feature.circles.data.CircleMemberProfile>) -> Unit,
+    onCreateCircle: (String, String?, List<blue.catbird.feature.circles.data.CircleMemberProfile>, Boolean) -> Unit,
     onManageMembers: (List<blue.catbird.feature.circles.data.CircleMemberProfile>?, String?) -> Unit,
-    onPublishPost: (String, CirclePostItem?, () -> Unit) -> Unit,
+    onConfirmRoster: (List<String>) -> Unit,
+    onPublishPost: (String, CirclePostItem?, List<CirclePendingAttachment>, () -> Unit) -> Unit,
     onModerate: (CirclePostItem?, String, CircleModerationAction) -> Unit,
 ) {
     val listingCircles = onOpenCircle != null
@@ -217,13 +220,14 @@ internal fun CirclesContent(
         onDismissComposer = { showComposerSheet = false },
         onSearchCandidates = onSearchCandidates,
         onOpenEncryptedSetup = onOpenEncryptedSetup,
-        onCreateCircle = { name, desc, members ->
+        onCreateCircle = { name, desc, members, expectedEncrypted ->
             showCreateSheet = false
-            onCreateCircle(name, desc, members)
+            onCreateCircle(name, desc, members, expectedEncrypted)
         },
         onManageMembers = onManageMembers,
-        onPublishPost = { text ->
-            onPublishPost(text, replyTarget) {
+        onConfirmRoster = onConfirmRoster,
+        onPublishPost = { text, attachments ->
+            onPublishPost(text, replyTarget, attachments) {
                 showComposerSheet = false
             }
         },
@@ -417,9 +421,10 @@ private object CirclesScreenChrome {
         onDismissComposer: () -> Unit,
         onSearchCandidates: (String, Set<String>) -> Unit,
         onOpenEncryptedSetup: (() -> Unit)?,
-        onCreateCircle: (String, String?, List<blue.catbird.feature.circles.data.CircleMemberProfile>) -> Unit,
+        onCreateCircle: (String, String?, List<blue.catbird.feature.circles.data.CircleMemberProfile>, Boolean) -> Unit,
         onManageMembers: (List<blue.catbird.feature.circles.data.CircleMemberProfile>?, String?) -> Unit,
-        onPublishPost: (String) -> Unit,
+        onConfirmRoster: (List<String>) -> Unit,
+        onPublishPost: (String, List<CirclePendingAttachment>) -> Unit,
     ) {
         if (showCreateSheet) {
             CreateCircleSheet(
@@ -438,6 +443,7 @@ private object CirclesScreenChrome {
                 onSearchCandidates = onSearchCandidates,
                 onInviteMembers = { invited -> onManageMembers(invited, null) },
                 onRemoveMember = { did -> onManageMembers(null, did) },
+                onConfirmRoster = onConfirmRoster,
             )
         }
         if (showComposerSheet) {
@@ -447,7 +453,7 @@ private object CirclesScreenChrome {
                 supportsImages = state.supportsImages,
                 busy = state.writing,
                 onDismiss = onDismissComposer,
-                onPublish = onPublishPost,
+                onPublishWithAttachments = onPublishPost,
             )
         }
     }
