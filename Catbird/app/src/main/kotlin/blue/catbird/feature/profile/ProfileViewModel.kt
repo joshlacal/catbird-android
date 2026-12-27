@@ -140,6 +140,7 @@ data class ProfileUiState(
     val liveStatus: ResolvedLiveStatus = ResolvedLiveStatus.NOT_LIVE,
     val hideBadgesPref: Boolean = false,
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val tabLoadStates: Map<ProfileTab, Boolean> = emptyMap(),
     val tabHasMore: Map<ProfileTab, Boolean> = emptyMap(),
     val error: String? = null,
@@ -196,6 +197,7 @@ class ProfileViewModel
 
         private val selectedTabState = MutableStateFlow(ProfileTab.POSTS)
         private val isLoadingProfile = MutableStateFlow(true)
+        private val isRefreshingState = MutableStateFlow(false)
         private val profileError = MutableStateFlow<String?>(null)
         private val isResolveErrorState = MutableStateFlow(false)
 
@@ -204,6 +206,7 @@ class ProfileViewModel
 
         private var profileJob: Job? = null
         private val tabJobs = mutableMapOf<ProfileTab, Job>()
+        private var isLabelerLikeInFlight = false
 
         val myDid: String? get() = sessionManager.getSession()?.did
 
@@ -257,9 +260,10 @@ class ProfileViewModel
                 postShadowManager.revision,
                 preferencesRepository.preferences,
                 isLoadingProfile,
+                isRefreshingState,
                 profileError,
                 combine(isResolveErrorState, secondaryStateRevision) { resolveErr, _ -> resolveErr },
-            ) { p, tab, rawPosts, _, prefs, loading, err, resolveErr ->
+            ) { p, tab, rawPosts, _, prefs, loading, refreshing, err, resolveErr ->
                 val isMe = p != null && p.did == myDid
                 val hasSession = myDid != null
 
@@ -331,6 +335,7 @@ class ProfileViewModel
                     liveStatus = liveStatus,
                     hideBadgesPref = prefs.verificationHideBadges,
                     isLoading = loading,
+                    isRefreshing = refreshing,
                     tabLoadStates = rawLoadingByTab.value,
                     tabHasMore = rawHasMoreByTab.value,
                     error = err,
@@ -414,6 +419,55 @@ class ProfileViewModel
                             }
                         }
                 }
+        }
+
+        fun refresh() {
+            val actorToFetch = resolveRefreshActor()
+            if (isRefreshingState.value || actorToFetch == null) return
+
+            isRefreshingState.value = true
+            viewModelScope.launch {
+                try {
+                    profileRepository
+                        .getProfile(actorToFetch)
+                        .onSuccess { p ->
+                            resolvedDid = p.did
+                            rawProfile.value = p
+                            profileError.value = null
+                            isResolveErrorState.value = false
+
+                            val activeTab = selectedTabState.value
+                            val labelerDeferred =
+                                if (p.associated.isLabeler) {
+                                    async { fetchLabelerDetails(p.did) }
+                                } else {
+                                    null
+                                }
+                            if (activeTab != ProfileTab.LABELS) {
+                                loadTab(activeTab, reset = true)
+                                tabJobs[activeTab]?.join()
+                            }
+                            labelerDeferred?.await()
+                        }.onFailure { e ->
+                            _events.emit(ProfileEvent.Error(e.message ?: "Failed to refresh profile"))
+                        }
+                } finally {
+                    isRefreshingState.value = false
+                }
+            }
+        }
+
+        private fun resolveRefreshActor(): String? {
+            val candidate =
+                resolvedDid.ifBlank {
+                    rawProfile.value?.did
+                        ?: if (rawActorParam == "me" || rawActorParam.isBlank()) {
+                            myDid
+                        } else {
+                            rawActorParam
+                        }
+                }
+            return candidate?.takeIf { it.isNotBlank() }
         }
 
         private fun startPostsPrefetch(actor: String): Deferred<Result<FeedPage>> {
@@ -574,14 +628,18 @@ class ProfileViewModel
 
         private fun loadLabelerDetails(did: String) {
             viewModelScope.launch {
-                labelerRepository
-                    .getLabelerDetails(did)
-                    .onSuccess { details ->
-                        rawLabelerDetails.value = details
-                    }.onFailure { e ->
-                        Timber.e(e, "Failed to load labeler details")
-                    }
+                fetchLabelerDetails(did)
             }
+        }
+
+        private suspend fun fetchLabelerDetails(did: String) {
+            labelerRepository
+                .getLabelerDetails(did)
+                .onSuccess { details ->
+                    rawLabelerDetails.value = details
+                }.onFailure { e ->
+                    Timber.e(e, "Failed to load labeler details")
+                }
         }
 
         fun toggleFollow() {
@@ -689,13 +747,77 @@ class ProfileViewModel
         }
 
         fun toggleLabelerLike() {
-            rawLabelerDetails.update { details ->
-                if (details == null) return@update null
-                val wasLiked = details.likedByViewer != null
+            val current = rawLabelerDetails.value
+            val canToggle =
+                myDid != null &&
+                    current != null &&
+                    !isLabelerLikeInFlight &&
+                    current.likedByViewer != PENDING_LABELER_LIKE_URI
+            if (!canToggle) return
+
+            val previousLikeUri = current.likedByViewer
+            val wasLiked = previousLikeUri != null
+            if (!wasLiked && (current.uri.isBlank() || current.cid.isBlank())) return
+
+            isLabelerLikeInFlight = true
+            updateLabelerDetails(current.did) { details ->
                 details.copy(
-                    likedByViewer = if (wasLiked) null else "liked",
-                    likeCount = if (wasLiked) (details.likeCount - 1).coerceAtLeast(0) else details.likeCount.adjustDisplayCount(1),
+                    likedByViewer = if (wasLiked) null else PENDING_LABELER_LIKE_URI,
+                    likeCount =
+                        if (wasLiked) {
+                            (details.likeCount - 1).coerceAtLeast(0)
+                        } else {
+                            details.likeCount.adjustDisplayCount(1)
+                        },
                 )
+            }
+
+            viewModelScope.launch {
+                try {
+                    if (previousLikeUri != null) {
+                        persistLabelerUnlike(current, previousLikeUri)
+                    } else {
+                        persistLabelerLike(current)
+                    }
+                } finally {
+                    isLabelerLikeInFlight = false
+                }
+            }
+        }
+
+        private suspend fun persistLabelerLike(previous: LabelerDetails) {
+            labelerRepository
+                .likeLabeler(previous.uri, previous.cid)
+                .onSuccess { newLikeUri ->
+                    updateLabelerDetails(previous.did) { it.copy(likedByViewer = newLikeUri) }
+                }.onFailure {
+                    updateLabelerDetails(previous.did) {
+                        it.copy(likedByViewer = previous.likedByViewer, likeCount = previous.likeCount)
+                    }
+                    _events.emit(ProfileEvent.Error("Couldn't like labeler"))
+                }
+        }
+
+        private suspend fun persistLabelerUnlike(
+            previous: LabelerDetails,
+            likeUri: String,
+        ) {
+            labelerRepository
+                .unlikeLabeler(likeUri)
+                .onFailure {
+                    updateLabelerDetails(previous.did) {
+                        it.copy(likedByViewer = previous.likedByViewer, likeCount = previous.likeCount)
+                    }
+                    _events.emit(ProfileEvent.Error("Couldn't unlike labeler"))
+                }
+        }
+
+        private fun updateLabelerDetails(
+            did: String,
+            transform: (LabelerDetails) -> LabelerDetails,
+        ) {
+            rawLabelerDetails.update { details ->
+                if (details == null || details.did != did) details else transform(details)
             }
         }
 
@@ -911,5 +1033,9 @@ class ProfileViewModel
             viewModelScope.launch {
                 postInteractionService.toggleBookmark(post)
             }
+        }
+
+        private companion object {
+            private const val PENDING_LABELER_LIKE_URI = "pending"
         }
     }

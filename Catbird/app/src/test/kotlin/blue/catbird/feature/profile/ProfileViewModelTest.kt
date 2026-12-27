@@ -15,6 +15,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.ActivitySubscription
 import blue.catbird.domain.model.FeedPage
 import blue.catbird.domain.model.LabelValue
+import blue.catbird.domain.model.LabelerDetails
 import blue.catbird.domain.model.ProfileAssociated
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileViewerState
@@ -510,6 +511,400 @@ class ProfileViewModelTest {
             advanceUntilIdle()
             assertFalse(negatedVm.uiState.value.showAutomatedFunnelCallout)
         }
+
+    private fun makeProfile(did: String) =
+        ProfileDetailed(
+            did = did,
+            handle = "alice.bsky.social",
+            displayName = "Alice",
+            description = "Hello world",
+            avatarUrl = null,
+            bannerUrl = null,
+            followersCount = 42,
+            followsCount = 10,
+            postsCount = 100,
+            viewer = ProfileViewerState(),
+            associated = ProfileAssociated(),
+        )
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ProfileRefreshAndLabelerLikeTest {
+    private val testDispatcher = StandardTestDispatcher()
+    private val profileRepository: ProfileRepository = mockk(relaxed = true)
+    private val labelerRepository: LabelerRepository = mockk(relaxed = true)
+    private val listRepository: ListRepository = mockk(relaxed = true)
+    private val preferencesRepository: PreferencesRepository = mockk(relaxed = true)
+    private val moderationEngine: ModerationEngine = mockk(relaxed = true)
+    private val postShadowManager = PostShadowManager()
+    private val profileShadowManager = ProfileShadowManager()
+    private val postInteractionService: PostInteractionService = mockk(relaxed = true)
+    private val sessionManager: SessionManager = mockk(relaxed = true)
+    private val liveStatusResolver = LiveStatusResolver()
+    private val activitySubscriptionRepository: ActivitySubscriptionRepository = mockk(relaxed = true)
+
+    @Before
+    fun setup() {
+        Dispatchers.setMain(testDispatcher)
+        every { preferencesRepository.preferences } returns
+            MutableStateFlow(
+                BskyPreferences(
+                    moderationPrefs =
+                        ModerationPrefs(
+                            adultContentEnabled = false,
+                            labels = emptyMap(),
+                            labelersPrefs = emptyMap(),
+                            labelers = emptyList(),
+                            mutedWords = emptyList(),
+                            hiddenPosts = emptySet(),
+                        ),
+                    savedFeeds = emptyList(),
+                    feedViewPrefs = FeedViewPrefs(),
+                    threadViewPrefs = ThreadViewPrefs(),
+                    interests = emptyList(),
+                    birthDate = null,
+                    verificationHideBadges = false,
+                    postInteractionSettings = null,
+                    passthrough = emptyList(),
+                ),
+            )
+        every { moderationEngine.moderateProfile(any()) } returns
+            blue.catbird.services.moderation
+                .ModerationDecision(emptyList(), false)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun newVm(actor: String) =
+        ProfileViewModel(
+            savedStateHandle = SavedStateHandle(mapOf("did" to actor)),
+            profileRepository = profileRepository,
+            labelerRepository = labelerRepository,
+            listRepository = listRepository,
+            preferencesRepository = preferencesRepository,
+            moderationEngine = moderationEngine,
+            postShadowManager = postShadowManager,
+            profileShadowManager = profileShadowManager,
+            postInteractionService = postInteractionService,
+            sessionManager = sessionManager,
+            liveStatusResolver = liveStatusResolver,
+            activitySubscriptionRepository = activitySubscriptionRepository,
+        )
+
+    @Test
+    fun `refresh preserves active tab reloads active tab and clears isRefreshing`() =
+        runTest {
+            val did = "did:plc:alice"
+            val initialProfile = makeProfile(did).copy(displayName = "Alice")
+            val refreshedProfile = initialProfile.copy(displayName = "Alice Updated")
+
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            var profileCalls = 0
+            coEvery { profileRepository.getProfile(did) } coAnswers {
+                profileCalls++
+                kotlinx.coroutines.delay(50)
+                Result.success(if (profileCalls == 1) initialProfile else refreshedProfile)
+            }
+            coEvery { profileRepository.getAuthorFeed(did, ProfileTab.POSTS.filter, any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+            coEvery { profileRepository.getAuthorFeed(did, ProfileTab.REPLIES.filter, any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+
+            val vm = newVm(did)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            advanceUntilIdle()
+
+            vm.selectTab(ProfileTab.REPLIES)
+            advanceUntilIdle()
+            assertEquals(ProfileTab.REPLIES, vm.uiState.value.selectedTab)
+
+            vm.refresh()
+            testScheduler.advanceTimeBy(10)
+            assertTrue(vm.uiState.value.isRefreshing)
+
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isRefreshing)
+            assertEquals(ProfileTab.REPLIES, vm.uiState.value.selectedTab)
+            assertEquals(
+                "Alice Updated",
+                vm.uiState.value.profile
+                    ?.displayName,
+            )
+            coVerify(exactly = 2) { profileRepository.getProfile(did) }
+            coVerify(exactly = 1) { profileRepository.getAuthorFeed(did, ProfileTab.POSTS.filter, any(), any()) }
+            coVerify(exactly = 2) { profileRepository.getAuthorFeed(did, ProfileTab.REPLIES.filter, null, false) }
+        }
+
+    @Test
+    fun `refresh on labeler profile reloads labeler details and active tab`() =
+        runTest {
+            val did = "did:plc:labeler"
+            val labelerProfile = makeProfile(did).copy(associated = ProfileAssociated(isLabeler = true))
+            val initialDetails = makeLabelerDetails(did, likeCount = 5, likedByViewer = null)
+            val refreshedDetails = makeLabelerDetails(did, likeCount = 7, likedByViewer = "at://did:plc:me/app.bsky.feed.like/1")
+
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            coEvery { profileRepository.getProfile(did) } returns Result.success(labelerProfile)
+            var currentDetails = initialDetails
+            var detailsCalls = 0
+            coEvery { labelerRepository.getLabelerDetails(did) } coAnswers {
+                detailsCalls++
+                Result.success(currentDetails)
+            }
+            coEvery { profileRepository.getAuthorFeed(did, ProfileTab.POSTS.filter, any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+
+            val vm = newVm(did)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            advanceUntilIdle()
+            assertEquals(ProfileTab.LABELS, vm.uiState.value.selectedTab)
+            assertEquals(5, vm.uiState.value.labelerLikeCount)
+
+            val callsBeforeRefresh = detailsCalls
+            currentDetails = refreshedDetails
+            vm.refresh()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.isRefreshing)
+            assertEquals(ProfileTab.LABELS, vm.uiState.value.selectedTab)
+            assertEquals(7, vm.uiState.value.labelerLikeCount)
+            assertTrue(vm.uiState.value.labelerLikedByViewer)
+            assertEquals(callsBeforeRefresh + 1, detailsCalls)
+        }
+
+    @Test
+    fun `refresh failure clears isRefreshing preserves profile and emits error`() =
+        runTest {
+            val did = "did:plc:offline"
+            val initialProfile = makeProfile(did).copy(displayName = "Cached User")
+
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            var calls = 0
+            coEvery { profileRepository.getProfile(did) } coAnswers {
+                calls++
+                if (calls == 1) {
+                    Result.success(initialProfile)
+                } else {
+                    Result.failure(IllegalStateException("Network unavailable"))
+                }
+            }
+            coEvery { profileRepository.getAuthorFeed(did, any(), any(), any()) } returns
+                Result.success(FeedPage(emptyList(), null, false))
+
+            val vm = newVm(did)
+            val events = mutableListOf<ProfileEvent>()
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events.add(it) } }
+            advanceUntilIdle()
+
+            vm.refresh()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.isRefreshing)
+            assertEquals(
+                "Cached User",
+                vm.uiState.value.profile
+                    ?.displayName,
+            )
+            assertEquals(null, vm.uiState.value.error)
+            assertEquals(1, events.size)
+            assertTrue(events.first() is ProfileEvent.Error)
+            assertEquals("Network unavailable", (events.first() as ProfileEvent.Error).message)
+        }
+
+    @Test
+    fun `toggleLabelerLike persists like URI and ignores duplicate taps while pending`() =
+        runTest {
+            val did = "did:plc:labeler"
+            val labelerProfile = makeProfile(did).copy(associated = ProfileAssociated(isLabeler = true))
+            val details = makeLabelerDetails(did, likeCount = 10, likedByViewer = null)
+            val serverLikeUri = "at://did:plc:me/app.bsky.feed.like/abc123"
+
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            coEvery { profileRepository.getProfile(did) } returns Result.success(labelerProfile)
+            coEvery { labelerRepository.getLabelerDetails(did) } returns Result.success(details)
+            coEvery { labelerRepository.likeLabeler(details.uri, details.cid) } coAnswers {
+                kotlinx.coroutines.delay(100)
+                Result.success(serverLikeUri)
+            }
+
+            val vm = newVm(did)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            advanceUntilIdle()
+
+            // First tap applies optimistic pending state
+            vm.toggleLabelerLike()
+            testScheduler.advanceTimeBy(10)
+            assertEquals(
+                "pending",
+                vm.uiState.value.labelerDetails
+                    ?.likedByViewer,
+            )
+            assertEquals(11, vm.uiState.value.labelerLikeCount)
+            assertTrue(vm.uiState.value.labelerLikedByViewer)
+
+            // Duplicate tap while pending is ignored
+            vm.toggleLabelerLike()
+            testScheduler.advanceTimeBy(10)
+            assertEquals(
+                "pending",
+                vm.uiState.value.labelerDetails
+                    ?.likedByViewer,
+            )
+            assertEquals(11, vm.uiState.value.labelerLikeCount)
+
+            advanceUntilIdle()
+
+            assertEquals(
+                serverLikeUri,
+                vm.uiState.value.labelerDetails
+                    ?.likedByViewer,
+            )
+            assertEquals(11, vm.uiState.value.labelerLikeCount)
+            coVerify(exactly = 1) { labelerRepository.likeLabeler(details.uri, details.cid) }
+        }
+
+    @Test
+    fun `toggleLabelerLike unlikes persisted labeler like`() =
+        runTest {
+            val did = "did:plc:labeler"
+            val existingLikeUri = "at://did:plc:me/app.bsky.feed.like/existing"
+            val labelerProfile = makeProfile(did).copy(associated = ProfileAssociated(isLabeler = true))
+            val details = makeLabelerDetails(did, likeCount = 11, likedByViewer = existingLikeUri)
+
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            coEvery { profileRepository.getProfile(did) } returns Result.success(labelerProfile)
+            coEvery { labelerRepository.getLabelerDetails(did) } returns Result.success(details)
+            coEvery { labelerRepository.unlikeLabeler(existingLikeUri) } returns Result.success(Unit)
+
+            val vm = newVm(did)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            advanceUntilIdle()
+
+            vm.toggleLabelerLike()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.labelerLikedByViewer)
+            assertEquals(
+                null,
+                vm.uiState.value.labelerDetails
+                    ?.likedByViewer,
+            )
+            assertEquals(10, vm.uiState.value.labelerLikeCount)
+            coVerify(exactly = 1) { labelerRepository.unlikeLabeler(existingLikeUri) }
+        }
+
+    @Test
+    fun `toggleLabelerLike rolls back and emits error on like failure`() =
+        runTest {
+            val did = "did:plc:labeler"
+            val labelerProfile = makeProfile(did).copy(associated = ProfileAssociated(isLabeler = true))
+            val details = makeLabelerDetails(did, likeCount = 10, likedByViewer = null)
+
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            coEvery { profileRepository.getProfile(did) } returns Result.success(labelerProfile)
+            coEvery { labelerRepository.getLabelerDetails(did) } returns Result.success(details)
+            coEvery { labelerRepository.likeLabeler(details.uri, details.cid) } returns
+                Result.failure(IllegalStateException("500"))
+
+            val vm = newVm(did)
+            val events = mutableListOf<ProfileEvent>()
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events.add(it) } }
+            advanceUntilIdle()
+
+            vm.toggleLabelerLike()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.labelerLikedByViewer)
+            assertEquals(
+                null,
+                vm.uiState.value.labelerDetails
+                    ?.likedByViewer,
+            )
+            assertEquals(10, vm.uiState.value.labelerLikeCount)
+            assertTrue(events.any { it is ProfileEvent.Error })
+        }
+
+    @Test
+    fun `toggleLabelerLike rolls back and emits error on unlike failure`() =
+        runTest {
+            val did = "did:plc:labeler"
+            val existingLikeUri = "at://did:plc:me/app.bsky.feed.like/existing"
+            val labelerProfile = makeProfile(did).copy(associated = ProfileAssociated(isLabeler = true))
+            val details = makeLabelerDetails(did, likeCount = 11, likedByViewer = existingLikeUri)
+
+            every { sessionManager.getSession() } returns
+                SessionData(did = "did:plc:me", email = "me@example.com", handle = "me.bsky.social")
+            coEvery { profileRepository.getProfile(did) } returns Result.success(labelerProfile)
+            coEvery { labelerRepository.getLabelerDetails(did) } returns Result.success(details)
+            coEvery { labelerRepository.unlikeLabeler(existingLikeUri) } returns
+                Result.failure(IllegalStateException("500"))
+
+            val vm = newVm(did)
+            val events = mutableListOf<ProfileEvent>()
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events.add(it) } }
+            advanceUntilIdle()
+
+            vm.toggleLabelerLike()
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.labelerLikedByViewer)
+            assertEquals(
+                existingLikeUri,
+                vm.uiState.value.labelerDetails
+                    ?.likedByViewer,
+            )
+            assertEquals(11, vm.uiState.value.labelerLikeCount)
+            assertTrue(events.any { it is ProfileEvent.Error })
+        }
+
+    @Test
+    fun `toggleLabelerLike does nothing without an active session`() =
+        runTest {
+            val did = "did:plc:labeler"
+            val labelerProfile = makeProfile(did).copy(associated = ProfileAssociated(isLabeler = true))
+            val details = makeLabelerDetails(did, likeCount = 10, likedByViewer = null)
+
+            every { sessionManager.getSession() } returns null
+            coEvery { profileRepository.getProfile(did) } returns Result.success(labelerProfile)
+            coEvery { labelerRepository.getLabelerDetails(did) } returns Result.success(details)
+
+            val vm = newVm(did)
+            backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            advanceUntilIdle()
+
+            vm.toggleLabelerLike()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.labelerLikedByViewer)
+            assertEquals(10, vm.uiState.value.labelerLikeCount)
+            coVerify(exactly = 0) { labelerRepository.likeLabeler(any(), any()) }
+            coVerify(exactly = 0) { labelerRepository.unlikeLabeler(any()) }
+        }
+
+    private fun makeLabelerDetails(
+        did: String,
+        likeCount: Int,
+        likedByViewer: String?,
+    ) = LabelerDetails(
+        did = did,
+        uri = "at://$did/app.bsky.labeler.service/self",
+        cid = "bafyreilabelercid123",
+        likeCount = likeCount,
+        likedByViewer = likedByViewer,
+        labelValues = emptyList(),
+    )
 
     private fun makeProfile(did: String) =
         ProfileDetailed(

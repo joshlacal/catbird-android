@@ -42,6 +42,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -218,12 +219,14 @@ fun ProfileScreen(
                 }
             }
 
-            Column(
+            PullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = viewModel::refresh,
+                contentAlignment = Alignment.TopCenter,
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .padding(padding),
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 LazyColumn(
                     state = listState,
