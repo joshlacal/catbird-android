@@ -171,11 +171,10 @@
     <ID>CyclomaticComplexMethod:PostCard.kt:@OptIn(ExperimentalFoundationApi::class) @Composable private fun ExternalEmbed</ID>
     <ID>CyclomaticComplexMethod:PostCard.kt:fun buildPostA11yDescription: String</ID>
     <ID>CyclomaticComplexMethod:PostCard.kt:fun findHighlightTokens: List&lt;HighlightToken&gt;</ID>
-    <ID>CyclomaticComplexMethod:PostComposerScreen.kt:@Composable private fun ComposerPostCard</ID>
+    <ID>CyclomaticComplexMethod:PostComposerScreen.kt:@Composable internal fun ComposerPostCard</ID>
     <ID>CyclomaticComplexMethod:PostComposerScreen.kt:@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class) @Composable fun PostComposerScreen</ID>
     <ID>CyclomaticComplexMethod:PostComposerViewModel.kt:PostComposerViewModel$private fun isEligibleForSinglePostOutbox: Boolean</ID>
     <ID>CyclomaticComplexMethod:PostComposerViewModel.kt:PostComposerViewModel$private fun observePreferences</ID>
-    <ID>CyclomaticComplexMethod:PostComposerViewModel.kt:PostComposerViewModel$private fun processAndSaveImage: Triple&lt;File, Int, Int&gt;</ID>
     <ID>CyclomaticComplexMethod:PostComposerViewModel.kt:PostComposerViewModel$private fun restoreOrInitState</ID>
     <ID>CyclomaticComplexMethod:PostComposerViewModel.kt:PostComposerViewModel$private suspend fun performDraftSave</ID>
     <ID>CyclomaticComplexMethod:PostComposerViewModel.kt:PostComposerViewModel$private suspend fun resolveQuoteRefForPublish: QuoteRef?</ID>

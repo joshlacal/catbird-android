@@ -55,24 +55,27 @@ class PostComposerRetentionTest {
     }
 
     @Test
-    fun altTextDialogAndCropId_retainedAcrossRestoration() {
+    fun altTextDialogAndCropTarget_retainedAcrossRestoration() {
         val restorationTester = StateRestorationTester(composeTestRule)
-        var restoredCropId: String? = null
+        val target = CropTarget("post_123", "img_456", "file:///camera.jpg")
+        var initial: CropTarget? = target
+        var restoredTarget: CropTarget? = null
         var restoredAltText: String? = null
 
         restorationTester.setContent {
-            val croppingImageId by rememberSaveable { mutableStateOf<String?>("img_456") }
+            val cropping by rememberSaveable(stateSaver = CropTarget.Saver) { mutableStateOf(initial) }
             val altText by rememberSaveable { mutableStateOf("High contrast descriptive text") }
-            restoredCropId = croppingImageId
+            restoredTarget = cropping
             restoredAltText = altText
         }
 
-        assertEquals("img_456", restoredCropId)
+        initial = null
+        assertEquals(target, restoredTarget)
         assertEquals("High contrast descriptive text", restoredAltText)
 
         restorationTester.emulateSavedInstanceStateRestore()
 
-        assertEquals("img_456", restoredCropId)
+        assertEquals(target, restoredTarget)
         assertEquals("High contrast descriptive text", restoredAltText)
     }
 

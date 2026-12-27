@@ -2,11 +2,8 @@ package blue.catbird.feature.composer
 
 import android.content.ContentResolver
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -85,9 +82,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import timber.log.Timber
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -1411,7 +1406,7 @@ class PostComposerViewModel
 
                 for (uri in toProcess) {
                     try {
-                        val (file, width, height) = processAndSaveImage(uri, contentResolver)
+                        val (file, width, height) = context.processAndSaveImage(uri, contentResolver)
                         newRefs.add(
                             ComposerImageRef(
                                 id = UUID.randomUUID().toString(),
@@ -1440,88 +1435,32 @@ class PostComposerViewModel
             }
         }
 
-        private fun processAndSaveImage(
-            uri: Uri,
-            contentResolver: ContentResolver,
-        ): Triple<File, Int, Int> {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-
-            val srcWidth = options.outWidth
-            val srcHeight = options.outHeight
-            val longestEdge = maxOf(srcWidth, srcHeight)
-            val maxEdge = 2048
-
-            var sampleSize = 1
-            while (longestEdge / sampleSize > maxEdge) {
-                sampleSize *= 2
-            }
-
-            val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val bitmap =
-                contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, decodeOptions)
-                } ?: throw Exception("Failed to decode bitmap from $uri")
-
-            val currentWidth = bitmap.width
-            val currentHeight = bitmap.height
-            val scaled =
-                if (currentWidth > maxEdge || currentHeight > maxEdge) {
-                    val ratio = currentWidth.toFloat() / currentHeight.toFloat()
-                    val (tw, th) =
-                        if (currentWidth > currentHeight) {
-                            maxEdge to (maxEdge / ratio).toInt().coerceAtLeast(1)
-                        } else {
-                            (maxEdge * ratio).toInt().coerceAtLeast(1) to maxEdge
-                        }
-                    bitmap.scale(tw, th).also {
-                        if (it != bitmap) bitmap.recycle()
-                    }
-                } else {
-                    bitmap
-                }
-
-            val outFile = File(context.cacheDir, "img_${UUID.randomUUID()}.jpg")
-            var quality = 90
-            while (quality >= 10) {
-                val bos = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, quality, bos)
-                val bytes = bos.toByteArray()
-                if (bytes.size <= 1_000_000 || quality == 10) {
-                    FileOutputStream(outFile).use { it.write(bytes) }
-                    break
-                }
-                quality -= 10
-            }
-            val outWidth = scaled.width
-            val outHeight = scaled.height
-            scaled.recycle()
-
-            return Triple(outFile, outWidth, outHeight)
+        internal fun reportCropFailure() {
+            viewModelScope.launch { _events.emit(ComposerEvent.ShowToast("Couldn’t apply the crop. Try cropping the photo again.")) }
         }
 
-        fun onImageCropped(
-            imageId: String,
+        internal fun onImageCropped(
+            target: CropTarget,
             croppedUri: Uri,
         ) {
-            val activeId = _uiState.value.activePost.id
-            viewModelScope.launch(ioDispatcher) {
-                try {
-                    val (file, width, height) = processAndSaveImage(croppedUri, context.contentResolver)
-                    withContext(Dispatchers.Main) {
-                        dispatch(
-                            ComposerAction.SetImageCrop(
-                                postId = activeId,
-                                imageId = imageId,
-                                newUri = Uri.fromFile(file).toString(),
-                                width = width,
-                                height = height,
-                            ),
-                        )
-                    }
-                } catch (e: Exception) {
-                    Timber.e(e, "Failed to process cropped image: $croppedUri")
+            viewModelScope.launch {
+                if (!target.matches(_uiState.value.threadState)) {
+                    reportCropFailure()
+                    return@launch
                 }
+                val (file, width, height) =
+                    try {
+                        withContext(ioDispatcher) { context.processAndSaveImage(croppedUri, context.contentResolver) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.w("Failed to process cropped image: %s", e.javaClass.simpleName)
+                        reportCropFailure()
+                        return@launch
+                    }
+                // The user can change posts, replace a photo or restore a different draft during decode.
+                val action = target.cropAction(_uiState.value.threadState, Uri.fromFile(file), width, height)
+                if (action == null) reportCropFailure() else dispatch(action)
             }
         }
 
