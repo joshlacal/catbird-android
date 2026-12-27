@@ -7,7 +7,6 @@ import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
-import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.feature.composer.state.isBskyPostUrl
@@ -18,18 +17,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ComposerReducerTest {
+    private fun initialState(): ComposerThreadState =
+        ComposerThreadState(
+            posts = listOf(ComposerPostDraft(id = "post-1")),
+            activePostIndex = 0,
+        )
 
-    private fun initialState(): ComposerThreadState = ComposerThreadState(
-        posts = listOf(ComposerPostDraft(id = "post-1")),
-        activePostIndex = 0,
-    )
-
-    private fun imageRef(id: String) = ComposerImageRef(
-        id = id,
-        uri = "file://cache/$id.jpg",
-        width = 100,
-        height = 100,
-    )
+    private fun imageRef(id: String) =
+        ComposerImageRef(
+            id = id,
+            uri = "file://cache/$id.jpg",
+            width = 100,
+            height = 100,
+        )
 
     @Test
     fun `add post inserts after active post and focuses it`() {
@@ -118,10 +118,11 @@ class ComposerReducerTest {
 
     @Test
     fun `restore from draft marks isDirty false`() {
-        val s = ComposerThreadState(
-            posts = listOf(ComposerPostDraft(id = "p1", text = "hello")),
-            isDirty = true,
-        )
+        val s =
+            ComposerThreadState(
+                posts = listOf(ComposerPostDraft(id = "p1", text = "hello")),
+                isDirty = true,
+            )
         val restored = composerReduce(initialState(), ComposerAction.RestoreFromDraft(s))
         assertEquals("hello", restored.posts[0].text)
         assertFalse(restored.isDirty)
@@ -145,12 +146,13 @@ class ComposerReducerTest {
 
     @Test
     fun `setQuote and updateQuotePreview manage preview and dirty state`() {
-        val preview = ComposerQuotePreview(
-            uri = "at://did:plc:alice/app.bsky.feed.post/3q1",
-            cid = "bafyQ1",
-            authorHandle = "alice.bsky.social",
-            text = "Quoted body",
-        )
+        val preview =
+            ComposerQuotePreview(
+                uri = "at://did:plc:alice/app.bsky.feed.post/3q1",
+                cid = "bafyQ1",
+                authorHandle = "alice.bsky.social",
+                text = "Quoted body",
+            )
         var s = composerReduce(initialState(), ComposerAction.SetQuote("post-1", preview.uri, null))
         assertEquals(preview.uri, s.posts[0].quoteUri)
         assertNull(s.posts[0].quotePreview)
@@ -178,19 +180,20 @@ class ComposerReducerTest {
         s = composerReduce(s, ComposerAction.SetVideoCaptions("post-1", captions))
 
         // Upload progress update arrives with default blank altText and empty captions
-        s = composerReduce(
-            s,
-            ComposerAction.SetVideoState(
-                "post-1",
-                ComposerVideoState.Done(
-                    uri = "file://v.mp4",
-                    jobId = "j1",
-                    blobJson = "{}",
-                    width = 1280,
-                    height = 720,
-                )
+        s =
+            composerReduce(
+                s,
+                ComposerAction.SetVideoState(
+                    "post-1",
+                    ComposerVideoState.Done(
+                        uri = "file://v.mp4",
+                        jobId = "j1",
+                        blobJson = "{}",
+                        width = 1280,
+                        height = 720,
+                    ),
+                ),
             )
-        )
 
         val video = s.posts[0].video as ComposerVideoState.Done
         assertEquals("Sunset waves", video.altText)
@@ -254,5 +257,69 @@ class ComposerReducerTest {
         assertEquals(500, croppedImage.height)
         assertNull(croppedImage.localRefPath)
         assertEquals(post2, updated.posts[1])
+    }
+
+    @Test
+    fun `setVideoState preserves thumbnailUri, durationMs, width, and height across all transitions`() {
+        var s = initialState()
+        val initialVideo =
+            ComposerVideoState.Idle(
+                uri = "file://clip.mp4",
+                altText = "Harbor sunset",
+                captions = listOf(VideoCaption(lang = "en", vttUri = "file://en.vtt")),
+                thumbnailUri = "file://cache/thumb_1.jpg",
+                durationMs = 24_000L,
+                width = 1920,
+                height = 1080,
+            )
+        s = composerReduce(s, ComposerAction.SetVideo("post-1", initialVideo))
+
+        val transitions =
+            listOf(
+                ComposerVideoState.Idle(uri = "file://clip.mp4"),
+                ComposerVideoState.Transcoding(uri = "file://clip.mp4", progress = 0.25f),
+                ComposerVideoState.Uploading(uri = "file://clip.mp4", progress = 0.65f),
+                ComposerVideoState.Processing(uri = "file://clip.mp4", jobId = "job-1", progress = 0.9f),
+                ComposerVideoState.Done(uri = "file://clip.mp4", jobId = "job-1", blobJson = "{}"),
+                ComposerVideoState.Error(uri = "file://clip.mp4", message = "Network error", jobId = "job-1"),
+            )
+
+        for (next in transitions) {
+            s = composerReduce(s, ComposerAction.SetVideoState("post-1", next))
+            val current = s.posts[0].video!!
+            assertEquals("thumbnailUri for ${next::class.simpleName}", "file://cache/thumb_1.jpg", current.thumbnailUri)
+            assertEquals("durationMs for ${next::class.simpleName}", 24_000L, current.durationMs)
+            assertEquals("width for ${next::class.simpleName}", 1920, current.width)
+            assertEquals("height for ${next::class.simpleName}", 1080, current.height)
+            assertEquals("altText for ${next::class.simpleName}", "Harbor sunset", current.altText)
+            assertEquals("captions for ${next::class.simpleName}", 1, current.captions.size)
+        }
+    }
+
+    @Test
+    fun `updateVideoMetadata backfills missing preview fields without marking clean draft dirty`() {
+        val restored =
+            ComposerThreadState(
+                posts = listOf(ComposerPostDraft(id = "post-1", video = ComposerVideoState.Idle("file://clip.mp4"))),
+                isDirty = false,
+            )
+        val updated =
+            composerReduce(
+                restored,
+                ComposerAction.UpdateVideoMetadata(
+                    postId = "post-1",
+                    uri = "file://clip.mp4",
+                    thumbnailUri = "file://cache/thumb_backfill.jpg",
+                    durationMs = 15_000L,
+                    width = 1280,
+                    height = 720,
+                ),
+            )
+        val video = updated.posts[0].video!!
+        assertEquals("file://cache/thumb_backfill.jpg", video.thumbnailUri)
+        assertEquals(15_000L, video.durationMs)
+        assertEquals(1280, video.width)
+        assertEquals(720, video.height)
+        assertFalse(updated.isDirty)
     }
 }

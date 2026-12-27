@@ -275,22 +275,22 @@ class SavedFeedsHydrator
             const val FEED_KEY = "feed:"
             const val LIST_KEY = "list:"
         }
-
-        private fun AppBskyFeedDefsGeneratorView.toFeedSourceInfo(savedFeed: SavedFeed?): FeedSourceInfo {
-            val isBskyFeedback = uri.value in FeedConstants.FEEDBACK_FEEDS
-            val accepts = acceptsInteractions == true || isBskyFeedback
-            return FeedSourceInfo(
-                savedFeed = savedFeed,
-                descriptor = FeedDescriptor.Feedgen(uri.value),
-                uri = uri.value,
-                displayName = displayName,
-                avatarUrl = avatar?.toString(),
-                creatorDid = creator.did.toString(),
-                creatorHandle = creator.handle.toString(),
-                likeCount = likeCount?.toDisplayCount(),
-                acceptsInteractions = accepts,
-                generatorDid = did.toString(),
-                contentMode = contentMode,
-            )
-        }
     }
+
+fun AppBskyFeedDefsGeneratorView.toFeedSourceInfo(savedFeed: SavedFeed? = null): FeedSourceInfo {
+    val isBskyFeedback = uri.value in FeedConstants.FEEDBACK_FEEDS
+    val accepts = acceptsInteractions == true || isBskyFeedback
+    return FeedSourceInfo(
+        savedFeed = savedFeed,
+        descriptor = FeedDescriptor.Feedgen(uri.value),
+        uri = uri.value,
+        displayName = displayName,
+        avatarUrl = avatar?.toString(),
+        creatorDid = creator.did.toString(),
+        creatorHandle = creator.handle.toString(),
+        likeCount = likeCount?.toDisplayCount(),
+        acceptsInteractions = accepts,
+        generatorDid = did.toString(),
+        contentMode = contentMode,
+    )
+}

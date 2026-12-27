@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,6 +87,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.PostCard
@@ -194,7 +195,7 @@ internal fun BookmarksContent(
             LazyColumn(
                 state = visibleList,
                 verticalArrangement = if (posts.isEmpty()) Arrangement.Center else Arrangement.Top,
-                modifier = Modifier.fillMaxSize().testTag("bookmarks_list"),
+                modifier = Modifier.adaptiveContentWidth().testTag("bookmarks_list"),
             ) {
                 if (uiState.loadFailure == BookmarkLoadFailure.Refresh && uiState.posts.isNotEmpty()) {
                     item(key = "refresh") {
@@ -287,14 +288,24 @@ private fun BookmarksStatus(
     loadMore: () -> Unit,
 ) {
     when {
-        state.isLoading || state.isRefreshing || state.isLoadingMore -> CircularProgressIndicator()
+        state.isLoading || state.isRefreshing || state.isLoadingMore -> CircularWavyProgressIndicator()
         state.loadFailure == BookmarkLoadFailure.More -> PageAction(loadMore, R.string.bookmarks_more_failure)
-        state.posts.isEmpty() && state.loadFailure == BookmarkLoadFailure.Refresh ->
-            CatbirdErrorState(
-                title = stringResource(R.string.bookmarks_failure),
-                onRetry = refresh,
-                retryLabel = stringResource(R.string.bookmarks_retry),
-            )
+        state.posts.isEmpty() && state.loadFailure == BookmarkLoadFailure.Refresh -> {
+            val loadError = state.loadError
+            if (loadError != null) {
+                CatbirdErrorState(
+                    error = loadError,
+                    onRetry = refresh,
+                    retryLabel = stringResource(R.string.bookmarks_retry),
+                )
+            } else {
+                CatbirdErrorState(
+                    title = stringResource(R.string.bookmarks_failure),
+                    onRetry = refresh,
+                    retryLabel = stringResource(R.string.bookmarks_retry),
+                )
+            }
+        }
         state.posts.isEmpty() && !state.hasMore ->
             CatbirdEmptyState(
                 title = stringResource(R.string.bookmarks_empty),
@@ -354,33 +365,39 @@ private fun BookmarksHeader(
             if (focusOnOpen) focus.requestFocus()
             focusOnOpen = false
         }
-        Column(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets).padding(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton(onClick = { onQuery(null) }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.bookmarks_close))
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = onQuery,
-                    modifier = Modifier.weight(1f).focusRequester(focus).testTag("bookmarks_query"),
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.bookmarks_query)) },
-                    shape = MaterialTheme.shapes.extraLarge,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                )
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQuery("") }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Close, stringResource(R.string.bookmarks_clear))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 2.dp,
+        ) {
+            Column(Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).padding(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(onClick = { onQuery(null) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.bookmarks_close))
+                    }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = onQuery,
+                        modifier = Modifier.weight(1f).focusRequester(focus).testTag("bookmarks_query"),
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.bookmarks_query)) },
+                        shape = MaterialTheme.shapes.extraLarge,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    )
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQuery("") }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.Close, stringResource(R.string.bookmarks_clear))
+                        }
                     }
                 }
+                Text(
+                    stringResource(R.string.bookmarks_scope),
+                    modifier = Modifier.padding(start = 56.dp, top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Text(
-                stringResource(R.string.bookmarks_scope),
-                modifier = Modifier.padding(start = 56.dp, top = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     } else {
         TopAppBar(
@@ -469,9 +486,10 @@ private fun rememberBookmarkMessages(
     val removedLabel = stringResource(R.string.bookmarks_removed)
     val undoLabel = stringResource(R.string.bookmarks_undo)
     LaunchedEffect(uiState.error) {
-        if (uiState.error != null) {
+        val currentError = uiState.error
+        if (currentError != null) {
             snackbarHostState.showSnackbar(
-                message = updateFailure,
+                message = currentError.message.ifBlank { updateFailure },
                 duration = SnackbarDuration.Short,
             )
             clearError()
@@ -538,7 +556,7 @@ private fun BookmarkPageFooter(
     when {
         uiState.isLoadingMore ->
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularWavyProgressIndicator()
             }
         uiState.loadFailure == BookmarkLoadFailure.More -> PageAction(loadMore, R.string.bookmarks_more_failure)
         uiState.hasMore && !uiState.isRefreshing && (searching || uiState.loadFailure != null) ->

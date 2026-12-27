@@ -40,7 +40,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -68,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.petrel.core.types.ATIdentifier
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.util.QrCodeGenerator
 import blue.catbird.util.ShareUtils
 import kotlinx.coroutines.Dispatchers
@@ -97,8 +97,8 @@ internal fun InviteFriendsContent(
     val snackbar = remember { SnackbarHostState() }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.profile_invite_title)) },
+            CatbirdTopAppBar(
+                title = stringResource(R.string.profile_invite_title),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.profile_invite_back))

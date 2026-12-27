@@ -2,6 +2,7 @@ package blue.catbird.feature.composer
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.VideoCaptionRules
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import java.util.Locale
 
 /** "CC" chip beside ALT on the composer video card; opens [VideoCaptionsSheet]. */
@@ -69,26 +71,30 @@ internal fun CaptionBadgeChip(
         } else {
             MaterialTheme.colorScheme.onSurface
         }
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = containerColor,
-        contentColor = contentColor,
+    Box(
         modifier =
             modifier
-                .minimumInteractiveComponentSize()
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = if (hasCaptions) "Edit captions ($captionCount)" else "Add captions",
                     onClick = onClick,
-                ),
+                ).minimumInteractiveComponentSize(),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = if (hasCaptions) "CC ($captionCount) ✓" else "+ CC",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = contentColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = containerColor,
+            contentColor = contentColor,
+        ) {
+            Text(
+                text = if (hasCaptions) "CC ($captionCount) ✓" else "+ CC",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
@@ -110,7 +116,7 @@ internal fun VideoCaptionsSheet(
     var language by rememberSaveable { mutableStateOf(defaultLanguage) }
     val atLimit = captions.size >= VideoCaptionRules.MAX_CAPTIONS
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),

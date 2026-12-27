@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -79,7 +81,7 @@ internal fun BluemojiUploadForm(
     val asSticker = allowSticker && insertSticker
     // Placing a sticker requires its large artwork. Switching back restores the explicit opt-in.
     val publishSticker = includeSticker || asSticker
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
     var confirming by remember { mutableStateOf(false) }
     ProtectBluemojiUpload(guard, image, name, alt, publishSticker, onCancel)
     val alias = remember(name) { runCatching { uploadAlias(name) }.getOrNull() }
@@ -92,7 +94,11 @@ internal fun BluemojiUploadForm(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.bluemoji_upload_title), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(R.string.bluemoji_upload_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
         UploadMessage(stringResource(R.string.bluemoji_upload_notice))
         BluemojiImageChoice(image, enabled = !uploading) { image = it }
         OutlinedTextField(
@@ -120,7 +126,7 @@ internal fun BluemojiUploadForm(
             onInclude = { includeSticker = it },
             onPlacement = { insertSticker = it },
         )
-        error?.let { UploadMessage(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { UploadMessage(stringResource(it), color = MaterialTheme.colorScheme.error) }
         Button(
             enabled = !uploading && image != null && alias != null && alt.isNotBlank(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -265,28 +271,28 @@ internal suspend fun publishConfirmedBluemoji(
     authorize: suspend () -> Boolean,
     prepare: suspend () -> ByteArray,
     publish: suspend (ByteArray) -> Unit,
-): String? =
+): Int? =
     try {
         val data = prepare()
         if (authorize()) {
             publish(data)
             null
         } else {
-            "After approving access, choose Publish and insert again."
+            R.string.bluemoji_upload_error_approve
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: BluemojiUploadException) {
         when (failure.reason) {
-            BluemojiUploadFailure.PERMISSION -> "This account can’t publish Bluemoji."
-            BluemojiUploadFailure.IMAGE_TOO_LARGE -> "The image is too large. Try a simpler image."
-            BluemojiUploadFailure.INVALID_RESPONSE -> "Check your collection to confirm publication."
-            BluemojiUploadFailure.CREATE_FAILED -> "Couldn’t publish. Try another shortcode."
+            BluemojiUploadFailure.PERMISSION -> R.string.bluemoji_upload_error_permission
+            BluemojiUploadFailure.IMAGE_TOO_LARGE -> R.string.bluemoji_upload_error_image_too_large
+            BluemojiUploadFailure.INVALID_RESPONSE -> R.string.bluemoji_upload_error_invalid_response
+            BluemojiUploadFailure.CREATE_FAILED -> R.string.bluemoji_upload_error_create_failed
         }
     } catch (_: IllegalArgumentException) {
-        "Couldn’t read this image. Choose a supported image under 32 MB."
+        R.string.bluemoji_upload_error_unreadable_image
     } catch (_: Exception) {
-        "Couldn’t publish Bluemoji. Try again."
+        R.string.bluemoji_upload_error_generic
     }
 
 @Composable

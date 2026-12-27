@@ -110,13 +110,13 @@ class PostComposerStateAndWiringTest {
 
             val vm = createViewModel()
             advanceUntilIdle()
-            assertFalse(vm.uiState.value.hasInteractionSettingsChanges)
+            assertFalse(vm.uiState.value.isInteractionSettingsDirty)
 
             vm.dispatch(ComposerAction.SetThreadgate(listOf(ThreadgateSetting.Mention, ThreadgateSetting.Followers)))
             vm.dispatch(ComposerAction.SetQuotesDisabled(true))
-            assertTrue(vm.uiState.value.hasInteractionSettingsChanges)
+            assertTrue(vm.uiState.value.isInteractionSettingsDirty)
 
-            vm.saveInteractionDefaults()
+            vm.saveInteractionSettings(persistAsDefault = true)
             advanceUntilIdle()
 
             coVerify(exactly = 1) {
@@ -134,7 +134,7 @@ class PostComposerStateAndWiringTest {
                     },
                 )
             }
-            assertFalse(vm.uiState.value.hasInteractionSettingsChanges)
+            assertFalse(vm.uiState.value.isInteractionSettingsDirty)
 
             // A new composer session loads the persisted defaults
             val nextSession = createViewModel()
@@ -145,7 +145,7 @@ class PostComposerStateAndWiringTest {
                     .toSet(),
             )
             assertTrue(nextSession.uiState.value.threadState.quotesDisabled)
-            assertFalse(nextSession.uiState.value.hasInteractionSettingsChanges)
+            assertFalse(nextSession.uiState.value.isInteractionSettingsDirty)
         }
 
     @Test
@@ -162,12 +162,12 @@ class PostComposerStateAndWiringTest {
 
             vm.dispatch(ComposerAction.SetThreadgate(listOf(ThreadgateSetting.Nobody)))
             vm.dispatch(ComposerAction.SetQuotesDisabled(true))
-            vm.saveInteractionDefaults()
+            vm.saveInteractionSettings(persistAsDefault = true)
             advanceUntilIdle()
 
             assertEquals(listOf(ThreadgateSetting.Nobody), vm.uiState.value.threadState.threadgate)
             assertTrue(vm.uiState.value.threadState.quotesDisabled)
-            assertTrue(vm.uiState.value.hasInteractionSettingsChanges)
+            assertTrue(vm.uiState.value.isInteractionSettingsDirty)
             assertTrue(events.any { it is ComposerEvent.ShowToast })
             job.cancel()
         }
@@ -212,10 +212,10 @@ class PostComposerStateAndWiringTest {
             // Loaded defaults are still refreshed for dirty comparison
             assertEquals(
                 setOf(ThreadgateSetting.Mention, ThreadgateSetting.Followers),
-                vm.uiState.value.defaultThreadgate
+                vm.uiState.value.savedDefaultThreadgate
                     .toSet(),
             )
-            assertTrue(vm.uiState.value.hasInteractionSettingsChanges)
+            assertTrue(vm.uiState.value.isInteractionSettingsDirty)
         }
 
     @Test

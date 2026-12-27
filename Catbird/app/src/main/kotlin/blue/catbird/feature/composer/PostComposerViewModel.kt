@@ -10,9 +10,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.bluemoji.BluemojiPlacement
+import blue.catbird.data.local.entities.OutboxActionType
 import blue.catbird.data.outbox.AlwaysOnlineNetworkMonitor
 import blue.catbird.data.outbox.NoOpOutboxManager
 import blue.catbird.data.outbox.OutboxManager
+import blue.catbird.data.outbox.PostOutboxPayload
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.DraftRepository
 import blue.catbird.data.repository.DraftSummary
@@ -45,6 +48,7 @@ import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.VideoCaptionRules
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.feature.composer.state.insertBluemoji
+import blue.catbird.feature.composer.state.removeBluemojiPlacement
 import blue.catbird.navigation.ShareIntentParser
 import blue.catbird.network.NetworkMonitor
 import blue.catbird.petrel.client.ATProtoClient
@@ -160,6 +164,9 @@ data class ComposerUiState(
     val mentionSuggestions: List<TypeaheadProfile> = emptyList(),
     val mentionQueryActive: Boolean = false,
     val myLists: List<ListRef> = emptyList(),
+    val postLanguageHistory: List<String> = emptyList(),
+    val savedDefaultThreadgate: List<ThreadgateSetting> = listOf(ThreadgateSetting.Everybody),
+    val savedDefaultQuotesDisabled: Boolean = false,
     val suggestedLanguage: LanguageSuggester.Suggestion? = null,
     val requireAltText: Boolean = false,
     val openGalleryOnStart: Boolean = false,
@@ -178,17 +185,15 @@ data class ComposerUiState(
     val loadingPreviewUrls: Set<String> = emptySet(),
     /** Inline error for the video captions sheet; null when the last attach succeeded. */
     val captionError: String? = null,
-    val defaultThreadgate: List<ThreadgateSetting> = listOf(ThreadgateSetting.Everybody),
-    val defaultQuotesDisabled: Boolean = false,
 ) {
     val activePost: ComposerPostDraft get() = threadState.activePost
     val isSavingDraft: Boolean get() = draftSaveStatus is DraftSaveStatus.Saving
     val showDraftsSheet: Boolean get() = activePanel == ComposerPanel.DRAFTS
     val showGifPicker: Boolean get() = activePanel == ComposerPanel.GIF
-    val hasInteractionSettingsChanges: Boolean
+    val isInteractionSettingsDirty: Boolean
         get() =
-            (!isReplying && threadState.threadgate.toSet() != defaultThreadgate.toSet()) ||
-                threadState.quotesDisabled != defaultQuotesDisabled
+            (!isReplying && threadState.threadgate.toSet() != savedDefaultThreadgate.toSet()) ||
+                threadState.quotesDisabled != savedDefaultQuotesDisabled
 
     val canPost: Boolean
         get() {
@@ -256,7 +261,10 @@ class PostComposerViewModel
         private val openGalleryArg: Boolean = savedStateHandle["openGallery"] ?: false
         private val sharedImageUrisArg: String? = savedStateHandle["sharedImageUris"]
         private val sharedVideoUriArg: String? = savedStateHandle["sharedVideoUri"]
+        private val outboxIdArg: String? = savedStateHandle["outboxId"]
 
+        private var editingOutboxId: String? = outboxIdArg
+        private var hasEditedInteractionSettings: Boolean = false
         private var replyRef: ReplyRef? = null
         private var quoteRef: QuoteRef? = null
 
@@ -265,6 +273,7 @@ class PostComposerViewModel
         private var prevLinks = emptyList<LinkCardSuggester.DetectedLink>()
 
         private val videoUploadJobs = ConcurrentHashMap<String, Job>()
+        private val videoMetadataBackfillJobs = ConcurrentHashMap<String, Job>()
 
         private val _events = MutableSharedFlow<ComposerEvent>()
         val events: SharedFlow<ComposerEvent> = _events.asSharedFlow()
@@ -291,7 +300,6 @@ class PostComposerViewModel
 
         private val json = Json { ignoreUnknownKeys = true }
         private var isRestored: Boolean = false
-        private var hasManualInteractionSettings: Boolean = false
 
         companion object {
             internal const val AUTOSAVE_DEBOUNCE_MS = 3_000L
@@ -354,6 +362,8 @@ class PostComposerViewModel
                 val targetUri = replyToUri ?: quoteUri
                 if (targetUri != null && replyRef == null && quoteRef == null) {
                     fetchTargetPost(targetUri)
+                } else if (!outboxIdArg.isNullOrBlank() && replyRef == null && quoteRef == null) {
+                    restoreOutboxRefs(outboxIdArg)
                 }
 
                 // Video jobs do not survive process death; restart any upload left mid-pipeline.
@@ -413,9 +423,14 @@ class PostComposerViewModel
             _uiState.update {
                 it.copy(
                     threadState = state,
-                    defaultThreadgate = initThreadgate,
-                    defaultQuotesDisabled = initQuotesDisabled,
+                    savedDefaultThreadgate = initThreadgate,
+                    savedDefaultQuotesDisabled = initQuotesDisabled,
                 )
+            }
+
+            if (!outboxIdArg.isNullOrBlank()) {
+                hydrateFromOutbox(outboxIdArg)
+                return
             }
 
             state.posts.firstOrNull()?.let { firstPost ->
@@ -451,12 +466,260 @@ class PostComposerViewModel
             }
         }
 
+        private fun hydrateFromOutbox(outboxId: String) {
+            viewModelScope.launch {
+                val payload =
+                    loadEditableOutboxPayload(outboxId) ?: run {
+                        editingOutboxId = null
+                        return@launch
+                    }
+
+                val hydratedReplyRef = buildOutboxReplyRef(payload)
+                val hydratedQuoteRef = buildOutboxQuoteRef(payload)
+                replyRef = hydratedReplyRef
+                quoteRef = hydratedQuoteRef
+
+                val payloadLanguages = postLanguageTags(payload.languages)
+                val currentThread = _uiState.value.threadState
+                val hydratedPost = buildHydratedOutboxPost(payload, hydratedQuoteRef)
+                val hydratedThread =
+                    currentThread.copy(
+                        posts = listOf(hydratedPost),
+                        activePostIndex = 0,
+                        languages = payloadLanguages.ifEmpty { currentThread.languages },
+                        hasExplicitLanguages = payloadLanguages.isNotEmpty(),
+                        draftId = null,
+                        isDirty = false,
+                    )
+
+                _uiState.update {
+                    it.copy(
+                        threadState = hydratedThread,
+                        isReplying = hydratedReplyRef != null,
+                        hasResolvedReplyTarget = hydratedReplyRef != null,
+                        isQuoting = hydratedQuoteRef != null,
+                        hasResolvedQuoteTarget = hydratedQuoteRef != null,
+                        targetFetchFailed = false,
+                        targetFetchError = null,
+                    )
+                }
+                persistState(hydratedThread)
+                hydrateOutboxSideEffects(hydratedPost, hydratedReplyRef, hydratedQuoteRef, payload.needsReplyRootHealing)
+            }
+        }
+
+        private suspend fun loadEditableOutboxPayload(outboxId: String): PostOutboxPayload? {
+            val entity =
+                runCatching { outboxManager.getActionById(outboxId) }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        Timber.w(it, "Failed to load outbox action %s", outboxId)
+                    }.getOrNull()
+            val activeDid = sessionManager.getGatewaySession()?.did ?: sessionManager.getSession()?.did
+            val ownerDid = entity?.ownerDid
+            val belongsToAnotherAccount =
+                !activeDid.isNullOrBlank() &&
+                    !ownerDid.isNullOrBlank() &&
+                    !ownerDid.equals(activeDid, ignoreCase = true)
+            if (entity == null || entity.actionType != OutboxActionType.CREATE_POST || belongsToAnotherAccount) {
+                Timber.w("Outbox action %s not found, not editable, or belongs to another account", outboxId)
+                return null
+            }
+            return runCatching { json.decodeFromString<PostOutboxPayload>(entity.payloadJson) }
+                .onFailure { Timber.w(it, "Failed to decode PostOutboxPayload for %s", outboxId) }
+                .getOrNull()
+        }
+
+        private fun buildOutboxReplyRef(payload: PostOutboxPayload): ReplyRef? {
+            val parentUri = payload.replyParentUri
+            val parentCid = payload.replyParentCid
+            val rootUri = payload.replyRootUri
+            val rootCid = payload.replyRootCid
+            val hasParent = parentUri != null && parentCid != null
+            val hasRoot = rootUri != null && rootCid != null
+            return if (hasParent && hasRoot) {
+                ReplyRef(
+                    parentUri = parentUri,
+                    parentCid = parentCid,
+                    rootUri = rootUri,
+                    rootCid = rootCid,
+                )
+            } else {
+                null
+            }
+        }
+
+        private fun buildOutboxQuoteRef(payload: PostOutboxPayload): QuoteRef? {
+            val uri = payload.quoteUri
+            val cid = payload.quoteCid
+            return if (uri != null && cid != null) {
+                QuoteRef(uri = uri, cid = cid)
+            } else {
+                null
+            }
+        }
+
+        private fun buildHydratedOutboxPost(
+            payload: PostOutboxPayload,
+            hydratedQuoteRef: QuoteRef?,
+        ): ComposerPostDraft {
+            val images =
+                payload.imageUris.mapIndexed { index, uriStr ->
+                    ComposerImageRef(
+                        id = UUID.randomUUID().toString(),
+                        uri = uriStr,
+                        altText = payload.imageAltTexts.getOrElse(index) { "" },
+                        width = payload.imageAspectWidths.getOrElse(index) { 0 },
+                        height = payload.imageAspectHeights.getOrElse(index) { 0 },
+                    )
+                }
+            val videoState =
+                payload.videoUri?.takeIf { it.isNotBlank() }?.let { uriStr ->
+                    ComposerVideoState.Idle(
+                        uri = uriStr,
+                        altText = payload.videoAltText,
+                    )
+                }
+            val quotePreview =
+                hydratedQuoteRef?.let {
+                    ComposerQuotePreview(uri = it.uri, cid = it.cid)
+                }
+            return ComposerPostDraft(
+                text = payload.text,
+                labels = payload.labels,
+                images = images,
+                video = videoState,
+                quoteUri = hydratedQuoteRef?.uri,
+                quotePreview = quotePreview,
+                bluemojiSticker = payload.bluemojiSticker,
+                bluemojiPlacements = payload.bluemojiPlacements,
+            )
+        }
+
+        private fun hydrateOutboxSideEffects(
+            hydratedPost: ComposerPostDraft,
+            hydratedReplyRef: ReplyRef?,
+            hydratedQuoteRef: QuoteRef?,
+            needsReplyRootHealing: Boolean,
+        ) {
+            if (hydratedReplyRef != null) {
+                fetchOutboxReplyMetadata(hydratedReplyRef.parentUri, needsReplyRootHealing)
+            }
+            if (hydratedQuoteRef != null) {
+                resolveQuoteMetadata(hydratedPost.id, hydratedQuoteRef.uri)
+            }
+            if (hydratedPost.video != null) {
+                reconcileVideoUploads()
+            }
+        }
+
+        private fun restoreOutboxRefs(outboxId: String) {
+            viewModelScope.launch {
+                val payload = loadEditableOutboxPayload(outboxId) ?: return@launch
+
+                val restoredReplyRef = buildOutboxReplyRef(payload)
+                if (restoredReplyRef != null) {
+                    replyRef = restoredReplyRef
+                    _uiState.update {
+                        it.copy(
+                            isReplying = true,
+                            hasResolvedReplyTarget = true,
+                        )
+                    }
+                    fetchOutboxReplyMetadata(restoredReplyRef.parentUri, payload.needsReplyRootHealing)
+                }
+
+                val hasRestoredQuote =
+                    _uiState.value.threadState.posts
+                        .any { it.quoteUri != null }
+                if (hasRestoredQuote && payload.quoteUri != null && payload.quoteCid != null) {
+                    quoteRef = QuoteRef(uri = payload.quoteUri, cid = payload.quoteCid)
+                    _uiState.update {
+                        it.copy(
+                            isQuoting = true,
+                            hasResolvedQuoteTarget = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        private fun fetchOutboxReplyMetadata(
+            parentUri: String,
+            needsRootHealing: Boolean,
+        ) {
+            viewModelScope.launch {
+                val targetPost =
+                    runCatching {
+                        atProtoClient.app.bsky.feed
+                            .getPosts(AppBskyFeedGetPostsParameters(uris = listOf(ATProtocolURI(parentUri))))
+                            .data
+                            ?.posts
+                            ?.firstOrNull()
+                    }.onFailure {
+                        if (it is CancellationException) throw it
+                    }.getOrNull() ?: return@launch
+
+                val authorHandle = targetPost.author.handle.toString()
+                val text =
+                    (targetPost.record as? kotlinx.serialization.json.JsonObject)
+                        ?.get("text")
+                        ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: ""
+
+                val existing = replyRef ?: return@launch
+                replyRef =
+                    if (needsRootHealing) {
+                        blue.catbird.services.posting.ReplyRootResolver.replyRefFor(
+                            parentUri = targetPost.uri.toString(),
+                            parentCid = targetPost.cid.toString(),
+                            parentRecord = targetPost.record,
+                            parentAuthorHandle = authorHandle,
+                            parentAuthorDisplayName = targetPost.author.displayName,
+                            parentText = text,
+                        )
+                    } else {
+                        existing.copy(
+                            parentAuthorHandle = authorHandle,
+                            parentAuthorDisplayName = targetPost.author.displayName,
+                            parentText = text,
+                        )
+                    }
+
+                _uiState.update {
+                    it.copy(
+                        targetAuthorHandle = authorHandle,
+                        targetText = text,
+                    )
+                }
+            }
+        }
+
+        private suspend fun removeSupersededOutboxAction() {
+            val outboxId = editingOutboxId ?: return
+            runCatching { outboxManager.removeAction(outboxId) }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    Timber.w(it, "Failed to remove superseded outbox action %s", outboxId)
+                }
+            editingOutboxId = null
+            savedStateHandle.remove<String>("outboxId")
+        }
+
         private fun observePreferences() {
             _uiState.update {
                 it.copy(
                     requireAltText = settingsRepository.requireAltText,
+                    postLanguageHistory = settingsRepository.postLanguageHistory,
                     isOnline = networkMonitor.isCurrentlyOnline(),
                 )
+            }
+            viewModelScope.launch {
+                settingsRepository
+                    .observePostLanguageHistory()
+                    .distinctUntilChanged()
+                    .collect { history ->
+                        _uiState.update { it.copy(postLanguageHistory = history) }
+                    }
             }
             viewModelScope.launch {
                 networkMonitor.isOnline
@@ -482,7 +745,9 @@ class PostComposerViewModel
                         val codes = postLanguageTags(listOf(language))
                         _uiState.update { ui ->
                             val thread = ui.threadState
-                            if (codes.isEmpty() || thread.hasExplicitLanguages || thread.draftId != null) {
+                            val hasLockedLanguages =
+                                thread.hasExplicitLanguages || thread.draftId != null || editingOutboxId != null
+                            if (codes.isEmpty() || hasLockedLanguages) {
                                 ui
                             } else {
                                 ui.copy(threadState = thread.copy(languages = codes))
@@ -501,9 +766,12 @@ class PostComposerViewModel
                         _uiState.update { ui ->
                             val shouldSeedThread =
                                 !isRestored &&
-                                    !hasManualInteractionSettings &&
-                                    ui.threadState.draftId == null
+                                    !hasEditedInteractionSettings &&
+                                    ui.threadState.draftId == null &&
+                                    editingOutboxId == null
                             ui.copy(
+                                savedDefaultThreadgate = settings,
+                                savedDefaultQuotesDisabled = quotesDisabled,
                                 threadState =
                                     if (shouldSeedThread) {
                                         ui.threadState.copy(
@@ -513,8 +781,6 @@ class PostComposerViewModel
                                     } else {
                                         ui.threadState
                                     },
-                                defaultThreadgate = settings,
-                                defaultQuotesDisabled = quotesDisabled,
                             )
                         }
                     }
@@ -603,8 +869,8 @@ class PostComposerViewModel
                 is ComposerAction.SetThreadgate,
                 is ComposerAction.SetQuotesDisabled,
                 is ComposerAction.RestoreFromDraft,
-                -> hasManualInteractionSettings = true
-                is ComposerAction.Clear -> hasManualInteractionSettings = false
+                -> hasEditedInteractionSettings = true
+                is ComposerAction.Clear -> hasEditedInteractionSettings = false
                 else -> Unit
             }
             val previousState = _uiState.value.threadState
@@ -665,18 +931,25 @@ class PostComposerViewModel
         }
 
         fun saveDraft(closeOnSuccess: Boolean = true) {
-            if (_uiState.value.threadState.hasUnresolvedPhotos) return
-            if (_uiState.value.isSavingDraft && !closeOnSuccess) return
+            if (!canInitiateDraftSave(closeOnSuccess)) return
             autosaveJob?.cancel()
             viewModelScope.launch {
                 // Wait for any in-flight autosave to settle before running explicit save
                 activeSaveJob?.join()
+                if (_uiState.value.isReplying) return@launch
                 if (closeOnSuccess && !_uiState.value.threadState.isDirty && _uiState.value.threadState.draftId != null) {
                     _events.emit(ComposerEvent.CloseComposer)
                     return@launch
                 }
                 performDraftSave(isAutosave = false, closeOnSuccess = closeOnSuccess)
             }
+        }
+
+        private fun canInitiateDraftSave(closeOnSuccess: Boolean): Boolean {
+            val ui = _uiState.value
+            val blockedByState = ui.isReplying || ui.threadState.hasUnresolvedPhotos
+            val blockedByInFlightSave = ui.isSavingDraft && !closeOnSuccess
+            return !blockedByState && !blockedByInFlightSave
         }
 
         fun retrySaveDraft() {
@@ -688,7 +961,8 @@ class PostComposerViewModel
             closeOnSuccess: Boolean,
         ) {
             val currentUi = _uiState.value
-            if (isAutosave && (currentUi.isReplying || currentUi.autosaveDisabledForLimit || currentUi.isPosting)) {
+            if (currentUi.isReplying) return
+            if (isAutosave && (currentUi.autosaveDisabledForLimit || currentUi.isPosting)) {
                 return
             }
             if (currentUi.threadState.hasUnresolvedPhotos || currentUi.threadState.posts.all { it.isEmpty }) return
@@ -849,6 +1123,8 @@ class PostComposerViewModel
             // A different draft replaces every post: drop jobs that belong to the old ones.
             videoUploadJobs.values.forEach { it.cancel() }
             videoUploadJobs.clear()
+            videoMetadataBackfillJobs.values.forEach { it.cancel() }
+            videoMetadataBackfillJobs.clear()
             selections.clear()
             activeMentionToken = null
             _uiState.update { it.copy(threadState = restored, pendingCursorSelection = null) }
@@ -1314,6 +1590,30 @@ class PostComposerViewModel
             }
         }
 
+        fun removeBluemoji(
+            postId: String,
+            placement: BluemojiPlacement,
+        ) {
+            if (_uiState.value.isPosting) return
+            val post =
+                _uiState.value.threadState.posts
+                    .firstOrNull { it.id == postId } ?: return
+            val (_, cursor) = post.removeBluemojiPlacement(placement)
+            dispatch(ComposerAction.RemoveBluemoji(postId, placement))
+            selections[postId] = cursor..cursor
+            if (_uiState.value.activePost.id == postId) {
+                activeMentionToken = null
+                searchJob?.cancel()
+                _uiState.update {
+                    it.copy(
+                        mentionSuggestions = emptyList(),
+                        mentionQueryActive = false,
+                        pendingCursorSelection = CursorSelectionRequest(postId, cursor, nextCursorNonce++),
+                    )
+                }
+            }
+        }
+
         internal fun changeLinkText(original: ComposerPostDraft) {
             val ui = _uiState.value
             if (ui.isPosting || ui.publishQueued || original !in ui.threadState.posts) return
@@ -1459,27 +1759,14 @@ class PostComposerViewModel
             }
         }
 
-        val postLanguageHistory: List<String>
-            get() = settingsRepository.postLanguageHistory
-
-        fun applyLanguages(
-            languages: List<String>,
-            useForNewPosts: Boolean,
-        ) {
-            val codes = postLanguageTags(languages)
-            val thread = _uiState.value.threadState
-            if (codes != thread.languages || !thread.hasExplicitLanguages) dispatch(ComposerAction.SetLanguages(codes))
-            if (useForNewPosts && codes.isNotEmpty()) settingsRepository.postLanguage = codes.joinToString(",")
-            dismissSuggestedLanguage()
-        }
-
-        fun saveInteractionDefaults() {
-            val thread = _uiState.value.threadState
-            val settings = thread.threadgate
-            val quotesDisabled = thread.quotesDisabled
+        fun saveInteractionSettings(persistAsDefault: Boolean) {
+            if (!persistAsDefault) return
+            val state = _uiState.value.threadState
+            val threadgate = state.threadgate
+            val quotesDisabled = state.quotesDisabled
             viewModelScope.launch {
                 try {
-                    val threadgateAllow = settings.toActorDefsAllowUnion()
+                    val threadgateAllow = threadgate.toActorDefsAllowUnion()
                     val postgateRules =
                         if (quotesDisabled) {
                             listOf(
@@ -1490,26 +1777,42 @@ class PostComposerViewModel
                         } else {
                             emptyList()
                         }
-
                     val result = preferencesRepository.setPostInteractionSettings(threadgateAllow, postgateRules)
                     if (result.isSuccess) {
                         _uiState.update {
                             it.copy(
-                                defaultThreadgate = settings,
-                                defaultQuotesDisabled = quotesDisabled,
+                                savedDefaultThreadgate = threadgate,
+                                savedDefaultQuotesDisabled = quotesDisabled,
                             )
                         }
                     } else {
-                        Timber.w(result.exceptionOrNull(), "Failed to save interaction defaults")
-                        _events.emit(ComposerEvent.ShowToast("Failed to save default interaction settings"))
+                        Timber.w(result.exceptionOrNull(), "Failed to persist post interaction defaults")
+                        _events.emit(ComposerEvent.ShowToast("Failed to save interaction defaults"))
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Timber.e(e, "Failed to save interaction defaults")
-                    _events.emit(ComposerEvent.ShowToast("Failed to save default interaction settings"))
+                    Timber.e(e, "Failed to persist post interaction defaults")
+                    _events.emit(ComposerEvent.ShowToast("Failed to save interaction defaults"))
                 }
             }
+        }
+
+        val postLanguageHistory: List<String>
+            get() = _uiState.value.postLanguageHistory.ifEmpty { settingsRepository.postLanguageHistory }
+
+        fun applyLanguages(
+            languages: List<String>,
+            useForNewPosts: Boolean,
+        ) {
+            val codes = postLanguageTags(languages)
+            val thread = _uiState.value.threadState
+            if (codes != thread.languages || !thread.hasExplicitLanguages) dispatch(ComposerAction.SetLanguages(codes))
+            if (useForNewPosts && codes.isNotEmpty()) {
+                settingsRepository.postLanguage = codes.joinToString(",")
+                settingsRepository.savePostLanguageToHistory(codes)
+            }
+            dismissSuggestedLanguage()
         }
 
         fun acceptSuggestedLanguage(langCode: String) {
@@ -1679,7 +1982,14 @@ class PostComposerViewModel
                     _uiState.value.threadState.posts
                         .firstOrNull { it.id == activeId } ?: return@launch
                 if (post.images != original.images || post.bluemojiSticker != null || _uiState.value.isPosting) return@launch
-                val idleState = ComposerVideoState.Idle(uri = uri.toString())
+                val idleState =
+                    ComposerVideoState.Idle(
+                        uri = uri.toString(),
+                        thumbnailUri = metadata.thumbnailUri?.toString(),
+                        durationMs = metadata.durationMs,
+                        width = metadata.width,
+                        height = metadata.height,
+                    )
                 dispatch(ComposerAction.SetVideo(activeId, idleState))
 
                 // Start transcoding and upload pipeline
@@ -1703,7 +2013,51 @@ class PostComposerViewModel
                 if (unfinished && videoUploadJobs[post.id]?.isActive != true) {
                     startVideoUpload(post.id, video.uri.toUri())
                 }
+                if (needsVideoMetadataBackfill(video) && videoMetadataBackfillJobs[post.id]?.isActive != true) {
+                    backfillVideoMetadata(post.id, video.uri)
+                }
             }
+        }
+
+        private fun needsVideoMetadataBackfill(video: ComposerVideoState): Boolean {
+            val thumb = video.thumbnailUri
+            val thumbMissing =
+                thumb.isNullOrBlank() ||
+                    (
+                        thumb.startsWith("file:") &&
+                            runCatching { thumb.toUri().path?.let { !File(it).exists() } ?: true }.getOrDefault(true)
+                    )
+            return thumbMissing || video.durationMs <= 0L
+        }
+
+        private fun backfillVideoMetadata(
+            postId: String,
+            videoUri: String,
+        ) {
+            videoMetadataBackfillJobs[postId]?.cancel()
+            val job =
+                viewModelScope.launch {
+                    try {
+                        val metadata = videoMetadataExtractor.extract(videoUri.toUri(), context.contentResolver) ?: return@launch
+                        dispatch(
+                            ComposerAction.UpdateVideoMetadata(
+                                postId = postId,
+                                uri = videoUri,
+                                thumbnailUri = metadata.thumbnailUri?.toString(),
+                                durationMs = metadata.durationMs,
+                                width = metadata.width,
+                                height = metadata.height,
+                            ),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.w(e, "Failed to backfill video metadata for post %s", postId)
+                    } finally {
+                        videoMetadataBackfillJobs.remove(postId)
+                    }
+                }
+            videoMetadataBackfillJobs[postId] = job
         }
 
         private fun startVideoUpload(
@@ -1830,6 +2184,8 @@ class PostComposerViewModel
         fun removeVideo(postId: String) {
             videoUploadJobs[postId]?.cancel()
             videoUploadJobs.remove(postId)
+            videoMetadataBackfillJobs[postId]?.cancel()
+            videoMetadataBackfillJobs.remove(postId)
             dispatch(ComposerAction.RemoveVideo(postId))
         }
 
@@ -1917,6 +2273,7 @@ class PostComposerViewModel
                         }
                     val draftPost = buildDraftPost(post).copy(replyTo = replyRef)
                     outboxManager.enqueuePost(draftPost)
+                    removeSupersededOutboxAction()
 
                     _uiState.value.threadState.draftId?.let { id ->
                         // Preserve local DraftMediaStore files when images are queued in OutboxManager;
@@ -2060,6 +2417,7 @@ class PostComposerViewModel
                     if (result.isSuccess) {
                         val rootUri = result.getOrThrow().first()
                         settingsRepository.savePostLanguageToHistory(request.languages)
+                        removeSupersededOutboxAction()
 
                         // Cleanup draft and any local draft media refs if it was loaded/autosaved
                         _uiState.value.threadState.draftId?.let { id ->

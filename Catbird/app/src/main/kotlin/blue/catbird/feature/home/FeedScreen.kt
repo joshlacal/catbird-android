@@ -10,13 +10,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -41,7 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -103,9 +108,12 @@ import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.delight.FeedRefreshOutcome
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import blue.catbird.ui.feed.FeedFeedbackSnackbarHost
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
+import blue.catbird.ui.feed.interstitial.FeedInterstitialHost
 import blue.catbird.ui.feed.scrollToLatest
+import blue.catbird.ui.insets.CatbirdWindowInsets
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -166,7 +174,8 @@ fun FeedScreen(
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
+        snackbarHost = { FeedFeedbackSnackbarHost(hostState = snackbarHostState) },
         topBar = {
             FeedHeader(
                 feeds = pinnedFeeds,
@@ -193,7 +202,8 @@ fun FeedScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
         ) { pageIndex ->
             val feedInfo = pinnedFeeds.getOrNull(pageIndex) ?: return@HorizontalPager
             val isFollowing = feedInfo.descriptor is FeedDescriptor.Following
@@ -216,8 +226,18 @@ fun FeedScreen(
                 onQuotePostClick = onPostClick,
                 onViewFullThread = { onPostClick(it) },
                 onDiscoverClick = onDiscoverFeeds,
+                onNewPost = onNewPost,
                 onNavigateToRoute = onNavigateToRoute,
-                contentPadding = PaddingValues(bottom = PostSpacing.Bottom),
+                onMessage = { message ->
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            message = message,
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+                },
+                contentPadding = PostSpacing.ComposeClearance,
             )
         }
     }
@@ -338,9 +358,10 @@ internal fun FeedHeader(
     val width = with(density) { widthPx.toDp() }
     // The switcher stays visible while the top bar scrolls away. Only a lone feed needs its name in the title.
     val hasSwitcher = feeds.size > 1
-    Column(Modifier.fillMaxWidth().background(colors.primaryContainer).displayCutoutPadding()) {
+    Column(Modifier.fillMaxWidth().background(colors.primaryContainer)) {
         TopAppBar(
             modifier = Modifier.fillMaxWidth().adaptiveContainerWidth(),
+            windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
             title = {
                 val titleStyle = expressiveTopAppBarTitleStyle()
                 Text(
@@ -419,6 +440,7 @@ private fun FeedSwitcher(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .adaptiveContainerWidth()
                 .selectableGroup()
                 .testTag("feed_switcher"),
@@ -487,15 +509,24 @@ private fun FeedPageContainer(
     onQuotePostClick: (String) -> Unit = {},
     onViewFullThread: (String) -> Unit,
     onDiscoverClick: () -> Unit,
+    onNewPost: () -> Unit,
     onNavigateToRoute: (String) -> Unit,
+    onMessage: (String) -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
     pageViewModel: FeedPageViewModel = hiltViewModel(key = "$userDid:${feedInfo.descriptor.key}"),
 ) {
     val pageState by pageViewModel.state.collectAsStateWithLifecycle()
     val hasNew by pageViewModel.hasNew.collectAsStateWithLifecycle()
+    val feedbackEnabled by pageViewModel.feedbackEnabled.collectAsStateWithLifecycle()
     val listState = rememberSaveable(feedInfo.descriptor.key, saver = LazyListState.Saver) { LazyListState() }
 
     LaunchedEffect(pageViewModel) {
+        pageViewModel.messages.collect { message ->
+            onMessage(message)
+        }
+    }
+
+    LaunchedEffect(pageViewModel, feedInfo) {
         pageViewModel.initDescriptor(
             descriptor = feedInfo.descriptor,
             sourceInfo = feedInfo,
@@ -564,11 +595,19 @@ private fun FeedPageContainer(
             onReportClick = onReportPost,
             onQuotePostClick = onQuotePostClick,
             onViewFullThread = onViewFullThread,
-            onShowLess = { pageViewModel.showLess(it) },
-            onShowMore = { pageViewModel.showMore(it) },
+            onShowLess = if (feedbackEnabled) pageViewModel::showLess else null,
+            onShowMore = if (feedbackEnabled) pageViewModel::showMore else null,
             onDiscoverClick = onDiscoverClick,
             onRemoveFeedClick = { pageViewModel.removeFeed(it) },
             onItemVisible = { pageViewModel.onItemVisible(it) },
+            interstitial = { kind ->
+                FeedInterstitialHost(
+                    kind = kind,
+                    onNewPost = onNewPost,
+                    onAuthorClick = onAuthorClick,
+                    onNavigateToRoute = onNavigateToRoute,
+                )
+            },
             onRevealFilter = pageViewModel::revealFilter,
             contentPadding = contentPadding,
             modifier = Modifier.adaptiveContentWidth(),

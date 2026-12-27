@@ -11,6 +11,7 @@ import blue.catbird.mls.LabyrinthViewModel
 @Composable
 fun DeviceManagementScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: DeviceManagementViewModel = hiltViewModel(),
     labyrinthViewModel: LabyrinthViewModel = hiltViewModel(),
 ) {
@@ -19,5 +20,6 @@ fun DeviceManagementScreen(
         onBack = onBack,
         deviceViewModel = viewModel,
         labyrinthViewModel = labyrinthViewModel,
+        showBackButton = showBackButton,
     )
 }

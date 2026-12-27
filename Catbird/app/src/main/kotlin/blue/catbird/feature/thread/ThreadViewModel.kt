@@ -13,6 +13,7 @@ import blue.catbird.data.repository.QuoteEmbedInfo
 import blue.catbird.data.repository.ThreadMuteRepository
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.data.repository.ThreadgateRepository
+import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.data.repository.toFeedPost
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.DefaultDispatcher
@@ -26,6 +27,7 @@ import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.PostModeration
 import blue.catbird.services.translation.TranslationService
+import blue.catbird.ui.components.PostActionCoordinator
 import blue.catbird.ui.components.PostActionFeedback
 import blue.catbird.util.combine
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -85,8 +87,10 @@ class ThreadViewModel
         private val threadMuteRepository: ThreadMuteRepository,
         private val threadgateRepository: ThreadgateRepository,
         private val postgateRepository: PostgateRepository,
-        private val sessionManager: SessionManager,
+        val sessionManager: SessionManager,
         val translationService: TranslationService,
+        val unifiedChatRepository: UnifiedChatRepository,
+        private val postActionCoordinator: PostActionCoordinator,
         @ApplicationScope private val applicationScope: CoroutineScope,
         private val moderationEngine: ModerationEngine,
         @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
@@ -179,6 +183,16 @@ class ThreadViewModel
 
         fun quoteEmbedOf(post: AppBskyFeedDefsPostView): QuoteEmbedInfo? =
             postgateRepository.quoteEmbedOf(post, sessionManager.getSession()?.did)
+
+        fun sendPostToMlsChat(
+            conversationId: String,
+            shareUrl: String,
+        ) {
+            viewModelScope.launch {
+                val feedback = postActionCoordinator.sendPostToMlsChat(conversationId, shareUrl)
+                _actionFeedback.emit(feedback)
+            }
+        }
 
         private data class OtherRepliesState(
             val visible: Boolean = false,

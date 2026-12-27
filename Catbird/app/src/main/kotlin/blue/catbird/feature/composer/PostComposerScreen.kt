@@ -10,6 +10,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -52,7 +54,6 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardHide
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -116,6 +117,7 @@ import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.data.bluemoji.BluemojiPlacement
 import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.composer.drafts.DraftsSheet
@@ -123,12 +125,12 @@ import blue.catbird.feature.composer.drafts.IncompleteDraftDialog
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
-import blue.catbird.feature.composer.state.ComposerVideoState
 import blue.catbird.services.posting.PublishStage
-import blue.catbird.theme.CatbirdMotionIntent
-import blue.catbird.theme.CatbirdMotionSpecs
+import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.MediaOverlayIconButton
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import coil3.compose.AsyncImage
@@ -205,6 +207,15 @@ fun PostComposerScreen(
 
     var showCancelPrompt by rememberSaveable { mutableStateOf(false) }
     var postToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeVideoPostId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uiState.isPosting, uiState.threadState.posts) {
+        if (uiState.isPosting) {
+            activeVideoPostId = null
+        } else if (activeVideoPostId != null && uiState.threadState.posts.none { it.id == activeVideoPostId && it.video != null }) {
+            activeVideoPostId = null
+        }
+    }
 
     val addPhotoSticker = rememberPhotoSticker(viewModel)
     val cropImage = rememberCropImage(viewModel::onImageCropped, viewModel::reportCropFailure)
@@ -289,7 +300,7 @@ fun PostComposerScreen(
     }
 
     val predictiveProgress = remember { Animatable(0f) }
-    val gestureReturnSpec = CatbirdMotionSpecs.specFor<Float>(CatbirdMotionIntent.GESTURE)
+    val gestureReturnSpec = CatbirdMotion.spatialFast<Float>()
 
     PredictiveBackHandler(enabled = requiresConfirmation) { progress ->
         try {
@@ -604,7 +615,7 @@ fun PostComposerScreen(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .adaptiveContentWidth()
                         .imeNestedScroll(),
             ) {
                 itemsIndexed(uiState.threadState.posts, key = { _, post -> post.id }) { index, post ->
@@ -626,6 +637,7 @@ fun PostComposerScreen(
                         onFocus = { viewModel.dispatch(ComposerAction.FocusPost(post.id)) },
                         onTextChange = { text, start, end -> viewModel.onTextChanged(post.id, text, end, start) },
                         onRemoveSticker = { viewModel.dispatch(ComposerAction.SetSticker(post.id, null)) },
+                        onRemoveBluemoji = { placement -> viewModel.removeBluemoji(post.id, placement) },
                         onRemovePost = {
                             if (!post.isEmpty) {
                                 postToDeleteId = post.id
@@ -656,7 +668,17 @@ fun PostComposerScreen(
                         onCropImage = cropImage,
                         onPhotoSticker = addPhotoSticker,
                         onRetryPhoto = { viewModel.retryPhoto(post.id, it) },
-                        onRemoveVideo = { viewModel.removeVideo(post.id) },
+                        isVideoPlaybackActive = activeVideoPostId == post.id,
+                        onToggleVideoPlayback = {
+                            activeVideoPostId = if (activeVideoPostId == post.id) null else post.id
+                        },
+                        onStopVideoPlayback = {
+                            if (activeVideoPostId == post.id) activeVideoPostId = null
+                        },
+                        onRemoveVideo = {
+                            if (activeVideoPostId == post.id) activeVideoPostId = null
+                            viewModel.removeVideo(post.id)
+                        },
                         onRemoveGif = { viewModel.dispatch(ComposerAction.RemoveGif(post.id)) },
                         onChangeLinkText = if (uiState.isPosting || uiState.publishQueued) null else viewModel::changeLinkText,
                         onRemoveLink = { url -> viewModel.dispatch(ComposerAction.DismissLink(post.id, url)) },
@@ -774,6 +796,27 @@ fun PostComposerScreen(
                 TextButton(onClick = onClose) { Text(stringResource(R.string.photo_import_discard)) }
             },
         )
+    } else if (showCancelPrompt && uiState.isReplying) {
+        AlertDialog(
+            onDismissRequest = { showCancelPrompt = false },
+            title = { Text("Discard reply?") },
+            text = { Text("Replies can't be saved as drafts. If you leave now, your reply will be lost.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCancelPrompt = false
+                        onClose()
+                    },
+                ) {
+                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelPrompt = false }) {
+                    Text("Keep editing")
+                }
+            },
+        )
     } else if (showCancelPrompt && hasBluemoji) {
         val unsaved = uiState.threadState.isDirty
         BluemojiDraftWarning(
@@ -889,16 +932,14 @@ fun PostComposerScreen(
             settings = uiState.threadState.threadgate,
             quotesDisabled = uiState.threadState.quotesDisabled,
             myLists = uiState.myLists,
-            isDirty = uiState.hasInteractionSettingsChanges,
+            isDirty = uiState.isInteractionSettingsDirty,
             replySettingsDisabled = uiState.isReplying,
             onChange = { tg, qd ->
                 viewModel.dispatch(ComposerAction.SetThreadgate(tg))
                 viewModel.dispatch(ComposerAction.SetQuotesDisabled(qd))
             },
             onSave = { persistAsDefault ->
-                if (persistAsDefault && uiState.hasInteractionSettingsChanges) {
-                    viewModel.saveInteractionDefaults()
-                }
+                viewModel.saveInteractionSettings(persistAsDefault)
                 showInteractionSettings = false
             },
             onDismiss = { showInteractionSettings = false },
@@ -908,7 +949,7 @@ fun PostComposerScreen(
     if (showLanguageSheet) {
         LanguageSheet(
             current = uiState.threadState.languages,
-            history = remember(viewModel) { viewModel.postLanguageHistory },
+            history = uiState.postLanguageHistory,
             onSave = { languages, useForNewPosts ->
                 viewModel.applyLanguages(languages, useForNewPosts)
                 showLanguageSheet = false
@@ -1144,6 +1185,7 @@ internal fun ComposerPostCard(
     onFocus: () -> Unit,
     onTextChange: (String, Int, Int) -> Unit,
     onRemoveSticker: () -> Unit,
+    onRemoveBluemoji: (BluemojiPlacement) -> Unit = {},
     onRemovePost: () -> Unit,
     onRemoveImage: (String) -> Unit,
     onEditAlt: (String, String) -> Unit,
@@ -1168,6 +1210,9 @@ internal fun ComposerPostCard(
     isQuoteLoading: Boolean = false,
     pendingCursorSelection: CursorSelectionRequest? = null,
     onConsumeCursorSelection: (Long) -> Unit = {},
+    isVideoPlaybackActive: Boolean = false,
+    onToggleVideoPlayback: () -> Unit = {},
+    onStopVideoPlayback: () -> Unit = {},
 ) {
     val avatarSize = if (isLandscape) 32.dp else 44.dp
     Column(
@@ -1268,7 +1313,11 @@ internal fun ComposerPostCard(
         }
 
         if (post.hasBluemoji) {
-            BluemojiDraftPreview(post, onRemoveSticker)
+            BluemojiDraftPreview(
+                post = post,
+                onRemoveSticker = onRemoveSticker,
+                onRemoveBluemoji = onRemoveBluemoji,
+            )
         }
 
         // Keep recovery visible even when the failed item is at the end of a long gallery.
@@ -1293,52 +1342,86 @@ internal fun ComposerPostCard(
             ) {
                 itemsIndexed(post.images, key = { _, image -> image.id }) { position, img ->
                     if (img.importSource != null) return@itemsIndexed
-                    ComposerPhotoFrame(post, position, movePhoto) {
+                    ComposerPhotoFrame(
+                        post = post,
+                        position = position,
+                        onMove = movePhoto,
+                        actions = {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AltBadgeChip(
+                                    altText = img.altText,
+                                    requireAltText = requireAltText,
+                                    onClick = { onEditAlt(img.id, img.altText) },
+                                    actionLabel =
+                                        stringResource(
+                                            if (img.altText.isBlank()) R.string.photo_description_add else R.string.photo_description_edit,
+                                            position + 1,
+                                            post.images.size,
+                                        ),
+                                )
+                                IconButton(
+                                    onClick = { onCropImage(CropTarget(post.id, img.id, img.uri)) },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Crop,
+                                        contentDescription = "Crop",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRemoveImage(img.id) },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Remove",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            if (onPhotoSticker != null) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .padding(horizontal = 2.dp),
+                                    horizontalArrangement = Arrangement.Start,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    IconButton(
+                                        onClick = { onPhotoSticker(CropTarget(post.id, img.id, img.uri)) },
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.AddReaction,
+                                            contentDescription = "Add sticker to photo ${position + 1}",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    ) {
                         AsyncImage(
                             model = img.uri,
                             contentDescription = img.altText,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
-                        )
-                        Row(
-                            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth().padding(4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            FilledTonalIconButton(
-                                onClick = { onCropImage(CropTarget(post.id, img.id, img.uri)) },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(Icons.Default.Crop, contentDescription = "Crop", modifier = Modifier.size(20.dp))
-                            }
-                            FilledTonalIconButton(
-                                onClick = { onRemoveImage(img.id) },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        if (onPhotoSticker != null) {
-                            FilledTonalIconButton(
-                                onClick = { onPhotoSticker(CropTarget(post.id, img.id, img.uri)) },
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(48.dp),
-                            ) {
-                                Icon(Icons.Default.AddReaction, contentDescription = "Add sticker to photo ${position + 1}")
-                            }
-                        }
-                        AltBadgeChip(
-                            altText = img.altText,
-                            requireAltText = requireAltText,
-                            onClick = { onEditAlt(img.id, img.altText) },
-                            actionLabel =
-                                stringResource(
-                                    if (img.altText.isBlank()) R.string.photo_description_add else R.string.photo_description_edit,
-                                    position + 1,
-                                    post.images.size,
-                                ),
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(4.dp),
                         )
                     }
                 }
@@ -1348,61 +1431,16 @@ internal fun ComposerPostCard(
         // Video preview
         post.video?.let { vid ->
             Spacer(modifier = Modifier.height(8.dp))
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Default.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text =
-                                    when (vid) {
-                                        is ComposerVideoState.Idle -> "Video attached"
-                                        is ComposerVideoState.Transcoding -> "Transcoding (${(vid.progress * 100).toInt()}%)"
-                                        is ComposerVideoState.Uploading -> "Uploading (${(vid.progress * 100).toInt()}%)"
-                                        is ComposerVideoState.Processing -> "Processing..."
-                                        is ComposerVideoState.Done -> "Video ready"
-                                        is ComposerVideoState.Error -> "Video error: ${vid.message}"
-                                    },
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            AltBadgeChip(
-                                altText = vid.altText,
-                                requireAltText = requireAltText,
-                                onClick = { onEditVideoAlt(vid.altText) },
-                                modifier = Modifier.testTag("video_alt_badge"),
-                            )
-                            CaptionBadgeChip(
-                                captionCount = vid.captions.size,
-                                onClick = onEditVideoCaptions,
-                                modifier = Modifier.testTag("video_caption_badge"),
-                            )
-                            IconButton(onClick = onRemoveVideo) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove video")
-                            }
-                        }
-                    }
-                }
-            }
+            ComposerVideoPreviewCard(
+                video = vid,
+                requireAltText = requireAltText,
+                isPlaybackActive = isVideoPlaybackActive,
+                onTogglePlayback = onToggleVideoPlayback,
+                onStopPlayback = onStopVideoPlayback,
+                onEditAlt = onEditVideoAlt,
+                onEditCaptions = onEditVideoCaptions,
+                onRemove = onRemoveVideo,
+            )
         }
 
         // GIF preview
@@ -1421,17 +1459,15 @@ internal fun ComposerPostCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                IconButton(
+                MediaOverlayIconButton(
                     onClick = onRemoveGif,
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Remove GIF",
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
                             .padding(6.dp),
-                ) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
-                        Icon(Icons.Default.Close, contentDescription = "Remove GIF", modifier = Modifier.padding(4.dp))
-                    }
-                }
+                )
                 AltBadgeChip(
                     altText = gif.alt,
                     requireAltText = requireAltText,
@@ -1621,17 +1657,18 @@ internal fun AltBadgeChip(
         when {
             hasAlt -> MaterialTheme.colorScheme.primaryContainer
             requireAltText -> MaterialTheme.colorScheme.errorContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            else -> MaterialTheme.colorScheme.surfaceContainer
         }
     val contentColor =
         when {
             hasAlt -> MaterialTheme.colorScheme.onPrimaryContainer
             requireAltText -> MaterialTheme.colorScheme.onErrorContainer
-            else -> MaterialTheme.colorScheme.onSurface
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     Box(
         modifier =
             modifier
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = actionLabel ?: if (hasAlt) "Edit alt text: $altText" else "Add alt text",
@@ -1692,25 +1729,15 @@ internal fun ComposerLinkPreviewCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    IconButton(
+                    MediaOverlayIconButton(
                         onClick = onRemoveLink,
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.link_remove_preview),
                         modifier =
                             Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(48.dp),
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = stringResource(R.string.link_remove_preview),
-                                modifier = Modifier.padding(4.dp),
-                            )
-                        }
-                    }
+                                .padding(6.dp),
+                    )
                 }
             }
 

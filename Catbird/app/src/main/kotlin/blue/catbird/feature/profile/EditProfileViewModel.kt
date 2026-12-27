@@ -1,19 +1,18 @@
 package blue.catbird.feature.profile
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.core.graphics.scale
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.badgeState
 import blue.catbird.petrel.core.types.Blob
+import blue.catbird.services.media.ImageCompressor
 import blue.catbird.util.Graphemes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,12 +20,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import timber.log.Timber
-import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 
 data class EditProfileUiState(
@@ -75,6 +72,7 @@ class EditProfileViewModel
         private val sessionManager: SessionManager,
         private val json: Json,
         @ApplicationContext private val context: Context,
+        private val imageCompressor: ImageCompressor = ImageCompressor(context, Dispatchers.Default, Dispatchers.IO),
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(EditProfileUiState())
         val uiState: StateFlow<EditProfileUiState> = _uiState.asStateFlow()
@@ -244,57 +242,19 @@ class EditProfileViewModel
             uri: Uri,
             isAvatar: Boolean,
         ): ByteArray? =
-            withContext(Dispatchers.IO) {
-                try {
-                    val inputStream = context.contentResolver.openInputStream(uri) ?: return@withContext null
-                    val original = BitmapFactory.decodeStream(inputStream)
-                    inputStream.close()
-
-                    if (original == null) return@withContext null
-
-                    val maxDimension = if (isAvatar) 1000 else 2000
-                    val maxBytes = 1_000_000 // 1MB
-
-                    var width = original.width
-                    var height = original.height
-
-                    if (width > maxDimension || height > maxDimension) {
-                        val ratio = width.toFloat() / height.toFloat()
-                        if (width > height) {
-                            width = maxDimension
-                            height = (maxDimension / ratio).toInt()
-                        } else {
-                            height = maxDimension
-                            width = (maxDimension * ratio).toInt()
-                        }
-                    }
-
-                    val scaled =
-                        if (width != original.width || height != original.height) {
-                            original.scale(width, height)
-                        } else {
-                            original
-                        }
-
-                    var quality = 90
-                    var output = ByteArrayOutputStream()
-                    scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
-
-                    while (output.size() > maxBytes && quality > 10) {
-                        quality -= 10
-                        output = ByteArrayOutputStream()
-                        scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
-                    }
-
-                    if (scaled != original) {
-                        scaled.recycle()
-                    }
-                    original.recycle()
-
-                    output.toByteArray()
-                } catch (e: Exception) {
-                    Timber.e(e, "Image processing failed")
-                    null
-                }
+            try {
+                val maxDimension = if (isAvatar) 1000 else 2000
+                imageCompressor
+                    .compressImage(
+                        uri = uri,
+                        maxDimension = maxDimension,
+                        maxBytes = 1_000_000,
+                    ).getOrThrow()
+                    .bytes
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Image processing failed")
+                null
             }
     }
