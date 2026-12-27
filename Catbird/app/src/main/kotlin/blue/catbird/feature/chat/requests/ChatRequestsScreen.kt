@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import blue.catbird.domain.model.BlueskyConvo
 import blue.catbird.feature.chat.bluesky.ReportMessageDialog
 import blue.catbird.ui.components.AvatarImage
 
@@ -58,7 +57,11 @@ fun ChatRequestsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var reportingConvo by remember { mutableStateOf<BlueskyConvo?>(null) }
+    var reportingTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(uiState.currentUserDid) {
+        reportingTarget = null
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         uiState.snackbarMessage?.let { msg ->
@@ -158,7 +161,7 @@ fun ChatRequestsScreen(
                             },
                             onReport =
                                 if (requester != null) {
-                                    { reportingConvo = convo }
+                                    { reportingTarget = convo.id to requester.did }
                                 } else {
                                     null
                                 },
@@ -169,20 +172,15 @@ fun ChatRequestsScreen(
         }
     }
 
-    reportingConvo?.let { convo ->
-        val requester = convo.primaryPartner(uiState.currentUserDid)
-        if (requester != null) {
-            ReportMessageDialog(
-                title = "Report Account",
-                onDismiss = { reportingConvo = null },
-                onSubmit = { reasonType, details ->
-                    reportingConvo = null
-                    viewModel.report(convo.id, requester.did, reasonType, details)
-                },
-            )
-        } else {
-            reportingConvo = null
-        }
+    reportingTarget?.let { (convoId, requesterDid) ->
+        ReportMessageDialog(
+            title = "Report Account",
+            onDismiss = { reportingTarget = null },
+            onSubmit = { reasonType, details ->
+                reportingTarget = null
+                viewModel.report(convoId, requesterDid, reasonType, details)
+            },
+        )
     }
 }
 

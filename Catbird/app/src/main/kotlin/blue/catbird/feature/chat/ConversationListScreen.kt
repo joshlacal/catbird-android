@@ -187,13 +187,15 @@ fun ConversationListScreen(
                 viewModel.markBlueskyRead(target.id)
                 bskyActionTarget = null
             },
-            onGoToProfile = {
-                bskyActionTarget = null
-                val otherDid = target.otherMemberDid
-                if (otherDid != null && onNavigateToProfile != null) {
-                    onNavigateToProfile(otherDid)
-                }
-            },
+            onGoToProfile =
+                target.otherMemberDid?.let { otherDid ->
+                    onNavigateToProfile?.let { navigate ->
+                        {
+                            bskyActionTarget = null
+                            navigate(otherDid)
+                        }
+                    }
+                },
             onLeave = {
                 bskyActionTarget = null
                 leaveBskyTarget = target
@@ -872,7 +874,7 @@ private fun BlueskyConversationActionSheet(
     onDismiss: () -> Unit,
     onMute: () -> Unit,
     onMarkRead: () -> Unit,
-    onGoToProfile: () -> Unit,
+    onGoToProfile: (() -> Unit)?,
     onLeave: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -909,11 +911,13 @@ private fun BlueskyConversationActionSheet(
                 )
             }
 
-            ActionSheetRow(
-                icon = Icons.Default.Person,
-                label = "Go to profile",
-                onClick = onGoToProfile,
-            )
+            onGoToProfile?.let { goToProfile ->
+                ActionSheetRow(
+                    icon = Icons.Default.Person,
+                    label = "Go to profile",
+                    onClick = goToProfile,
+                )
+            }
 
             ActionSheetRow(
                 icon = Icons.AutoMirrored.Filled.ExitToApp,
