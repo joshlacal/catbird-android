@@ -1,6 +1,7 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="photo_import_loading">Preparing photo\u00a0%1$d…</string>
-    <string name="photo_import_failed">Photo\u00a0%1$d unavailable</string>
+    <!-- The number identifies a single photo’s position in the selection. -->
+    <string name="photo_import_failed" tools:ignore="PluralsCandidate">Photo\u00a0%1$d unavailable</string>
     <string name="photo_import_retry">Retry photo\u00a0%1$d</string>
     <string name="photo_import_remove">Remove photo\u00a0%1$d</string>
     <string name="photo_import_exit">Discard changes?</string>
