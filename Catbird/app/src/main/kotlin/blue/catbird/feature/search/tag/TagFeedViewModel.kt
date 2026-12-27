@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.data.repository.TopicSearchMode
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.TabPage
@@ -54,6 +55,7 @@ class TagFeedViewModel
         private val _uiState: MutableStateFlow<TagFeedUiState>
         val uiState: StateFlow<TagFeedUiState>
 
+        private val topicModes = mutableMapOf<TagSort, TopicSearchMode>()
         private val fetchJobs = mutableMapOf<TagSort, Job>()
 
         init {
@@ -181,13 +183,19 @@ class TagFeedViewModel
             }
             fetchJobs[sort] =
                 viewModelScope.launch {
+                    val order = if (sort == TagSort.LATEST) "recent" else "top"
                     val result =
-                        searchRepository.searchPosts(
-                            query = query,
-                            filters = filters,
-                            sort = if (sort == TagSort.LATEST) "recent" else "top",
-                            cursor = cursor,
-                        )
+                        if (isHashtag) {
+                            searchRepository.searchPosts(query, filters, order, cursor)
+                        } else {
+                            val mode = if (cursor == null) TopicSearchMode.DECLARED else topicModes.getValue(sort)
+                            searchRepository.searchTopicPosts(query, order, cursor, mode).map { response ->
+                                ensureActive()
+                                // A failed refresh leaves the old page and its cursor mode intact.
+                                topicModes[sort] = response.mode
+                                response.page
+                            }
+                        }
 
                     ensureActive()
                     result

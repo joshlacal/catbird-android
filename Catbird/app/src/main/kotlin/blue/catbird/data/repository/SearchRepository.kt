@@ -21,6 +21,7 @@ import blue.catbird.petrel.generated.AppBskyActorGetProfilesParameters
 import blue.catbird.petrel.generated.AppBskyActorSearchActorsParameters
 import blue.catbird.petrel.generated.AppBskyActorSearchActorsTypeaheadParameters
 import blue.catbird.petrel.generated.AppBskyFeedDefsGeneratorView
+import blue.catbird.petrel.generated.AppBskyFeedSearchPostsV2Output
 import blue.catbird.petrel.generated.AppBskyGraphDefsStarterPackView
 import blue.catbird.petrel.generated.AppBskyGraphSearchStarterPacksV2Parameters
 import blue.catbird.petrel.generated.AppBskyUnspeccedDefsTrendView
@@ -41,6 +42,7 @@ import blue.catbird.petrel.generated.searchPostsV2
 import blue.catbird.petrel.generated.searchStarterPacksV2
 import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.forContentList
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -64,6 +66,13 @@ interface SearchRepository {
         sort: String = "top",
         cursor: String? = null,
     ): Result<PostSearchPage>
+
+    suspend fun searchTopicPosts(
+        topic: String,
+        sort: String,
+        cursor: String?,
+        mode: TopicSearchMode,
+    ): Result<TopicPostPage>
 
     suspend fun searchFeeds(
         query: String,
@@ -166,21 +175,37 @@ class SearchRepositoryImpl
                     atProtoClient.app.bsky.feed
                         .searchPostsV2(params)
                 val data = response.data ?: error("searchPostsV2 failed (code ${response.responseCode})")
-                PostSearchPage(
-                    posts =
-                        data.posts
-                            .mapNotNull {
-                                it.toFeedPost(
-                                    includeAuthorModeration = true,
-                                    errorMessage = "Failed to map PostView in SearchRepository",
-                                )
-                            }.distinctBy { it.uri }
-                            .mapNotNull(moderationEngine::forContentList),
-                    cursor = data.cursor,
-                    hasMore = data.cursor != null,
-                    detectedQueryLanguages = data.detectedQueryLanguages.orEmpty(),
-                )
+                data.toPostPage()
             }
+
+        override suspend fun searchTopicPosts(
+            topic: String,
+            sort: String,
+            cursor: String?,
+            mode: TopicSearchMode,
+        ): Result<TopicPostPage> =
+            runCatching {
+                val (data, usedMode) = atProtoClient.topicPosts(topic, sort, cursor, mode)
+                TopicPostPage(data.toPostPage(), usedMode)
+            }.onFailure {
+                if (it is CancellationException || it is Error) throw it
+            }
+
+        private fun AppBskyFeedSearchPostsV2Output.toPostPage(): PostSearchPage =
+            PostSearchPage(
+                posts =
+                    posts
+                        .mapNotNull {
+                            it.toFeedPost(
+                                includeAuthorModeration = true,
+                                errorMessage = "Failed to map PostView in SearchRepository",
+                            )
+                        }.distinctBy { it.uri }
+                        .mapNotNull(moderationEngine::forContentList),
+                cursor = cursor,
+                hasMore = cursor != null,
+                detectedQueryLanguages = detectedQueryLanguages.orEmpty(),
+            )
 
         override suspend fun searchFeeds(
             query: String,
