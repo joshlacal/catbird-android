@@ -2,6 +2,8 @@ package blue.catbird.feature.composer.state
 
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPlacement
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -181,6 +183,9 @@ data class ComposerThreadState(
     val activePostIndex: Int = 0,
     val threadgate: List<ThreadgateSetting> = listOf(ThreadgateSetting.Everybody),
     val quotesDisabled: Boolean = false,
+    // A later device language change must not retag a restored composition.
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault
     val languages: List<String> =
         listOf(
             java.util.Locale
@@ -188,6 +193,8 @@ data class ComposerThreadState(
                 .language
                 .ifBlank { "en" },
         ),
+    // An intentionally empty selection must survive restoration. Older empty states inherited the default.
+    val hasExplicitLanguages: Boolean = false,
     val draftId: String? = null,
     val isDirty: Boolean = false,
 ) {

@@ -328,7 +328,7 @@ class PostComposerLandscapeImeTest {
                         text = "A post with links https://catbird.blue",
                         linkUrl = "https://catbird.blue",
                     ),
-                threadState = ComposerThreadState(),
+                threadState = ComposerThreadState(languages = listOf("en")),
                 requireAltText = false,
                 suggestedLanguage = null,
                 onAddPost = {},
@@ -336,7 +336,7 @@ class PostComposerLandscapeImeTest {
                 onOpenVideo = { actions += "Add video" },
                 onOpenGif = { actions += "Add GIF" },
                 onOpenInteractionSettings = { actions += "Interaction settings" },
-                onOpenLanguages = { actions += "Languages" },
+                onOpenLanguages = { actions += "Languages, EN" },
                 onOpenLabels = { actions += "Content warnings" },
                 onAcceptLanguage = {},
                 onDismissLanguage = {},
@@ -348,7 +348,15 @@ class PostComposerLandscapeImeTest {
             )
         }
 
-        val expected = listOf("Add image", "Add video", "Add GIF", "Content warnings", "Languages", "Interaction settings")
+        val expected =
+            listOf(
+                "Add image",
+                "Add video",
+                "Add GIF",
+                "Content warnings",
+                "Languages, EN",
+                "Interaction settings",
+            )
         expected.forEach { label ->
             composeTestRule
                 .onNodeWithContentDescription(label)

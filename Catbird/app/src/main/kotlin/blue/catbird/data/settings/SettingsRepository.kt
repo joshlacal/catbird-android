@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
+import blue.catbird.domain.model.postLanguageTags
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -665,12 +666,7 @@ class SettingsRepository(
                 .language
                 .ifBlank { "en" }
         set(value) {
-            val capped =
-                value
-                    .split(",")
-                    .filter { it.isNotBlank() }
-                    .take(MAX_POST_LANGUAGES)
-                    .joinToString(",")
+            val capped = postLanguageTags(listOf(value)).joinToString(",")
             prefs.edit { putString(KEY_POST_LANGUAGE, capped.ifBlank { "en" }) }
         }
 
@@ -698,12 +694,15 @@ class SettingsRepository(
 
     fun observePostLanguageHistory(): Flow<List<String>> = observeKey(KEY_POST_LANGUAGE_HISTORY) { postLanguageHistory }
 
-    fun savePostLanguageToHistory() {
-        val current = postLanguage
-        val currentHistory = postLanguageHistory.toMutableList()
-        currentHistory.remove(current)
-        currentHistory.add(0, current)
-        postLanguageHistory = currentHistory.take(MAX_POST_LANGUAGE_HISTORY)
+    fun savePostLanguageToHistory(languages: List<String> = postLanguage.split(",")) {
+        val current = postLanguageTags(languages).joinToString(",")
+        if (current.isEmpty()) return
+        postLanguageHistory =
+            (listOf(current) + postLanguageHistory)
+                .map { postLanguageTags(listOf(it)).joinToString(",") }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(MAX_POST_LANGUAGE_HISTORY)
     }
 
     private fun defaultPostLanguageHistory(): List<String> {
@@ -831,7 +830,7 @@ class SettingsRepository(
         private const val KEY_COMPLETED_NUXS = "completed_nuxs"
         private const val KEY_NUX_SNOOZE_UNTIL = "nux_snooze_until"
         const val MAX_POST_LANGUAGE_HISTORY = 6
-        const val MAX_POST_LANGUAGES = 3
+        const val MAX_POST_LANGUAGES = blue.catbird.domain.model.MAX_POST_LANGUAGES
 
         /** Content label categories available for filtering. */
         val CONTENT_LABEL_CATEGORIES =

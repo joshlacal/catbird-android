@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="post_language_title">言語</string>
+    <string name="post_language_save">言語を保存</string>
+    <string name="post_language_cancel">キャンセル</string>
+    <string name="post_language_search">言語を検索</string>
+    <string name="post_language_clear">検索をクリア</string>
+    <string name="post_language_empty">一致する言語がありません</string>
+    <string name="post_language_status">選択中 %1$d / %2$d</string>
+    <string name="post_language_limit">別の言語を選ぶには、選択中の言語を解除してください。</string>
+    <string name="post_language_none">言語タグなし</string>
+    <string name="post_language_default">新しい投稿の既定にする</string>
+    <string name="post_language_scope">この端末のすべてのアカウント</string>
+    <string name="post_language_recent">以前の選択を使用</string>
+    <string name="post_language_all">すべての言語</string>
+</resources>

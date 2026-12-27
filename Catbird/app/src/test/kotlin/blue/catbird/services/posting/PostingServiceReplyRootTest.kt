@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
@@ -116,6 +117,29 @@ class PostingServiceReplyRootTest {
 
     private fun decodePost(create: ComAtprotoRepoApplyWritesInputWritesUnion.Create): AppBskyFeedPost =
         json.decodeFromJsonElement(create.value.value)
+
+    @Test
+    fun orderedLanguageTagsReachEveryRecordInAThread() =
+        runTest {
+            val writes = captureApplyWrites()
+            val tags = listOf("ja", "es", "pt-BR")
+            val posts = listOf(DraftPost(text = "one"), DraftPost(text = "two"))
+            service.publishThread(ThreadPublishRequest(posts = posts, languages = tags)).getOrThrow()
+            val records = creates(writes.captured, "app.bsky.feed.post")
+            assertEquals(2, records.size)
+            records.forEach { assertEquals(tags, decodePost(it).langs?.map { language -> language.toString() }) }
+        }
+
+    @Test
+    fun explicitlyUntaggedPostsOmitLanguagesInTheWirePayload() =
+        runTest {
+            val writes = captureApplyWrites()
+            val posts = listOf(DraftPost(text = "123"), DraftPost(text = "456"))
+            service.publishThread(ThreadPublishRequest(posts = posts, languages = emptyList())).getOrThrow()
+            val records = creates(writes.captured, "app.bsky.feed.post")
+            assertEquals(2, records.size)
+            records.forEach { assertNull(it.value.value.jsonObject["langs"]) }
+        }
 
     @Test
     fun `three-post reply to nested reply keeps conversation root and chains parents`() =

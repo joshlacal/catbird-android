@@ -31,6 +31,7 @@ import blue.catbird.domain.model.PostVideo
 import blue.catbird.domain.model.QuoteRef
 import blue.catbird.domain.model.ReplyRef
 import blue.catbird.domain.model.TypeaheadProfile
+import blue.catbird.domain.model.postLanguageTags
 import blue.catbird.feature.composer.drafts.DraftMapper
 import blue.catbird.feature.composer.drafts.DraftsPanelState
 import blue.catbird.feature.composer.state.ComposerAction
@@ -77,6 +78,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -369,7 +371,7 @@ class PostComposerViewModel
                 )
             var state =
                 ComposerThreadState(
-                    languages = listOf(settingsRepository.postLanguage.ifBlank { "en" }),
+                    languages = postLanguageTags(listOf(settingsRepository.postLanguage)).ifEmpty { listOf("en") },
                     threadgate = initThreadgate,
                     quotesDisabled = initQuotesDisabled,
                 )
@@ -455,34 +457,21 @@ class PostComposerViewModel
                     }
             }
 
-            val shouldObserveLanguages =
-                !isRestored ||
-                    _uiState.value.threadState.languages
-                        .isEmpty()
-            if (shouldObserveLanguages) {
+            // Defaults only seed a new composer or a legacy restoration with no recorded choice.
+            val initial = _uiState.value.threadState
+            if (!initial.hasExplicitLanguages && (!isRestored || initial.languages.isEmpty())) {
                 viewModelScope.launch {
-                    settingsRepository
-                        .observePostLanguage()
-                        .drop(
-                            if (isRestored &&
-                                _uiState.value.threadState.languages
-                                    .isNotEmpty()
-                            ) {
-                                1
+                    settingsRepository.observePostLanguage().take(1).collect { language ->
+                        val codes = postLanguageTags(listOf(language))
+                        _uiState.update { ui ->
+                            val thread = ui.threadState
+                            if (codes.isEmpty() || thread.hasExplicitLanguages || thread.draftId != null) {
+                                ui
                             } else {
-                                0
-                            },
-                        ).collect { lang ->
-                            if (!isRestored ||
-                                _uiState.value.threadState.languages
-                                    .isEmpty()
-                            ) {
-                                val codes = lang.split(",").filter { it.isNotBlank() }.take(3)
-                                if (codes.isNotEmpty()) {
-                                    dispatch(ComposerAction.SetLanguages(codes))
-                                }
+                                ui.copy(threadState = thread.copy(languages = codes))
                             }
                         }
+                    }
                 }
             }
 
@@ -1370,6 +1359,20 @@ class PostComposerViewModel
             }
         }
 
+        val postLanguageHistory: List<String>
+            get() = settingsRepository.postLanguageHistory
+
+        fun applyLanguages(
+            languages: List<String>,
+            useForNewPosts: Boolean,
+        ) {
+            val codes = postLanguageTags(languages)
+            val thread = _uiState.value.threadState
+            if (codes != thread.languages || !thread.hasExplicitLanguages) dispatch(ComposerAction.SetLanguages(codes))
+            if (useForNewPosts && codes.isNotEmpty()) settingsRepository.postLanguage = codes.joinToString(",")
+            dismissSuggestedLanguage()
+        }
+
         fun acceptSuggestedLanguage(langCode: String) {
             dispatch(ComposerAction.SetLanguages(listOf(langCode)))
             _uiState.update { it.copy(suggestedLanguage = null) }
@@ -1925,7 +1928,7 @@ class PostComposerViewModel
                     val result = postingService.publishThread(request)
                     if (result.isSuccess) {
                         val rootUri = result.getOrThrow().first()
-                        settingsRepository.savePostLanguageToHistory()
+                        settingsRepository.savePostLanguageToHistory(request.languages)
 
                         // Cleanup draft and any local draft media refs if it was loaded/autosaved
                         _uiState.value.threadState.draftId?.let { id ->

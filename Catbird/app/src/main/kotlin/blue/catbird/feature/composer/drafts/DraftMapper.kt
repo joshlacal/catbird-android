@@ -2,6 +2,7 @@ package blue.catbird.feature.composer.drafts
 
 import android.net.Uri
 import androidx.core.net.toUri
+import blue.catbird.domain.model.postLanguageTags
 import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
@@ -252,11 +253,12 @@ object DraftMapper {
                 deviceId = deviceId,
                 deviceName = deviceName,
                 posts = draftPosts,
+                // Drafts distinguish an explicitly untagged post ([]) from an absent legacy field.
                 langs =
                     state.languages
                         .take(3)
                         .map { Language(it) }
-                        .ifEmpty { null },
+                        .takeIf { it.isNotEmpty() || state.hasExplicitLanguages },
                 threadgateAllow = threadgateAllow,
                 postgateEmbeddingRules = postgateRules,
             )
@@ -385,20 +387,14 @@ object DraftMapper {
                 it is AppBskyDraftDefsDraftPostgateEmbeddingRulesUnion.DisableRule
             } == true
 
+        val defaultLanguage =
+            java.util.Locale
+                .getDefault()
+                .language
+                .ifBlank { "en" }
         val languages =
-            draft.langs?.map { it.toString() }?.ifEmpty {
-                listOf(
-                    java.util.Locale
-                        .getDefault()
-                        .language
-                        .ifBlank { "en" },
-                )
-            } ?: listOf(
-                java.util.Locale
-                    .getDefault()
-                    .language
-                    .ifBlank { "en" },
-            )
+            draft.langs?.let { tags -> postLanguageTags(tags.map { it.toString() }) }
+                ?: listOf(defaultLanguage)
 
         return ComposerThreadState(
             posts = posts,
@@ -406,6 +402,7 @@ object DraftMapper {
             threadgate = threadgate,
             quotesDisabled = quotesDisabled,
             languages = languages,
+            hasExplicitLanguages = draft.langs != null,
             isDirty = false,
         )
     }

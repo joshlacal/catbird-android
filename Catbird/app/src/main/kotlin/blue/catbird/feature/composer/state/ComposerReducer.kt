@@ -1,5 +1,6 @@
 package blue.catbird.feature.composer.state
 
+import blue.catbird.domain.model.postLanguageTags
 import java.util.UUID
 
 private val BSKY_POST_URL_REGEX =
@@ -17,7 +18,7 @@ private val AT_POST_URI_REGEX =
 fun isBskyPostUrl(url: String): Boolean = BSKY_POST_URL_REGEX.containsMatchIn(url) || AT_POST_URI_REGEX.matches(url.trim())
 
 const val MAX_GALLERY_IMAGES = 10
-const val MAX_POST_LANGUAGES = 3
+const val MAX_POST_LANGUAGES = blue.catbird.domain.model.MAX_POST_LANGUAGES
 
 fun composerReduce(
     state: ComposerThreadState,
@@ -345,7 +346,8 @@ fun composerReduce(
         }
 
         is ComposerAction.SetLanguages -> {
-            state.copy(languages = action.languages.take(MAX_POST_LANGUAGES), isDirty = true)
+            val tags = postLanguageTags(action.languages)
+            state.copy(languages = tags, hasExplicitLanguages = true, isDirty = state.isDirty || tags != state.languages)
         }
 
         is ComposerAction.RestoreFromDraft -> {
