@@ -1,6 +1,7 @@
 package blue.catbird.feature.composer
 
 import blue.catbird.data.bluemoji.BluemojiItem
+import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.feature.composer.drafts.DraftMapper
 import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerPostDraft
@@ -27,6 +28,27 @@ class BluemojiInsertionTest {
             inlineFormats = mapOf("png_128" to asset),
             stickerFormats = mapOf("png_512" to asset),
         )
+
+    @Test
+    fun hidingLinkPreservesTheSelectedAliasAndItsUtf16Offset() {
+        val url = "https://example.org/post"
+        val preview = ResolvedLink.External(url, "Post", "", null)
+        for (linkFirst in listOf(false, true)) {
+            val before = "\n💬 :wave:  "
+            val caption = if (linkFirst) "$url $before" else before
+            val selected = ComposerPostDraft(text = caption, linkUrl = url).insertBluemoji(wave, caption.length, caption.length).draft
+            val post = if (linkFirst) selected else selected.copy(text = selected.text + url)
+            val edit = checkNotNull(post.linkTextEdit(preview))
+            val state = ComposerThreadState(posts = listOf(post))
+            val hidden = composerReduce(state, ComposerAction.UpdateText(post.id, edit.text, edit.cursor)).activePost
+            val placement = hidden.bluemojiPlacements.single()
+            assertEquals(if (linkFirst) " $before:wave: " else "$before:wave: ", hidden.text)
+            assertEquals(hidden.text.lastIndexOf(":wave:"), placement.start)
+            assertEquals(":wave:", hidden.text.substring(placement.start, placement.end))
+            assertEquals(wave, placement.item)
+            assertEquals(url, hidden.linkUrl)
+        }
+    }
 
     @Test
     fun replacesReversedSelectionAndKeepsUnicodeAroundIt() {

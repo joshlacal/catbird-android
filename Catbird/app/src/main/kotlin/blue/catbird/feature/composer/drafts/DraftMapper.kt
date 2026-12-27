@@ -407,7 +407,7 @@ object DraftMapper {
         )
     }
 
-    private fun isGifUri(uri: String): Boolean {
+    internal fun isGifUri(uri: String): Boolean {
         return (uri.contains("tenor.com") || uri.contains("giphy.com") || uri.contains("klipy") || uri.contains("gifs.bsky.app")) &&
             (uri.contains("hh=") || uri.contains("ww="))
     }

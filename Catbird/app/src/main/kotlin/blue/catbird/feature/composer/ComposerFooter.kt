@@ -110,11 +110,12 @@ fun ComposerFooter(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val hasMedia = activePost.hasMedia
+                val hasMedia = activePost.hasMedia || activePost.cardOnlyLink
                 IconButton(
                     onClick = onOpenPhotos,
                     enabled =
                         !isPosting &&
+                            !activePost.cardOnlyLink &&
                             activePost.bluemojiSticker == null &&
                             activePost.video == null &&
                             activePost.gif == null &&
@@ -386,12 +387,13 @@ fun ComposerFooter(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val hasMedia = activePost.hasMedia
+                        val hasMedia = activePost.hasMedia || activePost.cardOnlyLink
                         IconButton(
                             onClick = onOpenPhotos,
                             modifier = Modifier.size(48.dp),
                             enabled =
                                 !isPosting &&
+                                    !activePost.cardOnlyLink &&
                                     activePost.bluemojiSticker == null &&
                                     activePost.video == null &&
                                     activePost.gif == null &&

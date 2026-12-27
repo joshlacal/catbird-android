@@ -1,10 +1,13 @@
 package blue.catbird.feature.composer
 
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.outbox.NoOpOutboxManager
+import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.repository.DraftRepository
 import blue.catbird.data.repository.DraftSummary
 import blue.catbird.data.repository.GifRepository
 import blue.catbird.data.repository.LinkResolver
+import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.composer.state.ComposerAction
@@ -89,9 +92,13 @@ class PostComposerDraftsQuotesMentionsTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()): PostComposerViewModel {
+    private fun createViewModel(
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+        outbox: OutboxManager = NoOpOutboxManager,
+    ): PostComposerViewModel {
         return PostComposerViewModel(
             savedStateHandle = savedStateHandle,
+            outboxManager = outbox,
             postingService = postingService,
             searchRepository = searchRepository,
             linkResolver = linkResolver,
@@ -107,6 +114,77 @@ class PostComposerDraftsQuotesMentionsTest {
             videoUploadManager = mockk(relaxed = true),
         )
     }
+
+    @Test
+    fun hideAppliesToInactiveThreadEntryAndRejectsStaleTaps() =
+        runTest {
+            val url = "https://example.org/post"
+            val preview = ResolvedLink.External(url, "News", "Winter", null)
+            coEvery { linkResolver.resolve(url) } returns Result.success(preview)
+            val vm = createViewModel(SavedStateHandle(mapOf("initialText" to "Read $url")))
+            val first = vm.uiState.value.activePost
+            vm.changeLinkText(first)
+            assertEquals("Read $url", vm.uiState.value.activePost.text)
+            advanceUntilIdle()
+            vm.dispatch(ComposerAction.AddPost)
+            val second = vm.uiState.value.activePost
+            vm.changeLinkText(first)
+            vm.changeLinkText(first)
+            assertEquals(
+                "Read ",
+                vm.uiState.value.threadState.posts
+                    .first()
+                    .text,
+            )
+            assertEquals(second, vm.uiState.value.activePost)
+            assertNull(vm.uiState.value.pendingCursorSelection)
+        }
+
+    @Test
+    fun hideKeepsCardOnPublishAndGuardsAgainstMissingPreviewOnRestore() =
+        runTest {
+            val url = "https://example.org/post"
+            val preview = ResolvedLink.External("https://example.org/redirect", "News", "Winter", null)
+            coEvery { linkResolver.resolve(url) } returns Result.success(preview)
+            val request = slot<ThreadPublishRequest>()
+            coEvery { postingService.publishThread(capture(request)) } returns
+                Result.success(listOf("at://did:plc:test/app.bsky.feed.post/1"))
+            val saved = SavedStateHandle(mapOf("initialText" to url))
+            val outbox = mockk<OutboxManager>(relaxed = true)
+            val vm = createViewModel(saved, outbox)
+            advanceUntilIdle()
+            vm.changeLinkText(vm.uiState.value.activePost)
+            assertEquals(
+                0,
+                vm.uiState.value.pendingCursorSelection
+                    ?.cursorPosition,
+            )
+            assertTrue(vm.uiState.value.canPost)
+            vm.queuePostOffline()
+            advanceUntilIdle()
+            coVerify(exactly = 0) { outbox.enqueuePost(any()) }
+            coEvery { linkResolver.resolve(url) } returns Result.failure(IllegalStateException("Offline"))
+            val restored = createViewModel(saved)
+            advanceUntilIdle()
+            assertFalse(restored.uiState.value.canPost)
+            restored.publish()
+            advanceUntilIdle()
+            assertFalse(request.isCaptured)
+            vm.publish()
+            advanceUntilIdle()
+            assertEquals(
+                "",
+                request.captured.posts
+                    .single()
+                    .text,
+            )
+            assertEquals(
+                preview.copy(uri = url),
+                request.captured.posts
+                    .single()
+                    .externalLink,
+            )
+        }
 
     @Test
     fun explicitDefaultAndCurrentPostAreIndependent() =

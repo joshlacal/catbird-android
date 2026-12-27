@@ -1,0 +1,5 @@
+<resources>
+    <string name="link_hide_url">Ocultar URL en el texto</string>
+    <string name="link_show_url">Mostrar URL en el texto</string>
+    <string name="link_card_recovery">No se puede incluir esta tarjeta. Muestra la URL en el texto o quita la tarjeta antes de publicar.</string>
+</resources>

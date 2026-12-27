@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -625,6 +626,7 @@ fun PostComposerScreen(
                         onRetryPhoto = { viewModel.retryPhoto(post.id, it) },
                         onRemoveVideo = { viewModel.removeVideo(post.id) },
                         onRemoveGif = { viewModel.dispatch(ComposerAction.RemoveGif(post.id)) },
+                        onChangeLinkText = if (uiState.isPosting || uiState.publishQueued) null else viewModel::changeLinkText,
                         onRemoveLink = { url -> viewModel.dispatch(ComposerAction.DismissLink(post.id, url)) },
                         onRemoveQuote = { viewModel.dispatch(ComposerAction.RemoveQuote(post.id)) },
                     )
@@ -1018,6 +1020,7 @@ internal fun ComposerPostCard(
     onRetryPhoto: (String) -> Unit = {},
     onRemoveVideo: () -> Unit,
     onRemoveGif: () -> Unit,
+    onChangeLinkText: ((ComposerPostDraft) -> Unit)? = null,
     onRemoveLink: (String) -> Unit,
     onRemoveQuote: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1035,7 +1038,7 @@ internal fun ComposerPostCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .alpha(if (isActive || post.images.any { it.importSource != null }) 1f else 0.5f)
+                .alpha(if (isActive || post.linkUrl != null || post.images.any { it.importSource != null }) 1f else 0.5f)
                 .clickable(enabled = !isActive, onClick = onFocus)
                 .padding(horizontal = if (isLandscape) 12.dp else 16.dp, vertical = if (isLandscape) 6.dp else 12.dp),
     ) {
@@ -1310,6 +1313,8 @@ internal fun ComposerPostCard(
                 resolvedLink = resolvedLink,
                 isLoading = isLinkLoading,
                 onRemoveLink = { onRemoveLink(url) },
+                linkPost = post,
+                onChangeLinkText = onChangeLinkText,
             )
         }
 
@@ -1510,6 +1515,8 @@ internal fun ComposerLinkPreviewCard(
     resolvedLink: ResolvedLink.External?,
     isLoading: Boolean,
     onRemoveLink: () -> Unit,
+    linkPost: ComposerPostDraft,
+    onChangeLinkText: ((ComposerPostDraft) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val displayHost =
@@ -1644,6 +1651,21 @@ internal fun ComposerLinkPreviewCard(
                         Icon(Icons.Default.Close, contentDescription = "Remove link")
                     }
                 }
+            }
+            val show = linkPost.cardOnlyLink
+            if (!isLoading && linkPost.needsLinkRecovery(resolvedLink)) {
+                Text(
+                    text = stringResource(R.string.link_card_recovery),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                )
+            }
+            TextButton(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp).heightIn(min = 48.dp),
+                enabled = onChangeLinkText != null && linkPost.linkTextEdit(resolvedLink) != null,
+                onClick = { onChangeLinkText?.invoke(linkPost) },
+            ) {
+                Text(stringResource(if (show) R.string.link_show_url else R.string.link_hide_url))
             }
         }
     }
