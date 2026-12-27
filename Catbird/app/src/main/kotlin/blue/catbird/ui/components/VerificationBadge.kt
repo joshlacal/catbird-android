@@ -1,17 +1,18 @@
 package blue.catbird.ui.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,19 +57,30 @@ fun VerificationBadge(
             else -> return
         }
 
-    val badgeModifier =
-        Modifier
-            .size(size)
-            .clip(CircleShape)
-            .let { base -> if (onClick != null) base.clickable(onClick = onClick) else base }
-            .padding(1.dp)
-
-    Icon(
-        imageVector = icon,
-        contentDescription = "Verified",
-        tint = tint,
-        modifier = badgeModifier,
-    )
+    if (onClick != null) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = "Verified",
+                tint = tint,
+                modifier = Modifier.size(size).padding(1.dp),
+            )
+        }
+    } else {
+        Icon(
+            imageVector = icon,
+            contentDescription = "Verified",
+            tint = tint,
+            modifier =
+                Modifier
+                    .size(size)
+                    .clip(CircleShape)
+                    .padding(1.dp),
+        )
+    }
 }
 
 @Composable

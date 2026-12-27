@@ -9,12 +9,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import blue.catbird.data.repository.badgeState
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedEmbed
@@ -144,7 +147,11 @@ class AuthorNameWithBadgeTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription("Verified").assertHasClickAction()
+        composeTestRule
+            .onNodeWithContentDescription("Verified")
+            .assertHasClickAction()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
         composeTestRule.onNodeWithContentDescription("Verified").performClick()
         assertEquals(1, clicks)
     }
