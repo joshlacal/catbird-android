@@ -39,7 +39,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,7 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import blue.catbird.domain.model.StarterPack
-import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import blue.catbird.util.QrCodeGenerator
@@ -93,10 +92,9 @@ fun ShareStarterPackSheet(
 
     var showQrDialog by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,

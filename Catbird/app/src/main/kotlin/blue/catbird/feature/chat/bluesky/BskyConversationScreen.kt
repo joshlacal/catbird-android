@@ -49,7 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -104,6 +103,7 @@ import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.MentionSuggestion
 import blue.catbird.ui.components.MentionSuggestionsState
@@ -599,7 +599,7 @@ fun BskyConversationScreen(
 
     if (showMembersSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        CatbirdModalBottomSheet(
             onDismissRequest = { showMembersSheet = false },
             sheetState = sheetState,
         ) {

@@ -34,6 +34,7 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 @Composable
 fun ExternalMediaSettingsScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: ExternalMediaSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -43,11 +44,13 @@ fun ExternalMediaSettingsScreen(
             TopAppBar(
                 title = { Text("External Media Preferences", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

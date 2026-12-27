@@ -32,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -55,6 +54,7 @@ import blue.catbird.feature.circles.data.CircleInfo
 import blue.catbird.feature.circles.data.CircleMemberProfile
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.AvatarImage
 
 @Composable
@@ -142,7 +142,7 @@ internal fun CreateCircleSheet(
     val trimmedName = name.trim()
     val valid = trimmedName.length in 1..64 && description.trim().length <= 240 && !state.busyAction
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = CatbirdCornerShapes.xl,
@@ -306,7 +306,7 @@ internal fun CircleManagementSheet(
     val pendingInvites = remember { mutableStateListOf<CircleMemberProfile>() }
     val existingDids = remember(state.members) { state.members.map { it.did }.toSet() }
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = CatbirdCornerShapes.xl,

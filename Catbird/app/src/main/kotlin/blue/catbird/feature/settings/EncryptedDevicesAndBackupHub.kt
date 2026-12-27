@@ -131,6 +131,7 @@ fun EncryptedDevicesAndBackupHub(
     onBack: () -> Unit,
     deviceViewModel: DeviceManagementViewModel,
     labyrinthViewModel: LabyrinthViewModel,
+    showBackButton: Boolean = true,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -224,8 +225,10 @@ fun EncryptedDevicesAndBackupHub(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {

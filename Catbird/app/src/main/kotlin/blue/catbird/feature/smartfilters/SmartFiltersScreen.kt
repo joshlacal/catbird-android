@@ -49,14 +49,43 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import java.util.UUID
 
 @Composable
-fun SmartFiltersScreen(onBack: () -> Unit) {
+fun SmartFiltersScreen(
+    onBack: () -> Unit,
+    showBackButton: Boolean = true,
+) {
     val viewModel: SmartFiltersViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     key(state.ownerDid) {
-        SmartFiltersContent(state, busy, error, onBack, viewModel::clearError, viewModel::save, viewModel::enable, viewModel::remove)
+        SmartFiltersContent(
+            state = state,
+            busy = busy,
+            error = error,
+            onBack = onBack,
+            clearError = viewModel::clearError,
+            onSave = viewModel::save,
+            onEnable = viewModel::enable,
+            onRemove = viewModel::remove,
+            showBackButton = showBackButton,
+        )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SmartFiltersTopBar(
+    showBackButton: Boolean,
+    onBack: () -> Unit,
+) {
+    TopAppBar(
+        title = { Text("Smart Filters", style = expressiveTopAppBarTitleStyle()) },
+        navigationIcon = {
+            if (showBackButton) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,14 +99,12 @@ internal fun SmartFiltersContent(
     onSave: (String, SmartFilterRule, String, () -> Unit) -> Unit,
     onEnable: (String, String, Boolean) -> Unit,
     onRemove: (String, String) -> Unit,
+    showBackButton: Boolean = true,
 ) {
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
     val owner = state.ownerDid
     Scaffold(topBar = {
-        TopAppBar(
-            title = { Text("Smart Filters", style = expressiveTopAppBarTitleStyle()) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-        )
+        SmartFiltersTopBar(showBackButton = showBackButton, onBack = onBack)
     }) { insets ->
         LazyColumn(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {

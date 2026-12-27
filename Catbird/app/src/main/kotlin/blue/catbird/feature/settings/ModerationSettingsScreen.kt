@@ -47,6 +47,7 @@ import blue.catbird.ui.components.AvatarImage
 fun MutedAccountsScreen(
     onBack: () -> Unit,
     onNavigateToProfile: (String) -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: ModerationSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -68,8 +69,10 @@ fun MutedAccountsScreen(
             TopAppBar(
                 title = { Text("Muted accounts") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )
@@ -108,6 +111,7 @@ fun MutedAccountsScreen(
 fun BlockedAccountsScreen(
     onBack: () -> Unit,
     onNavigateToProfile: (String) -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: ModerationSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -129,8 +133,10 @@ fun BlockedAccountsScreen(
             TopAppBar(
                 title = { Text("Blocked accounts") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )

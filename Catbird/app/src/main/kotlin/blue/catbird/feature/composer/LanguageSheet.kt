@@ -21,7 +21,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.domain.model.MAX_POST_LANGUAGES
 import blue.catbird.domain.model.postLanguageTags
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import java.text.Collator
 import java.util.Locale
 
@@ -78,7 +78,7 @@ internal fun LanguageSheet(
     onSave: (List<String>, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {

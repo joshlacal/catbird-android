@@ -26,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -49,7 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
-import blue.catbird.ui.adaptive.AdaptiveDimensions
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -99,10 +98,9 @@ fun CreateEditListSheet(
     val descriptionError = description.length > 300
     val isValid = name.isNotBlank() && !nameError && !descriptionError
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        sheetMaxWidth = AdaptiveDimensions.MaxSheetWidth,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = modifier,

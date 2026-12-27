@@ -27,7 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -47,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.feature.composer.state.VideoCaption
 import blue.catbird.feature.composer.state.VideoCaptionRules
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import java.util.Locale
 
 /** "CC" chip beside ALT on the composer video card; opens [VideoCaptionsSheet]. */
@@ -110,7 +110,7 @@ internal fun VideoCaptionsSheet(
     var language by rememberSaveable { mutableStateOf(defaultLanguage) }
     val atLimit = captions.size >= VideoCaptionRules.MAX_CAPTIONS
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),

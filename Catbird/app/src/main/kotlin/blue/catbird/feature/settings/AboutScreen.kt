@@ -115,6 +115,7 @@ private fun openExternalUriSafely(
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     supporterUrl: String = SupportLinks.SUPPORTER_WEB_URL,
     companionSlot: (@Composable () -> Unit)? = null,
 ) {
@@ -146,11 +147,13 @@ fun AboutScreen(
             TopAppBar(
                 title = { Text("Help & About", style = topBarInlineTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

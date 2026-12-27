@@ -33,6 +33,7 @@ import blue.catbird.feature.settings.SettingsSwitchRow
 @Composable
 fun ThreadPrefsScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: ThreadPrefsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -49,11 +50,13 @@ fun ThreadPrefsScreen(
             TopAppBar(
                 title = { Text("Thread Preferences") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

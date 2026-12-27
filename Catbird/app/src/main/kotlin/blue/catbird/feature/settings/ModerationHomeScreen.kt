@@ -80,6 +80,7 @@ fun ModerationHomeScreen(
     onNavigateToBlockedAccounts: () -> Unit = {},
     onNavigateToVerificationSettings: () -> Unit = {},
     onNavigateToLabeler: (String) -> Unit = {},
+    showBackButton: Boolean = true,
     moderationInboxTitle: @Composable () -> String = { moderationInboxEntryTitle() },
     viewModel: ModerationHomeViewModel = hiltViewModel(),
 ) {
@@ -91,8 +92,10 @@ fun ModerationHomeScreen(
             TopAppBar(
                 title = { Text("Moderation", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )

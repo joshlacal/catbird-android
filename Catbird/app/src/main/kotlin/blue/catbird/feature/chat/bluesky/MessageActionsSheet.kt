@@ -19,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -33,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.feature.chat.components.ChatQuickReactions
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import kotlinx.coroutines.launch
 
 /**
@@ -54,7 +54,7 @@ fun MessageActionsSheet(
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),

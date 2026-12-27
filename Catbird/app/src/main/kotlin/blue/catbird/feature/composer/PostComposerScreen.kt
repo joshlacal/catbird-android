@@ -117,6 +117,7 @@ import blue.catbird.services.posting.PublishStage
 import blue.catbird.theme.CatbirdMotionIntent
 import blue.catbird.theme.CatbirdMotionSpecs
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
@@ -579,7 +580,7 @@ fun PostComposerScreen(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .adaptiveContentWidth()
                         .imeNestedScroll(),
             ) {
                 itemsIndexed(uiState.threadState.posts, key = { _, post -> post.id }) { index, post ->

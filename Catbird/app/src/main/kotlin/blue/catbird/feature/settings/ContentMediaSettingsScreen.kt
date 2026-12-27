@@ -52,6 +52,7 @@ fun ContentMediaSettingsScreen(
     onExternalMediaClick: () -> Unit = {},
     onFollowingFeedPrefsClick: () -> Unit = {},
     onThreadPrefsClick: () -> Unit = {},
+    showBackButton: Boolean = true,
     viewModel: ContentMediaSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -61,11 +62,13 @@ fun ContentMediaSettingsScreen(
             TopAppBar(
                 title = { Text("Content and Media", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

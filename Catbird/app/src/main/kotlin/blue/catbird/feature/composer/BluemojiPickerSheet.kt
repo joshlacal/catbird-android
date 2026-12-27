@@ -31,7 +31,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -69,6 +68,7 @@ import blue.catbird.data.bluemoji.BluemojiUploadAccess
 import blue.catbird.data.bluemoji.BluemojiUploadException
 import blue.catbird.data.bluemoji.BluemojiUploadFailure
 import blue.catbird.feature.composer.state.ComposerPostDraft
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.util.InAppBrowser
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -143,7 +143,7 @@ internal fun BluemojiGuardedSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val mayDismiss by rememberUpdatedState { !uploading && guard.mayLeave() }
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = { if (mayDismiss()) onDismiss() },
         sheetState =
             rememberModalBottomSheetState(

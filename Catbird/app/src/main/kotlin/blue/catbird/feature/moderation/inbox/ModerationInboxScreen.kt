@@ -61,6 +61,7 @@ fun ModerationInboxScreen(
     onNavigateBack: () -> Unit,
     onNavigateToProfile: (String) -> Unit,
     onNavigateToThread: (String) -> Unit,
+    showBackButton: Boolean = true,
 ) {
     val model: ModerationInboxViewModel = hiltViewModel()
     val state by model.state.collectAsStateWithLifecycle()
@@ -80,8 +81,10 @@ fun ModerationInboxScreen(
             TopAppBar(
                 title = { Text(stringResource(title), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = back, enabled = overlay?.saving != true, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.inbox_back))
+                    if (showBackButton || overlay != null) {
+                        IconButton(onClick = back, enabled = overlay?.saving != true, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.inbox_back))
+                        }
                     }
                 },
                 actions = {

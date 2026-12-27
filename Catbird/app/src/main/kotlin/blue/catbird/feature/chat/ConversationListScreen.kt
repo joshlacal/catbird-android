@@ -43,7 +43,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -92,6 +92,7 @@ import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.TitleMediumEmphasized
 import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.AvatarImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,6 +105,7 @@ fun ConversationListScreen(
     onNavigateToProfile: ((String) -> Unit)? = null,
     onOpenLabyrinthSettings: () -> Unit = {},
     onOpenDeviceManagement: () -> Unit = onOpenLabyrinthSettings,
+    selectedConversation: SelectedConversation? = null,
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -152,6 +154,7 @@ fun ConversationListScreen(
         onOpenDeviceManagement = onOpenDeviceManagement,
         onGrantSpacesPermissions = { viewModel.requestSpacesScopeUpgrade(context) },
         onDismissSpacesBanner = viewModel::dismissSpacesBanner,
+        selectedConversation = selectedConversation,
     )
 
     // MLS action sheet
@@ -292,6 +295,7 @@ internal fun ConversationInboxContent(
     onOpenDeviceManagement: () -> Unit = onOpenLabyrinthSettings,
     onGrantSpacesPermissions: (() -> Unit)? = null,
     onDismissSpacesBanner: () -> Unit = {},
+    selectedConversation: SelectedConversation? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val listState = rememberLazyListState()
@@ -481,8 +485,17 @@ internal fun ConversationInboxContent(
                         key = { it.id },
                         contentType = { "conversation" },
                     ) { convo ->
+                        val isSelected =
+                            when (selectedConversation) {
+                                is SelectedConversation.Mls ->
+                                    convo is UnifiedConversation.Mls && convo.id == selectedConversation.conversationId
+                                is SelectedConversation.Bluesky ->
+                                    convo is UnifiedConversation.Bluesky && convo.id == selectedConversation.convoId
+                                null -> false
+                            }
                         ConversationRow(
                             conversation = convo,
+                            isSelected = isSelected,
                             onClick = { onOpen(convo) },
                             onLongClick = { onLongPress(convo) },
                         )
@@ -670,6 +683,7 @@ private fun ConversationRow(
     conversation: UnifiedConversation,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    isSelected: Boolean = false,
 ) {
     val hasUnread = conversation.unreadCount > 0
     val isMuted = conversation.isMuted
@@ -681,24 +695,26 @@ private fun ConversationRow(
     val timestamp = conversation.lastActivityAt.takeIf { it > 0 }?.let(::formatTimestamp)
     val timeText = timestamp?.let { ", $it" }.orEmpty()
     val rowDescription = "${conversation.title}, $encryptedText$mutedText$unreadText$lastMsg$timeText"
+    val rowShape = if (isSelected) RoundedCornerShape(28.dp) else RoundedCornerShape(20.dp)
+    val rowBackground =
+        when {
+            isSelected -> MaterialTheme.colorScheme.secondaryContainer
+            hasUnread && !isMuted -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        }
 
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(
-                    if (hasUnread && !isMuted) {
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    RoundedCornerShape(20.dp),
-                ).testTag("conversation_item")
+                .clip(rowShape)
+                .background(rowBackground, rowShape)
+                .testTag("conversation_item")
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
                     contentDescription = rowDescription
+                    if (isSelected) selected = true
                 }.combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -732,10 +748,16 @@ private fun ConversationRow(
                     Text(
                         text = conversation.title,
                         style =
-                            if (hasUnread && !isMuted) {
+                            if (isSelected || (hasUnread && !isMuted)) {
                                 TitleMediumEmphasized
                             } else {
                                 MaterialTheme.typography.titleMedium
+                            },
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
                             },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -756,6 +778,7 @@ private fun ConversationRow(
                         style = MaterialTheme.typography.labelMedium,
                         color =
                             when {
+                                isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
                                 isMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                 hasUnread -> accentTextColor()
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -774,7 +797,12 @@ private fun ConversationRow(
                 Text(
                     text = conversation.lastMessagePreview ?: "",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color =
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -828,7 +856,7 @@ private fun MlsConversationActionSheet(
     val isMuted = conversation.isMuted
     val hasUnread = conversation.unreadCount > 0
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
@@ -882,7 +910,7 @@ private fun BlueskyConversationActionSheet(
     val isMuted = conversation.isMuted
     val hasUnread = conversation.unreadCount > 0
 
-    ModalBottomSheet(
+    CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

@@ -51,6 +51,7 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 fun ChatSettingsScreen(
     onBack: () -> Unit,
     onOpenLabyrinthSettings: (() -> Unit)? = null,
+    showBackButton: Boolean = true,
     viewModel: ChatSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -69,8 +70,10 @@ fun ChatSettingsScreen(
             TopAppBar(
                 title = { Text("Chat Settings", style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )

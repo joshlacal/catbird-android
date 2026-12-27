@@ -57,8 +57,30 @@ import blue.catbird.util.AppLocales
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun LanguageSettingsTopBar(
+    showBackButton: Boolean,
+    onBack: () -> Unit,
+) {
+    TopAppBar(
+        title = { Text(stringResource(R.string.languages_title)) },
+        navigationIcon = {
+            if (showBackButton) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.settings_back),
+                    )
+                }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun LanguageSettingsScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: LanguageSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -69,16 +91,9 @@ fun LanguageSettingsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.languages_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.settings_back),
-                        )
-                    }
-                },
+            LanguageSettingsTopBar(
+                showBackButton = showBackButton,
+                onBack = onBack,
             )
         },
     ) { paddingValues ->

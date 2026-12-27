@@ -72,6 +72,7 @@ import java.time.format.FormatStyle
 @Composable
 fun RepositoryBrowserScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: RepositoryBrowserViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -80,7 +81,15 @@ fun RepositoryBrowserScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) viewModel.open(uri)
         }
-    RepositoryBrowserContent(state, filter, viewModel.maxMiB, onBack, { picker.launch(arrayOf("*/*")) }, viewModel::editFilter)
+    RepositoryBrowserContent(
+        state = state,
+        filter = filter,
+        maxMiB = viewModel.maxMiB,
+        onBack = onBack,
+        onOpen = { picker.launch(arrayOf("*/*")) },
+        onFilter = viewModel::editFilter,
+        showBackButton = showBackButton,
+    )
 }
 
 @Composable
@@ -91,6 +100,7 @@ internal fun RepositoryBrowserContent(
     onBack: () -> Unit,
     onOpen: () -> Unit,
     onFilter: (ArchiveFilter) -> Unit,
+    showBackButton: Boolean = true,
 ) {
     val messages = remember { SnackbarHostState() }
     Scaffold(
@@ -98,7 +108,14 @@ internal fun RepositoryBrowserContent(
             TopAppBar(
                 title = { Text(stringResource(R.string.archive_browser_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.profile_invite_back)) }
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                stringResource(R.string.profile_invite_back),
+                            )
+                        }
+                    }
                 },
                 actions = {
                     if (state.load is ArchiveLoad.Ready) {

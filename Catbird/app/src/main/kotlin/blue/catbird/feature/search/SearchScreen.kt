@@ -60,6 +60,7 @@ import blue.catbird.feature.search.explore.ExploreViewModel
 import blue.catbird.feature.video.TrendingVideosViewModel
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.theme.topBarInlineTitleStyle
+import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.SectionTabs
 import kotlinx.coroutines.launch
@@ -281,7 +282,7 @@ fun SearchScreen(
                             onProfileRemove = { viewModel.removeRecentProfile(it.did) },
                         )
                     } else {
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(modifier = Modifier.adaptiveContentWidth()) {
                             // "Search for 'query'" action row
                             item {
                                 Row(
@@ -351,7 +352,7 @@ fun SearchScreen(
                     .padding(padding),
         ) {
             if (uiState.showResults) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.adaptiveContentWidth()) {
                     // Detected languages admonition (shown on Top & Latest tabs)
                     if (uiState.selectedTab in listOf(SearchTab.TOP, SearchTab.LATEST)) {
                         DetectedLanguagesBanner(

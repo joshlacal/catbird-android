@@ -52,6 +52,7 @@ import blue.catbird.util.AppIconVariant
 @Composable
 fun AppIconSettingsScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: AppIconSettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -62,11 +63,13 @@ fun AppIconSettingsScreen(
             TopAppBar(
                 title = { Text("App Icon") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

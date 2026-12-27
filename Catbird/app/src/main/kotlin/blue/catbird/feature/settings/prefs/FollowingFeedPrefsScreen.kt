@@ -33,6 +33,7 @@ import blue.catbird.feature.settings.SettingsSwitchRow
 @Composable
 fun FollowingFeedPrefsScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: FollowingFeedPrefsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -49,11 +50,13 @@ fun FollowingFeedPrefsScreen(
             TopAppBar(
                 title = { Text("Following Feed Preferences") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

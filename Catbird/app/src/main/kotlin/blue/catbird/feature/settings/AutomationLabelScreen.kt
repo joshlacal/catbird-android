@@ -48,6 +48,7 @@ import coil3.compose.AsyncImage
 @Composable
 fun AutomationLabelScreen(
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: AutomationLabelViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -64,11 +65,13 @@ fun AutomationLabelScreen(
             TopAppBar(
                 title = { Text("Automation Label") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                            )
+                        }
                     }
                 },
             )

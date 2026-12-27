@@ -36,6 +36,7 @@ import blue.catbird.feature.composer.PostInteractionSettingsForm
 @Composable
 fun PostInteractionDefaultsScreen(
     onNavigateBack: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: PostInteractionDefaultsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier,
 ) {
@@ -46,8 +47,10 @@ fun PostInteractionDefaultsScreen(
             TopAppBar(
                 title = { Text("Post Interaction Settings") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBackButton) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )

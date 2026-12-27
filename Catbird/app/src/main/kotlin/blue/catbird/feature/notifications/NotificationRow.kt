@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -58,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -85,6 +87,20 @@ import blue.catbird.ui.components.toPostCardData
 import java.time.Duration
 import java.time.Instant
 
+internal fun NotificationItem.targetPostUri(): String? =
+    when (type) {
+        NotificationType.REPLY,
+        NotificationType.MENTION,
+        NotificationType.QUOTE,
+        -> subjectPost?.uri
+        NotificationType.POST_LIKE,
+        NotificationType.REPOST,
+        NotificationType.LIKE_VIA_REPOST,
+        NotificationType.REPOST_VIA_REPOST,
+        -> subjectUri ?: subjectPost?.uri ?: primary.reasonSubject
+        else -> null
+    }
+
 @Composable
 fun NotificationFeedRow(
     item: NotificationItem,
@@ -97,6 +113,7 @@ fun NotificationFeedRow(
     onRepostToggle: (FeedPost) -> Unit = {},
     onLikeToggle: (FeedPost) -> Unit = {},
     onBookmarkToggle: (FeedPost) -> Unit = {},
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     when (item.type) {
@@ -107,14 +124,24 @@ fun NotificationFeedRow(
             val post = item.subjectPost
             if (post != null) {
                 val cardData = remember(post) { post.toPostCardData() }
-                val unreadBackground =
-                    if (!item.primary.isRead) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
+                val rowBackground =
+                    when {
+                        isSelected -> MaterialTheme.colorScheme.secondaryContainer
+                        !item.primary.isRead -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
+                        else -> Color.Transparent
+                    }
+                val selectionModifier =
+                    if (isSelected) {
+                        Modifier
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(rowBackground)
+                            .semantics { selected = true }
                     } else {
-                        Color.Transparent
+                        Modifier.background(rowBackground)
                     }
 
-                Box(modifier = modifier.background(unreadBackground)) {
+                Box(modifier = modifier.then(selectionModifier)) {
                     PostCard(
                         post = cardData,
                         onPostClick = { onPostClick(post.uri) },
@@ -144,6 +171,7 @@ fun NotificationFeedRow(
         -> {
             AggregatedNotificationRow(
                 item = item,
+                isSelected = isSelected,
                 onClick = {
                     when (item.type) {
                         NotificationType.POST_LIKE,
@@ -151,7 +179,7 @@ fun NotificationFeedRow(
                         NotificationType.LIKE_VIA_REPOST,
                         NotificationType.REPOST_VIA_REPOST,
                         -> {
-                            (item.subjectUri ?: item.subjectPost?.uri ?: item.primary.reasonSubject)?.let { onPostClick(it) }
+                            item.targetPostUri()?.let { onPostClick(it) }
                         }
                         NotificationType.FEEDGEN_LIKE -> {
                             item.subjectUri?.let { onFeedClick(it) }
@@ -184,26 +212,40 @@ private fun AggregatedNotificationRow(
     item: NotificationItem,
     onClick: () -> Unit,
     onAuthorClick: (String) -> Unit,
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var isExpanded by rememberSaveable(item.key) { mutableStateOf(false) }
 
-    val unreadBackground =
-        if (!item.primary.isRead) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
-        } else {
-            Color.Transparent
+    val rowBackground =
+        when {
+            isSelected -> MaterialTheme.colorScheme.secondaryContainer
+            !item.primary.isRead -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
+            else -> Color.Transparent
         }
 
     val (icon, iconTint, badgeContainerColor) = getNotificationBadgeStyle(item.type)
 
-    Column(
-        modifier =
+    val containerModifier =
+        if (isSelected) {
             modifier
                 .fillMaxWidth()
-                .background(unreadBackground)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(rowBackground)
+                .semantics { selected = true }
                 .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+        } else {
+            modifier
+                .fillMaxWidth()
+                .background(rowBackground)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        }
+
+    Column(
+        modifier = containerModifier,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -345,6 +387,13 @@ private fun AggregatedNotificationRow(
                 Text(
                     text = headline,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color =
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                 )
 
                 // Subject post preview if present (text or media/embed fallback)
