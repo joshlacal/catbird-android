@@ -3,17 +3,8 @@ package blue.catbird.feature.settings
 import android.os.Parcelable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.AnimatedPane
@@ -30,8 +21,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.feature.composer.interactionsettings.PostInteractionDefaultsScreen
 import blue.catbird.feature.moderation.ModerationListsScreen
 import blue.catbird.feature.moderation.VerificationSettingsScreen
@@ -43,6 +35,10 @@ import blue.catbird.feature.settings.privacy.PrivacySecurityScreen
 import blue.catbird.feature.settings.repobrowser.RepositoryBrowserScreen
 import blue.catbird.feature.smartfilters.SmartFiltersScreen
 import blue.catbird.navigation.Routes
+import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.delight.BirdMood
+import blue.catbird.ui.delight.BirdRole
+import blue.catbird.ui.delight.CatbirdBirdCompanion
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
@@ -562,30 +558,15 @@ fun SettingsDetailEmptyPlaceholder(modifier: Modifier = Modifier) {
             modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .padding(32.dp)
                 .testTag("settings_detail_placeholder"),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Outlined.Tune,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Select a setting",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Choose a preference category from the list to view settings",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        CatbirdEmptyState(
+            title = stringResource(R.string.settings_detail_placeholder_title),
+            message = stringResource(R.string.settings_detail_placeholder_message),
+            companionSlot = {
+                CatbirdBirdCompanion(size = 64.dp, role = BirdRole.COMPANION, mood = BirdMood.NEUTRAL)
+            },
+        )
     }
 }

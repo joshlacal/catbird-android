@@ -1,5 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Bluemoji picker & upload -->
+    <string name="bluemoji_title">Bluemoji</string>
+    <string name="bluemoji_publish_new">Publicar nuevo Bluemoji</string>
+    <string name="bluemoji_close">Cerrar Bluemoji</string>
+    <string name="bluemoji_search">Buscar Bluemoji</string>
+    <string name="bluemoji_search_notice">Las búsquedas y solicitudes de imágenes se envían a moji.blue.</string>
+    <string name="bluemoji_my_collection">Mi colección</string>
+    <string name="bluemoji_stickers">Stickers</string>
+    <string name="bluemoji_search_results">Resultados de búsqueda</string>
+    <string name="bluemoji_trending">Tendencias</string>
+    <string name="bluemoji_choose">Elegir Bluemoji</string>
+    <string name="bluemoji_load_error">No se pudo cargar Bluemoji. Revisa tu conexión.</string>
+    <string name="bluemoji_no_stickers">No hay stickers aquí. Prueba con otra búsqueda.</string>
+    <string name="bluemoji_empty">No se encontraron Bluemoji.</string>
+    <string name="bluemoji_retry">Reintentar</string>
+    <string name="bluemoji_load_more">Cargar más</string>
+    <string name="bluemoji_remove_sticker">Quitar sticker</string>
+    <string name="bluemoji_cancel">Cancelar</string>
+    <string name="bluemoji_upload_error_approve">Después de aprobar el acceso, vuelve a elegir Publicar e insertar.</string>
+    <string name="bluemoji_upload_error_permission">Esta cuenta no puede publicar Bluemoji.</string>
+    <string name="bluemoji_upload_error_image_too_large">La imagen es demasiado grande. Prueba con una imagen más sencilla.</string>
+    <string name="bluemoji_upload_error_invalid_response">Revisa tu colección para confirmar la publicación.</string>
+    <string name="bluemoji_upload_error_create_failed">No se pudo publicar. Prueba con otro código corto.</string>
+    <string name="bluemoji_upload_error_unreadable_image">No se pudo leer esta imagen. Elige una imagen compatible de menos de 32 MB.</string>
+    <string name="bluemoji_upload_error_generic">No se pudo publicar el Bluemoji. Inténtalo de nuevo.</string>
+
+    <!-- Chat attachment menu & Bluemoji sheet -->
+    <string name="chat_attach">Adjuntar</string>
+    <string name="chat_attach_photo">Foto</string>
+    <string name="chat_bluemoji_load_error">No se pudo cargar ese Bluemoji. Inténtalo de nuevo o elige otro.</string>
+    <string name="chat_bluemoji_preparing">Preparando Bluemoji…</string>
+
+    <!-- Adaptive detail pane placeholders -->
+    <string name="chat_detail_placeholder_title">Selecciona una conversación</string>
+    <string name="chat_detail_placeholder_message">Elige una conversación de la lista para empezar a chatear.</string>
+    <string name="notifications_detail_placeholder_title">Selecciona una notificación</string>
+    <string name="notifications_detail_placeholder_message">Elige una notificación de la lista para ver aquí su conversación.</string>
+    <string name="settings_detail_placeholder_title">Selecciona un ajuste</string>
+    <string name="settings_detail_placeholder_message">Elige una categoría de preferencias de la lista para ver los ajustes</string>
+
     <!-- Mensajes de voz cifrados -->
     <string name="voice_message_label">Mensaje de voz</string>
     <string name="voice_record_action">Grabar mensaje de voz</string>

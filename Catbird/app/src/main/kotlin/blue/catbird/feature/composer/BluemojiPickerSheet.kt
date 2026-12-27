@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -56,10 +56,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import blue.catbird.R
 import blue.catbird.data.bluemoji.BLUEMOJI_CREATE_SCOPE
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPage
@@ -200,21 +204,25 @@ internal fun BluemojiPickerContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Bluemoji", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(
+                stringResource(R.string.bluemoji_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
             if (onAdd != null) {
                 IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Add, "Publish new Bluemoji")
+                    Icon(Icons.Default.Add, stringResource(R.string.bluemoji_publish_new))
                 }
             }
             IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Close, "Close Bluemoji")
+                Icon(Icons.Default.Close, stringResource(R.string.bluemoji_close))
             }
         }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it.take(100) },
-            label = { Text("Search Bluemoji") },
-            supportingText = { Text("Searches and image requests go to moji.blue.") },
+            label = { Text(stringResource(R.string.bluemoji_search)) },
+            supportingText = { Text(stringResource(R.string.bluemoji_search_notice)) },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -225,10 +233,10 @@ internal fun BluemojiPickerContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (did != null) {
-                BluemojiScopeChip("My collection", mine) { mine = !mine }
+                BluemojiScopeChip(stringResource(R.string.bluemoji_my_collection), mine) { mine = !mine }
             }
             if (allowSticker) {
-                BluemojiScopeChip("Stickers", stickers) { stickers = !stickers }
+                BluemojiScopeChip(stringResource(R.string.bluemoji_stickers), stickers) { stickers = !stickers }
             }
         }
         key(query.trim(), repo) {
@@ -287,11 +295,13 @@ private fun ColumnScope.BluemojiResults(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
-                when {
-                    query.isNotBlank() -> "Search results"
-                    repo != null -> "My collection"
-                    else -> "Trending"
-                },
+                stringResource(
+                    when {
+                        query.isNotBlank() -> R.string.bluemoji_search_results
+                        repo != null -> R.string.bluemoji_my_collection
+                        else -> R.string.bluemoji_trending
+                    },
+                ),
                 style = MaterialTheme.typography.titleMedium,
             )
         }
@@ -328,18 +338,18 @@ private fun BluemojiPagingFooter(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         when {
-            loading -> CircularProgressIndicator()
-            failed -> Text("Couldn’t load Bluemoji. Check your connection.")
+            loading -> CircularWavyProgressIndicator()
+            failed -> Text(stringResource(R.string.bluemoji_load_error))
             empty && !hasMore ->
                 Text(
-                    if (stickers) "No stickers here. Try another search." else "No Bluemoji found.",
+                    stringResource(if (stickers) R.string.bluemoji_no_stickers else R.string.bluemoji_empty),
                 )
         }
         if (!loading && (failed || hasMore)) {
             TextButton(
                 onClick = onRequest,
                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-            ) { Text(if (failed) "Retry" else "Load more") }
+            ) { Text(stringResource(if (failed) R.string.bluemoji_retry else R.string.bluemoji_load_more)) }
         }
     }
 }
@@ -441,7 +451,7 @@ internal fun BluemojiDraftSticker(
             BluemojiDraftImage(item, sticker = true, load)
         }
         IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.Default.Close, "Remove sticker")
+            Icon(Icons.Default.Close, stringResource(R.string.bluemoji_remove_sticker))
         }
     }
 }
@@ -462,7 +472,7 @@ private fun BluemojiDraftImage(
     when {
         sticker && result == null ->
             Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                CircularWavyProgressIndicator(modifier = Modifier.size(24.dp))
             }
         sticker && result?.isFailure == true ->
             Text(

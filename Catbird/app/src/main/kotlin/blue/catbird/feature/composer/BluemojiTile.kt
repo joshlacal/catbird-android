@@ -87,7 +87,7 @@ internal fun BluemojiTile(
                     onClickLabel =
                         when {
                             review -> previewLabel
-                            loadPreview == null -> "Choose Bluemoji"
+                            loadPreview == null -> stringResource(R.string.bluemoji_choose)
                             else -> stringResource(R.string.bluemoji_picker_insert)
                         },
                     onLongClickLabel = if (canPreviewOnHold) previewLabel else null,
