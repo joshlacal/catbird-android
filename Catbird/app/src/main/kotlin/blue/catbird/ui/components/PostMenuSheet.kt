@@ -152,10 +152,11 @@ fun PostMenuSheet(
         tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier
-                .adaptiveSheetWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .adaptiveSheetWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Optional Group 0: Feed feedback controls (when opened from a feed card)
@@ -251,7 +252,12 @@ fun PostMenuSheet(
             ) {
                 Column {
                     MenuItem(
-                        icon = if (visibility.isThreadMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeMute,
+                        icon =
+                            if (visibility.isThreadMuted) {
+                                Icons.AutoMirrored.Outlined.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Outlined.VolumeMute
+                            },
                         text = if (visibility.isThreadMuted) "Unmute thread" else "Mute thread",
                         onClick = {
                             actions.onMuteThread()
@@ -419,17 +425,19 @@ private fun MenuItem(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 12.dp, horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(badgeColor),
+            modifier =
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(badgeColor),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

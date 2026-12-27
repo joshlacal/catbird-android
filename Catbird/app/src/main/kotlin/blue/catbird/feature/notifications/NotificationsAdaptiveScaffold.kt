@@ -45,9 +45,7 @@ import kotlinx.coroutines.launch
  * When null, seeds with only the List destination.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
-fun calculateNotificationsInitialHistory(
-    initialPostUri: String?,
-): List<ThreePaneScaffoldDestinationItem<String>> =
+fun calculateNotificationsInitialHistory(initialPostUri: String?): List<ThreePaneScaffoldDestinationItem<String>> =
     if (initialPostUri != null) {
         listOf(
             ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List),
@@ -83,10 +81,11 @@ fun NotificationsAdaptiveScaffold(
 ) {
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val directive = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(adaptiveInfo)
-    val navigator = rememberListDetailPaneScaffoldNavigator<String>(
-        scaffoldDirective = directive,
-        initialDestinationHistory = calculateNotificationsInitialHistory(initialPostUri),
-    )
+    val navigator =
+        rememberListDetailPaneScaffoldNavigator<String>(
+            scaffoldDirective = directive,
+            initialDestinationHistory = calculateNotificationsInitialHistory(initialPostUri),
+        )
     val coroutineScope = rememberCoroutineScope()
     var rootPostUri by rememberSaveable(initialPostUri) { mutableStateOf(initialPostUri) }
     val activePostUri = navigator.currentDestination?.contentKey
@@ -103,8 +102,9 @@ fun NotificationsAdaptiveScaffold(
         navigator = navigator,
         defaultBackBehavior = BackNavigationBehavior.PopUntilContentChange,
         isNestedDetail = isNestedDetail,
-        modifier = modifier
-            .testTag("notifications_adaptive_scaffold"),
+        modifier =
+            modifier
+                .testTag("notifications_adaptive_scaffold"),
         listPane = {
             AnimatedPane(modifier = Modifier.fillMaxSize()) {
                 NotificationsScreen(
@@ -164,18 +164,19 @@ fun NotificationsAdaptiveScaffold(
  * Placeholder displayed in the detail pane on wide screens when no notification item has been selected.
  */
 @Composable
-fun NotificationsDetailPlaceholder(
-    modifier: Modifier = Modifier,
-) {
+fun NotificationsDetailPlaceholder(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .testTag("notifications_detail_placeholder"),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .testTag("notifications_detail_placeholder"),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            shape =
+                androidx.compose.foundation.shape
+                    .RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.padding(32.dp),
         ) {

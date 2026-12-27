@@ -76,26 +76,29 @@ fun VerificationSettingsScreen(
     ) { padding ->
         if (state.loading) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
             }
         } else {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
             ) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                    ),
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
@@ -108,12 +111,13 @@ fun VerificationSettingsScreen(
                             text = "Learn more here.",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.toggleable(
-                                value = false,
-                                onValueChange = {
-                                    uriHandler.openUri("https://bsky.social/about/blog/04-25-2024-verification")
-                                },
-                            ),
+                            modifier =
+                                Modifier.toggleable(
+                                    value = false,
+                                    onValueChange = {
+                                        uriHandler.openUri("https://bsky.social/about/blog/04-25-2024-verification")
+                                    },
+                                ),
                         )
                     }
                 }
@@ -121,16 +125,16 @@ fun VerificationSettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .toggleable(
-                            value = state.hideBadges,
-                            enabled = !state.saving,
-                            role = Role.Switch,
-                            onValueChange = { viewModel.setHideBadges(it) },
-                        )
-                        .padding(horizontal = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .toggleable(
+                                value = state.hideBadges,
+                                enabled = !state.saving,
+                                role = Role.Switch,
+                                onValueChange = { viewModel.setHideBadges(it) },
+                            ).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(

@@ -65,17 +65,19 @@ fun MuteDurationContent(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .adaptiveSheetWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 24.dp),
+        modifier =
+            modifier
+                .adaptiveSheetWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -135,10 +137,11 @@ fun MuteDurationContent(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelect(null) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(null) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -169,12 +172,16 @@ fun MuteDurationContent(
 }
 
 @Composable
-private fun DurationRow(label: String, onClick: () -> Unit) {
+private fun DurationRow(
+    label: String,
+    onClick: () -> Unit,
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -189,5 +196,7 @@ private fun DurationRow(label: String, onClick: () -> Unit) {
  * Returns true if `mutedUntil` represents an active mute as of `nowMs`.
  * Centralized here so list rows, chat header, and group info all agree.
  */
-fun isMutedNow(mutedUntil: Long?, nowMs: Long = System.currentTimeMillis()): Boolean =
-    mutedUntil != null && mutedUntil > nowMs
+fun isMutedNow(
+    mutedUntil: Long?,
+    nowMs: Long = System.currentTimeMillis(),
+): Boolean = mutedUntil != null && mutedUntil > nowMs
