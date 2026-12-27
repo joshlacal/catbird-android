@@ -668,4 +668,48 @@ class OutboxManagerTest {
             assertEquals(OutboxStatus.FAILED_TERMINAL, stored!!.status)
             assertEquals("Your session expired. Please sign in again to continue.", stored.errorMessage)
         }
+
+    @Test
+    fun testDrainAbortsWhenOwnerDidDiffersFromActiveAccount() =
+        runTest(testDispatcher) {
+            // Queue action owned by alice, then switch active session to bob before drain.
+            val payload =
+                json.encodeToString(
+                    InteractionOutboxPayload(
+                        postUri = "at://did:plc:carol/app.bsky.feed.post/1",
+                        postCid = "cid1",
+                    ),
+                )
+            outboxDao.insertAction(
+                OutboxEntity(
+                    id = "alice_like",
+                    ownerDid = "did:plc:alice",
+                    actionType = OutboxActionType.LIKE_POST,
+                    payloadJson = payload,
+                    createdAt = 100L,
+                    scheduledAt = 100L,
+                    status = OutboxStatus.PENDING,
+                    retryCount = 0,
+                    idempotencyKey = "key_alice_like",
+                ),
+            )
+            every { sessionManager.getSession() } returns
+                SessionData(
+                    did = "did:plc:bob",
+                    accessToken = "bob-token",
+                    refreshToken = "bob-refresh",
+                    gatewaySessionId = "gw-bob",
+                    email = "bob@example.com",
+                    handle = "bob.bsky.social",
+                )
+
+            fakeNetworkMonitor.setOnline(true)
+            val result = outboxManager.drainQueue("did:plc:alice")
+            advanceUntilIdle()
+
+            assertEquals(0, result.totalProcessed)
+            assertEquals(0, result.succeeded)
+            assertEquals(OutboxStatus.PENDING, outboxDao.getActionById("alice_like")?.status)
+            io.mockk.coVerify(exactly = 0) { postInteractionService.like(any(), any()) }
+        }
 }

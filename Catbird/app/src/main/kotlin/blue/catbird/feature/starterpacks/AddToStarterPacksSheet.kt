@@ -22,10 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.StarterPack
 import blue.catbird.ui.components.MembershipPickerRowItem
 import blue.catbird.ui.components.MembershipPickerSheetContent
@@ -53,8 +56,8 @@ fun AddToStarterPacksSheet(
         tonalElevation = 0.dp,
     ) {
         MembershipPickerSheetContent(
-            title = "Add to Starter Packs",
-            createLabel = "New pack",
+            title = stringResource(R.string.starter_packs_add_to_title),
+            createLabel = stringResource(R.string.starter_packs_new_pack),
             onCreate = createNewPack,
             uiState = uiState,
             rowKey = StarterPack::uri,
@@ -63,7 +66,7 @@ fun AddToStarterPacksSheet(
             emptyContent = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "You haven't created any starter packs yet.",
+                        text = stringResource(R.string.starter_packs_empty_sheet),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -72,7 +75,7 @@ fun AddToStarterPacksSheet(
                         onClick = createNewPack,
                         shape = CircleShape,
                     ) {
-                        Text("Create a starter pack")
+                        Text(stringResource(R.string.starter_packs_create))
                     }
                 }
             },
@@ -80,7 +83,7 @@ fun AddToStarterPacksSheet(
             val pack = row.item
             MembershipPickerRowItem(
                 title = pack.name,
-                subtitle = "${pack.listItemCount} members",
+                subtitle = pluralStringResource(R.plurals.lists_member_count, pack.listItemCount, pack.listItemCount),
                 checked = row.isMember,
                 onToggle = { viewModel.toggle(pack) },
                 cornerRadius = 18.dp,

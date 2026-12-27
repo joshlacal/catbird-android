@@ -25,6 +25,10 @@ internal class CircleHttpResult(
     val status: Int,
     val bytes: ByteArray,
 ) {
+    fun requireSuccess(message: String = "The Circle service is unavailable.") {
+        check(status in 200..299) { message }
+    }
+
     fun requireObject(): CircleRawJson {
         check(status == 200) { "The Circle service is unavailable." }
         return CircleRawJson.parse(bytes)
@@ -36,6 +40,7 @@ internal class CircleBoundSession(
     val checkActive: () -> Unit,
     private val apply: suspend (String) -> CircleHttpResult = { error("Space writes are unavailable.") },
     private val postProcedure: suspend (String, String) -> CircleHttpResult = { _, _ -> error("Space procedures are unavailable.") },
+    private val upload: suspend (ByteArray, String) -> CircleHttpResult = { _, _ -> error("Blob uploads are unavailable.") },
     private val get: suspend (String, Map<String, String>) -> CircleHttpResult,
 ) {
     suspend fun request(
@@ -57,6 +62,14 @@ internal class CircleBoundSession(
     ): CircleHttpResult {
         checkActive()
         return checked(postProcedure(method, body))
+    }
+
+    suspend fun uploadBlob(
+        bytes: ByteArray,
+        mimeType: String,
+    ): CircleHttpResult {
+        checkActive()
+        return checked(upload(bytes, mimeType))
     }
 
     private fun checked(result: CircleHttpResult): CircleHttpResult {
@@ -119,6 +132,7 @@ internal class CircleReadTransport
                 checkActive = checkActive,
                 apply = { read(privateHttp, buildPost(SPACE_APPLY_WRITES, it)) },
                 postProcedure = { method, body -> read(privateHttp, buildPost(method, body)) },
+                upload = { bytes, mimeType -> read(privateHttp, buildUploadRequest(sessionId, bytes, mimeType)) },
             ) { method, params ->
                 val url =
                     gateway
@@ -137,6 +151,24 @@ internal class CircleReadTransport
                 read(privateHttp, request.build())
             }
         }
+
+        private fun buildUploadRequest(
+            sessionId: String,
+            bytes: ByteArray,
+            mimeType: String,
+        ): Request =
+            Request
+                .Builder()
+                .url(
+                    gateway
+                        .newBuilder()
+                        .addPathSegment("xrpc")
+                        .addPathSegment("com.atproto.repo.uploadBlob")
+                        .build(),
+                ).header("Authorization", "Bearer $sessionId")
+                .header("Accept", "application/json")
+                .post(bytes.toRequestBody(mimeType.toMediaType()))
+                .build()
 
         private fun bindDirect(did: String): CircleBoundSession {
             val checkActive = {
@@ -160,6 +192,18 @@ internal class CircleReadTransport
                 checkActive = checkActive,
                 apply = { body -> postProc(SPACE_APPLY_WRITES, body) },
                 postProcedure = postProc,
+                upload = { bytes, mimeType ->
+                    client.networkService.withDirectOAuthAccount(did) {
+                        val response =
+                            client.networkService.performRequest<ByteArray>(
+                                method = "POST",
+                                endpoint = "com.atproto.repo.uploadBlob",
+                                headers = mapOf("Content-Type" to mimeType, "Accept" to "application/json"),
+                                body = bytes,
+                            )
+                        CircleHttpResult(response.responseCode, response.data ?: response.errorBody.orEmpty().encodeToByteArray())
+                    }
+                },
             ) { method, params ->
                 client.networkService.withDirectOAuthAccount(did) {
                     val response =

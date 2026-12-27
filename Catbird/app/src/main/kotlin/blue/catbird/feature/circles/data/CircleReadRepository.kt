@@ -30,7 +30,15 @@ class CircleReadRepository
         private val mls: MlsSdkManager,
         private val moderation: ModerationEngine,
         @param:IoDispatcher private val io: CoroutineDispatcher,
+        private val pinStore: CirclePinStore,
     ) {
+        internal constructor(
+            transport: CircleReadTransport,
+            mls: MlsSdkManager,
+            moderation: ModerationEngine,
+            io: CoroutineDispatcher,
+        ) : this(transport, mls, moderation, io, CirclePinStore(InMemoryCirclePinBacking()))
+
         private val json = Json { ignoreUnknownKeys = true }
 
         suspend fun capabilities(accountDid: String): CircleAvailability = capabilitiesDetail(accountDid).availability
@@ -79,7 +87,13 @@ class CircleReadRepository
             withAccount(accountDid) { session ->
                 val params = if (cursor == null) emptyMap() else mapOf("cursor" to cursor)
                 val root = session.request("$CIRCLE.listCircles", params).requireObject()
-                CirclePage(root.requireField("circles").array().map { CircleSummary(it).info }, root["cursor"]?.string)
+                val items =
+                    root.requireField("circles").array().map { raw ->
+                        val summary = CircleSummary(raw)
+                        pinStore.checkAndPin(accountDid, summary.info)
+                        summary.info
+                    }
+                CirclePage(items, root["cursor"]?.string)
             }
 
         suspend fun feed(
@@ -92,10 +106,11 @@ class CircleReadRepository
                 val params = mapOf("space" to SpaceRef.parse(space).value, "includeEncrypted" to "true") + cursorMap
                 val root = session.request("$CIRCLE.getFeed", params).requireObject()
                 val items =
-                    CirclePostReader(session, transport, mls).use { reader ->
+                    CirclePostReader(session, transport, mls, pinStore).use { reader ->
                         root.requireField("feed").array().map { item ->
                             val circle = CircleSummary(item.requireField("circle"))
                             check(circle.space.value == space) { "The Circle response did not match the requested Space." }
+                            pinStore.checkAndPin(accountDid, circle.info)
                             val member = item.requireField("post")
                             val view =
                                 when (member["\$type"]?.string) {
@@ -123,9 +138,10 @@ class CircleReadRepository
                 val root = session.request("$CIRCLE.getPostThread", params).requireObject()
                 val circle = CircleSummary(root.requireField("circle"))
                 check(circle.space.value == space)
+                pinStore.checkAndPin(accountDid, circle.info)
                 val thread = root.requireField("thread")
                 check(thread.isThreadView(root = true) && thread.requireField("post").requireField("uri").string == uri)
-                CirclePostReader(session, transport, mls).use { reader ->
+                CirclePostReader(session, transport, mls, pinStore).use { reader ->
                     orderedThread(thread).map { (node, depth) ->
                         if (!node.isThreadView(root = node === thread) || node["post"] == null) {
                             CirclePostItem(node["uri"]?.string ?: node.unavailableId(), null, "This Circle post is unavailable.", depth)
