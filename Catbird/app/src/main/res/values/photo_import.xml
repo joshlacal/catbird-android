@@ -1,0 +1,10 @@
+<resources>
+    <string name="photo_import_loading">Preparing photo\u00a0%1$d…</string>
+    <string name="photo_import_failed">Photo\u00a0%1$d unavailable</string>
+    <string name="photo_import_retry">Retry photo\u00a0%1$d</string>
+    <string name="photo_import_remove">Remove photo\u00a0%1$d</string>
+    <string name="photo_import_exit">Discard changes?</string>
+    <string name="photo_import_save">Finish importing or remove unavailable photos before saving this draft.</string>
+    <string name="photo_import_edit">Keep editing</string>
+    <string name="photo_import_discard">Discard</string>
+</resources>

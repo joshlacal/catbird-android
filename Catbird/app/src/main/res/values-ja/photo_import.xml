@@ -1,0 +1,10 @@
+<resources>
+    <string name="photo_import_loading">写真%1$dを準備中…</string>
+    <string name="photo_import_failed">写真%1$dを読み込めませんでした</string>
+    <string name="photo_import_retry">写真%1$dを再試行</string>
+    <string name="photo_import_remove">写真%1$dを取り除く</string>
+    <string name="photo_import_exit">変更を破棄しますか？</string>
+    <string name="photo_import_save">下書きを保存するには、写真の読み込みを完了するか、読み込めない写真を取り除いてください。</string>
+    <string name="photo_import_edit">編集を続ける</string>
+    <string name="photo_import_discard">破棄</string>
+</resources>

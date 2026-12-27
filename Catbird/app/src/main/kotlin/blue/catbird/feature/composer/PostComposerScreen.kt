@@ -90,6 +90,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +102,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.composer.drafts.DraftsSheet
@@ -195,11 +197,8 @@ fun PostComposerScreen(
     val photoPickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.PickMultipleVisualMedia(10),
-        ) { uris ->
-            if (uris.isNotEmpty()) {
-                viewModel.addImages(uris, context.contentResolver)
-            }
-        }
+            onResult = viewModel::finishPhotoPicker,
+        )
 
     var captionSheetPostId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCaptionLang by rememberSaveable { mutableStateOf<String?>(null) }
@@ -226,6 +225,7 @@ fun PostComposerScreen(
 
     LaunchedEffect(uiState.openGalleryOnStart) {
         if (uiState.openGalleryOnStart) {
+            viewModel.beginPhotoPicker()
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
     }
@@ -249,7 +249,8 @@ fun PostComposerScreen(
 
     val hasContent = uiState.threadState.posts.any { !it.isEmpty }
     val hasBluemoji = uiState.threadState.posts.any { it.hasBluemoji }
-    val requiresConfirmation = hasContent && (uiState.threadState.isDirty || hasBluemoji)
+    val unresolved = uiState.threadState.hasUnresolvedPhotos
+    val requiresConfirmation = hasContent && (uiState.threadState.isDirty || hasBluemoji || unresolved)
     var pendingDraftAction by remember { mutableStateOf<BluemojiDraftAction?>(null) }
 
     fun confirmDraftAction(
@@ -335,7 +336,7 @@ fun PostComposerScreen(
                 draftSaveStatus = uiState.draftSaveStatus,
                 onRetrySaveDraft = { confirmDraftAction("Retry save", viewModel::retrySaveDraft) },
                 onClose = ::handleBackPress,
-                onDrafts = if (uiState.isReplying) null else viewModel::openDrafts,
+                onDrafts = if (uiState.isReplying || unresolved) null else viewModel::openDrafts,
                 onPost = viewModel::publish,
             )
         },
@@ -400,7 +401,7 @@ fun PostComposerScreen(
                                     Text("Queue Offline", fontWeight = FontWeight.SemiBold)
                                 }
                             }
-                            if (!uiState.isReplying && uiState.threadState.posts.any { !it.isEmpty }) {
+                            if (!unresolved && !uiState.isReplying && uiState.threadState.posts.any { !it.isEmpty }) {
                                 OutlinedButton(
                                     onClick = { confirmDraftAction("Save draft", viewModel::saveDraftFromError) },
                                     enabled = !uiState.isSavingDraft && !uiState.isPosting,
@@ -481,7 +482,7 @@ fun PostComposerScreen(
                 }
             }
 
-            if (uiState.autosaveDisabledForLimit) {
+            if (uiState.autosaveDisabledForLimit && !unresolved) {
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -621,6 +622,7 @@ fun PostComposerScreen(
                         },
                         onCropImage = cropImage,
                         onPhotoSticker = addPhotoSticker,
+                        onRetryPhoto = { viewModel.retryPhoto(post.id, it) },
                         onRemoveVideo = { viewModel.removeVideo(post.id) },
                         onRemoveGif = { viewModel.dispatch(ComposerAction.RemoveGif(post.id)) },
                         onRemoveLink = { url -> viewModel.dispatch(ComposerAction.DismissLink(post.id, url)) },
@@ -652,6 +654,7 @@ fun PostComposerScreen(
                 postButtonText = postButtonText,
                 onAddPost = { viewModel.dispatch(ComposerAction.AddPost) },
                 onOpenPhotos = {
+                    viewModel.beginPhotoPicker()
                     photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
                 onOpenVideo = {
@@ -724,7 +727,19 @@ fun PostComposerScreen(
     }
 
     // Autosave can mark a draft clean while its Bluemoji selections still exist only here.
-    if (showCancelPrompt && hasBluemoji) {
+    if (showCancelPrompt && unresolved) {
+        AlertDialog(
+            onDismissRequest = { showCancelPrompt = false },
+            title = { Text(stringResource(R.string.photo_import_exit)) },
+            text = { Text(stringResource(R.string.photo_import_save)) },
+            confirmButton = {
+                TextButton(onClick = { showCancelPrompt = false }) { Text(stringResource(R.string.photo_import_edit)) }
+            },
+            dismissButton = {
+                TextButton(onClick = onClose) { Text(stringResource(R.string.photo_import_discard)) }
+            },
+        )
+    } else if (showCancelPrompt && hasBluemoji) {
         val unsaved = uiState.threadState.isDirty
         BluemojiDraftWarning(
             label = if (unsaved) "Save draft" else "Close draft",
@@ -1000,6 +1015,7 @@ internal fun ComposerPostCard(
     onEditGifAlt: (String) -> Unit,
     onCropImage: (CropTarget) -> Unit,
     onPhotoSticker: ((CropTarget) -> Unit)? = null,
+    onRetryPhoto: (String) -> Unit = {},
     onRemoveVideo: () -> Unit,
     onRemoveGif: () -> Unit,
     onRemoveLink: (String) -> Unit,
@@ -1019,7 +1035,7 @@ internal fun ComposerPostCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .alpha(if (isActive) 1f else 0.5f)
+                .alpha(if (isActive || post.images.any { it.importSource != null }) 1f else 0.5f)
                 .clickable(enabled = !isActive, onClick = onFocus)
                 .padding(horizontal = if (isLandscape) 12.dp else 16.dp, vertical = if (isLandscape) 6.dp else 12.dp),
     ) {
@@ -1116,14 +1132,25 @@ internal fun ComposerPostCard(
             BluemojiDraftPreview(post, onRemoveSticker)
         }
 
-        // Images preview
-        if (post.images.isNotEmpty()) {
+        // Keep recovery visible even when the failed item is at the end of a long gallery.
+        post.images.forEachIndexed { index, image ->
+            if (image.importSource != null) {
+                PhotoImportNotice(
+                    position = index + 1,
+                    loading = image.importing,
+                    onRetry = { onRetryPhoto(image.id) },
+                    onRemove = { onRemoveImage(image.id) },
+                )
+            }
+        }
+        if (post.images.any { it.importSource == null }) {
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 itemsIndexed(post.images, key = { _, image -> image.id }) { position, img ->
+                    if (img.importSource != null) return@itemsIndexed
                     Box(
                         modifier =
                             Modifier

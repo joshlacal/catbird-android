@@ -15,6 +15,10 @@ data class ComposerImageRef(
     val width: Int = 0,
     val height: Int = 0,
     val localRefPath: String? = null,
+    // Only retained by SavedStateHandle. Unresolved slots cannot enter a draft or post.
+    val importSource: String? = null,
+    // Jobs do not survive process death. Restore unfinished slots as retryable.
+    @kotlinx.serialization.Transient val importing: Boolean = false,
 )
 
 @Serializable
@@ -201,6 +205,9 @@ data class ComposerThreadState(
     val activePost: ComposerPostDraft
         get() = posts.getOrElse(activePostIndex) { posts.firstOrNull() ?: ComposerPostDraft() }
 
+    val hasUnresolvedPhotos: Boolean
+        get() = posts.any { post -> post.images.any { it.importSource != null } }
+
     val isThread: Boolean
         get() = posts.size > 1
 }
@@ -234,6 +241,12 @@ sealed interface ComposerAction {
     data class AddImages(
         val postId: String,
         val images: List<ComposerImageRef>,
+    ) : ComposerAction
+
+    data class UpdateImport(
+        val postId: String,
+        val attempt: ComposerImageRef,
+        val result: ComposerImageRef,
     ) : ComposerAction
 
     data class RemoveImage(

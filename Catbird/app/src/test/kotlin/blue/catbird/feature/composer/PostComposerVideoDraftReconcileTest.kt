@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import blue.catbird.data.repository.DraftRepository
 import blue.catbird.feature.composer.drafts.DraftMapper
+import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
@@ -102,6 +103,32 @@ class PostComposerVideoDraftReconcileTest {
         posts = listOf(ComposerPostDraft(id = "p1", text = "clip", video = video, videoLocalRefPath = ref)),
         draftId = "draft-1",
     )
+
+    @Test
+    fun `adding a photo to another post cancels the pending video send`() =
+        runTest(testDispatcher) {
+            val video = threadWith(ComposerVideoState.Idle("file:///v.mp4"))
+            val saved = SavedStateHandle(mapOf("composerState" to Json.encodeToString(ComposerThreadState.serializer(), video)))
+            val vm = viewModel(saved)
+            advanceUntilIdle()
+            vm.publish()
+            assertTrue(vm.uiState.value.publishQueued)
+            vm.dispatch(ComposerAction.AddPost)
+            val resolver = mockk<ContentResolver>()
+            every { resolver.openInputStream(any()) } throws SecurityException()
+            vm.addImages(listOf(Uri.parse("content://photos/1")), resolver)
+            assertFalse(vm.uiState.value.publishQueued)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(
+                vm.uiState.value.threadState.posts
+                    .first()
+                    .video is ComposerVideoState.Done,
+            )
+            assertTrue(vm.uiState.value.threadState.hasUnresolvedPhotos)
+            assertFalse(requestSlot.isCaptured)
+            coVerify(exactly = 0) { draftRepository.save(any(), any()) }
+        }
 
     @Test
     fun `every unfinished video restored without a job publishes after its upload`() =
