@@ -204,19 +204,29 @@ class SettingsSwitchRowAccessibilityTest {
 
     @Test
     fun `FollowingFeedPrefsScreen binds whole-row toggleable switches with 8dp gutters`() {
-        val state = MutableStateFlow(FollowingFeedPrefsUiState(showReplies = true, showReposts = false, showQuotePosts = true))
+        val state = MutableStateFlow(FollowingFeedPrefsUiState(showReplies = true, hideRepliesByLikeCount = 5L, showReposts = false))
         val vm = mockk<FollowingFeedPrefsViewModel>(relaxed = true)
         every { vm.uiState } returns state
         every { vm.toastEvents } returns MutableSharedFlow()
         every { vm.setShowReplies(any()) } answers { state.value = state.value.copy(showReplies = firstArg()) }
+        every { vm.setHideRepliesByUnfollowed(any()) } answers { state.value = state.value.copy(hideRepliesByUnfollowed = firstArg()) }
+        every { vm.setHideRepliesByLikeCount(any()) } answers { state.value = state.value.copy(hideRepliesByLikeCount = firstArg()) }
         every { vm.setShowReposts(any()) } answers { state.value = state.value.copy(showReposts = firstArg()) }
         every { vm.setShowQuotePosts(any()) } answers { state.value = state.value.copy(showQuotePosts = firstArg()) }
 
-        composeRule.setContent {
-            MaterialTheme { FollowingFeedPrefsScreen(onBack = {}, viewModel = vm) }
-        }
+        composeRule.setContent { MaterialTheme { FollowingFeedPrefsScreen(onBack = {}, viewModel = vm) } }
 
-        assertEquals(3, composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size)
+        assertEquals(4, composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size)
+        composeRule
+            .onNodeWithText("Followed users only")
+            .assert(hasSwitchRole)
+            .assertIsOff()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithText("Followed users only").assertIsOn()
+        composeRule.onNodeWithText("10+").performClick()
+        assertEquals(10L, state.value.hideRepliesByLikeCount)
+
         composeRule
             .onNodeWithText("Show replies")
             .assert(hasSwitchRole)
@@ -224,6 +234,10 @@ class SettingsSwitchRowAccessibilityTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.onNodeWithText("Show replies").assertIsOff()
+        assertEquals(3, composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size)
+        assertEquals(10L, state.value.hideRepliesByLikeCount)
+        assertEquals(true, state.value.hideRepliesByUnfollowed)
+
         composeRule
             .onNodeWithText("Show reposts")
             .assert(hasSwitchRole)

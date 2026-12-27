@@ -3,7 +3,6 @@ package blue.catbird.domain.feed
 import blue.catbird.data.prefs.model.FeedViewPrefs
 
 object FeedTuners {
-
     fun forDescriptor(
         descriptor: FeedDescriptor,
         feedViewPrefs: FeedViewPrefs,
@@ -26,8 +25,7 @@ object FeedTuners {
                 fns.add(FeedTuner.removeMutedThreads)
                 fns
             }
-            is FeedDescriptor.Following,
-            is FeedDescriptor.ListFeed -> {
+            is FeedDescriptor.Following -> {
                 val fns = mutableListOf<FeedTunerFn>()
                 fns.add(FeedTuner.removeOrphans)
                 if (feedViewPrefs.hideReposts) {
@@ -36,7 +34,13 @@ object FeedTuners {
                 if (feedViewPrefs.hideReplies) {
                     fns.add(FeedTuner.removeReplies)
                 } else {
-                    fns.add(FeedTuner.followedRepliesOnly(userDid))
+                    if (feedViewPrefs.hideRepliesByUnfollowed) {
+                        fns.add(FeedTuner.followedRepliesOnly(userDid))
+                    }
+                    val minLikes = feedViewPrefs.hideRepliesByLikeCount
+                    if (minLikes != null && minLikes > 0L) {
+                        fns.add(FeedTuner.repliesByLikeCount(minLikes, userDid))
+                    }
                 }
                 if (feedViewPrefs.hideQuotePosts) {
                     fns.add(FeedTuner.removeQuotePosts)
@@ -44,6 +48,13 @@ object FeedTuners {
                 fns.add(FeedTuner.dedupThreads)
                 fns.add(FeedTuner.removeMutedThreads)
                 fns
+            }
+            is FeedDescriptor.ListFeed -> {
+                listOf(
+                    FeedTuner.removeOrphans,
+                    FeedTuner.dedupThreads,
+                    FeedTuner.removeMutedThreads,
+                )
             }
             else -> emptyList()
         }
