@@ -35,11 +35,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.FolderOpen
@@ -188,6 +188,7 @@ fun PostComposerScreen(
     var showCancelPrompt by rememberSaveable { mutableStateOf(false) }
     var postToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
+    val addPhotoSticker = rememberPhotoSticker(viewModel)
     val cropImage = rememberCropImage(viewModel::onImageCropped, viewModel::reportCropFailure)
 
     val photoPickerLauncher =
@@ -618,6 +619,7 @@ fun PostComposerScreen(
                             editingAltText = alt
                         },
                         onCropImage = cropImage,
+                        onPhotoSticker = addPhotoSticker,
                         onRemoveVideo = { viewModel.removeVideo(post.id) },
                         onRemoveGif = { viewModel.dispatch(ComposerAction.RemoveGif(post.id)) },
                         onRemoveLink = { url -> viewModel.dispatch(ComposerAction.DismissLink(post.id, url)) },
@@ -988,6 +990,7 @@ internal fun ComposerPostCard(
     onEditVideoCaptions: () -> Unit,
     onEditGifAlt: (String) -> Unit,
     onCropImage: (CropTarget) -> Unit,
+    onPhotoSticker: ((CropTarget) -> Unit)? = null,
     onRemoveVideo: () -> Unit,
     onRemoveGif: () -> Unit,
     onRemoveLink: (String) -> Unit,
@@ -1111,11 +1114,11 @@ internal fun ComposerPostCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                items(post.images, key = { it.id }) { img ->
+                itemsIndexed(post.images, key = { _, image -> image.id }) { position, img ->
                     Box(
                         modifier =
                             Modifier
-                                .size(112.dp)
+                                .size(width = 160.dp, height = 128.dp)
                                 .clip(RoundedCornerShape(16.dp)),
                     ) {
                         AsyncImage(
@@ -1125,8 +1128,8 @@ internal fun ComposerPostCard(
                             modifier = Modifier.fillMaxSize(),
                         )
                         Row(
-                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth().padding(4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             FilledTonalIconButton(
                                 onClick = { onCropImage(CropTarget(post.id, img.id, img.uri)) },
@@ -1139,6 +1142,14 @@ internal fun ComposerPostCard(
                                 modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        if (onPhotoSticker != null) {
+                            FilledTonalIconButton(
+                                onClick = { onPhotoSticker(CropTarget(post.id, img.id, img.uri)) },
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(48.dp),
+                            ) {
+                                Icon(Icons.Default.AddReaction, contentDescription = "Add sticker to photo ${position + 1}")
                             }
                         }
                         AltBadgeChip(
