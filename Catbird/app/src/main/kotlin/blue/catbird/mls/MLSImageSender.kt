@@ -1,7 +1,6 @@
 package blue.catbird.mls
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.net.Uri
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.di.IoDispatcher
@@ -22,72 +21,83 @@ import javax.inject.Singleton
  * `"{spaceURI}|{repoDID}|{cid}"` (`FC-07`; mls-ds `uploadBlob` is retired).
  */
 @Singleton
-class MLSImageSender @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val mlsClient: MLSClient,
-    private val imageCompressor: ImageCompressor,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) {
-    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+class MLSImageSender
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val mlsClient: MLSClient,
+        private val imageCompressor: ImageCompressor,
+        @IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        private val json =
+            Json {
+                encodeDefaults = true
+                ignoreUnknownKeys = true
+            }
 
-    suspend fun sendImage(
-        conversationId: String,
-        imageUri: Uri,
-        caption: String = "",
-        altText: String? = null,
-        replyToMessageId: String? = null,
-    ): MessageEntity = withContext(ioDispatcher) {
-        val compressedBytes = imageCompressor.compressAvatar(imageUri, maxDimension = 2048, maxBytes = 1_000_000)
-            .getOrThrow()
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(compressedBytes, 0, compressedBytes.size, bounds)
-        sendImage(
-            conversationId = conversationId,
-            imageBytes = compressedBytes,
-            width = bounds.outWidth.coerceAtLeast(1),
-            height = bounds.outHeight.coerceAtLeast(1),
-            altText = altText,
-            caption = caption,
-            contentType = "image/jpeg",
-            replyToMessageId = replyToMessageId,
-        )
+        suspend fun sendImage(
+            conversationId: String,
+            imageUri: Uri,
+            caption: String = "",
+            altText: String? = null,
+            replyToMessageId: String? = null,
+        ): MessageEntity =
+            withContext(ioDispatcher) {
+                val compressed =
+                    imageCompressor
+                        .compressImage(imageUri, maxDimension = 2048, maxBytes = 1_000_000)
+                        .getOrThrow()
+                sendImage(
+                    conversationId = conversationId,
+                    imageBytes = compressed.bytes,
+                    width = compressed.width.coerceAtLeast(1),
+                    height = compressed.height.coerceAtLeast(1),
+                    altText = altText,
+                    caption = caption,
+                    contentType = "image/jpeg",
+                    replyToMessageId = replyToMessageId,
+                )
+            }
+
+        suspend fun sendImage(
+            conversationId: String,
+            imageBytes: ByteArray,
+            width: Int,
+            height: Int,
+            altText: String? = null,
+            caption: String = "",
+            contentType: String = "image/jpeg",
+            replyToMessageId: String? = null,
+        ): MessageEntity =
+            withContext(ioDispatcher) {
+                val uploaded =
+                    mlsClient.sdkManager().uploadConversationAttachment(
+                        conversationId = conversationId,
+                        plaintext = imageBytes,
+                        mimeType = contentType,
+                    )
+                val sha256Hex = MLSBlobCrypto.bytesToHex(uploaded.ciphertextSha256)
+
+                val embed =
+                    MLSImageEmbedData(
+                        blobId = uploaded.locator,
+                        key = MLSBlobCrypto.base64Encode(uploaded.symmetricKey),
+                        iv = MLSBlobCrypto.base64Encode(uploaded.iv),
+                        sha256 = sha256Hex,
+                        contentType = uploaded.mimeType.ifBlank { contentType },
+                        size = uploaded.ciphertextSize.toInt(),
+                        width = width.coerceAtLeast(1),
+                        height = height.coerceAtLeast(1),
+                        altText = altText,
+                    )
+                val payload =
+                    MLSMessagePayload(
+                        version = 1,
+                        messageType = "image",
+                        text = caption,
+                        embed = MLSImageEmbedWrapper(data = embed),
+                        replyTo = replyToMessageId?.let { MLSReplyRef(messageId = it) },
+                    )
+                mlsClient.sendPayloadJson(conversationId, json.encodeToString(payload))
+            }
     }
-
-    suspend fun sendImage(
-        conversationId: String,
-        imageBytes: ByteArray,
-        width: Int,
-        height: Int,
-        altText: String? = null,
-        caption: String = "",
-        contentType: String = "image/jpeg",
-        replyToMessageId: String? = null,
-    ): MessageEntity = withContext(ioDispatcher) {
-        val uploaded = mlsClient.sdkManager().uploadConversationAttachment(
-            conversationId = conversationId,
-            plaintext = imageBytes,
-            mimeType = contentType,
-        )
-        val sha256Hex = MLSBlobCrypto.bytesToHex(uploaded.ciphertextSha256)
-
-        val embed = MLSImageEmbedData(
-            blobId = uploaded.locator,
-            key = MLSBlobCrypto.base64Encode(uploaded.symmetricKey),
-            iv = MLSBlobCrypto.base64Encode(uploaded.iv),
-            sha256 = sha256Hex,
-            contentType = uploaded.mimeType.ifBlank { contentType },
-            size = uploaded.ciphertextSize.toInt(),
-            width = width.coerceAtLeast(1),
-            height = height.coerceAtLeast(1),
-            altText = altText,
-        )
-        val payload = MLSMessagePayload(
-            version = 1,
-            messageType = "image",
-            text = caption,
-            embed = MLSImageEmbedWrapper(data = embed),
-            replyTo = replyToMessageId?.let { MLSReplyRef(messageId = it) },
-        )
-        mlsClient.sendPayloadJson(conversationId, json.encodeToString(payload))
-    }
-}
