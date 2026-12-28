@@ -34,14 +34,14 @@ internal fun ChatRequestActionRow(
     onReject: () -> Unit,
     onBlock: () -> Unit,
     onReport: (() -> Unit)?,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     horizontalSpacing: Dp = 8.dp,
     verticalAlignment: Alignment.Vertical = Alignment.Top,
 ) {
     var showRejectMenu by remember { mutableStateOf(false) }
 
     Row(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
         verticalAlignment = verticalAlignment,
     ) {
