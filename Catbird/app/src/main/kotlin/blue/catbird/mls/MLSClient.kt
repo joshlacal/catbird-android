@@ -6,11 +6,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Exception surfaced when an account hits the active MLS device cap.
- */
-class DeviceLimitReachedException(message: String) : RuntimeException(message)
-
-/**
  * Thin clean-slate adapter delegating legacy Kotlin [MLSClient] call sites to
  * [MlsSdkManager] (`CatbirdMlsClient`).
  */
