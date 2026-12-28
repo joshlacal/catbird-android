@@ -860,6 +860,17 @@ class SettingsRepository(
     fun observeMlsChatEnabled(): Flow<Boolean> = observeKey(KEY_MLS_CHAT_ENABLED) { mlsChatEnabled }
 
     /**
+     * Atmosphere Groups Workspaces opt-in gate (`ctl #2`): OFF (`false`) by default
+     * on fresh sign-in so DM-only users keep full screen width with the Workspace Rail
+     * hidden and zero `group-host` / Spaces / `mls-ds` workspace calls until explicit opt-in.
+     */
+    var workspacesOptedIn: Boolean
+        get() = prefs.getBoolean(KEY_WORKSPACES_OPTED_IN, false)
+        set(value) = prefs.edit { putBoolean(KEY_WORKSPACES_OPTED_IN, value) }
+
+    fun observeWorkspacesOptedIn(): Flow<Boolean> = observeKey(KEY_WORKSPACES_OPTED_IN) { workspacesOptedIn }
+
+    /**
      * Persists the eligibility fingerprint for which the user dismissed the
      * encrypted chat unavailability banner in the Chats tab. Automatically stops
      * matching if eligibility status changes.
@@ -929,6 +940,7 @@ class SettingsRepository(
         private const val KEY_LOCK_SCOPE = "lock_scope"
         private const val KEY_MLS_CHAT_LOCK_ENABLED = "mls_chat_lock_enabled"
         private const val KEY_MLS_CHAT_ENABLED = "mls_chat_enabled"
+        private const val KEY_WORKSPACES_OPTED_IN = "workspaces_opted_in"
         private const val KEY_ENCRYPTED_CHAT_BANNER_DISMISSED = "encrypted_chat_banner_dismissed_key"
         private const val KEY_LOCKED_CONVERSATIONS = "locked_conversations"
 

@@ -297,7 +297,12 @@ class AndroidPlatformTransport(
             sameOrigin(targetUrl, DEFAULT_NEST_GATEWAY_ORIGIN)
         ) {
             val nsid = extractXrpcNsid(targetUrl)
-            if (nsid != null && nsid.startsWith("blue.catbird.push.")) {
+            if (nsid != null &&
+                (
+                    nsid.startsWith("blue.catbird.push.") ||
+                        nsid == MlsWorkspaceBridge.REQUEST_WORKSPACE_ADMISSION_NSID
+                )
+            ) {
                 return mintChatServiceAuthHeader(
                     pdsEndpoint = pdsEndpoint,
                     sessionAuthHeader = sessionAuth,

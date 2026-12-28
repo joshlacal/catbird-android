@@ -143,6 +143,11 @@ import blue.catbird.feature.chat.voice.VoiceRecorderBar
 import blue.catbird.feature.chat.voice.VoiceRecorderErrorReason
 import blue.catbird.feature.chat.voice.VoiceRecordingState
 import blue.catbird.feature.chat.voice.parseVoiceEmbed
+import blue.catbird.feature.chat.workspaces.ChannelHeaderBadgesRow
+import blue.catbird.feature.chat.workspaces.ChannelTranscriptBanners
+import blue.catbird.feature.chat.workspaces.ChannelTranscriptContext
+import blue.catbird.feature.chat.workspaces.CollapsedBlockedChannelMessageRow
+import blue.catbird.feature.chat.workspaces.ReadOnlyChannelComposerNotice
 import blue.catbird.feature.composer.BluemojiPickerViewModel
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.mls.EncryptedChatCopy
@@ -181,6 +186,10 @@ fun ConversationDetailScreen(
     showBackButton: Boolean = true,
     onBack: () -> Unit,
     onGroupDetailClick: (String) -> Unit = {},
+    channelContext: ChannelTranscriptContext? = null,
+    onRetryChannelHostSync: () -> Unit = {},
+    onReconcileChannelDrift: () -> Unit = {},
+    onSignInApprovingMember: ((String) -> Unit)? = null,
     viewModel: ConversationDetailViewModel =
         rememberConversationViewModel(
             keyPrefix = "mls_",
@@ -189,6 +198,12 @@ fun ConversationDetailScreen(
         ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val effectiveChannelContext = channelContext ?: uiState.channelContext
+    var revealedBlockedMessageIds by remember(conversationId) { mutableStateOf(emptySet<String>()) }
+
+    LaunchedEffect(channelContext) {
+        viewModel.updateChannelContext(channelContext)
+    }
     val voicePlaybackState by viewModel.voicePlaybackState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(conversationId, saver = LazyListState.Saver) { LazyListState() }
     var showOverflow by rememberSaveable { mutableStateOf(false) }
@@ -433,13 +448,17 @@ fun ConversationDetailScreen(
                                     tint = semanticColors.encryptionShield,
                                 )
                                 Text(
-                                    text = uiState.conversationName,
+                                    text =
+                                        effectiveChannelContext?.let { "#${it.channelName}" }
+                                            ?: uiState.conversationName,
                                     style = topBarInlineTitleStyle(),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (uiState.isGroup && uiState.memberCount > 0) {
+                            if (effectiveChannelContext != null) {
+                                ChannelHeaderBadgesRow(context = effectiveChannelContext)
+                            } else if (uiState.isGroup && uiState.memberCount > 0) {
                                 Text(
                                     text = stringResource(R.string.chat_members, uiState.memberCount),
                                     style = MaterialTheme.typography.labelSmall,
@@ -619,6 +638,15 @@ fun ConversationDetailScreen(
                         onDecline = { viewModel.declineInvitation() },
                     )
                 }
+
+                effectiveChannelContext?.let { ctx ->
+                    ChannelTranscriptBanners(
+                        context = ctx,
+                        onRetryHostSync = onRetryChannelHostSync,
+                        onReconcileDrift = onReconcileChannelDrift,
+                        onSignInApprovingMember = onSignInApprovingMember,
+                    )
+                }
             }
         },
         bottomBar = {
@@ -629,7 +657,9 @@ fun ConversationDetailScreen(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
                         ).navigationBarsPadding(),
             ) {
-                if (uiState.isPendingInvitation) {
+                if (effectiveChannelContext != null && !effectiveChannelContext.canViewerPost) {
+                    ReadOnlyChannelComposerNotice(context = effectiveChannelContext)
+                } else if (uiState.isPendingInvitation) {
                     InvitationActionBar(
                         isAccepting = uiState.isAcceptingInvitation,
                         onAccept = { viewModel.acceptInvitation() },
@@ -826,48 +856,71 @@ fun ConversationDetailScreen(
                                             }
                                     }
                                 }
-                            MessageBubble(
-                                message = message,
-                                maxWidth = maxBubbleWidth,
-                                isGroup = uiState.isGroup,
-                                showSenderName = uiState.isGroup && !message.isOwn && !isSameSenderAsPrev,
-                                tightSpacing = isSameSenderAsPrev,
-                                reactions = uiState.reactions[message.id] ?: emptyList(),
-                                ownDid = viewModel.currentUserDid,
-                                isHighlighted = highlightedMessageId == message.id,
-                                hasReplyRef = replyParentId != null,
-                                replyParentName = replyParentName,
-                                replyParentPreview = replyParentPreview,
-                                onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
-                                onToggleReaction = { emoji ->
-                                    viewModel.toggleReaction(message.id, emoji)
-                                },
-                                onLongPress = {
-                                    val canShowActions =
-                                        message.deliveryStatus == MessageDeliveryStatus.DELIVERED ||
-                                            mlsCopyableText(message.parsedMessage) != null
-                                    if (canShowActions) {
-                                        selectedMessageForActionsId = message.id
-                                    }
-                                },
-                                onQuotedParentClick = onParentClick@{
-                                    val pid = replyParentId ?: return@onParentClick
-                                    val targetIndex = messages.indexOfFirst { it.id == pid }
-                                    if (targetIndex >= 0) {
-                                        highlightedMessageId = pid
-                                        coroutineScope.launch {
-                                            listState.animateScrollToItem(targetIndex)
+                            val renderMessageBubble: @Composable () -> Unit = {
+                                MessageBubble(
+                                    message = message,
+                                    maxWidth = maxBubbleWidth,
+                                    isGroup = uiState.isGroup || effectiveChannelContext != null,
+                                    showSenderName =
+                                        (uiState.isGroup || effectiveChannelContext != null) &&
+                                            !message.isOwn &&
+                                            !isSameSenderAsPrev,
+                                    tightSpacing = isSameSenderAsPrev,
+                                    reactions = uiState.reactions[message.id] ?: emptyList(),
+                                    ownDid = viewModel.currentUserDid,
+                                    isHighlighted = highlightedMessageId == message.id,
+                                    hasReplyRef = replyParentId != null,
+                                    replyParentName = replyParentName,
+                                    replyParentPreview = replyParentPreview,
+                                    onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
+                                    onToggleReaction = { emoji ->
+                                        viewModel.toggleReaction(message.id, emoji)
+                                    },
+                                    onLongPress = {
+                                        val canShowActions =
+                                            message.deliveryStatus == MessageDeliveryStatus.DELIVERED ||
+                                                mlsCopyableText(message.parsedMessage) != null
+                                        if (canShowActions) {
+                                            selectedMessageForActionsId = message.id
                                         }
-                                    }
-                                },
-                                onImageClick = { selectedPhoto = it },
-                                loadImageBytes = { embed ->
-                                    viewModel.loadImageBytes(embed)
-                                },
-                                voicePlaybackState = voicePlaybackState,
-                                onToggleVoicePlayback = viewModel::toggleVoicePlayback,
-                                onSeekVoicePlayback = viewModel::seekVoicePlayback,
-                            )
+                                    },
+                                    onQuotedParentClick = onParentClick@{
+                                        val pid = replyParentId ?: return@onParentClick
+                                        val targetIndex = messages.indexOfFirst { it.id == pid }
+                                        if (targetIndex >= 0) {
+                                            highlightedMessageId = pid
+                                            coroutineScope.launch {
+                                                listState.animateScrollToItem(targetIndex)
+                                            }
+                                        }
+                                    },
+                                    onImageClick = { selectedPhoto = it },
+                                    loadImageBytes = { embed ->
+                                        viewModel.loadImageBytes(embed)
+                                    },
+                                    voicePlaybackState = voicePlaybackState,
+                                    onToggleVoicePlayback = viewModel::toggleVoicePlayback,
+                                    onSeekVoicePlayback = viewModel::seekVoicePlayback,
+                                )
+                            }
+                            if (message.collapsedByLocalBlock) {
+                                val isRevealed = message.id in revealedBlockedMessageIds
+                                CollapsedBlockedChannelMessageRow(
+                                    messageId = message.id,
+                                    isRevealed = isRevealed,
+                                    onToggleReveal = {
+                                        revealedBlockedMessageIds =
+                                            if (isRevealed) {
+                                                revealedBlockedMessageIds - message.id
+                                            } else {
+                                                revealedBlockedMessageIds + message.id
+                                            }
+                                    },
+                                    revealedContent = renderMessageBubble,
+                                )
+                            } else {
+                                renderMessageBubble()
+                            }
                         }
 
                         Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))

@@ -31,47 +31,55 @@ object MLSModule {
     @Singleton
     fun provideMLSGroupEnumerator(
         sdkManager: MlsSdkManager,
-    ): MLSGroupEnumerator = object : MLSGroupEnumerator {
-        override suspend fun listConversationSnapshots(): List<ConvoSnapshot> {
-            return sdkManager.conversationsFlow.value.map { convo ->
-                val dids = sdkManager.getMembersSnapshot(convo.conversationID).map { it.did }
-                ConvoSnapshot(id = convo.conversationID, memberDids = dids)
+    ): MLSGroupEnumerator =
+        object : MLSGroupEnumerator {
+            override suspend fun listConversationSnapshots(): List<ConvoSnapshot> =
+                sdkManager.conversationsFlow.value
+                    .filterNot { convo -> sdkManager.isWorkspaceChannel(convo.conversationID) }
+                    .map { convo ->
+                        val dids = sdkManager.getMembersSnapshot(convo.conversationID).map { it.did }
+                        ConvoSnapshot(id = convo.conversationID, memberDids = dids)
+                    }
+
+            override suspend fun leaveConversation(convoId: String) {
+                sdkManager.leaveConversation(convoId)
             }
         }
-
-        override suspend fun leaveConversation(convoId: String) {
-            sdkManager.leaveConversation(convoId)
-        }
-    }
 
     @Provides
     @Singleton
     fun provideMLSGraphBlockPublisher(
         profileRepository: ProfileRepository,
         moderationRepository: ModerationRepository,
-    ): MLSGraphBlockPublisher = object : MLSGraphBlockPublisher {
-        override suspend fun blockUser(did: String) {
-            profileRepository.blockUser(did).getOrThrow()
-        }
+        sdkManager: MlsSdkManager,
+    ): MLSGraphBlockPublisher =
+        object : MLSGraphBlockPublisher {
+            override suspend fun blockUser(did: String) {
+                profileRepository.blockUser(did).getOrThrow()
+                sdkManager.addLocalBlockedDid(did)
+            }
 
-        override suspend fun unblockUser(did: String) {
-            val blockUri = findBlockRecordUri(did) ?: return
-            profileRepository.unblockUser(blockUri).getOrThrow()
-        }
+            override suspend fun unblockUser(did: String) {
+                val blockUri = findBlockRecordUri(did) ?: return
+                profileRepository.unblockUser(blockUri).getOrThrow()
+                sdkManager.removeLocalBlockedDid(did)
+            }
 
-        override suspend fun listOwnBlocks(): Set<String> {
-            val dids = LinkedHashSet<String>()
-            var cursor: String? = null
-            do {
-                val page = moderationRepository.getBlockedAccounts(cursor).getOrElse { break }
-                page.profiles.forEach { dids += it.did }
-                cursor = page.cursor
-            } while (!cursor.isNullOrBlank())
-            return dids
-        }
+            override suspend fun listOwnBlocks(): Set<String> {
+                val dids = LinkedHashSet<String>()
+                var cursor: String? = null
+                do {
+                    val page = moderationRepository.getBlockedAccounts(cursor).getOrElse { break }
+                    page.profiles.forEach { dids += it.did }
+                    cursor = page.cursor
+                } while (!cursor.isNullOrBlank())
+                sdkManager.syncLocalBlockedDids(dids)
+                return dids
+            }
 
-        private suspend fun findBlockRecordUri(did: String): String? {
-            return profileRepository.getProfile(did).getOrNull()?.viewer?.blocking
+            private suspend fun findBlockRecordUri(did: String): String? {
+                val profile = profileRepository.getProfile(did).getOrNull()
+                return profile?.viewer?.blocking
+            }
         }
-    }
 }

@@ -131,6 +131,7 @@ data class MlsSessionEvidence(
     val authenticatedApiEndpoint: String,
     val pdsSupportsSpaces: Boolean?,
     val grantedOauthScopes: List<String>?,
+    val approvingMemberDid: String? = null,
 )
 
 data class PendingLabyrinthRecoveryNotice(
@@ -161,6 +162,7 @@ class MlsSdkManager private constructor(
     private val mlsOptInWriter: (Boolean) -> Unit,
     private val sessionDidProvider: () -> String?,
     private val incompleteWipeMarkers: IncompleteWipeMarkers,
+    private val storedAccountCheck: (String) -> Boolean = { false },
 ) {
     @Inject
     constructor(
@@ -203,6 +205,9 @@ class MlsSdkManager private constructor(
                 ?: sessionManager.getSession()?.did
         },
         incompleteWipeMarkers = IncompleteWipeStore(context),
+        storedAccountCheck = { memberDid ->
+            gatewaySessionStore.peekSession(memberDid) != null || sessionManager.hasStoredAccount(memberDid)
+        },
     )
 
     private val clientLock = Any()
@@ -220,6 +225,7 @@ class MlsSdkManager private constructor(
     private val enrollmentLock = Any()
     private var enrolledClient: CatbirdMlsClient? = null
     private var activeDid: String? = null
+    private var activeApprovingMemberDid: String? = null
     private var activeGrantedScopes: List<String> = emptyList()
     private var activeAccountPdsEndpoint: String? = null
     private var activePdsEndpoint: String = ""
@@ -266,6 +272,24 @@ class MlsSdkManager private constructor(
         ((CatbirdMlsClientConfig, PlatformKeyStore, PlatformTransport, PlatformChangeObserver) -> CatbirdMlsClient)? =
         null
     internal var restorePasskeyPrfHook: ((CatbirdMlsClient?, ByteArray, ByteArray) -> LabyrinthBackupStatus)? = null
+    internal var workspaceClientFactoryOverride: ((CatbirdMlsClient?) -> WorkspaceClientInterface)? = null
+    internal var workspaceAdmissionTransportOverride: PlatformTransport? = null
+
+    private val _sessionRoutingFlow = MutableStateFlow<MlsSessionRouting?>(null)
+    val sessionRoutingFlow: StateFlow<MlsSessionRouting?> = _sessionRoutingFlow.asStateFlow()
+
+    private val _workspacesFlow = MutableStateFlow<List<WorkspaceSummary>>(emptyList())
+    val workspacesFlow: StateFlow<List<WorkspaceSummary>> = _workspacesFlow.asStateFlow()
+
+    private val _joinedGroupsWithoutChannelsFlow = MutableStateFlow<List<JoinedGroupWithoutChannels>>(emptyList())
+    val joinedGroupsWithoutChannelsFlow: StateFlow<List<JoinedGroupWithoutChannels>> =
+        _joinedGroupsWithoutChannelsFlow.asStateFlow()
+
+    private val _localBlockedDidsFlow = MutableStateFlow<Set<String>>(emptySet())
+    val localBlockedDidsFlow: StateFlow<Set<String>> = _localBlockedDidsFlow.asStateFlow()
+
+    private val _workspaceChannelIdsFlow = MutableStateFlow<Set<String>>(emptySet())
+    val workspaceChannelIdsFlow: StateFlow<Set<String>> = _workspaceChannelIdsFlow.asStateFlow()
 
     private val _mlsEnabledFlow = MutableStateFlow(mlsOptInReader())
     val mlsEnabledFlow: StateFlow<Boolean> = _mlsEnabledFlow.asStateFlow()
@@ -876,20 +900,49 @@ class MlsSdkManager private constructor(
                 incompleteWipeMarkers.remove(accountHash)
             }
             tombstonedAccounts -= accountKey
-            if (activeDid != null && activeDid != normalizedDid) {
+            val normalizedMemberDid =
+                evidence.approvingMemberDid
+                    ?.let(::normalizeAccountDid)
+                    ?.takeIf { it.isNotBlank() }
+            val expectedClientDid = normalizedMemberDid ?: normalizedDid
+            if (activeDid != null && activeDid != normalizedDid && !canonicalDidEquals(activeClientDid, expectedClientDid)) {
                 closeActiveClientLocked()
             }
             // A client opened for another account before any hand-off named one (see
             // [activeClientDid]) must not be adopted as this account's.
-            if (activeClient != null && !canonicalDidEquals(activeClientDid, normalizedDid)) {
+            if (activeClient != null && !canonicalDidEquals(activeClientDid, expectedClientDid)) {
                 closeActiveClientLocked()
             }
             activeDid = normalizedDid
+            activeApprovingMemberDid = normalizedMemberDid
             activeGrantedScopes = evidence.grantedOauthScopes.orEmpty().toList()
             activePdsEndpoint = evidence.authenticatedApiEndpoint.trim().trimEnd('/')
             activeAccountPdsEndpoint = evidence.accountPdsEndpoint?.trim()?.trimEnd('/')
             activeHomeDsDid = DEFAULT_HOME_DS_DID
             activeHomeDsEndpoint = DEFAULT_HOME_DS_ENDPOINT
+        }
+        val routing =
+            runCatching {
+                MlsWorkspaceBridge.resolveSessionRouting(normalizedDid, activeApprovingMemberDid)
+            }.onFailure { err ->
+                Timber.w(err, "Invalid MLS session identity routing for %s", normalizedDid)
+            }.getOrNull()
+        _sessionRoutingFlow.value = routing
+        if (routing is MlsSessionRouting.RouteToApprovingMember) {
+            Timber.i(
+                "Group session %s detected; blocking group-DID MLS enrollment and routing to %s",
+                routing.groupDid,
+                routing.memberDid,
+            )
+            val memberAvailable = storedAccountCheck(routing.memberDid)
+            if (!memberAvailable) {
+                closeActiveClient()
+                return true
+            }
+            if (isMlsChatEnabled() && _spacesStatusFlow.value.eligible) {
+                openClientIfEligible(routing.memberDid)
+            }
+            return true
         }
         val scopes = evidence.grantedOauthScopes
         val missingScopes =
@@ -951,28 +1004,21 @@ class MlsSdkManager private constructor(
         did: String,
         refreshState: Boolean = true,
     ): CatbirdMlsClient? {
-        if (!isMlsChatEnabled()) return null
-        if (!_spacesStatusFlow.value.eligible) return null
+        if (!isMlsChatEnabled() || !_spacesStatusFlow.value.eligible) return null
 
+        val canonicalDid = stripDidFragment(did)
         val opened =
             synchronized(clientLock) {
                 activeClient?.let { return it }
-                val canonicalDid = stripDidFragment(did)
-                if (normalizeAccountDid(canonicalDid) in tombstonedAccounts ||
-                    accountDidHashHex(canonicalDid) in incompletePurges
-                ) {
-                    Timber.w("Not opening an MLS client for a wiped account")
-                    return null
-                }
+                if (!canOpenClientLocked(canonicalDid)) return null
                 keyStore.storeAccountDid(canonicalDid)
                 val storageDir = File(filesDir, "catbird-mls").apply { mkdirs() }
-                val deviceId = getOrCreateDeviceId(canonicalDid)
                 val transport = transportFactory(canonicalDid, activeHomeDsEndpoint, this)
                 val config =
                     CatbirdMlsClientConfig(
                         storageRoot = storageDir.absolutePath,
                         accountDid = canonicalDid,
-                        deviceId = deviceId,
+                        deviceId = getOrCreateDeviceId(canonicalDid),
                         homeDsDid = stripDidFragment(activeHomeDsDid),
                         homeDsEndpoint = activeHomeDsEndpoint,
                         pdsEndpoint = activePdsEndpoint,
@@ -980,8 +1026,9 @@ class MlsSdkManager private constructor(
                 runCatching {
                     val client =
                         openClientOverride?.invoke(config, keyStore, transport, changeObserver)
-                            ?: CatbirdMlsClient.open(
+                            ?: CatbirdMlsClient.openForSession(
                                 config = config,
+                                approvingMemberDid = null,
                                 keystore = keyStore,
                                 transport = transport,
                                 observer = changeObserver,
@@ -996,18 +1043,43 @@ class MlsSdkManager private constructor(
                 }.getOrNull()
             }
         if (opened != null) {
-            val canonicalDid = stripDidFragment(did)
-            loadPersistedSecurityNotices(canonicalDid)
-            applyDefaultWitnessEndpoint(opened)
-            if (refreshState) {
-                refreshStateFromSdk(conversationId = null)
-            }
-            refreshLabyrinthStatus()
-            scheduleBackgroundOutboxDrain()
-            runCatching { onBlockReconcileNeeded?.invoke() }
-                .onFailure { Timber.w(it, "Startup block reconcile trigger failed") }
+            onClientOpened(canonicalDid, opened, refreshState)
         }
         return opened
+    }
+
+    private fun canOpenClientLocked(canonicalDid: String): Boolean {
+        val isGroupSession = activeApprovingMemberDid != null && canonicalDidEquals(canonicalDid, activeDid)
+        if (isGroupSession) {
+            Timber.w(
+                "Refused to open CatbirdMlsClient under group DID %s; MLS must route to %s",
+                canonicalDid,
+                activeApprovingMemberDid,
+            )
+        }
+        val isWiped =
+            normalizeAccountDid(canonicalDid) in tombstonedAccounts ||
+                accountDidHashHex(canonicalDid) in incompletePurges
+        if (!isGroupSession && isWiped) {
+            Timber.w("Not opening an MLS client for a wiped account")
+        }
+        return !isGroupSession && !isWiped
+    }
+
+    private fun onClientOpened(
+        canonicalDid: String,
+        opened: CatbirdMlsClient,
+        refreshState: Boolean,
+    ) {
+        loadPersistedSecurityNotices(canonicalDid)
+        applyDefaultWitnessEndpoint(opened)
+        if (refreshState) {
+            refreshStateFromSdk(conversationId = null)
+        }
+        refreshLabyrinthStatus()
+        scheduleBackgroundOutboxDrain()
+        runCatching { onBlockReconcileNeeded?.invoke() }
+            .onFailure { Timber.w(it, "Startup block reconcile trigger failed") }
     }
 
     private fun applyDefaultWitnessEndpoint(client: CatbirdMlsClient) {
@@ -1135,6 +1207,10 @@ class MlsSdkManager private constructor(
         _witnessStatusFlow.value = WitnessVerificationStatus.NOT_CONFIGURED
         _conversationsFlow.value = emptyList()
         _requestsFlow.value = emptyList()
+        _workspacesFlow.value = emptyList()
+        _joinedGroupsWithoutChannelsFlow.value = emptyList()
+        _workspaceChannelIdsFlow.value = emptySet()
+        _localBlockedDidsFlow.value = emptySet()
         messageReads.clear()
         latestControlSeqByConvo.clear()
         _messagesByConvoFlow.value = emptyMap()
@@ -1162,6 +1238,8 @@ class MlsSdkManager private constructor(
             }
             if (canonicalDidEquals(activeDid, canonicalDid)) {
                 activeDid = null
+                activeApprovingMemberDid = null
+                _sessionRoutingFlow.value = null
                 activeGrantedScopes = emptyList()
                 _pendingRecoveryNoticeFlow.value = null
             }
@@ -2197,6 +2275,12 @@ class MlsSdkManager private constructor(
         synchronized(enrollmentLock) {
             val scopes =
                 synchronized(clientLock) {
+                    if (activeApprovingMemberDid != null && canonicalDidEquals(session.did, activeDid)) {
+                        throw GroupSessionEnrollmentForbiddenException(
+                            groupDid = session.did,
+                            approvingMemberDid = requireNotNull(activeApprovingMemberDid),
+                        )
+                    }
                     check(
                         isCurrent(session) &&
                             isMlsChatEnabled() &&
@@ -3200,6 +3284,434 @@ class MlsSdkManager private constructor(
         val generated = UUID.randomUUID().toString().lowercase()
         keyStore.storeSignatureKeypair(keyId, generated.toByteArray(Charsets.UTF_8))
         return generated
+    }
+
+    // -- Atmosphere Groups Workspaces & MLS Channels (`Spec §4.1`, `§4.2`, `§5`, `§9.2`) --
+
+    fun isWorkspaceChannel(conversationId: String): Boolean = conversationId in _workspaceChannelIdsFlow.value
+
+    fun workspaceClientOrNull(): WorkspaceClientInterface? {
+        val client = clientOrNull()
+        workspaceClientFactoryOverride?.let { factory ->
+            return factory(client)
+        }
+        return client?.workspaceClient()
+    }
+
+    private fun requireWorkspaceClient(): WorkspaceClientInterface =
+        workspaceClientOrNull()
+            ?: throw IllegalStateException("Encrypted chat must be enabled and initialized to use Workspaces.")
+
+    private fun requirePersonalSessionGuard() {
+        val (did, memberDid, clientDid) =
+            synchronized(clientLock) {
+                Triple(activeDid, activeApprovingMemberDid, activeClientDid)
+            }
+        val routedToSignedInMember =
+            memberDid != null && clientDid != null && canonicalDidEquals(clientDid, memberDid)
+        if (did != null && memberDid != null && !routedToSignedInMember) {
+            MlsWorkspaceBridge.requirePersonalMlsActorDid(did, memberDid)
+        }
+    }
+
+    fun setSessionMemberDid(approvingMemberDid: String?) {
+        val normalized = approvingMemberDid?.let(::normalizeAccountDid)?.takeIf { it.isNotBlank() }
+        val (did, client) =
+            synchronized(clientLock) {
+                activeApprovingMemberDid = normalized
+                activeDid to activeClient
+            }
+        if (did != null) {
+            _sessionRoutingFlow.value = MlsWorkspaceBridge.resolveSessionRouting(did, normalized)
+        }
+        if (client != null) {
+            runCatching { client.setSessionMemberDid(normalized) }
+                .onFailure { Timber.w(it, "Failed to update Rust session member DID") }
+        }
+    }
+
+    fun sessionMlsRouting(): MlsSessionRouting {
+        val client = clientOrNull()
+        if (client != null) {
+            runCatching { return client.sessionMlsRouting() }
+                .onFailure { Timber.w(it, "Falling back to Kotlin session routing resolver") }
+        }
+        val (did, memberDid) =
+            synchronized(clientLock) {
+                (activeDid ?: sessionDidProvider().orEmpty()) to activeApprovingMemberDid
+            }
+        return MlsWorkspaceBridge.resolveSessionRouting(did, memberDid)
+    }
+
+    fun requestWorkspaceAdmission(
+        groupHostDid: String? = MlsWorkspaceBridge.DEFAULT_GROUP_HOST_DID,
+        nestGatewayEndpoint: String = DEFAULT_NEST_GATEWAY_ENDPOINT,
+        nestGatewayDid: String = DEFAULT_NEST_GATEWAY_DID,
+    ): WorkspaceAdmissionResponse {
+        requirePersonalSessionGuard()
+        val transport =
+            workspaceAdmissionTransportOverride
+                ?: synchronized(clientLock) {
+                    activeTransport ?: transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this)
+                }
+        return MlsWorkspaceBridge.requestWorkspaceAdmissionOverTransport(
+            transport = transport,
+            pdsEndpoint = currentPdsEndpoint(),
+            groupHostDid = groupHostDid,
+            nestGatewayEndpoint = nestGatewayEndpoint,
+            nestGatewayDid = nestGatewayDid,
+        )
+    }
+
+    fun createWorkspace(
+        input: CreateWorkspaceInput,
+        autoRequestAdmission: Boolean = true,
+    ): WorkspaceSummary {
+        requirePersonalSessionGuard()
+        val effectiveInput =
+            if (autoRequestAdmission &&
+                input.admissionToken.isNullOrBlank() &&
+                MlsWorkspaceBridge.isCatbirdManagedGroupHost(input.hostOrigin, input.hostDid)
+            ) {
+                val admission = requestWorkspaceAdmission(groupHostDid = input.hostDid)
+                input.copy(admissionToken = admission.token)
+            } else {
+                input
+            }
+        val created = requireWorkspaceClient().createWorkspace(effectiveInput)
+        upsertWorkspaceInCache(created)
+        refreshConversations()
+        return created
+    }
+
+    fun requestJoinWorkspace(
+        rawTarget: String,
+        inviteUri: String? = null,
+        message: String? = null,
+    ): WorkspaceJoinOutcome {
+        requirePersonalSessionGuard()
+        val transport =
+            workspaceAdmissionTransportOverride
+                ?: synchronized(clientLock) {
+                    activeTransport ?: transportFactory(currentDidOrNull(), activeHomeDsEndpoint, this)
+                }
+        val outcome =
+            MlsWorkspaceJoinHelper.requestJoinWorkspaceOverTransport(
+                transport = transport,
+                pdsEndpoint = currentAccountPdsEndpoint() ?: currentPdsEndpoint(),
+                rawTarget = rawTarget,
+                inviteUri = inviteUri,
+                message = message,
+            )
+        cacheWorkspaceHostHint(outcome.groupDid, outcome.hostOrigin, outcome.hostDid)
+        return outcome
+    }
+
+    fun enableChannelsForGroup(input: EnableChannelsInput): WorkspaceSummary {
+        requirePersonalSessionGuard()
+        val enabled = requireWorkspaceClient().enableChannelsForGroup(input)
+        upsertWorkspaceInCache(enabled)
+        _joinedGroupsWithoutChannelsFlow.update { existing ->
+            existing.filterNot { canonicalDidEquals(it.groupDid, enabled.groupDid) }
+        }
+        refreshConversations()
+        return enabled
+    }
+
+    fun discoverJoinedGroupsPartitioned(): WorkspaceDiscoveryResult {
+        val result = requireWorkspaceClient().discoverJoinedGroupsPartitioned()
+        updateWorkspacesCache(result.workspaces)
+        _joinedGroupsWithoutChannelsFlow.value = result.withoutChannels
+        return result
+    }
+
+    fun listWorkspaces(): List<WorkspaceSummary> {
+        val workspaces = requireWorkspaceClient().listWorkspaces()
+        updateWorkspacesCache(workspaces)
+        return workspaces
+    }
+
+    fun listJoinedGroupsWithoutChannels(): List<JoinedGroupWithoutChannels> {
+        val groups = requireWorkspaceClient().listJoinedGroupsWithoutChannels()
+        _joinedGroupsWithoutChannelsFlow.value = groups
+        return groups
+    }
+
+    fun createCategory(
+        groupDid: String,
+        hostOrigin: String,
+        hostDid: String,
+        name: String,
+        order: Long,
+        collapsedByDefault: Boolean = false,
+    ): CategoryRecordDto {
+        val category =
+            requireWorkspaceClient().createCategory(
+                groupDid = groupDid,
+                hostOrigin = hostOrigin,
+                hostDid = hostDid,
+                name = name,
+                order = order,
+                collapsedByDefault = collapsedByDefault,
+            )
+        _workspacesFlow.update { list ->
+            list.map { ws ->
+                if (canonicalDidEquals(ws.groupDid, groupDid)) {
+                    ws.copy(categories = (ws.categories + category).sortedBy { it.order })
+                } else {
+                    ws
+                }
+            }
+        }
+        return category
+    }
+
+    fun createChannel(input: CreateChannelInput): ChannelRecordDto {
+        requirePersonalSessionGuard()
+        val channel = requireWorkspaceClient().createChannel(input)
+        _workspacesFlow.update { list ->
+            list.map { ws ->
+                if (canonicalDidEquals(ws.groupDid, input.groupDid)) {
+                    ws.copy(channels = (ws.channels + channel).sortedBy { it.order })
+                } else {
+                    ws
+                }
+            }
+        }
+        _workspaceChannelIdsFlow.update { it + channel.conversationId }
+        refreshConversations()
+        return channel
+    }
+
+    fun joinChannel(input: JoinChannelInput): RedeemInviteLinkResult {
+        requirePersonalSessionGuard()
+        val result = requireWorkspaceClient().joinChannel(input)
+        _workspaceChannelIdsFlow.update { it + input.conversationId }
+        refreshConversations()
+        return result
+    }
+
+    fun updateChannelCategory(input: UpdateChannelCategoryInput): ChannelRecordDto {
+        val updated = requireWorkspaceClient().updateChannelCategory(input)
+        _workspacesFlow.update { list ->
+            list.map { ws ->
+                if (canonicalDidEquals(ws.groupDid, input.groupDid)) {
+                    ws.copy(
+                        channels =
+                            ws.channels
+                                .map { ch ->
+                                    if (ch.rkey == updated.rkey && ch.spaceUri == updated.spaceUri) updated else ch
+                                }.sortedBy { it.order },
+                    )
+                } else {
+                    ws
+                }
+            }
+        }
+        return updated
+    }
+
+    fun fetchWorkspaceSnapshot(
+        hostOrigin: String,
+        hostDid: String,
+        groupDid: String,
+        extraChannelSpaceUris: List<String> = emptyList(),
+    ): WorkspaceSnapshotDto =
+        requireWorkspaceClient().fetchWorkspaceSnapshot(
+            hostOrigin = hostOrigin,
+            hostDid = hostDid,
+            groupDid = groupDid,
+            extraChannelSpaceUris = extraChannelSpaceUris,
+        )
+
+    fun inspectWorkspaceChannelDrift(
+        groupDid: String,
+        hostOrigin: String,
+        hostDid: String,
+        channelSpaceUri: String,
+        channelRkey: String,
+        conversationId: String,
+    ): WorkspaceDriftReport =
+        requireWorkspaceClient().inspectWorkspaceChannelDrift(
+            groupDid = groupDid,
+            hostOrigin = hostOrigin,
+            hostDid = hostDid,
+            channelSpaceUri = channelSpaceUri,
+            channelRkey = channelRkey,
+            conversationId = conversationId,
+        )
+
+    fun reconcileWorkspaceChannel(
+        groupDid: String,
+        hostOrigin: String,
+        hostDid: String,
+        channelSpaceUri: String,
+        channelRkey: String,
+        conversationId: String,
+    ): ChannelReconciliationOutcome {
+        requirePersonalSessionGuard()
+        val outcome =
+            requireWorkspaceClient().reconcileWorkspaceChannel(
+                groupDid = groupDid,
+                hostOrigin = hostOrigin,
+                hostDid = hostDid,
+                channelSpaceUri = channelSpaceUri,
+                channelRkey = channelRkey,
+                conversationId = conversationId,
+            )
+        refreshConversations()
+        return outcome
+    }
+
+    fun reconcileWorkspaceEjection(
+        groupDid: String,
+        hostOrigin: String,
+        hostDid: String,
+        ejectedDid: String,
+        ejectedPriorRoles: List<String>? = null,
+    ): List<ChannelReconciliationOutcome> {
+        requirePersonalSessionGuard()
+        val outcomes =
+            requireWorkspaceClient().reconcileWorkspaceEjection(
+                groupDid = groupDid,
+                hostOrigin = hostOrigin,
+                hostDid = hostDid,
+                ejectedDid = ejectedDid,
+                ejectedPriorRoles = ejectedPriorRoles,
+            )
+        refreshConversations()
+        return outcomes
+    }
+
+    fun createChannelConversation(
+        conversationId: String,
+        sequencerDid: String,
+        memberDids: List<String>,
+        title: String?,
+        description: String?,
+        workspaceBinding: WorkspaceBinding,
+    ): ConversationRow {
+        requirePersonalSessionGuard()
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("Encrypted chat client is not initialized.")
+        val row =
+            client.createChannelConversation(
+                conversationId = conversationId,
+                sequencerDid = sequencerDid,
+                memberDids = memberDids,
+                title = title,
+                description = description,
+                workspaceBinding = workspaceBinding,
+            )
+        _workspaceChannelIdsFlow.update { it + row.conversationId }
+        refreshConversations()
+        return row
+    }
+
+    fun updateChannelWorkspaceBinding(
+        conversationId: String,
+        binding: WorkspaceBinding,
+    ): GroupMetadataRow {
+        val client =
+            clientOrNull()
+                ?: throw IllegalStateException("Encrypted chat client is not initialized.")
+        return client.updateChannelWorkspaceBinding(conversationId, binding)
+    }
+
+    fun setLocalBlockedDids(blockedDids: List<String>) {
+        val normalized = blockedDids.map(::normalizeAccountDid).filter { it.isNotBlank() }.toSet()
+        _localBlockedDidsFlow.value = normalized
+        clientOrNull()?.let { client ->
+            runCatching { client.setLocalBlockedDids(normalized.toList()) }
+                .onFailure { Timber.w(it, "Failed to push local blocked DIDs to Rust core") }
+        }
+    }
+
+    internal fun addLocalBlockedDid(did: String) {
+        val normalized = normalizeAccountDid(did)
+        if (normalized.isBlank()) return
+        val next = _localBlockedDidsFlow.value + normalized
+        setLocalBlockedDids(next.toList())
+    }
+
+    internal fun removeLocalBlockedDid(did: String) {
+        val normalized = normalizeAccountDid(did)
+        if (normalized.isBlank()) return
+        val next = _localBlockedDidsFlow.value - normalized
+        setLocalBlockedDids(next.toList())
+    }
+
+    internal fun syncLocalBlockedDids(blockedDids: Set<String>) {
+        setLocalBlockedDids(blockedDids.toList())
+    }
+
+    fun listLocalBlockedDids(): List<String> {
+        val fromSdk =
+            clientOrNull()?.let { client ->
+                runCatching { client.listLocalBlockedDids() }.getOrNull()
+            }
+        if (fromSdk != null) {
+            val normalized = fromSdk.map(::normalizeAccountDid).filter { it.isNotBlank() }.toSet()
+            _localBlockedDidsFlow.value = normalized
+            return normalized.toList()
+        }
+        return _localBlockedDidsFlow.value.toList()
+    }
+
+    fun isSenderLocallyBlockedInChannel(
+        conversationId: String,
+        senderDid: String,
+    ): Boolean {
+        val canonical = normalizeAccountDid(senderDid)
+        if (canonical.isBlank()) return false
+        val fromSdk =
+            clientOrNull()?.let { client ->
+                runCatching { client.isSenderLocallyBlockedInChannel(conversationId, canonical) }
+                    .onFailure { Timber.w(it, "Falling back to cached local block set for channel %s", conversationId) }
+                    .getOrNull()
+            }
+        return fromSdk ?: (isWorkspaceChannel(conversationId) && canonical in _localBlockedDidsFlow.value)
+    }
+
+    fun listChannelMessagesWithBlockFlags(
+        conversationId: String,
+        beforeSeq: Long? = null,
+        limit: UInt = 50u,
+    ): List<ChannelMessageRow> {
+        val client = clientOrNull() ?: return emptyList()
+        return client.listChannelMessagesWithBlockFlags(conversationId, beforeSeq, limit)
+    }
+
+    fun listPostPolicyRejections(conversationId: String): List<PostPolicyRejectionRecord> {
+        val client = clientOrNull() ?: return emptyList()
+        return client.listPostPolicyRejections(conversationId)
+    }
+
+    fun cacheWorkspaceHostHint(
+        groupDid: String,
+        hostOrigin: String,
+        hostDid: String,
+    ) {
+        clientOrNull()?.let { client ->
+            runCatching { client.cacheWorkspaceHostHint(groupDid, hostOrigin, hostDid) }
+                .onFailure { Timber.w(it, "Failed to cache workspace host hint for %s", groupDid) }
+        }
+    }
+
+    private fun updateWorkspacesCache(workspaces: List<WorkspaceSummary>) {
+        _workspacesFlow.value = workspaces
+        _workspaceChannelIdsFlow.value =
+            workspaces.flatMapTo(LinkedHashSet()) { ws ->
+                ws.channels.map { it.conversationId }
+            }
+    }
+
+    private fun upsertWorkspaceInCache(workspace: WorkspaceSummary) {
+        val updated =
+            _workspacesFlow.value
+                .filterNot { canonicalDidEquals(it.groupDid, workspace.groupDid) } + workspace
+        updateWorkspacesCache(updated)
     }
 
     companion object {
