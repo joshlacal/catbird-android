@@ -308,4 +308,35 @@
     <string name="settings_detail_test_transition">Test transition</string>
     <string name="settings_detail_lock_scope">Lock scope</string>
     <string name="settings_detail_auto_lock_timeout">Auto-lock timeout</string>
+    <string name="settings_appearance_back">Back</string>
+    <string name="settings_appearance_specimen_headline">Morning in the feed</string>
+    <string name="settings_appearance_specimen_body">This is how post text looks with your theme, font, and text size in @catbird.blue #Material3Expressive</string>
+    <string name="settings_appearance_specimen_follow">Follow</string>
+    <string name="settings_appearance_specimen_following">Following</string>
+    <string name="settings_appearance_specimen_feed_style">Feed Style</string>
+    <string name="settings_appearance_color_mode">Color Mode</string>
+    <string name="settings_appearance_dark_theme_style">Dark Theme Style</string>
+    <string name="settings_appearance_typography">Typography</string>
+    <string name="settings_appearance_accent_color">Accent Color</string>
+    <string name="settings_appearance_text_size">Text Size</string>
+    <string name="settings_appearance_mode_system">System</string>
+    <string name="settings_appearance_mode_light">Light</string>
+    <string name="settings_appearance_mode_dark">Dark</string>
+    <string name="settings_appearance_dark_style_dim">Dim</string>
+    <string name="settings_appearance_dark_style_dark">Dark</string>
+    <string name="settings_appearance_font_system">System</string>
+    <string name="settings_appearance_font_brand">Brand</string>
+    <string name="settings_appearance_text_size_small">Small</string>
+    <string name="settings_appearance_text_size_default">Default</string>
+    <string name="settings_appearance_text_size_large">Large</string>
+    <string name="settings_appearance_text_size_extra_large">Extra Large</string>
+    <string name="settings_appearance_text_size_glyph" translatable="false">A</string>
+    <string name="settings_appearance_accent_dynamic">Dynamic (Material You)</string>
+    <string name="settings_appearance_accent_catbird">Catbird Blue</string>
+    <string name="settings_appearance_accent_twilight">Twilight Indigo</string>
+    <string name="settings_appearance_accent_lavender">Lavender Purple</string>
+    <string name="settings_appearance_accent_aurora">Aurora Teal</string>
+    <string name="settings_appearance_accent_sunrise">Sunrise Orange</string>
+    <string name="settings_appearance_accent_dusk">Dusk Rose</string>
+    <string name="settings_appearance_accent_midnight">Midnight Slate</string>
 </resources>
