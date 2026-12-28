@@ -688,6 +688,9 @@ fun CatbirdNavHost(
                             onGroupDetailClick = { id ->
                                 navController.navigate(Routes.groupDetail(id))
                             },
+                            onOpenDeviceManagement = {
+                                navController.navigate(Routes.DEVICE_MANAGEMENT)
+                            },
                         )
                     }
 

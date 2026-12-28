@@ -3,6 +3,7 @@ package blue.catbird.feature.chat.components
 import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -12,10 +13,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.MessageDeliveryStatus
+import blue.catbird.theme.AccessibilityPreferences
+import blue.catbird.theme.LocalAccessibilityPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,19 +32,19 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], application = android.app.Application::class)
 class SharedChatComponentsTest {
-
     @get:Rule
     val composeTestRule = createComposeRule()
 
     @Test
     fun `senderColorForDid is deterministic and handles negative hash codes safely`() {
-        val dids = listOf(
-            "did:plc:alice123",
-            "did:plc:bob456",
-            "did:plc:zzzzzzzzzzzzzzzzzz",
-            "",
-            "negative_hash_probe_9999999999",
-        )
+        val dids =
+            listOf(
+                "did:plc:alice123",
+                "did:plc:bob456",
+                "did:plc:zzzzzzzzzzzzzzzzzz",
+                "",
+                "negative_hash_probe_9999999999",
+            )
         dids.forEach { did ->
             val first = senderColorForDid(did)
             val second = senderColorForDid(did)
@@ -107,7 +111,7 @@ class SharedChatComponentsTest {
     }
 
     @Test
-    fun `ChatMessageBubbleShell renders content, reactions slot, and triggers retry on failed outgoing message`() {
+    fun `ChatMessageBubbleShell exposes a single 48dp retry tap target for FAILED_RETRYABLE`() {
         var retried = 0
         composeTestRule.setContent {
             MaterialTheme {
@@ -129,8 +133,65 @@ class SharedChatComponentsTest {
 
         composeTestRule.onNodeWithText("Hello shared shell").assertIsDisplayed()
         composeTestRule.onNodeWithText("👍 2").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Failed — Tap to retry").performClick()
-        composeTestRule.onNodeWithContentDescription("Retry sending message").performClick()
-        assertEquals(2, retried)
+        // Tapping the bubble body itself must not trigger retry.
+        composeTestRule.onNodeWithText("Hello shared shell").performClick()
+        assertEquals(0, retried)
+        // Single 48dp retry target in footer triggers retry.
+        val retryNode = composeTestRule.onNodeWithTag("delivery_retry_button")
+        retryNode.assertIsDisplayed()
+        retryNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        val minTargetPx = with(composeTestRule.density) { 48.dp.toPx() }
+        val touchBounds = retryNode.fetchSemanticsNode().touchBoundsInRoot
+        assertTrue("Retry touch height ${touchBounds.height} >= $minTargetPx", touchBounds.height >= minTargetPx)
+        assertTrue("Retry touch width ${touchBounds.width} >= $minTargetPx", touchBounds.width >= minTargetPx)
+        retryNode.performClick()
+        assertEquals(1, retried)
+    }
+
+    @Test
+    fun `ChatMessageBubbleShell renders FAILED_TERMINAL as non-retryable with zero retry targets`() {
+        var retried = 0
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatMessageBubbleShell(
+                    isOwn = true,
+                    maxWidth = 280.dp,
+                    bubbleBackgroundColor = Color(0xFFFFE4E6),
+                    showSenderName = false,
+                    deliveryStatus = MessageDeliveryStatus.FAILED_TERMINAL,
+                    timestampMs = 1_760_000_000_000L,
+                    onRetrySend = { retried++ },
+                    onLongClick = {},
+                ) {
+                    Text("Terminal failure message")
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("Could not send").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("delivery_retry_button").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Terminal failure message").performClick()
+        composeTestRule.onNodeWithText("Could not send").performClick()
+        assertEquals(0, retried)
+    }
+
+    @Test
+    fun `MessageDeliveryFooter renders static PENDING indicator when Reduce Motion is enabled`() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalAccessibilityPreferences provides AccessibilityPreferences(reduceMotion = true),
+                ) {
+                    MessageDeliveryFooter(
+                        timestampMs = 1_760_000_000_000L,
+                        deliveryStatus = MessageDeliveryStatus.PENDING,
+                        isOwn = true,
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithTag("delivery_pending_static_indicator").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("delivery_pending_spinner").assertDoesNotExist()
     }
 }

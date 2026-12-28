@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,7 +62,7 @@ internal fun ChatMessageBubbleShell(
     reactions: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val isFailed = deliveryStatus.isFailed
+    val isRetryable = deliveryStatus == MessageDeliveryStatus.FAILED_RETRYABLE
 
     Column(
         modifier =
@@ -102,11 +101,6 @@ internal fun ChatMessageBubbleShell(
             horizontalArrangement = if (isOwn) Arrangement.End else Arrangement.Start,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            if (isOwn && isFailed && onRetrySend != null) {
-                FailedMessageRetryButton(onClick = onRetrySend)
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-
             Box {
                 val bubbleShape = if (isOwn) SentBubbleShape else ReceivedBubbleShape
                 Box(
@@ -119,11 +113,7 @@ internal fun ChatMessageBubbleShell(
                                 color = bubbleBackgroundColor,
                                 brush = bubbleBackgroundBrush,
                             ).combinedClickable(
-                                onClick = {
-                                    if (isFailed) {
-                                        onRetrySend?.invoke()
-                                    }
-                                },
+                                onClick = {},
                                 onLongClick = onLongClick,
                             ).padding(horizontal = 12.dp, vertical = 8.dp),
                     content = content,
@@ -141,7 +131,7 @@ internal fun ChatMessageBubbleShell(
             timestampMs = timestampMs,
             deliveryStatus = deliveryStatus,
             isOwn = isOwn,
-            onRetryClick = if (isFailed) onRetrySend else null,
+            onRetryClick = if (isRetryable) onRetrySend else null,
         )
     }
 }
