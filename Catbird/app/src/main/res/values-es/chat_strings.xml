@@ -179,4 +179,9 @@
     <string name="chat_recovery_not_set_up">Sin configurar</string>
     <string name="chat_block_user_confirm_title">¿Bloquear a %1$s?</string>
     <string name="chat_block_user_confirm_body">Las cuentas bloqueadas no pueden enviarte mensajes, responder a tus publicaciones ni ver tu perfil.</string>
+    <string name="chat_reject_request_title">Rechazar solicitud de %1$s</string>
+    <string name="chat_block_requires_confirmation">Requiere confirmación antes de bloquear</string>
+    <string name="chat_request_detail_placeholder_title">Selecciona una solicitud de chat</string>
+    <string name="chat_request_detail_placeholder_message">Elige una solicitud de la lista para ver una vista previa de la conversación antes de decidir.</string>
+    <string name="chat_unread_state">Sin leer</string>
 </resources>

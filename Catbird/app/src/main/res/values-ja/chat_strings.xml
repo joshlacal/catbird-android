@@ -175,4 +175,9 @@
     <string name="chat_recovery_not_set_up">未設定</string>
     <string name="chat_block_user_confirm_title">%1$sさんをブロックしますか？</string>
     <string name="chat_block_user_confirm_body">ブロックしたアカウントは、あなたへのメッセージ送信、投稿への返信、プロフィールの閲覧ができなくなります。</string>
+    <string name="chat_reject_request_title">%1$s からのリクエストを拒否</string>
+    <string name="chat_block_requires_confirmation">ブロックする前に確認が必要です</string>
+    <string name="chat_request_detail_placeholder_title">チャットリクエストを選択</string>
+    <string name="chat_request_detail_placeholder_message">リストからリクエストを選択すると、決定する前に会話のプレビューを確認できます。</string>
+    <string name="chat_unread_state">未読</string>
 </resources>
