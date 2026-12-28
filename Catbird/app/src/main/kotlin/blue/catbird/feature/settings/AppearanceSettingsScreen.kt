@@ -174,13 +174,13 @@ fun AppearanceSettingsScreen(
 internal fun AppearanceSettingsContent(
     uiState: AppearanceSettingsUiState,
     onBack: () -> Unit,
-    showBackButton: Boolean = true,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDarkThemeStyleChange: (DarkThemeStyle) -> Unit,
     onFontFamilyChange: (AppFontFamily) -> Unit,
     onAccentColorChange: (AccentChoice) -> Unit,
     onTextSizeChange: (TextSize) -> Unit,
     modifier: Modifier = Modifier,
+    showBackButton: Boolean = true,
 ) {
     val isDarkResolved = resolveDarkTheme(uiState.themeMode, isSystemInDarkTheme())
     val reduceMotion = LocalReduceMotionOverride.current ?: LocalAccessibilityPreferences.current.reduceMotion
