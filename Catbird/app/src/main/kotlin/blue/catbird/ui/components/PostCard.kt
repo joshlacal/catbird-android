@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -362,6 +363,7 @@ fun PostCard(
     // its own separator.
     showDivider: Boolean = true,
     hasContext: Boolean = false,
+    stateDescription: String? = null,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -413,6 +415,9 @@ fun PostCard(
                     .testTag("post_card")
                     .semantics(mergeDescendants = true) {
                         contentDescription = a11yDescription
+                        if (stateDescription != null) {
+                            this.stateDescription = stateDescription
+                        }
                         customActions =
                             listOfNotNull(
                                 if (!post.viewerReplyDisabled) {

@@ -1,15 +1,29 @@
 package blue.catbird.feature.notifications
 
 import android.os.Build
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
@@ -19,6 +33,8 @@ import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.CatbirdTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -227,5 +243,163 @@ class NotificationRowTest {
         }
 
         composeTestRule.onNodeWithText("New notifications").assertIsDisplayed()
+    }
+
+    @Test
+    fun `unread reply, mention, and quote rows expose Unread stateDescription on clickable PostCard node`() {
+        val cases =
+            listOf(
+                NotificationType.REPLY to NotificationReason.REPLY,
+                NotificationType.MENTION to NotificationReason.MENTION,
+                NotificationType.QUOTE to NotificationReason.QUOTE,
+            )
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                Column {
+                    cases.forEachIndexed { index, (type, reason) ->
+                        NotificationFeedRow(
+                            item =
+                                NotificationItem(
+                                    key = "unread-${type.name}",
+                                    type = type,
+                                    primary = sampleNotification(id = index + 1, reason = reason, isRead = false),
+                                    subjectPost = samplePost(uri = "at://did:plc:alice/app.bsky.feed.post/${index + 1}"),
+                                ),
+                            onPostClick = {},
+                            onAuthorClick = {},
+                            onFeedClick = {},
+                            onActivityClick = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val clickableUnreadNodes =
+            composeTestRule.onAllNodes(
+                hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unread"),
+            )
+        clickableUnreadNodes.assertCountEquals(3)
+    }
+
+    @Test
+    fun `aggregated notification row preserves 16dp horizontal alignment in selected and unselected states`() {
+        val item =
+            NotificationItem(
+                key = "like-align",
+                type = NotificationType.POST_LIKE,
+                primary = sampleNotification(id = 1, reason = NotificationReason.LIKE, isRead = true),
+                subjectPost = samplePost(),
+            )
+        var density = Density(1f)
+        var rootBounds = Rect.Zero
+        var unselectedBounds = Rect.Zero
+        var selectedBounds = Rect.Zero
+
+        composeTestRule.setContent {
+            density = LocalDensity.current
+            CatbirdTheme {
+                Column(modifier = Modifier.onGloballyPositioned { rootBounds = it.boundsInRoot() }) {
+                    NotificationFeedRow(
+                        item = item,
+                        isSelected = false,
+                        onPostClick = {},
+                        onAuthorClick = {},
+                        onFeedClick = {},
+                        onActivityClick = {},
+                    )
+                    NotificationFeedRow(
+                        item = item.copy(key = "like-align-selected"),
+                        isSelected = true,
+                        onPostClick = {},
+                        onAuthorClick = {},
+                        onFeedClick = {},
+                        onActivityClick = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val nodes = composeTestRule.onAllNodesWithTag("aggregated_notification_content", useUnmergedTree = true)
+        nodes.assertCountEquals(2)
+        unselectedBounds = nodes[0].fetchSemanticsNode().boundsInRoot
+        selectedBounds = nodes[1].fetchSemanticsNode().boundsInRoot
+
+        val expectedMarginPx = with(density) { 16.dp.toPx() }
+        assertEquals("Unselected start margin must be 16 dp", rootBounds.left + expectedMarginPx, unselectedBounds.left, 1f)
+        assertEquals("Selected start margin must match unselected 16 dp gutter", unselectedBounds.left, selectedBounds.left, 1f)
+        assertEquals("Selected end margin must match unselected 16 dp gutter", unselectedBounds.right, selectedBounds.right, 1f)
+    }
+
+    @Test
+    fun `notifications screen shows unified persistent Following only chip and removes top bar filter icon`() {
+        var toggleCount = 0
+        composeTestRule.setContent {
+            CatbirdTheme {
+                NotificationsContent(
+                    uiState =
+                        NotificationsUiState(
+                            filter = NotificationFilter.ALL,
+                            isPriorityOnly = false,
+                        ),
+                    onScrolledDown = {},
+                    onLoadMore = {},
+                    onTogglePriority = { toggleCount++ },
+                    onSelectTab = {},
+                    onLoadLatest = {},
+                    onRefresh = {},
+                    onSettingsClick = {},
+                    onComposeClick = {},
+                    renderItem = {},
+                )
+            }
+        }
+
+        // Old top-bar filter IconButton must not exist
+        composeTestRule
+            .onAllNodes(hasContentDescription("Filter by followed users only"))
+            .assertCountEquals(0)
+        composeTestRule
+            .onAllNodes(hasContentDescription("Priority filter active (followed only)"))
+            .assertCountEquals(0)
+
+        // Unified persistent Following only FilterChip is visible, unselected, >= 48dp tall, and toggles
+        val chip = composeTestRule.onNodeWithTag("notifications_following_only_chip")
+        chip.assertIsDisplayed()
+        chip.assertIsNotSelected()
+        chip.assertHeightIsAtLeast(48.dp)
+        chip.performClick()
+        assertTrue("Tapping Following only chip must invoke onTogglePriority", toggleCount == 1)
+    }
+
+    @Test
+    fun `notifications screen Following only chip reflects selected state when priority filter is active`() {
+        composeTestRule.setContent {
+            CatbirdTheme {
+                NotificationsContent(
+                    uiState =
+                        NotificationsUiState(
+                            filter = NotificationFilter.ALL,
+                            isPriorityOnly = true,
+                        ),
+                    onScrolledDown = {},
+                    onLoadMore = {},
+                    onTogglePriority = {},
+                    onSelectTab = {},
+                    onLoadLatest = {},
+                    onRefresh = {},
+                    onSettingsClick = {},
+                    onComposeClick = {},
+                    renderItem = {},
+                )
+            }
+        }
+
+        val chip = composeTestRule.onNodeWithTag("notifications_following_only_chip")
+        chip.assertIsDisplayed()
+        chip.assertIsSelected()
+        chip.assertHeightIsAtLeast(48.dp)
     }
 }

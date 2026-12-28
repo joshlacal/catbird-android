@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -35,6 +36,8 @@ import androidx.core.view.DisplayCutoutCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import blue.catbird.ui.components.CatbirdScaffold
+import blue.catbird.ui.components.CatbirdTopAppBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -241,6 +244,127 @@ class WindowInsetsContractTest {
             "Horizontal display cutout must be applied once by Scaffold and consumed for descendants",
             cutoutLeftPx.toFloat(),
             childBounds.left,
+            1f,
+        )
+    }
+
+    @Test
+    fun `CatbirdScaffold applies horizontal cutout once and consumes insets for descendants`() {
+        var density = Density(1f)
+        var childBounds = Rect.Zero
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            MaterialTheme {
+                CatbirdScaffold(
+                    topBar = { CatbirdTopAppBar(title = "Notifications") },
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                                .height(48.dp)
+                                .fillMaxWidth()
+                                .onGloballyPositioned { childBounds = it.boundsInRoot() },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cutoutLeftPx = with(density) { 42.dp.roundToPx() }
+        val statusTopPx = with(density) { 28.dp.roundToPx() }
+        dispatchInsets(statusTopPx = statusTopPx, cutoutLeftPx = cutoutLeftPx)
+
+        assertEquals(
+            "CatbirdScaffold must apply horizontal display cutout once and consume it for descendants",
+            cutoutLeftPx.toFloat(),
+            childBounds.left,
+            1f,
+        )
+    }
+
+    @Test
+    fun `CatbirdScaffold applyContentPadding false allows full-bleed content while passing raw padding`() {
+        var density = Density(1f)
+        var fullBleedBounds = Rect.Zero
+        var receivedTopPx = 0f
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            MaterialTheme {
+                CatbirdScaffold(
+                    applyContentPadding = false,
+                    topBar = { CatbirdTopAppBar(title = "Media") },
+                ) { padding ->
+                    receivedTopPx = with(density) { padding.calculateTopPadding().toPx() }
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .onGloballyPositioned { fullBleedBounds = it.boundsInRoot() },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val statusTopPx = with(density) { 28.dp.roundToPx() }
+        dispatchInsets(statusTopPx = statusTopPx)
+
+        assertEquals("Full-bleed content must start at y=0", 0f, fullBleedBounds.top, 1f)
+        assertTrue("Raw top padding must still be passed to full-bleed content", receivedTopPx > statusTopPx)
+    }
+
+    @Test
+    fun `CatbirdScaffold does not consume IME insets so explicit keyboard handlers still receive IME`() {
+        var density = Density(1f)
+        var rootHeightPx = 0
+        var inputBounds = Rect.Zero
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            MaterialTheme {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned { rootHeightPx = it.size.height },
+                ) {
+                    CatbirdScaffold {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .imePadding()
+                                    .height(48.dp)
+                                    .onGloballyPositioned { inputBounds = it.boundsInRoot() },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val navBottomPx = with(density) { 48.dp.roundToPx() }
+        val imeBottomPx = with(density) { 300.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            WindowCompat.setDecorFitsSystemWindows(composeRule.activity.window, false)
+            val insets =
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottomPx))
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                    .build()
+            ViewCompat.dispatchApplyWindowInsets(composeRule.activity.window.decorView, insets)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Explicit imePadding() child inside CatbirdScaffold must sit flush above IME",
+            (rootHeightPx - imeBottomPx).toFloat(),
+            inputBounds.bottom,
             1f,
         )
     }

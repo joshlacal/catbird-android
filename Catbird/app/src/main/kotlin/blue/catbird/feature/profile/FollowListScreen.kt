@@ -23,9 +23,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +50,8 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.CatbirdScaffold
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.components.ProfileRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -245,10 +244,11 @@ fun FollowListScreen(
     val scope = rememberCoroutineScope()
     val refreshing = state.request == FollowListRequest.REFRESH
     FollowListPaging(state, listState, viewModel::loadMore)
-    Scaffold(
+    CatbirdScaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(kind.title), style = expressiveTopAppBarTitleStyle()) },
+            CatbirdTopAppBar(
+                title = stringResource(kind.title),
+                expressive = true,
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.follow_list_back))
@@ -272,11 +272,11 @@ fun FollowListScreen(
                 },
             )
         },
-    ) { padding ->
+    ) {
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = viewModel::refresh,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             LazyColumn(
                 state = listState,

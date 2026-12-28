@@ -151,12 +151,7 @@ fun NotificationFeedRow(
                     modifier =
                         modifier
                             .fillMaxWidth()
-                            .then(selectionModifier)
-                            .semantics {
-                                if (isUnread) {
-                                    stateDescription = "Unread"
-                                }
-                            },
+                            .then(selectionModifier),
                 ) {
                     Row(
                         modifier =
@@ -214,6 +209,7 @@ fun NotificationFeedRow(
                         onLikeClick = { onLikeToggle(post) },
                         onBookmarkClick = { onBookmarkToggle(post) },
                         showDivider = false,
+                        stateDescription = if (isUnread) "Unread" else null,
                     )
                 }
             }
@@ -301,7 +297,7 @@ private fun AggregatedNotificationRow(
                         stateDescription = "Unread"
                     }
                 }.clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .padding(horizontal = 8.dp, vertical = 12.dp)
         } else {
             modifier
                 .fillMaxWidth()
@@ -318,7 +314,10 @@ private fun AggregatedNotificationRow(
         modifier = containerModifier,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("aggregated_notification_content"),
             verticalAlignment = Alignment.Top,
         ) {
             // Expressive tonal squircle icon badge

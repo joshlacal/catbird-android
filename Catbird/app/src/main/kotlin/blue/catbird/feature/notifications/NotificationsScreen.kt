@@ -5,16 +5,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -23,29 +26,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -75,9 +76,13 @@ import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.theme.LocalAccessibilityPreferences
+import blue.catbird.theme.LocalUiPreferences
+import blue.catbird.theme.PostSpacing
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdScaffold
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
@@ -198,16 +203,17 @@ internal fun NotificationsContent(
             }
     }
 
-    Scaffold(
+    val isHighContrast =
+        LocalUiPreferences.current.increaseContrast ||
+            LocalAccessibilityPreferences.current.systemContrast > 0f
+
+    CatbirdScaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Column(
-                modifier =
-                    Modifier
-                        .displayCutoutPadding()
-                        .background(MaterialTheme.colorScheme.surface),
+                modifier = Modifier.background(MaterialTheme.colorScheme.surface),
             ) {
-                TopAppBar(
+                CatbirdTopAppBar(
                     title = {
                         val titleStyle = expressiveTopAppBarTitleStyle()
                         Text(
@@ -228,24 +234,6 @@ internal fun NotificationsContent(
                                 strokeWidth = 2.dp,
                             )
                         }
-                        IconButton(onClick = onTogglePriority, modifier = Modifier.size(48.dp)) {
-                            Icon(
-                                imageVector = if (uiState.isPriorityOnly) Icons.Filled.Person else Icons.Filled.FilterList,
-                                contentDescription =
-                                    if (uiState.isPriorityOnly) {
-                                        "Priority filter active (followed only)"
-                                    } else {
-                                        "Filter by followed users only"
-                                    },
-                                tint =
-                                    if (uiState.isPriorityOnly) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
                         IconButton(onClick = onSettingsClick, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Filled.Settings,
@@ -254,6 +242,7 @@ internal fun NotificationsContent(
                         }
                     },
                     scrollBehavior = scrollBehavior,
+                    expressive = true,
                 )
 
                 val unreadTabs =
@@ -275,23 +264,58 @@ internal fun NotificationsContent(
                             onSelectTab(tab)
                         }
                     },
+                    modifier =
+                        Modifier.windowInsetsPadding(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                        ),
                     unreadTabs = unreadTabs,
-                    trailing =
-                        if (uiState.isPriorityOnly) {
-                            {
-                                InputChip(
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                    selected = true,
-                                    onClick = onTogglePriority,
-                                    label = { Text(stringResource(R.string.misc_following_only)) },
-                                    trailingIcon = {
-                                        Icon(Icons.Default.Close, contentDescription = "Remove filter", modifier = Modifier.size(16.dp))
-                                    },
+                    trailing = {
+                        FilterChip(
+                            selected = uiState.isPriorityOnly,
+                            onClick = onTogglePriority,
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.misc_following_only),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (uiState.isPriorityOnly) FontWeight.SemiBold else FontWeight.Medium,
                                 )
-                            }
-                        } else {
-                            null
-                        },
+                            },
+                            leadingIcon =
+                                if (uiState.isPriorityOnly) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            shape = CircleShape,
+                            colors =
+                                FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
+                            border =
+                                if (isHighContrast) {
+                                    FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = uiState.isPriorityOnly,
+                                    )
+                                } else {
+                                    null
+                                },
+                            modifier =
+                                Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("notifications_following_only_chip"),
+                        )
+                    },
                 )
                 HorizontalDivider(
                     thickness = 0.5.dp,
@@ -302,7 +326,6 @@ internal fun NotificationsContent(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onComposeClick,
-                modifier = Modifier.displayCutoutPadding(),
                 shape = MaterialTheme.shapes.large,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -311,132 +334,125 @@ internal fun NotificationsContent(
             }
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-    ) { padding ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+    ) {
+        PullToRefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize(),
         ) {
-            PullToRefreshBox(
-                isRefreshing = uiState.isLoading,
-                onRefresh = onRefresh,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                when {
-                    uiState.isLoading && uiState.items.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator()
-                        }
+            when {
+                uiState.isLoading && uiState.items.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
                     }
+                }
 
-                    uiState.error != null && uiState.items.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CatbirdErrorState(
-                                title = uiState.errorTitle ?: stringResource(R.string.misc_failed_to_load_notifications),
-                                message = uiState.error,
-                                onRetry = onRefresh,
-                            )
-                        }
+                uiState.error != null && uiState.items.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CatbirdErrorState(
+                            title = uiState.errorTitle ?: stringResource(R.string.misc_failed_to_load_notifications),
+                            message = uiState.error,
+                            onRetry = onRefresh,
+                        )
                     }
+                }
 
-                    else -> {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 80.dp),
-                        ) {
-                            // Mentions warning header
-                            if (uiState.filter == NotificationFilter.MENTIONS && uiState.mentionsListDisabled) {
-                                item(key = "mentions_disabled_warning") {
-                                    Card(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                        shape = RoundedCornerShape(20.dp),
-                                        colors =
-                                            CardDefaults.cardColors(
-                                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                            ),
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PostSpacing.ComposeClearance,
+                    ) {
+                        // Mentions warning header
+                        if (uiState.filter == NotificationFilter.MENTIONS && uiState.mentionsListDisabled) {
+                            item(key = "mentions_disabled_warning") {
+                                Card(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors =
+                                        CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(16.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Info,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                                modifier = Modifier.size(24.dp),
+                                        Icon(
+                                            imageVector = Icons.Filled.Info,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = stringResource(R.string.misc_mentions_disabled),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
                                             )
-                                            Spacer(modifier = Modifier.width(12.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = stringResource(R.string.misc_mentions_disabled),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                                )
-                                                Text(
-                                                    text = stringResource(R.string.misc_reply_quote_and_mention_notifications_are),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                                )
-                                                TextButton(
-                                                    onClick = onSettingsClick,
-                                                    modifier = Modifier.align(Alignment.End),
-                                                ) {
-                                                    Text(stringResource(R.string.settings_title))
-                                                }
+                                            Text(
+                                                text = stringResource(R.string.misc_reply_quote_and_mention_notifications_are),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                            )
+                                            TextButton(
+                                                onClick = onSettingsClick,
+                                                modifier = Modifier.align(Alignment.End),
+                                            ) {
+                                                Text(stringResource(R.string.settings_title))
                                             }
                                         }
                                     }
                                 }
                             }
+                        }
 
-                            if (visibleItems.isEmpty()) {
-                                item(key = "empty_state") {
-                                    NotificationEmptyState(uiState, onLoadMore)
-                                }
-                            } else {
-                                items(
-                                    items = visibleItems,
-                                    key = { it.key },
-                                    contentType = { item ->
-                                        when (item.type) {
-                                            NotificationType.REPLY,
-                                            NotificationType.MENTION,
-                                            NotificationType.QUOTE,
-                                            -> "post_notification"
-                                            NotificationType.UNKNOWN -> "unknown_notification"
-                                            else -> "aggregated_notification"
-                                        }
-                                    },
-                                ) { item ->
-                                    renderItem(item)
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                    )
-                                }
+                        if (visibleItems.isEmpty()) {
+                            item(key = "empty_state") {
+                                NotificationEmptyState(uiState, onLoadMore)
+                            }
+                        } else {
+                            items(
+                                items = visibleItems,
+                                key = { it.key },
+                                contentType = { item ->
+                                    when (item.type) {
+                                        NotificationType.REPLY,
+                                        NotificationType.MENTION,
+                                        NotificationType.QUOTE,
+                                        -> "post_notification"
+                                        NotificationType.UNKNOWN -> "unknown_notification"
+                                        else -> "aggregated_notification"
+                                    }
+                                },
+                            ) { item ->
+                                renderItem(item)
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                )
+                            }
 
-                                if (uiState.isLoadingMore) {
-                                    item(key = "loading_more", contentType = "loading_more") {
-                                        Box(
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(16.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                        }
+                            if (uiState.isLoadingMore) {
+                                item(key = "loading_more", contentType = "loading_more") {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
                                     }
                                 }
                             }
@@ -444,74 +460,74 @@ internal fun NotificationsContent(
                     }
                 }
             }
+        }
 
-            // "New notifications" / "Back to top" floating pill
-            val hasNewNotifications =
-                when (uiState.filter) {
-                    NotificationFilter.ALL -> uiState.hasUnread
-                    NotificationFilter.MENTIONS -> uiState.hasUnreadMentions
+        // "New notifications" / "Back to top" floating pill
+        val hasNewNotifications =
+            when (uiState.filter) {
+                NotificationFilter.ALL -> uiState.hasUnread
+                NotificationFilter.MENTIONS -> uiState.hasUnreadMentions
+            }
+        val showPill = !uiState.isLoading && (isScrolledDown || hasNewNotifications)
+        AnimatedVisibility(
+            visible = showPill,
+            enter = CatbirdMotionTransitions.floatingPillEnter(withScale = false),
+            exit = CatbirdMotionTransitions.floatingPillExit(withScale = false),
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp),
+        ) {
+            val pillBg =
+                if (hasNewNotifications) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
                 }
-            val showPill = !uiState.isLoading && (isScrolledDown || hasNewNotifications)
-            AnimatedVisibility(
-                visible = showPill,
-                enter = CatbirdMotionTransitions.floatingPillEnter(withScale = false),
-                exit = CatbirdMotionTransitions.floatingPillExit(withScale = false),
+            val pillFg =
+                if (hasNewNotifications) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                }
+            Box(
                 modifier =
                     Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 12.dp),
-            ) {
-                val pillBg =
-                    if (hasNewNotifications) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    }
-                val pillFg =
-                    if (hasNewNotifications) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    }
-                Box(
-                    modifier =
-                        Modifier
-                            .shadow(elevation = 6.dp, shape = CircleShape)
-                            .clip(CircleShape)
-                            .background(pillBg)
-                            .clickable {
-                                coroutineScope.launch {
-                                    listState.scrollToLatest(reduceMotion)
-                                    if (hasNewNotifications) {
-                                        onLoadLatest()
-                                    }
-                                }
-                            }.heightIn(min = 48.dp)
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowUpward,
-                            contentDescription = null,
-                            tint = pillFg,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text =
+                        .shadow(elevation = 6.dp, shape = CircleShape)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .clickable {
+                            coroutineScope.launch {
+                                listState.scrollToLatest(reduceMotion)
                                 if (hasNewNotifications) {
-                                    stringResource(
-                                        R.string.misc_new_notifications,
-                                    )
-                                } else {
-                                    stringResource(R.string.misc_back_to_top)
-                                },
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = pillFg,
-                        )
-                    }
+                                    onLoadLatest()
+                                }
+                            }
+                        }.heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.ArrowUpward,
+                        contentDescription = null,
+                        tint = pillFg,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text =
+                            if (hasNewNotifications) {
+                                stringResource(
+                                    R.string.misc_new_notifications,
+                                )
+                            } else {
+                                stringResource(R.string.misc_back_to_top)
+                            },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = pillFg,
+                    )
                 }
             }
         }
