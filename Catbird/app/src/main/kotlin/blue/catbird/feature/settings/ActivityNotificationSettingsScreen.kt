@@ -21,8 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -52,7 +50,9 @@ import blue.catbird.data.repository.AllowSubscriptions
 import blue.catbird.data.repository.NotificationPref
 import blue.catbird.domain.model.ProfileSummary
 import blue.catbird.feature.profile.SubscribeActivitySheet
+import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdSurfaceCard
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.insets.CatbirdWindowInsets
 
@@ -94,15 +94,9 @@ fun ActivityNotificationSettingsScreen(
         ) {
             // Header explainer card
             item {
-                Card(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                    colors =
-                        CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        ),
+                CatbirdSurfaceCard(
+                    modifier = Modifier.padding(16.dp),
+                    material = LocalCatbirdMaterials.current.glassRegular,
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -186,15 +180,9 @@ fun ActivityNotificationSettingsScreen(
                 }
             } else if (uiState.subscriptions.isEmpty()) {
                 item {
-                    Card(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ),
+                    CatbirdSurfaceCard(
+                        modifier = Modifier.padding(16.dp),
+                        material = LocalCatbirdMaterials.current.glassSubtle,
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
