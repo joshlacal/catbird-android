@@ -17,15 +17,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,6 +43,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.feature.chat.bluesky.ReportMessageDialog
+import blue.catbird.feature.chat.components.ChatRequestActionRow
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.insets.CatbirdWindowInsets
@@ -203,8 +200,6 @@ private fun RequestItemRow(
     onBlock: () -> Unit,
     onReport: (() -> Unit)?,
 ) {
-    var showRejectMenu by remember { mutableStateOf(false) }
-
     Column(
         modifier =
             Modifier
@@ -254,53 +249,12 @@ private fun RequestItemRow(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                onClick = onAccept,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(stringResource(R.string.chat_accept))
-            }
-
-            Box(modifier = Modifier.weight(1f)) {
-                OutlinedButton(
-                    onClick = { showRejectMenu = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.chat_reject))
-                }
-
-                DropdownMenu(
-                    expanded = showRejectMenu,
-                    onDismissRequest = { showRejectMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_delete_for_me)) },
-                        onClick = {
-                            showRejectMenu = false
-                            onReject()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_block_account), color = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            showRejectMenu = false
-                            onBlock()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_report)) },
-                        enabled = onReport != null,
-                        onClick = {
-                            showRejectMenu = false
-                            onReport?.invoke()
-                        },
-                    )
-                }
-            }
-        }
+        ChatRequestActionRow(
+            onAccept = onAccept,
+            onReject = onReject,
+            onBlock = onBlock,
+            onReport = onReport,
+            horizontalSpacing = 8.dp,
+        )
     }
 }
