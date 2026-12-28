@@ -35,6 +35,7 @@ python3 mlsffi/mls_jni_bundle.py fetch
 (cd mlsffi && python3 -m pytest -v && python3 manifest_paths.py check)
 ./gradlew :verifySiblingPins :petrel-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin
 ./gradlew :mlsffi:verifyMlsJniBundle :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt :mlsffi:assembleDebug :app:assembleDebug :mlsffi:lintDebug :app:lintDebug
+./gradlew :mlsffi:verifyMlsJniBundle :app:assembleRelease :app:lintVitalRelease -PcatbirdAllowDebugReleaseSigning=true  # android-release-verify (CI uses ephemeral keystore + -PcatbirdRequireReleaseSigning=true)
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true   # host JNA + MlsffiArtifactCoherenceTest (+ Golden50 when CATBIRD_GOLDEN_50_DIR set)
 ./gradlew :app:connectedAndroidTest                                      # emulator/device UI tests

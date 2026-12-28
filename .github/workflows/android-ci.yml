@@ -209,6 +209,116 @@ jobs:
             android/Catbird/mlsffi/build/reports/lint-results-*.xml
           if-no-files-found: warn
 
+  android-release-verify:
+    name: Android Release Verify (R8 & Vital Lint)
+    if: github.event_name != 'workflow_call' && github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout catbird-android
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          path: android
+          persist-credentials: false
+
+      - name: Read pinned sibling revisions
+        id: deps
+        run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
+
+      - name: Checkout pinned Petrel
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/Petrel
+          ref: ${{ steps.deps.outputs.petrel_revision }}
+          path: Petrel
+          persist-credentials: false
+
+      - name: Checkout pinned PetrelCatbird
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: joshlacal/PetrelCatbird
+          ref: ${{ steps.deps.outputs.petrelcatbird_revision }}
+          path: PetrelCatbird
+          persist-credentials: false
+
+      - name: Provision verified MLS JNI libraries
+        uses: ./android/.github/actions/provision-mls-jnilibs
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Generate ephemeral release verification keystore
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/catbird-release-verify.keystore"
+          VERIFY_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$VERIFY_PASSWORD"
+          keytool -genkeypair -noprompt \
+            -storetype PKCS12 \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$VERIFY_PASSWORD" \
+            -keypass "$VERIFY_PASSWORD" \
+            -alias catbird-release-verify \
+            -keyalg RSA -keysize 3072 -validity 2 \
+            -dname "CN=Catbird Android CI VERIFY - NOT FOR DISTRIBUTION"
+          chmod 600 "$KEYSTORE_PATH"
+          {
+            echo "CATBIRD_RELEASE_STORE_FILE=$KEYSTORE_PATH"
+            echo "CATBIRD_RELEASE_STORE_PASSWORD=$VERIFY_PASSWORD"
+            echo "CATBIRD_RELEASE_KEY_ALIAS=catbird-release-verify"
+            echo "CATBIRD_RELEASE_KEY_PASSWORD=$VERIFY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify pins, JNI bundle, assemble Release APK & run vital lint
+        working-directory: android/Catbird
+        env:
+          CATBIRD_REQUIRE_RELEASE_SIGNING: "true"
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon \
+            -PcatbirdStrictSiblingPins=true \
+            -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
+            -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
+            -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
+            -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
+            -PcatbirdRequireReleaseSigning=true \
+            :verifySiblingPins \
+            :mlsffi:verifyMlsJniBundle \
+            :app:assembleRelease \
+            :app:lintVitalRelease
+
+      - name: Upload release vital lint reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-release-verify-reports
+          path: |
+            android/Catbird/app/build/reports/lint-results-release.html
+            android/Catbird/app/build/reports/lint-results-release.xml
+          if-no-files-found: warn
+
+      - name: Clean up ephemeral keystore
+        if: always()
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/catbird-release-verify.keystore"
+          if [[ -f "$KEYSTORE_PATH" ]]; then
+            shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
+          fi
+
   android-jvm-unit-tests:
     name: Android Pure-JVM Unit Tests
     if: github.event_name != 'schedule'
