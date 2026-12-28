@@ -40,6 +40,26 @@ class VoiceMessagePlayer(
     private val attachmentCache: MLSImageCache,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val trackFactory: (Int) -> AudioTrack = { bufferBytes ->
+        AudioTrack
+            .Builder()
+            .setAudioAttributes(
+                AudioAttributes
+                    .Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            ).setAudioFormat(
+                AudioFormat
+                    .Builder()
+                    .setSampleRate(VOICE_SAMPLE_RATE_HZ)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
+            ).setBufferSizeInBytes(bufferBytes)
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .build()
+    },
 ) {
     private val _state = MutableStateFlow(VoicePlaybackState())
     val state: StateFlow<VoicePlaybackState> = _state.asStateFlow()
@@ -50,6 +70,7 @@ class VoiceMessagePlayer(
     private var cachedSamples: ShortArray? = null
     private var cachedDurationMs: Long = 0L
     private var currentSampleOffset: Int = 0
+    private var pendingSeekProgress: Float? = null
     private var progressJob: Job? = null
     private var loadJob: Job? = null
 
@@ -73,30 +94,44 @@ class VoiceMessagePlayer(
     fun seekTo(
         messageId: String,
         progress: Float,
+        embed: MLSAudioEmbedData? = null,
     ) {
         val clamped = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
-        if (_state.value.activeMessageId != messageId) return
-        val samples = cachedSamples ?: return
-        val duration = cachedDurationMs
-        val newOffset = seekSampleOffset(clamped, samples.size)
-        val wasPlaying = _state.value.isPlaying
-        synchronized(lock) {
-            currentSampleOffset = newOffset
-            audioTrack?.let { track ->
-                runCatching {
-                    track.pause()
-                    track.setPlaybackHeadPosition(newOffset)
-                    if (wasPlaying) {
-                        track.play()
+        val current = _state.value
+        val samples = cachedSamples
+        when {
+            current.activeMessageId == messageId && cachedMessageId == messageId && samples != null -> {
+                val newOffset = seekSampleOffset(clamped, samples.size)
+                synchronized(lock) {
+                    currentSampleOffset = newOffset
+                    audioTrack?.let { track ->
+                        runCatching {
+                            track.pause()
+                            track.setPlaybackHeadPosition(newOffset)
+                            if (current.isPlaying) {
+                                track.play()
+                            }
+                        }
                     }
                 }
+                _state.value =
+                    current.copy(
+                        progress = clamped,
+                        positionMs = positionMsForProgress(cachedDurationMs, clamped),
+                    )
+            }
+            current.activeMessageId == messageId && current.isLoading -> {
+                pendingSeekProgress = clamped
+                _state.value =
+                    current.copy(
+                        progress = clamped,
+                        positionMs = positionMsForProgress(current.durationMs, clamped),
+                    )
+            }
+            embed != null -> {
+                loadAndPlay(messageId, embed, initialProgress = clamped)
             }
         }
-        _state.value =
-            _state.value.copy(
-                progress = clamped,
-                positionMs = positionMsForProgress(duration, clamped),
-            )
     }
 
     fun pause() {
@@ -122,6 +157,7 @@ class VoiceMessagePlayer(
         progressJob = null
         releaseTrack()
         currentSampleOffset = 0
+        pendingSeekProgress = null
         _state.value = VoicePlaybackState()
     }
 
@@ -137,12 +173,17 @@ class VoiceMessagePlayer(
     private fun loadAndPlay(
         messageId: String,
         embed: MLSAudioEmbedData,
+        initialProgress: Float = 0f,
     ) {
+        val clampedInitial = if (initialProgress.isFinite()) initialProgress.coerceIn(0f, 1f) else 0f
         stop()
+        pendingSeekProgress = clampedInitial
         _state.value =
             VoicePlaybackState(
                 activeMessageId = messageId,
                 isLoading = true,
+                progress = clampedInitial,
+                positionMs = positionMsForProgress(embed.durationMs, clampedInitial),
                 durationMs = embed.durationMs,
             )
         loadJob =
@@ -163,10 +204,12 @@ class VoiceMessagePlayer(
                     val actualDurationMs =
                         embed.durationMs.takeIf { it > 0L }
                             ?: (samples.size * MILLIS_PER_SECOND / VOICE_SAMPLE_RATE_HZ)
+                    val targetProgress = pendingSeekProgress ?: clampedInitial
+                    pendingSeekProgress = null
                     cachedMessageId = messageId
                     cachedSamples = samples
                     cachedDurationMs = actualDurationMs
-                    currentSampleOffset = 0
+                    currentSampleOffset = seekSampleOffset(targetProgress, samples.size)
                     prepareStaticTrack(samples)
                     startPlayback(messageId)
                 } catch (cancel: CancellationException) {
@@ -180,26 +223,7 @@ class VoiceMessagePlayer(
 
     private fun prepareStaticTrack(samples: ShortArray) {
         releaseTrack()
-        val bufferBytes = samples.size * 2
-        val track =
-            AudioTrack
-                .Builder()
-                .setAudioAttributes(
-                    AudioAttributes
-                        .Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                ).setAudioFormat(
-                    AudioFormat
-                        .Builder()
-                        .setSampleRate(VOICE_SAMPLE_RATE_HZ)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build(),
-                ).setBufferSizeInBytes(bufferBytes)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build()
+        val track = trackFactory(samples.size * 2)
         track.write(samples, 0, samples.size)
         synchronized(lock) {
             audioTrack = track
