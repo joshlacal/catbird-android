@@ -378,6 +378,11 @@ fun CatbirdNavHost(
                             onConvoClick = { id ->
                                 navController.navigate(Routes.bskyConversation(id))
                             },
+                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                            onNavigateToThread = { uri -> navController.navigate(Routes.thread(uri)) },
+                            onNavigateToFeed = { uri -> navController.navigate(Routes.feedDetail(uri)) },
+                            onNavigateToList = { uri -> navController.navigate(Routes.listDetail(uri)) },
+                            onNavigateToStarterPack = { uri -> navController.navigate(Routes.starterPack(uri)) },
                         )
                     }
 
