@@ -183,6 +183,7 @@ jobs:
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
             :verifySiblingPins \
             :mlsffi:verifyMlsJniBundle \
+            :app:verifyLocalizedComposeStrings \
             :app:ktlintCheck \
             :baselineprofile:ktlintCheck \
             :app:detekt \

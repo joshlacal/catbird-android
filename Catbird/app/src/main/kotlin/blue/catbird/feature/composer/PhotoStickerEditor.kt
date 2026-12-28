@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +37,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import blue.catbird.R
 import blue.catbird.data.bluemoji.BluemojiItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -177,13 +179,15 @@ private fun StickerHeader(
     save: (Bitmap, PhotoStickerLayer) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = dismiss, enabled = !busy || layer == null, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+        TextButton(onClick = dismiss, enabled = !busy || layer == null, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.common_cancel))
+        }
         if (busy) CircularProgressIndicator()
         Button(
             enabled = photo != null && layer != null && !busy,
             modifier = Modifier.heightIn(min = 48.dp),
             onClick = { if (photo != null && layer != null) save(photo, layer) },
-        ) { Text("Apply") }
+        ) { Text(stringResource(R.string.composer_apply)) }
     }
 }
 

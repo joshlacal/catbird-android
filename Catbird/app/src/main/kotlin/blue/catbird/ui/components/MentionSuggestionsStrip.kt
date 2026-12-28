@@ -35,11 +35,13 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 
 /**
  * Shared floating/anchored `@handle` mention autocomplete strip used by the post composer,
@@ -90,7 +92,7 @@ fun MentionSuggestionsStrip(
                         strokeWidth = 2.dp,
                     )
                     Text(
-                        text = "Searching handles...",
+                        text = stringResource(R.string.feed_searching_handles),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -203,7 +205,7 @@ fun MentionSuggestionsStrip(
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                 ) {
                                     Text(
-                                        text = "In chat",
+                                        text = stringResource(R.string.feed_in_chat),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

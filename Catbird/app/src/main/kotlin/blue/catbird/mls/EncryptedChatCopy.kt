@@ -101,4 +101,38 @@ object EncryptedChatCopy {
             else -> normalized.replace('_', ' ').replaceFirstChar { it.uppercase() }
         }
     }
+
+    /** Fallback label when a suspected quarantine DID cannot be matched to a known member. */
+    const val QUARANTINE_UNRECOGNIZED_DEVICE_LABEL: String = "Unrecognized device"
+
+    /** Plain-language explanation for the quarantine learn-more dialog. */
+    fun quarantineLearnMoreIntro(): String =
+        "Catbird detected that one or more devices in this conversation sent invalid messages. " +
+            "To keep your chat safe, your device paused sending locally. " +
+            "You can keep reading older messages."
+
+    /** Plain-language recovery guidance for the quarantine learn-more dialog. */
+    fun quarantineLearnMoreGuidance(): String =
+        "Tap Reset conversation to start a fresh encrypted session with the current members. " +
+            "Earlier messages stay readable, and new messages can flow again."
+
+    /** Plain-language confirmation copy for the quarantine reset dialog. */
+    fun quarantineResetConfirmBody(): String =
+        "This starts a fresh encrypted session for everyone in this conversation. " +
+            "Earlier messages stay readable, and you can send messages again once the reset finishes."
+
+    /** Technical details reserved exclusively for the collapsed diagnostics row in the quarantine dialog. */
+    fun quarantineDiagnosticsSummary(
+        reasonTag: String,
+        suspectedDids: List<String>,
+    ): String {
+        val normalizedReason = reasonTag.trim().ifBlank { "unknown" }
+        val didsSummary =
+            if (suspectedDids.isEmpty()) {
+                "none"
+            } else {
+                suspectedDids.joinToString(", ")
+            }
+        return "reason=$normalizedReason\nsuspected_dids=$didsSummary"
+    }
 }

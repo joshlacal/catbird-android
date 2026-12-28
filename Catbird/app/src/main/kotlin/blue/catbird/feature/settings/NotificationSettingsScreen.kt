@@ -67,11 +67,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.repository.NotificationPref
 import blue.catbird.data.repository.PrefCategory
 import blue.catbird.data.repository.PrefInclude
@@ -118,7 +120,7 @@ fun NotificationSettingsScreen(
         topBar = {
             TopAppBar(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text("Notification settings", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_detail_notification_settings), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -177,12 +179,12 @@ fun NotificationSettingsScreen(
                             Spacer(modifier = Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Enable push notifications",
+                                    text = stringResource(R.string.settings_detail_enable_push_notifications),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                                 Text(
-                                    text = "Notifications are disabled in Android system settings. Tap to enable.",
+                                    text = stringResource(R.string.settings_detail_notifications_are_disabled_in_android_system),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
@@ -194,7 +196,7 @@ fun NotificationSettingsScreen(
 
             item {
                 Text(
-                    text = "Activity",
+                    text = stringResource(R.string.inbox_activity),
                     style = expressiveSectionHeaderStyle(),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
@@ -257,8 +259,12 @@ fun NotificationSettingsScreen(
             if (onNavigateToActivitySettings != null) {
                 item {
                     ListItem(
-                        headlineContent = { Text("Activity subscription list") },
-                        supportingContent = { Text("Manage accounts you receive post notifications for") },
+                        headlineContent = { Text(stringResource(R.string.settings_detail_activity_subscription_list)) },
+                        supportingContent = {
+                            Text(
+                                stringResource(R.string.settings_detail_manage_accounts_you_receive_post_notifications),
+                            )
+                        },
                         leadingContent = {
                             Icon(imageVector = Icons.Filled.Notifications, contentDescription = null)
                         },
@@ -276,7 +282,7 @@ fun NotificationSettingsScreen(
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 Text(
-                    text = "Messages",
+                    text = stringResource(R.string.settings_detail_messages),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
@@ -291,8 +297,8 @@ fun NotificationSettingsScreen(
                             role = Role.Switch,
                             onValueChange = viewModel::setNotifyDirectMessages,
                         ),
-                    headlineContent = { Text("Direct messages") },
-                    supportingContent = { Text("Notifications for incoming direct messages") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_direct_messages)) },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_notifications_for_incoming_direct_messages)) },
                     leadingContent = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
@@ -376,9 +382,9 @@ internal fun PrefEditBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Push notifications", style = MaterialTheme.typography.bodyLarge)
+                    Text(text = stringResource(R.string.settings_detail_push_notifications), style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Receive notifications on this device",
+                        text = stringResource(R.string.settings_detail_receive_notifications_on_this_device),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -406,9 +412,9 @@ internal fun PrefEditBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "In-app notifications", style = MaterialTheme.typography.bodyLarge)
+                    Text(text = stringResource(R.string.settings_detail_in_app_notifications), style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Show in your notifications feed",
+                        text = stringResource(R.string.settings_detail_show_in_your_notifications_feed),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -424,7 +430,7 @@ internal fun PrefEditBottomSheet(
                 val isFilterEnabled = pushEnabled || listEnabled
 
                 Text(
-                    text = "From",
+                    text = stringResource(R.string.settings_detail_from),
                     style = MaterialTheme.typography.labelLarge,
                     color =
                         if (isFilterEnabled) {
@@ -461,7 +467,7 @@ internal fun PrefEditBottomSheet(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Everyone",
+                            text = stringResource(R.string.settings_detail_everyone),
                             style = MaterialTheme.typography.bodyLarge,
                             color =
                                 if (isFilterEnabled) {
@@ -497,7 +503,7 @@ internal fun PrefEditBottomSheet(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "People I follow",
+                            text = stringResource(R.string.settings_detail_people_i_follow),
                             style = MaterialTheme.typography.bodyLarge,
                             color =
                                 if (isFilterEnabled) {

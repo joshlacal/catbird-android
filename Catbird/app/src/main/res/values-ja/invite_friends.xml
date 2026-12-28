@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_invite_title">友達を招待</string>
+    <string name="profile_invite_back">戻る</string>
+    <string name="profile_invite_qr">プロフィール QR コード</string>
+    <string name="profile_invite_theme">カードテーマ</string>
+    <string name="profile_invite_share">招待リンクを共有</string>
+    <string name="profile_invite_copy">リンクをコピー</string>
+    <string name="profile_invite_copied">リンクをコピーしました</string>
+    <string name="profile_invite_scan">カメラでスキャン</string>
+    <string name="profile_invite_pick">写真からスキャン</string>
+    <string name="profile_invite_camera_missing">カメラを使用できません。QR コードの写真を選択してください。</string>
+    <string name="profile_invite_unreadable">Bluesky のプロフィールコードが見つかりませんでした。QR コード全体が中央に収まる写真を選んで再試行してください。</string>
+    <string name="profile_invite_select_photo_failed">この画像を開けませんでした。別の写真を選択してください。</string>
+    <string name="profile_invite_dawn">夜明け</string>
+    <string name="profile_invite_sunlight">陽射し</string>
+    <string name="profile_invite_day">昼</string>
+    <string name="profile_invite_dusk">夕暮れ</string>
+    <string name="profile_invite_twilight">黄昏</string>
+    <string name="profile_invite_night">夜</string>
+    <string name="profile_invite_manual">ハンドルを手動で入力</string>
+    <string name="profile_invite_handle">Bluesky ハンドル</string>
+    <string name="profile_invite_open">プロフィールを開く</string>
+</resources>

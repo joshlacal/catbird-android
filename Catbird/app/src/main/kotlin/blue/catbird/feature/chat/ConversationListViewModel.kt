@@ -13,6 +13,7 @@ import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSClient
@@ -43,6 +44,7 @@ data class ConversationListUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null,
+    val errorTitle: String? = null,
     val requestCount: Int = 0,
     val requestAvatars: List<String?> = emptyList(),
     val mlsEnabled: Boolean = false,
@@ -147,7 +149,9 @@ class ConversationListViewModel private constructor(
     private var pollHandle: AutoCloseable? = null
     private var conversationJob: Job? = null
     private var observerError: String? = null
+    private var observerErrorTitle: String? = null
     private var refreshError: String? = null
+    private var refreshErrorTitle: String? = null
 
     companion object {
         const val GENERIC_CHAT_LOAD_ERROR = "Unable to load conversations. Tap to retry."
@@ -195,8 +199,15 @@ class ConversationListViewModel private constructor(
                     InAppBrowser.openUrl(activityContext, authUrl, useInApp = true)
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
+                    Timber.e(err, "Failed to start Spaces scope upgrade")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't start permission upgrade",
+                            fallbackMessage = "We couldn't start the permission upgrade right now. Please try again.",
+                        )
                     _uiState.update {
-                        it.copy(error = err.message ?: "Could not start permission upgrade.")
+                        it.copy(error = mapped.message, errorTitle = mapped.title)
                     }
                 }
         }
@@ -270,11 +281,13 @@ class ConversationListViewModel private constructor(
                         .conversations(userDid)
                         .collect { unifiedList ->
                             observerError = null
+                            observerErrorTitle = null
                             _uiState.update {
                                 it.copy(
                                     conversations = unifiedList,
                                     isLoading = false,
                                     error = refreshError,
+                                    errorTitle = refreshErrorTitle,
                                 )
                             }
                         }
@@ -283,10 +296,12 @@ class ConversationListViewModel private constructor(
                 } catch (e: Exception) {
                     Timber.e(e, "Failed to observe conversations")
                     observerError = GENERIC_CHAT_LOAD_ERROR
+                    observerErrorTitle = "Couldn't load conversations"
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             error = GENERIC_CHAT_LOAD_ERROR,
+                            errorTitle = observerErrorTitle,
                         )
                     }
                 }
@@ -324,27 +339,49 @@ class ConversationListViewModel private constructor(
                 val blueskyResult = unifiedChatRepository.refreshBluesky(fullPagination = true)
                 unreadCountsHolder.refresh()
                 if (blueskyResult.isFailure) {
-                    val msg =
-                        blueskyResult.exceptionOrNull()?.message
-                            ?: "Failed to refresh Bluesky DMs"
-                    refreshError = msg
+                    val failure = blueskyResult.exceptionOrNull()
+                    Timber.e(failure, "Failed to refresh Bluesky DMs")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = failure ?: IllegalStateException("Failed to refresh Bluesky DMs"),
+                            fallbackTitle = "Couldn't refresh conversations",
+                            fallbackMessage = "We couldn't refresh your conversations right now. Please try again.",
+                        )
+                    refreshError = mapped.message
+                    refreshErrorTitle = mapped.title
                     _uiState.update {
-                        it.copy(error = observerError ?: msg)
+                        it.copy(
+                            error = observerError ?: mapped.message,
+                            errorTitle = observerErrorTitle ?: mapped.title,
+                        )
                     }
                 } else {
                     refreshError = null
+                    refreshErrorTitle = null
                     _uiState.update {
-                        it.copy(error = observerError)
+                        it.copy(
+                            error = observerError,
+                            errorTitle = observerErrorTitle,
+                        )
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Bluesky refresh failed")
-                val msg = e.message ?: "Failed to refresh chats"
-                refreshError = msg
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't refresh conversations",
+                        fallbackMessage = "We couldn't refresh your conversations right now. Please try again.",
+                    )
+                refreshError = mapped.message
+                refreshErrorTitle = mapped.title
                 _uiState.update {
-                    it.copy(error = observerError ?: msg)
+                    it.copy(
+                        error = observerError ?: mapped.message,
+                        errorTitle = observerErrorTitle ?: mapped.title,
+                    )
                 }
             } finally {
                 _uiState.update { it.copy(isRefreshing = false) }
@@ -369,21 +406,33 @@ class ConversationListViewModel private constructor(
 
     fun leaveConversation(conversationId: String) {
         viewModelScope.launch(ioDispatcher) {
-            _uiState.value = _uiState.value.copy(error = null)
+            _uiState.update { it.copy(error = null, errorTitle = null) }
             try {
                 guardFfi("MLSClient.leaveConversation") {
                     mlsClient.leaveConversation(conversationId)
                 }
             } catch (e: MlsFfiPanicException) {
-                _uiState.value =
-                    _uiState.value.copy(
+                Timber.e(e, "MLS panic leaving conversation $conversationId")
+                _uiState.update {
+                    it.copy(
                         error = "Secure messaging engine error",
+                        errorTitle = "Couldn't leave conversation",
                     )
+                }
             } catch (e: Exception) {
-                _uiState.value =
-                    _uiState.value.copy(
-                        error = e.message ?: "Failed to leave conversation",
+                Timber.e(e, "Failed to leave conversation $conversationId")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't leave conversation",
+                        fallbackMessage = "We couldn't leave this conversation right now. Please try again.",
                     )
+                _uiState.update {
+                    it.copy(
+                        error = mapped.message,
+                        errorTitle = mapped.title,
+                    )
+                }
             }
         }
     }
@@ -396,10 +445,19 @@ class ConversationListViewModel private constructor(
             try {
                 mlsSdkManager.updateMutedUntil(conversationId, mutedUntil)
             } catch (e: Exception) {
-                _uiState.value =
-                    _uiState.value.copy(
-                        error = e.message ?: "Failed to update mute state",
+                Timber.e(e, "Failed to update mute state for $conversationId")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't update mute setting",
+                        fallbackMessage = "We couldn't update mute settings right now. Please try again.",
                     )
+                _uiState.update {
+                    it.copy(
+                        error = mapped.message,
+                        errorTitle = mapped.title,
+                    )
+                }
             }
         }
     }
@@ -409,10 +467,19 @@ class ConversationListViewModel private constructor(
             try {
                 mlsSdkManager.markConversationRead(conversationId)
             } catch (e: Exception) {
-                _uiState.value =
-                    _uiState.value.copy(
-                        error = e.message ?: "Failed to mark as read",
+                Timber.e(e, "Failed to mark conversation read $conversationId")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't mark as read",
+                        fallbackMessage = "We couldn't mark this conversation as read right now. Please try again.",
                     )
+                _uiState.update {
+                    it.copy(
+                        error = mapped.message,
+                        errorTitle = mapped.title,
+                    )
+                }
             }
         }
     }

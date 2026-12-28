@@ -216,7 +216,7 @@ fun ComposerFooter(
                             .ifBlank { suggestion.languageCode }
                     AssistChip(
                         onClick = { onAcceptLanguage(suggestion.languageCode) },
-                        label = { Text("Write in $langName?", style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(stringResource(R.string.composer_write_in, langName), style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     )
                     IconButton(
@@ -238,7 +238,11 @@ fun ComposerFooter(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add post", modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("Add", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.common_add),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
             }
@@ -367,7 +371,7 @@ fun ComposerFooter(
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = "Add post", modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Add", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.common_add), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

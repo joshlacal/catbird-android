@@ -62,11 +62,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.Member
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdTopAppBar
@@ -185,7 +187,7 @@ fun GroupDetailScreen(
     Scaffold(
         topBar = {
             CatbirdTopAppBar(
-                title = "Group Info",
+                title = stringResource(R.string.chat_group_info_2),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -322,7 +324,7 @@ fun GroupDetailScreen(
 
                         // Member count & encrypted label
                         Text(
-                            text = "${uiState.members.size} members",
+                            text = stringResource(R.string.chat_members, uiState.members.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -338,7 +340,7 @@ fun GroupDetailScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             )
                             Text(
-                                "End-to-end encrypted",
+                                stringResource(R.string.circle_encrypted),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             )
@@ -351,7 +353,14 @@ fun GroupDetailScreen(
                 uiState.historyBackupEnabled?.let { enabled ->
                     item {
                         Text(
-                            text = if (enabled) "Encrypted history backup is allowed" else "Encrypted history backup is off",
+                            text =
+                                if (enabled) {
+                                    stringResource(
+                                        R.string.chat_encrypted_history_backup_is_allowed,
+                                    )
+                                } else {
+                                    stringResource(R.string.chat_encrypted_history_backup_is_off)
+                                },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                         )
@@ -376,11 +385,11 @@ fun GroupDetailScreen(
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Notifications",
+                                stringResource(R.string.settings_row_notifications),
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                             Text(
-                                if (isMuted) "Muted" else "On",
+                                if (isMuted) stringResource(R.string.chat_muted) else stringResource(R.string.chat_on),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -394,7 +403,7 @@ fun GroupDetailScreen(
                                 }
                             },
                         ) {
-                            Text(if (isMuted) "Unmute" else "Mute")
+                            Text(if (isMuted) stringResource(R.string.lists_unmute) else stringResource(R.string.lists_mute))
                         }
                     }
                 }
@@ -419,7 +428,7 @@ fun GroupDetailScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    "  Add Member",
+                                    stringResource(R.string.chat_add_member_2),
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             }
@@ -437,7 +446,7 @@ fun GroupDetailScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    "  Invite Links",
+                                    stringResource(R.string.chat_invite_links),
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             }
@@ -460,17 +469,17 @@ fun GroupDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                "Members",
+                                stringResource(R.string.communities_members),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 8.dp),
                             )
                             TextButton(onClick = onViewMembers) {
-                                Text("View all (${uiState.members.size})")
+                                Text(stringResource(R.string.chat_view_all, uiState.members.size))
                             }
                         }
                         TextButton(onClick = onViewHistory) {
-                            Text("View history")
+                            Text(stringResource(R.string.chat_view_history))
                         }
                     }
                 }
@@ -531,7 +540,7 @@ fun GroupDetailScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            "  Report Group",
+                            stringResource(R.string.chat_report_group),
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -548,7 +557,7 @@ fun GroupDetailScreen(
                         shape = RoundedCornerShape(16.dp),
                     ) {
                         Text(
-                            "Leave Group",
+                            stringResource(R.string.chat_leave_group_3),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelLarge,
                         )
@@ -587,9 +596,9 @@ fun GroupDetailScreen(
     if (showLeaveDialog) {
         AlertDialog(
             onDismissRequest = { showLeaveDialog = false },
-            title = { Text("Leave Group?") },
+            title = { Text(stringResource(R.string.chat_leave_group_2)) },
             text = {
-                Text("You'll no longer receive messages from this conversation.")
+                Text(stringResource(R.string.chat_you_ll_no_longer_receive_messages))
             },
             confirmButton = {
                 TextButton(
@@ -598,12 +607,12 @@ fun GroupDetailScreen(
                         viewModel.leaveGroup()
                     },
                 ) {
-                    Text("Leave", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.chat_leave), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLeaveDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -612,9 +621,9 @@ fun GroupDetailScreen(
     if (blockTargetDid != null) {
         AlertDialog(
             onDismissRequest = { blockTargetDid = null },
-            title = { Text("Block member?") },
+            title = { Text(stringResource(R.string.chat_block_member)) },
             text = {
-                Text("They will not be able to message you, and you will leave all shared conversations.")
+                Text(stringResource(R.string.chat_they_will_not_be_able_to))
             },
             confirmButton = {
                 TextButton(
@@ -624,12 +633,12 @@ fun GroupDetailScreen(
                         viewModel.blockMember(did)
                     },
                 ) {
-                    Text("Block", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { blockTargetDid = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -700,7 +709,7 @@ private fun MemberRow(
                 )
                 if (member.isCurrentUser) {
                     Text(
-                        "(you)",
+                        stringResource(R.string.chat_you),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -734,7 +743,7 @@ private fun MemberRow(
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                             Text(
-                                text = "Admin",
+                                text = stringResource(R.string.chat_admin),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
@@ -760,7 +769,7 @@ private fun MemberRow(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    "Remove from group",
+                                    stringResource(R.string.chat_remove_from_group),
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             },
@@ -778,7 +787,7 @@ private fun MemberRow(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("Report") },
+                        text = { Text(stringResource(R.string.chat_report)) },
                         leadingIcon = {
                             Icon(Icons.Default.Flag, contentDescription = null)
                         },
@@ -790,7 +799,7 @@ private fun MemberRow(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                "Block",
+                                stringResource(R.string.lists_block),
                                 color = MaterialTheme.colorScheme.error,
                             )
                         },

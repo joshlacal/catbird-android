@@ -11,6 +11,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.AppLockTimeout
 import blue.catbird.data.settings.LockScope
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.feature.settings.EmailFlowState
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricStatus
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 data class PrivacySecurityUiState(
@@ -230,8 +232,15 @@ class PrivacySecurityViewModel
                     .onSuccess {
                         _uiState.value = _uiState.value.copy(pwiPending = false)
                     }.onFailure { e ->
+                        Timber.e(e, "Failed to update logged-out visibility setting")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = e,
+                                fallbackTitle = "Couldn't update visibility setting",
+                                fallbackMessage = "We couldn't update your visibility setting right now. Please try again.",
+                            )
                         _uiState.value = _uiState.value.copy(pwiOptOut = !nextValue, pwiPending = false)
-                        _toastEvents.emit("Failed to update visibility setting: ${e.message}")
+                        _toastEvents.emit(mapped.message)
                     }
             }
         }

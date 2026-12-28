@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lists_by">@%1$s 作成</string>
+    <string name="lists_joined">%1$s 人が参加</string>
+</resources>

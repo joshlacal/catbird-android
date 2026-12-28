@@ -23,10 +23,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.insets.CatbirdWindowInsets
 
@@ -44,7 +46,12 @@ fun ExternalMediaSettingsScreen(
         topBar = {
             TopAppBar(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text("External Media Preferences", style = expressiveTopAppBarTitleStyle()) },
+                title = {
+                    Text(
+                        stringResource(R.string.settings_detail_external_media_preferences),
+                        style = expressiveTopAppBarTitleStyle(),
+                    )
+                },
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -79,7 +86,7 @@ fun ExternalMediaSettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "External Media Privacy",
+                            text = stringResource(R.string.settings_detail_external_media_privacy),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -87,9 +94,7 @@ fun ExternalMediaSettingsScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text =
-                                "External media players (such as YouTube, Spotify, etc.) can potentially collect " +
-                                    "information about you and your device when loaded. Configure which services " +
-                                    "you permit to display inline players.",
+                                stringResource(R.string.settings_detail_external_media_players_such_as_youtube),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )

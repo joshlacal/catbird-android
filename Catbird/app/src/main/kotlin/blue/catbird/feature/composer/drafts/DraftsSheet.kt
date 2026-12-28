@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,13 +69,19 @@ fun DraftsSheet(
     onDeleteDraft: (DraftSummary) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    hasUnsavedEdits: Boolean = false,
+    pendingDraftSelection: DraftSummary? = null,
+    isSavingDraft: Boolean = false,
+    onSaveAndSwitch: () -> Unit = {},
+    onDiscardAndSwitch: () -> Unit = {},
+    onCancelSwitch: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var draftToDelete by remember { mutableStateOf<DraftSummary?>(null) }
 
     CatbirdModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSavingDraft) onDismiss() },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -87,7 +94,7 @@ fun DraftsSheet(
                     .padding(horizontal = 20.dp),
         ) {
             Text(
-                text = "Drafts",
+                text = stringResource(R.string.composer_drafts),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -122,7 +129,7 @@ fun DraftsSheet(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(onClick = onRetry, shape = CircleShape) {
-                            Text("Try Again")
+                            Text(stringResource(R.string.composer_try_again))
                         }
                     }
                 }
@@ -155,9 +162,13 @@ fun DraftsSheet(
                                 summary = summary,
                                 isDeleting = state.deletingDraftId == summary.id,
                                 onClick = {
-                                    scope.launch {
-                                        sheetState.hide()
+                                    if (hasUnsavedEdits) {
                                         onDraftSelected(summary)
+                                    } else {
+                                        scope.launch {
+                                            sheetState.hide()
+                                            onDraftSelected(summary)
+                                        }
                                     }
                                 },
                                 onDelete = { draftToDelete = summary },
@@ -174,8 +185,8 @@ fun DraftsSheet(
             onDismissRequest = { draftToDelete = null },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Delete draft?", fontWeight = FontWeight.SemiBold) },
-            text = { Text("This action cannot be undone.") },
+            title = { Text(stringResource(R.string.composer_delete_draft), fontWeight = FontWeight.SemiBold) },
+            text = { Text(stringResource(R.string.composer_this_action_cannot_be_undone)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -185,7 +196,7 @@ fun DraftsSheet(
                     shape = CircleShape,
                 ) {
                     Text(
-                        text = "Delete",
+                        text = stringResource(R.string.common_delete),
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -196,11 +207,100 @@ fun DraftsSheet(
                     onClick = { draftToDelete = null },
                     shape = CircleShape,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
     }
+
+    if (pendingDraftSelection != null) {
+        ReplaceCurrentPostDialog(
+            isSavingDraft = isSavingDraft,
+            onSaveAndSwitch = onSaveAndSwitch,
+            onDiscardAndSwitch = onDiscardAndSwitch,
+            onCancel = onCancelSwitch,
+        )
+    }
+}
+
+@Composable
+internal fun ReplaceCurrentPostDialog(
+    isSavingDraft: Boolean,
+    onSaveAndSwitch: () -> Unit,
+    onDiscardAndSwitch: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!isSavingDraft) onCancel() },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = stringResource(R.string.composer_replace_current_post_title),
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.composer_replace_current_post_body),
+            )
+        },
+        confirmButton = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onSaveAndSwitch,
+                    enabled = !isSavingDraft,
+                    shape = CircleShape,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text =
+                            if (isSavingDraft) {
+                                stringResource(R.string.composer_saving)
+                            } else {
+                                stringResource(R.string.composer_save_and_switch)
+                            },
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                TextButton(
+                    onClick = onDiscardAndSwitch,
+                    enabled = !isSavingDraft,
+                    shape = CircleShape,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.composer_discard_and_switch),
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                TextButton(
+                    onClick = onCancel,
+                    enabled = !isSavingDraft,
+                    shape = CircleShape,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.common_cancel),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -243,7 +343,7 @@ private fun DraftCard(
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
                             Text(
-                                text = "${summary.postCount} posts",
+                                text = stringResource(R.string.composer_posts, summary.postCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -257,7 +357,7 @@ private fun DraftCard(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
                             Text(
-                                text = "${summary.mediaCount} media",
+                                text = stringResource(R.string.composer_media, summary.mediaCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -288,7 +388,7 @@ private fun DraftCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = summary.previewText.ifBlank { "(No text)" },
+                text = summary.previewText.ifBlank { stringResource(R.string.composer_no_text) },
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,

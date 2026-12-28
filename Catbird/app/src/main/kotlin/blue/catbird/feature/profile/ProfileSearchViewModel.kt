@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.search.SearchFilters
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 data class ProfileSearchUiState(
@@ -109,10 +111,17 @@ class ProfileSearchViewModel @Inject constructor(
                     )
                 }
             }.onFailure { e ->
+                Timber.e(e, "Failed to search profile posts")
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't search posts",
+                        fallbackMessage = "We couldn't search posts right now. Please try again.",
+                    )
                 _rawState.update {
                     it.copy(
                         isLoading = false,
-                        error = e.message ?: "Failed to search posts",
+                        error = mapped.message,
                     )
                 }
             }

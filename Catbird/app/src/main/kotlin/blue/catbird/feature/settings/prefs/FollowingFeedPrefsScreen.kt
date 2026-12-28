@@ -2,18 +2,28 @@ package blue.catbird.feature.settings.prefs
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,15 +33,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.feature.settings.SettingsSwitchRow
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.insets.CatbirdWindowInsets
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val ReplyLikeThresholdOptions: List<Pair<Long?, String>> =
+    listOf(
+        null to "Off",
+        2L to "2+",
+        5L to "5+",
+        10L to "10+",
+        25L to "25+",
+    )
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FollowingFeedPrefsScreen(
     onBack: () -> Unit,
@@ -51,7 +73,7 @@ fun FollowingFeedPrefsScreen(
         contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
         topBar = {
             CatbirdTopAppBar(
-                title = "Following Feed Preferences",
+                title = stringResource(R.string.settings_detail_following_feed_preferences_2),
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -78,10 +100,11 @@ fun FollowingFeedPrefsScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         ),
                 ) {
                     Row(
@@ -94,8 +117,9 @@ fun FollowingFeedPrefsScreen(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            "These preferences apply specifically to your Following feed. Custom algorithmic feeds control their own content.",
-                            style = MaterialTheme.typography.bodySmall,
+                            stringResource(R.string.settings_detail_these_preferences_apply_specifically_to_your),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -107,6 +131,24 @@ fun FollowingFeedPrefsScreen(
                     description = "Include replies to other users in your feed",
                     checked = uiState.showReplies,
                     onCheckedChange = { viewModel.setShowReplies(it) },
+                )
+            }
+
+            if (uiState.showReplies) {
+                item {
+                    NestedReplyFiltersCard(
+                        hideRepliesByUnfollowed = uiState.hideRepliesByUnfollowed,
+                        hideRepliesByLikeCount = uiState.hideRepliesByLikeCount,
+                        onHideRepliesByUnfollowedChange = { viewModel.setHideRepliesByUnfollowed(it) },
+                        onHideRepliesByLikeCountChange = { viewModel.setHideRepliesByLikeCount(it) },
+                    )
+                }
+            }
+
+            item {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
                 )
             }
 
@@ -126,6 +168,87 @@ fun FollowingFeedPrefsScreen(
                     checked = uiState.showQuotePosts,
                     onCheckedChange = { viewModel.setShowQuotePosts(it) },
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NestedReplyFiltersCard(
+    hideRepliesByUnfollowed: Boolean,
+    hideRepliesByLikeCount: Long?,
+    onHideRepliesByUnfollowedChange: (Boolean) -> Unit,
+    onHideRepliesByLikeCountChange: (Long?) -> Unit,
+) {
+    val activeThreshold = hideRepliesByLikeCount?.takeIf { it > 0L }
+
+    Card(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 32.dp, end = 16.dp, bottom = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SettingsSwitchRow(
+                title = "Followed users only",
+                description = "Only show replies between people you follow",
+                checked = hideRepliesByUnfollowed,
+                onCheckedChange = onHideRepliesByUnfollowedChange,
+                containerColor = Color.Transparent,
+            )
+
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_detail_min_likes_on_replies),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.settings_detail_min_likes_on_replies_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ReplyLikeThresholdOptions.forEach { (threshold, label) ->
+                        val selected = activeThreshold == threshold
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onHideRepliesByLikeCountChange(threshold) },
+                            label = { Text(label) },
+                            shape = CircleShape,
+                            leadingIcon =
+                                if (selected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                        )
+                    }
+                }
             }
         }
     }

@@ -16,6 +16,7 @@ import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.BlueskyEmbedInput
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
@@ -531,6 +532,35 @@ class BskyConversationViewModel
             }
         }
 
+        fun blockAndReject() {
+            val otherDid = _uiState.value.otherMemberDid ?: return
+            val alreadyBlocked = _uiState.value.blockedByMe
+
+            viewModelScope.launch {
+                if (!alreadyBlocked) {
+                    val blockResult = profileRepository.blockUser(otherDid)
+                    if (blockResult.isFailure) {
+                        val err = blockResult.exceptionOrNull()
+                        Timber.e(err, "Failed to block user $otherDid")
+                        _uiState.update { it.copy(error = "Failed to block user") }
+                        return@launch
+                    }
+                    _uiState.update { it.copy(blockedByMe = true, blockUri = blockResult.getOrNull()) }
+                }
+
+                repository.leaveConversation(convoId).fold(
+                    onSuccess = {
+                        session.dispose()
+                        _uiState.update { it.copy(didLeave = true) }
+                    },
+                    onFailure = { err ->
+                        Timber.e(err, "Failed to reject conversation $convoId")
+                        _uiState.update { it.copy(error = "Failed to reject conversation") }
+                    },
+                )
+            }
+        }
+
         fun toggleBlockOtherMember() {
             val otherDid = _uiState.value.otherMemberDid ?: return
             val currentBlocked = _uiState.value.blockedByMe
@@ -664,8 +694,14 @@ class BskyConversationViewModel
                     },
                     onFailure = { throwable ->
                         Timber.e(throwable, "Failed to toggle mute state")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = throwable,
+                                fallbackTitle = "Couldn't update mute setting",
+                                fallbackMessage = "We couldn't update mute settings right now. Please try again.",
+                            )
                         _uiState.update {
-                            it.copy(error = throwable.message ?: "Failed to toggle mute state")
+                            it.copy(error = mapped.message)
                         }
                     },
                 )
@@ -681,8 +717,14 @@ class BskyConversationViewModel
                     },
                     onFailure = { throwable ->
                         Timber.e(throwable, "Failed to leave conversation")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = throwable,
+                                fallbackTitle = "Couldn't leave conversation",
+                                fallbackMessage = "We couldn't leave this conversation right now. Please try again.",
+                            )
                         _uiState.update {
-                            it.copy(error = throwable.message ?: "Failed to leave conversation")
+                            it.copy(error = mapped.message)
                         }
                     },
                 )

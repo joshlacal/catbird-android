@@ -581,7 +581,7 @@ class PostComposerDraftsQuotesMentionsTest {
             advanceUntilIdle()
             assertEquals(listOf(summary), vm.uiState.value.draftsPanelState.drafts)
             assertNull(vm.uiState.value.draftsPanelState.deletingDraftId)
-            assertTrue(events.contains(ComposerEvent.ShowToast("Delete failed")))
+            assertTrue(events.contains(ComposerEvent.ShowToast("We couldn't delete that draft right now. Please try again.")))
             vm.deleteDraft(summary)
             advanceUntilIdle()
             assertEquals(emptyList<DraftSummary>(), vm.uiState.value.draftsPanelState.drafts)

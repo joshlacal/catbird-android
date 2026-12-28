@@ -41,12 +41,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.feed.FeedConstants
 import blue.catbird.domain.feed.InterstitialKind
 import blue.catbird.domain.model.ProfileView
@@ -184,7 +186,7 @@ private fun ComposerPromptCard(
                 )
             }
             Text(
-                text = "What's on your mind?",
+                text = stringResource(R.string.feed_interstitial_whats_on_your_mind),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -221,7 +223,7 @@ private fun TrendingTopicsInterstitial(
                 modifier = Modifier.size(20.dp),
             )
             Text(
-                text = "Trending",
+                text = stringResource(R.string.composer_trending),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -268,7 +270,7 @@ private fun SuggestedFollowsInterstitial(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Suggested for you",
+            text = stringResource(R.string.feed_interstitial_suggested_for_you),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -351,7 +353,7 @@ private fun SuggestedFollowCard(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
-                    Text("Following", maxLines = 1)
+                    Text(stringResource(R.string.common_following), maxLines = 1)
                 }
             } else {
                 Button(
@@ -361,7 +363,7 @@ private fun SuggestedFollowCard(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
-                    Text("Follow", maxLines = 1)
+                    Text(stringResource(R.string.common_follow), maxLines = 1)
                 }
             }
         }
@@ -402,7 +404,7 @@ private fun TrendingVideosInterstitial(
                         .padding(4.dp),
             )
             Text(
-                text = "Trending videos",
+                text = stringResource(R.string.search_trending_videos),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,

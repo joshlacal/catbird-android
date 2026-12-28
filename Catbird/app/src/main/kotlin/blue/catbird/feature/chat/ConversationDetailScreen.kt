@@ -1,7 +1,6 @@
 package blue.catbird.feature.chat
 
 import android.Manifest
-import android.content.ClipData
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -40,11 +40,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -61,6 +61,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -95,8 +96,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -117,9 +116,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.local.db.entity.ReactionEntity
+import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.chat.components.ChatMessageActionsSheet
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
-import blue.catbird.feature.chat.components.ChatQuickReactions
 import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
 import blue.catbird.feature.chat.components.DecryptedImageBubble
 import blue.catbird.feature.chat.components.EncryptedChatPhoto
@@ -145,6 +145,7 @@ import blue.catbird.feature.chat.voice.VoiceRecordingState
 import blue.catbird.feature.chat.voice.parseVoiceEmbed
 import blue.catbird.feature.composer.BluemojiPickerViewModel
 import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
@@ -198,6 +199,11 @@ fun ConversationDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showReportSheet by rememberSaveable { mutableStateOf(false) }
     var showBlockConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var selectedMessageForActionsId by remember { mutableStateOf<String?>(null) }
+    val selectedMessageForActions =
+        remember(uiState.messages, selectedMessageForActionsId) {
+            selectedMessageForActionsId?.let { id -> uiState.messages.firstOrNull { it.id == id } }
+        }
     val isMuted = isMutedNow(uiState.mutedUntil)
 
     val context = LocalContext.current
@@ -435,7 +441,7 @@ fun ConversationDetailScreen(
                             }
                             if (uiState.isGroup && uiState.memberCount > 0) {
                                 Text(
-                                    text = "${uiState.memberCount} members",
+                                    text = stringResource(R.string.chat_members, uiState.memberCount),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -462,7 +468,7 @@ fun ConversationDetailScreen(
                             ) {
                                 if (uiState.isGroup) {
                                     DropdownMenuItem(
-                                        text = { Text("Group info") },
+                                        text = { Text(stringResource(R.string.chat_group_info)) },
                                         leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
                                         onClick = {
                                             showOverflow = false
@@ -471,7 +477,11 @@ fun ConversationDetailScreen(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text(if (isMuted) "Unmute" else "Mute") },
+                                    text = {
+                                        Text(
+                                            if (isMuted) stringResource(R.string.lists_unmute) else stringResource(R.string.lists_mute),
+                                        )
+                                    },
                                     leadingIcon = {
                                         Icon(
                                             if (isMuted) {
@@ -495,9 +505,9 @@ fun ConversationDetailScreen(
                                     text = {
                                         Text(
                                             if (uiState.isGroup) {
-                                                "Leave group"
+                                                stringResource(R.string.chat_leave_group)
                                             } else {
-                                                "Leave conversation"
+                                                stringResource(R.string.chat_leave_conversation)
                                             },
                                             color = MaterialTheme.colorScheme.error,
                                         )
@@ -516,7 +526,7 @@ fun ConversationDetailScreen(
                                 )
                                 if (!uiState.isGroup && uiState.peerDid != null) {
                                     DropdownMenuItem(
-                                        text = { Text("Report spam") },
+                                        text = { Text(stringResource(R.string.chat_report_spam)) },
                                         leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null) },
                                         onClick = {
                                             showOverflow = false
@@ -524,7 +534,12 @@ fun ConversationDetailScreen(
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Block sender", color = MaterialTheme.colorScheme.error) },
+                                        text = {
+                                            Text(
+                                                stringResource(R.string.chat_block_sender),
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
                                         leadingIcon = {
                                             Icon(
                                                 Icons.Default.Block,
@@ -560,7 +575,7 @@ fun ConversationDetailScreen(
                         tint = semanticColors.encryptionShield,
                     )
                     Text(
-                        text = " End-to-end encrypted",
+                        text = stringResource(R.string.chat_end_to_end_encrypted),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                         color = semanticColors.encryptionText,
@@ -827,7 +842,14 @@ fun ConversationDetailScreen(
                                 onToggleReaction = { emoji ->
                                     viewModel.toggleReaction(message.id, emoji)
                                 },
-                                onReply = { viewModel.setReplyTarget(message.id) },
+                                onLongPress = {
+                                    val canShowActions =
+                                        message.deliveryStatus == MessageDeliveryStatus.DELIVERED ||
+                                            mlsCopyableText(message.parsedMessage) != null
+                                    if (canShowActions) {
+                                        selectedMessageForActionsId = message.id
+                                    }
+                                },
                                 onQuotedParentClick = onParentClick@{
                                     val pid = replyParentId ?: return@onParentClick
                                     val targetIndex = messages.indexOfFirst { it.id == pid }
@@ -887,10 +909,18 @@ fun ConversationDetailScreen(
         AlertDialog(
             onDismissRequest = { showLeaveDialog = false },
             title = {
-                Text(if (uiState.isGroup) "Leave Group?" else "Leave Conversation?")
+                Text(
+                    if (uiState.isGroup) {
+                        stringResource(
+                            R.string.chat_leave_group_2,
+                        )
+                    } else {
+                        stringResource(R.string.chat_leave_conversation_2)
+                    },
+                )
             },
             text = {
-                Text("You'll no longer receive messages from this conversation.")
+                Text(stringResource(R.string.chat_you_ll_no_longer_receive_messages))
             },
             confirmButton = {
                 TextButton(
@@ -899,12 +929,12 @@ fun ConversationDetailScreen(
                         viewModel.leaveConversation()
                     },
                 ) {
-                    Text("Leave", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.chat_leave), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLeaveDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -928,7 +958,7 @@ fun ConversationDetailScreen(
         AlertDialog(
             onDismissRequest = { showBlockConfirmDialog = false },
             modifier = Modifier.adaptiveDialogWidth(),
-            title = { Text("Block sender?") },
+            title = { Text(stringResource(R.string.chat_block_sender_2)) },
             text = {
                 Column(
                     modifier =
@@ -936,7 +966,7 @@ fun ConversationDetailScreen(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                 ) {
-                    Text("They will not be able to message you, and you will leave all shared conversations.")
+                    Text(stringResource(R.string.chat_they_will_not_be_able_to))
                 }
             },
             confirmButton = {
@@ -946,12 +976,12 @@ fun ConversationDetailScreen(
                         uiState.peerDid?.let { viewModel.blockUser(it) }
                     },
                 ) {
-                    Text("Block", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showBlockConfirmDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -967,6 +997,20 @@ fun ConversationDetailScreen(
 
     selectedPhoto?.let { photo ->
         EncryptedChatPhotoViewer(photo, onDismiss = { selectedPhoto = null })
+    }
+
+    selectedMessageForActions?.let { msg ->
+        val isSettled = msg.deliveryStatus == MessageDeliveryStatus.DELIVERED && !msg.isSystem
+        ChatMessageActionsSheet(
+            copyableText = mlsCopyableText(msg.parsedMessage),
+            canReact = isSettled,
+            canReply = isSettled,
+            onDismiss = { selectedMessageForActionsId = null },
+            onReact = { emoji -> viewModel.toggleReaction(msg.id, emoji) },
+            onReply = { viewModel.setReplyTarget(msg.id) },
+            onDeleteForSelf = null,
+            onReport = null,
+        )
     }
 }
 
@@ -985,7 +1029,7 @@ private fun MessageBubble(
     replyParentPreview: String?,
     onRetrySend: (String) -> Unit = {},
     onToggleReaction: (String) -> Unit,
-    onReply: () -> Unit,
+    onLongPress: () -> Unit,
     onQuotedParentClick: () -> Unit,
     onImageClick: (EncryptedChatPhoto) -> Unit,
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
@@ -999,10 +1043,6 @@ private fun MessageBubble(
         remember(message.senderDid) {
             senderColorForDid(message.senderDid)
         }
-    var showReactionsPopup by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboard.current
-    val clipboardScope = rememberCoroutineScope()
-    val copyableText = remember(message.parsedMessage) { mlsCopyableText(message.parsedMessage) }
     val highlightColor by animateColorAsState(
         targetValue =
             if (isHighlighted) {
@@ -1052,45 +1092,7 @@ private fun MessageBubble(
         deliveryStatus = message.deliveryStatus,
         timestampMs = message.timestamp,
         onRetrySend = { onRetrySend(message.id) },
-        onLongClick = { showReactionsPopup = true },
-        overlayMenu = {
-            DropdownMenu(
-                expanded = showReactionsPopup,
-                onDismissRequest = { showReactionsPopup = false },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                ChatQuickReactions(
-                    onReact = { emoji ->
-                        onToggleReaction(emoji)
-                        showReactionsPopup = false
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Reply") },
-                    leadingIcon = {
-                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null)
-                    },
-                    onClick = {
-                        showReactionsPopup = false
-                        onReply()
-                    },
-                )
-                copyableText?.let { text ->
-                    DropdownMenuItem(
-                        text = { Text("Copy text") },
-                        leadingIcon = {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null)
-                        },
-                        onClick = {
-                            showReactionsPopup = false
-                            clipboardScope.launch {
-                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("message", text)))
-                            }
-                        },
-                    )
-                }
-            }
-        },
+        onLongClick = onLongPress,
         reactions =
             if (grouped.isNotEmpty()) {
                 {
@@ -1313,7 +1315,6 @@ internal fun MlsComposerSection(
                     inputValue = TextFieldValue("")
                 },
                 attachmentButton = attachmentButton,
-                isSending = isSending,
                 isQuarantined = isQuarantined,
                 onRecordVoice = onRecordVoice,
             )
@@ -1329,7 +1330,6 @@ private fun MessageInputBar(
     onBlur: () -> Unit = {},
     onSend: () -> Unit,
     attachmentButton: @Composable () -> Unit,
-    isSending: Boolean,
     isQuarantined: Boolean = false,
     onRecordVoice: (() -> Unit)? = null,
 ) {
@@ -1351,7 +1351,13 @@ private fun MessageInputBar(
             onValueChange = onValueChange,
             placeholder = {
                 Text(
-                    if (isQuarantined) "Conversation paused. Reset to continue." else "Message",
+                    if (isQuarantined) {
+                        stringResource(
+                            R.string.chat_conversation_paused_reset_to_continue,
+                        )
+                    } else {
+                        stringResource(R.string.chat_message)
+                    },
                 )
             },
             modifier =
@@ -1379,14 +1385,7 @@ private fun MessageInputBar(
             enabled = !isQuarantined,
         )
 
-        if (isSending) {
-            Box(
-                modifier = Modifier.size(48.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-            }
-        } else if (value.text.isBlank() && onRecordVoice != null && !isQuarantined) {
+        if (value.text.isBlank() && onRecordVoice != null && !isQuarantined) {
             VoiceRecordButton(
                 enabled = true,
                 onTapRecord = onRecordVoice,
@@ -1395,7 +1394,7 @@ private fun MessageInputBar(
             FilledIconButton(
                 onClick = onSend,
                 enabled = value.text.isNotBlank() && !isQuarantined,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(48.dp).testTag("mls_send_button"),
                 shape = CircleShape,
                 colors =
                     IconButtonDefaults.filledIconButtonColors(
@@ -1441,14 +1440,14 @@ private fun QuarantineBanner(
         Spacer(Modifier.size(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "This conversation is paused",
+                text = stringResource(R.string.chat_this_conversation_is_paused),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
             Text(
                 text =
                     quarantine.description +
-                        " — sends are blocked until you reset the conversation.",
+                        stringResource(R.string.chat_sends_are_blocked_until_you_reset),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
             )
@@ -1466,7 +1465,7 @@ private fun QuarantineBanner(
             onClick = onLearnMore,
             enabled = !isResetting,
         ) {
-            Text("Learn more", color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(stringResource(R.string.chat_learn_more), color = MaterialTheme.colorScheme.onErrorContainer)
         }
         Spacer(Modifier.size(4.dp))
         TextButton(
@@ -1490,7 +1489,7 @@ private fun QuarantineBanner(
                 Spacer(Modifier.size(4.dp))
             }
             Text(
-                "Reset conversation",
+                stringResource(R.string.chat_reset_conversation),
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
         }
@@ -1524,14 +1523,13 @@ internal fun PendingDeviceAccessBanner() {
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Device Waiting for Approval",
+                    text = stringResource(R.string.chat_device_waiting_for_approval),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
                 Text(
                     text =
-                        "Approve this device from an existing signed-in device or pair it " +
-                            "in Encrypted Devices & Backup settings to unlock encrypted messages.",
+                        stringResource(R.string.chat_approve_this_device_from_an_existing),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
                 )
@@ -1571,13 +1569,13 @@ internal fun PeerSafetyKeyChangedBanner(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Safety Key Changed",
+                    text = stringResource(R.string.chat_safety_key_changed),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 Text(
-                    text = "A participant's encryption identity changed. Verify their safety number before trusting new keys.",
+                    text = stringResource(R.string.chat_a_participant_s_encryption_identity_changed),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
                 )
@@ -1591,7 +1589,7 @@ internal fun PeerSafetyKeyChangedBanner(
                 if (isLoadingProposal) {
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Verify")
+                    Text(stringResource(R.string.chat_verify))
                 }
             }
         }
@@ -1625,15 +1623,14 @@ internal fun WitnessAnomalyThreadBanner() {
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Directory Integrity Warning",
+                    text = stringResource(R.string.chat_directory_integrity_warning),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
                 Text(
                     text =
-                        "A mismatch was detected between the account directory and observed device records. " +
-                            "Verify participant devices before sharing sensitive info.",
+                        stringResource(R.string.chat_a_mismatch_was_detected_between_the),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
                 )
@@ -1660,16 +1657,16 @@ internal fun PeerRepinReviewDialog(
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null) },
-        title = { Text("Verify New Safety Number", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.chat_verify_new_safety_number), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Compare this safety number out-of-band with your contact before accepting their new encryption identity.",
+                    text = stringResource(R.string.chat_compare_this_safety_number_out_of),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 proposal.oldSafetyNumber?.let { oldNumber ->
                     Text(
-                        text = "Previous safety number",
+                        text = stringResource(R.string.chat_previous_safety_number),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1680,7 +1677,7 @@ internal fun PeerRepinReviewDialog(
                     )
                 }
                 Text(
-                    text = "New safety number",
+                    text = stringResource(R.string.chat_new_safety_number),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1693,7 +1690,7 @@ internal fun PeerRepinReviewDialog(
                 )
                 if (holdActive) {
                     Text(
-                        text = "Safety hold active: re-pinning unlocks in about $holdHours hour(s) to guard against silent resets.",
+                        text = stringResource(R.string.chat_safety_hold_active_re_pinning_unlocks, holdHours),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.tertiary,
                     )
@@ -1715,12 +1712,12 @@ internal fun PeerRepinReviewDialog(
                     )
                     Spacer(Modifier.width(8.dp))
                 }
-                Text("Verify & Re-pin")
+                Text(stringResource(R.string.chat_verify_re_pin))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, shape = CircleShape) {
-                Text("Close")
+                Text(stringResource(R.string.common_close))
             }
         },
     )
@@ -1751,12 +1748,12 @@ private fun InvitationBanner(
             Spacer(Modifier.size(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Conversation Invitation",
+                    text = stringResource(R.string.chat_conversation_invitation),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Text(
-                    text = "Accept this invitation to join the conversation and send messages.",
+                    text = stringResource(R.string.chat_accept_this_invitation_to_join_the),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                 )
@@ -1771,7 +1768,7 @@ private fun InvitationBanner(
                 onClick = onDecline,
                 enabled = !isAccepting,
             ) {
-                Text("Decline", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(stringResource(R.string.chat_decline), color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Spacer(Modifier.size(8.dp))
             Button(
@@ -1786,7 +1783,7 @@ private fun InvitationBanner(
                     )
                     Spacer(Modifier.size(8.dp))
                 }
-                Text("Accept")
+                Text(stringResource(R.string.chat_accept))
             }
         }
     }
@@ -1816,7 +1813,7 @@ private fun InvitationActionBar(
                 enabled = !isAccepting,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Decline")
+                Text(stringResource(R.string.chat_decline))
             }
             Button(
                 onClick = onAccept,
@@ -1831,7 +1828,7 @@ private fun InvitationActionBar(
                     )
                     Spacer(Modifier.width(8.dp))
                 }
-                Text("Accept")
+                Text(stringResource(R.string.chat_accept))
             }
         }
     }
@@ -1842,52 +1839,119 @@ internal fun QuarantineLearnMoreDialog(
     quarantine: QuarantineState,
     onDismiss: () -> Unit,
 ) {
+    var showTechnicalDetails by rememberSaveable { mutableStateOf(false) }
+    val memberLabels =
+        quarantine.suspectedMemberLabels.ifEmpty {
+            if (quarantine.suspectedDids.isNotEmpty()) {
+                listOf(EncryptedChatCopy.QUARANTINE_UNRECOGNIZED_DEVICE_LABEL)
+            } else {
+                emptyList()
+            }
+        }
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Got it") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_got_it)) }
         },
-        title = { Text("Why is this conversation paused?") },
+        title = { Text(stringResource(R.string.chat_why_is_this_conversation_paused)) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Catbird detected that one or more devices in this conversation " +
-                        "have been sending invalid messages. To prevent the problem from " +
-                        "spreading, your device has paused the conversation locally. " +
-                        "You can keep reading older messages.",
+                    stringResource(R.string.chat_catbird_detected_that_one_or_more),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.size(12.dp))
-                Text("Reason: ${quarantine.description}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    stringResource(R.string.chat_reason, quarantine.description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 quarantine.sinceMs?.let {
-                    Spacer(Modifier.size(6.dp))
+                    Spacer(Modifier.size(4.dp))
                     Text(
-                        "Paused since: ${formatMessageTimestamp(it)}",
+                        stringResource(R.string.chat_paused_since, formatMessageTimestamp(it)),
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (quarantine.suspectedDids.isNotEmpty()) {
+                if (memberLabels.isNotEmpty()) {
                     Spacer(Modifier.size(12.dp))
-                    Text("Suspected devices:", style = MaterialTheme.typography.labelMedium)
-                    quarantine.suspectedDids.forEach { did ->
+                    Text(
+                        stringResource(R.string.chat_suspected_devices),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    memberLabels.forEach { label ->
                         Text(
-                            "• $did",
-                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                            "• $label",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 } else {
                     Spacer(Modifier.size(12.dp))
                     Text(
-                        "We could not attribute the invalid messages to a specific device.",
+                        stringResource(R.string.chat_we_could_not_attribute_the_invalid),
                         style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Spacer(Modifier.size(12.dp))
                 Text(
-                    "Tap Reset conversation to start a new MLS group with the current " +
-                        "members. Existing messages stay readable; new messages can flow again.",
-                    style = MaterialTheme.typography.bodySmall,
+                    stringResource(R.string.chat_tap_reset_conversation_to_start_a),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.size(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { showTechnicalDetails = !showTechnicalDetails }
+                            .testTag("quarantine_technical_details_toggle"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_technical_details),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Icon(
+                        imageVector =
+                            if (showTechnicalDetails) {
+                                Icons.Default.ExpandLess
+                            } else {
+                                Icons.Default.ExpandMore
+                            },
+                        contentDescription =
+                            if (showTechnicalDetails) {
+                                "Collapse Technical details"
+                            } else {
+                                "Expand Technical details"
+                            },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (showTechnicalDetails) {
+                    Text(
+                        text =
+                            EncryptedChatCopy.quarantineDiagnosticsSummary(
+                                reasonTag = quarantine.reasonTag,
+                                suspectedDids = quarantine.suspectedDids,
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("quarantine_technical_details_content"),
+                    )
+                }
             }
         },
     )
@@ -1900,24 +1964,21 @@ internal fun QuarantineResetConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
         confirmButton = {
             TextButton(onClick = {
                 onConfirm()
                 onDismiss()
             }) {
-                Text("Reset", color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.chat_reset), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         },
-        title = { Text("Reset conversation?") },
+        title = { Text(stringResource(R.string.chat_reset_conversation_2)) },
         text = {
-            Text(
-                "This rebuilds the MLS group for everyone. Existing messages stay " +
-                    "visible. Once the server-mediated reset completes, sending will " +
-                    "be re-enabled.",
-            )
+            Text(stringResource(R.string.chat_this_rebuilds_the_mls_group_for))
         },
     )
 }

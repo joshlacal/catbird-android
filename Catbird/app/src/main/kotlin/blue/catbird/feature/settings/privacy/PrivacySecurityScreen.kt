@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -73,6 +74,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.data.settings.AppLockTimeout
 import blue.catbird.data.settings.LockScope
 import blue.catbird.feature.settings.EmailFlowState
@@ -135,7 +137,7 @@ fun PrivacySecurityScreen(
         topBar = {
             TopAppBar(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text("Privacy and Security", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_detail_privacy_and_security), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -302,7 +304,7 @@ fun PrivacySecurityScreen(
                 ) {
                     ListItem(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text("Allow others to be notified of your posts") },
+                        headlineContent = { Text(stringResource(R.string.settings_detail_allow_others_to_be_notified_of)) },
                         supportingContent = { Text(subscriptionSubtitle) },
                         leadingContent = {
                             PrivacyIconBadge(
@@ -363,7 +365,7 @@ fun PrivacySecurityScreen(
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Text(
-                            "AT Protocol is an open and public network. Most settings here are client requests, but public posts, profiles, and blocks remain publicly inspectable on the network.",
+                            stringResource(R.string.settings_detail_at_protocol_is_an_open_and),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -384,7 +386,7 @@ fun PrivacySecurityScreen(
                 }
             },
             modifier = Modifier.adaptiveDialogWidth(),
-            title = { Text("Disable Email 2FA") },
+            title = { Text(stringResource(R.string.settings_detail_disable_email_2fa)) },
             text = {
                 Column(
                     modifier =
@@ -394,11 +396,11 @@ fun PrivacySecurityScreen(
                             .imePadding(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Enter the security code sent to your email to disable Two-Factor Authentication:")
+                    Text(stringResource(R.string.settings_detail_enter_the_security_code_sent_to))
                     OutlinedTextField(
                         value = token,
                         onValueChange = { token = it },
-                        label = { Text("Security Code") },
+                        label = { Text(stringResource(R.string.settings_detail_security_code)) },
                         singleLine = true,
                         enabled = !isSending,
                         modifier = Modifier.fillMaxWidth(),
@@ -422,7 +424,7 @@ fun PrivacySecurityScreen(
                     },
                     enabled = token.isNotBlank() && !isSending,
                 ) {
-                    Text("Confirm")
+                    Text(stringResource(R.string.settings_detail_confirm))
                 }
             },
             dismissButton = {
@@ -433,7 +435,7 @@ fun PrivacySecurityScreen(
                     },
                     enabled = !isSending,
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -527,7 +529,7 @@ private fun AppLockSettingsCard(
                 SettingsGroupDivider(startIndent = 72.dp, endIndent = 16.dp, verticalPadding = 0.dp)
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text("Lock scope") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_lock_scope)) },
                     supportingContent = { Text(lockScope.label) },
                     leadingContent = {
                         PrivacyIconBadge(
@@ -549,7 +551,7 @@ private fun AppLockSettingsCard(
                 SettingsGroupDivider(startIndent = 72.dp, endIndent = 16.dp, verticalPadding = 0.dp)
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text("Auto-lock timeout") },
+                    headlineContent = { Text(stringResource(R.string.settings_detail_auto_lock_timeout)) },
                     supportingContent = { Text(appLockTimeout.label) },
                     leadingContent = {
                         PrivacyIconBadge(
@@ -608,7 +610,7 @@ private fun LockScopeSelectionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("Lock scope") },
+        title = { Text(stringResource(R.string.settings_detail_lock_scope)) },
         text = {
             Column(modifier = Modifier.selectableGroup()) {
                 LockScope.entries.forEach { scope ->
@@ -639,7 +641,7 @@ private fun LockScopeSelectionDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         },
     )
@@ -654,7 +656,7 @@ private fun AppLockTimeoutSelectionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text("Auto-lock timeout") },
+        title = { Text(stringResource(R.string.settings_detail_auto_lock_timeout)) },
         text = {
             Column(modifier = Modifier.selectableGroup()) {
                 AppLockTimeout.entries.forEach { timeout ->
@@ -685,7 +687,7 @@ private fun AppLockTimeoutSelectionDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         },
     )

@@ -65,6 +65,7 @@ camerax = "1.6.2"
 hcaptcha = "5.1.0"
 jackson = "2.22.4"
 firebase-bom = "35.1.0"
+play-billing = "8.3.0"
 
 # Testing
 mockk = "1.14.11"
@@ -247,6 +248,7 @@ jackson-core = { module = "com.fasterxml.jackson.core:jackson-core" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+play-billing-ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "play-billing" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }

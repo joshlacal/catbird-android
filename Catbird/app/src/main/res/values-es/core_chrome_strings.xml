@@ -40,7 +40,7 @@
     <string name="languages_section_app">Idioma de la app</string>
     <string name="languages_app_interface_label">Idioma de la interfaz</string>
     <string name="languages_system_default">Predeterminado del sistema</string>
-    <string name="languages_rollout_notice">Más idiomas de interfaz se irán añadiendo progresivamente. La traducción y los filtros de idioma de contenido ya admiten todos los idiomas.</string>
+    <string name="languages_rollout_notice">Inglés, español y japonés incluyen traducción completa de la interfaz. La traducción y los filtros de idioma de contenido admiten todos los idiomas.</string>
     <string name="languages_section_translation">Traducción</string>
     <string name="languages_primary_label">Idioma principal (destino de traducción)</string>
     <string name="languages_section_content">Idiomas de contenido</string>

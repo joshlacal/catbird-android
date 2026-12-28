@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
+import blue.catbird.R
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.ThreadgateRepository
@@ -482,7 +484,7 @@ internal fun ChatSharePickerSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Send to conversation",
+                text = stringResource(R.string.feed_send_to_conversation),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -490,7 +492,7 @@ internal fun ChatSharePickerSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search conversations") },
+                placeholder = { Text(stringResource(R.string.feed_search_conversations)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -498,7 +500,14 @@ internal fun ChatSharePickerSheet(
 
             if (filtered.isEmpty()) {
                 Text(
-                    text = if (conversations.isEmpty()) "No recent conversations" else "No matching conversations",
+                    text =
+                        if (conversations.isEmpty()) {
+                            stringResource(
+                                R.string.feed_no_recent_conversations,
+                            )
+                        } else {
+                            stringResource(R.string.feed_no_matching_conversations)
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 24.dp),
@@ -536,7 +545,14 @@ internal fun ChatSharePickerSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = if (isMls) "Encrypted chat" else "Bluesky chat",
+                                    text =
+                                        if (isMls) {
+                                            stringResource(
+                                                R.string.feed_encrypted_chat,
+                                            )
+                                        } else {
+                                            stringResource(R.string.feed_bluesky_chat)
+                                        },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

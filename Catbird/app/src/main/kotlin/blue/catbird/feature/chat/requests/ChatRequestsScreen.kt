@@ -40,10 +40,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.feature.chat.bluesky.ReportMessageDialog
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdTopAppBar
@@ -77,7 +79,7 @@ fun ChatRequestsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             CatbirdTopAppBar(
-                title = "Chat Requests",
+                title = stringResource(R.string.chat_chat_requests),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -86,7 +88,7 @@ fun ChatRequestsScreen(
                 actions = {
                     if (uiState.hasUnread) {
                         TextButton(onClick = { viewModel.markAllRead() }) {
-                            Text("Mark all read")
+                            Text(stringResource(R.string.chat_mark_all_read))
                         }
                     }
                 },
@@ -125,12 +127,12 @@ fun ChatRequestsScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         )
                         Text(
-                            text = "No chat requests",
+                            text = stringResource(R.string.chat_no_chat_requests),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "You're all caught up!",
+                            text = stringResource(R.string.chat_you_re_all_caught_up),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         )
@@ -260,7 +262,7 @@ private fun RequestItemRow(
                 onClick = onAccept,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Accept")
+                Text(stringResource(R.string.chat_accept))
             }
 
             Box(modifier = Modifier.weight(1f)) {
@@ -268,7 +270,7 @@ private fun RequestItemRow(
                     onClick = { showRejectMenu = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Reject")
+                    Text(stringResource(R.string.chat_reject))
                 }
 
                 DropdownMenu(
@@ -276,21 +278,21 @@ private fun RequestItemRow(
                     onDismissRequest = { showRejectMenu = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Delete for me") },
+                        text = { Text(stringResource(R.string.chat_delete_for_me)) },
                         onClick = {
                             showRejectMenu = false
                             onReject()
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Block account", color = MaterialTheme.colorScheme.error) },
+                        text = { Text(stringResource(R.string.chat_block_account), color = MaterialTheme.colorScheme.error) },
                         onClick = {
                             showRejectMenu = false
                             onBlock()
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Report") },
+                        text = { Text(stringResource(R.string.chat_report)) },
                         enabled = onReport != null,
                         onClick = {
                             showRejectMenu = false

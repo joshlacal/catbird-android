@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import java.net.URLEncoder
 import javax.inject.Inject
 
@@ -209,6 +210,7 @@ class TagFeedViewModel
                                 )
                             }
                         }.onFailure { failure ->
+                            Timber.e(failure, "Failed to load tag feed posts")
                             updatePage(sort) { page ->
                                 page.copy(
                                     isLoading = false,

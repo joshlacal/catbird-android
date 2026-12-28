@@ -36,11 +36,9 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -72,12 +70,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +88,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.CatbirdGradients
@@ -100,6 +99,8 @@ import blue.catbird.theme.accentTextColor
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdInlineErrorBanner
 import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -249,10 +250,16 @@ fun ConversationListScreen(
         AlertDialog(
             onDismissRequest = { blockBskyTarget = null },
             title = {
-                Text(if (title.isNotBlank()) "Block $title?" else "Block Account?")
+                Text(
+                    if (title.isNotBlank()) {
+                        stringResource(R.string.chat_block_user_confirm_title, title)
+                    } else {
+                        stringResource(R.string.feed_block_account)
+                    },
+                )
             },
             text = {
-                Text("Blocked accounts cannot message you, reply to your posts, or view your profile.")
+                Text(stringResource(R.string.chat_block_user_confirm_body))
             },
             confirmButton = {
                 TextButton(
@@ -262,14 +269,14 @@ fun ConversationListScreen(
                     },
                 ) {
                     Text(
-                        "Block",
+                        stringResource(R.string.lists_block),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { blockBskyTarget = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -292,10 +299,12 @@ fun ConversationListScreen(
         AlertDialog(
             onDismissRequest = { leaveMlsTarget = null },
             title = {
-                Text(if (target.isGroup) "Leave Group?" else "Leave Conversation?")
+                Text(
+                    if (target.isGroup) stringResource(R.string.chat_leave_group_2) else stringResource(R.string.chat_leave_conversation_2),
+                )
             },
             text = {
-                Text("You'll no longer receive messages from this conversation.")
+                Text(stringResource(R.string.chat_you_ll_no_longer_receive_messages))
             },
             confirmButton = {
                 TextButton(
@@ -305,14 +314,14 @@ fun ConversationListScreen(
                     },
                 ) {
                     Text(
-                        "Leave",
+                        stringResource(R.string.chat_leave),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { leaveMlsTarget = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -323,10 +332,10 @@ fun ConversationListScreen(
         AlertDialog(
             onDismissRequest = { leaveBskyTarget = null },
             title = {
-                Text("Leave Conversation?")
+                Text(stringResource(R.string.chat_leave_conversation_2))
             },
             text = {
-                Text("Your messages will be deleted for you, but not for the other participant.")
+                Text(stringResource(R.string.chat_your_messages_will_be_deleted_for))
             },
             confirmButton = {
                 TextButton(
@@ -336,14 +345,14 @@ fun ConversationListScreen(
                     },
                 ) {
                     Text(
-                        "Leave",
+                        stringResource(R.string.chat_leave),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { leaveBskyTarget = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -387,7 +396,7 @@ internal fun ConversationInboxContent(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
                     Text(
-                        text = "Chats",
+                        text = stringResource(R.string.nav_chats),
                         style = expressiveTopAppBarTitleStyle(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -429,7 +438,7 @@ internal fun ConversationInboxContent(
                     icon = {
                         Icon(Icons.Default.Edit, contentDescription = null)
                     },
-                    text = { Text("New chat", modifier = Modifier.clearAndSetSemantics {}) },
+                    text = { Text(stringResource(R.string.chat_new_chat), modifier = Modifier.clearAndSetSemantics {}) },
                 )
             }
         },
@@ -446,19 +455,14 @@ internal fun ConversationInboxContent(
             val currentError = uiState.error
             if (currentError != null && !hasInboxItems) {
                 Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ConversationListErrorView(
-                        error = currentError,
+                    CatbirdErrorState(
+                        title = uiState.errorTitle ?: "Couldn't load conversations",
+                        message = currentError,
                         onRetry = onRefresh,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag("conversation_error"),
+                        modifier = Modifier.testTag("conversation_error"),
                     )
                 }
             } else if (showEmpty) {
@@ -539,8 +543,8 @@ internal fun ConversationInboxContent(
                     val inlineError = uiState.error
                     if (inlineError != null) {
                         item(key = "conversation_list_error") {
-                            ConversationListErrorView(
-                                error = inlineError,
+                            CatbirdInlineErrorBanner(
+                                message = inlineError,
                                 onRetry = onRefresh,
                                 modifier =
                                     Modifier
@@ -606,14 +610,13 @@ private fun CurrentDevicePendingApprovalGateBanner(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Approve This Device to Unlock Encrypted Chats",
+                text = stringResource(R.string.chat_approve_this_device_to_unlock_encrypted),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text =
-                    "This device is waiting for approval from a trusted device, passkey, or recovery code " +
-                        "before it can read encrypted chats.",
+                    stringResource(R.string.chat_this_device_is_waiting_for_approval),
                 style = MaterialTheme.typography.bodySmall,
             )
             Button(
@@ -624,7 +627,7 @@ private fun CurrentDevicePendingApprovalGateBanner(
                         .heightIn(min = 48.dp)
                         .testTag("chat_list_unlock_device_button"),
             ) {
-                Text("Unlock This Device")
+                Text(stringResource(R.string.chat_unlock_this_device))
             }
         }
     }
@@ -669,7 +672,7 @@ private fun EmptyInbox(onNewConversation: () -> Unit) {
             }
         }
         Text(
-            text = "No conversations yet",
+            text = stringResource(R.string.chat_no_conversations_yet),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -678,7 +681,7 @@ private fun EmptyInbox(onNewConversation: () -> Unit) {
         Button(onClick = onNewConversation) {
             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("New chat")
+            Text(stringResource(R.string.chat_new_chat))
         }
     }
 }
@@ -742,7 +745,7 @@ private fun RequestsBanner(
                 }
 
                 Text(
-                    text = "$requestCount chat request${if (requestCount > 1) "s" else ""}",
+                    text = pluralStringResource(R.plurals.chat_requests_count, requestCount, requestCount),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
@@ -1094,51 +1097,9 @@ fun ConversationListErrorView(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier =
-            modifier
-                .semantics(mergeDescendants = true) {
-                    liveRegion = LiveRegionMode.Polite
-                },
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        tonalElevation = 2.dp,
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Warning,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(24.dp),
-            )
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                onClick = onRetry,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = "Retry",
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-    }
+    CatbirdInlineErrorBanner(
+        message = error,
+        onRetry = onRetry,
+        modifier = modifier,
+    )
 }

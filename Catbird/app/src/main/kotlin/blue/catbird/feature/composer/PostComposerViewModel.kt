@@ -25,6 +25,7 @@ import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.IoDispatcher
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.DraftPost
 import blue.catbird.domain.model.PostImage
 import blue.catbird.domain.model.PostVideo
@@ -176,6 +177,7 @@ data class ComposerUiState(
     val draftSaveStatus: DraftSaveStatus = DraftSaveStatus.Idle,
     val activePanel: ComposerPanel = ComposerPanel.NONE,
     val incompleteDraft: DraftSummary? = null,
+    val pendingDraftSelection: DraftSummary? = null,
     val draftsPanelState: DraftsPanelState = DraftsPanelState(),
     val gifPanelState: GifPanelState = GifPanelState(),
     val autosaveDisabledForLimit: Boolean = false,
@@ -188,11 +190,12 @@ data class ComposerUiState(
 ) {
     val activePost: ComposerPostDraft get() = threadState.activePost
     val isSavingDraft: Boolean get() = draftSaveStatus is DraftSaveStatus.Saving
+    val hasUnsavedDraftEdits: Boolean get() = threadState.isDirty && threadState.posts.any { !it.isEmpty }
     val showDraftsSheet: Boolean get() = activePanel == ComposerPanel.DRAFTS
     val showGifPicker: Boolean get() = activePanel == ComposerPanel.GIF
     val isInteractionSettingsDirty: Boolean
         get() =
-            threadState.threadgate != savedDefaultThreadgate ||
+            (!isReplying && threadState.threadgate.toSet() != savedDefaultThreadgate.toSet()) ||
                 threadState.quotesDisabled != savedDefaultQuotesDisabled
 
     val canPost: Boolean
@@ -865,8 +868,13 @@ class PostComposerViewModel
 
         fun dispatch(action: ComposerAction) {
             if (action is ComposerAction.Clear || action is ComposerAction.RestoreFromDraft) selections.clear()
-            if (action is ComposerAction.SetThreadgate || action is ComposerAction.SetQuotesDisabled) {
-                hasEditedInteractionSettings = true
+            when (action) {
+                is ComposerAction.SetThreadgate,
+                is ComposerAction.SetQuotesDisabled,
+                is ComposerAction.RestoreFromDraft,
+                -> hasEditedInteractionSettings = true
+                is ComposerAction.Clear -> hasEditedInteractionSettings = false
+                else -> Unit
             }
             val previousState = _uiState.value.threadState
             val next = composerReduce(previousState, action)
@@ -931,8 +939,9 @@ class PostComposerViewModel
             viewModelScope.launch {
                 // Wait for any in-flight autosave to settle before running explicit save
                 activeSaveJob?.join()
-                if (_uiState.value.isReplying) return@launch
-                if (closeOnSuccess && !_uiState.value.threadState.isDirty && _uiState.value.threadState.draftId != null) {
+                val latest = _uiState.value
+                if (latest.isReplying) return@launch
+                if (closeOnSuccess && !latest.threadState.isDirty && latest.threadState.draftId != null) {
                     _events.emit(ComposerEvent.CloseComposer)
                     return@launch
                 }
@@ -951,91 +960,124 @@ class PostComposerViewModel
             saveDraft(closeOnSuccess = false)
         }
 
+        private fun canPerformDraftSave(
+            currentUi: ComposerUiState,
+            isAutosave: Boolean,
+        ): Boolean {
+            if (currentUi.isReplying) return false
+            val blockedForAutosave = isAutosave && (currentUi.autosaveDisabledForLimit || currentUi.isPosting)
+            val emptyOrUnresolved = currentUi.threadState.hasUnresolvedPhotos || currentUi.threadState.posts.all { it.isEmpty }
+            val deleting = currentUi.draftsPanelState.deletingDraftId
+            val deletingCurrent = deleting != null && deleting == currentUi.threadState.draftId
+            return !blockedForAutosave && !emptyOrUnresolved && !currentUi.isSavingDraft && !deletingCurrent
+        }
+
         private suspend fun performDraftSave(
             isAutosave: Boolean,
             closeOnSuccess: Boolean,
-        ) {
-            val currentUi = _uiState.value
-            if (currentUi.isReplying) return
-            if (isAutosave && (currentUi.autosaveDisabledForLimit || currentUi.isPosting)) {
-                return
-            }
-            if (currentUi.threadState.hasUnresolvedPhotos || currentUi.threadState.posts.all { it.isEmpty }) return
-            if (currentUi.isSavingDraft) return
-            val deleting = currentUi.draftsPanelState.deletingDraftId
-            if (deleting != null && deleting == currentUi.threadState.draftId) return
+        ): Boolean {
+            if (!canPerformDraftSave(_uiState.value, isAutosave)) return false
             // Pin media keys in state so this and later autosaves reuse the same DraftMediaStore files.
             _uiState.update { it.copy(threadState = DraftMapper.withStableLocalRefs(it.threadState)) }
             val stateSnapshot = _uiState.value.threadState
+            var succeeded = false
 
             val saveJob =
                 viewModelScope.launch {
                     _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Saving) }
-                    @Suppress("UNCHECKED_CAST")
-                    val result: Result<String> =
-                        try {
-                            val raw = draftRepository.save(stateSnapshot, existingId = stateSnapshot.draftId)
-                            if (raw.isSuccess) {
-                                val value: Any? = (raw as Result<Any?>).getOrNull()
-                                val savedId = value as? String
-                                if (savedId.isNullOrBlank()) {
-                                    // Guard against unstubbed relaxed mocks in unrelated unit tests
-                                    _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Idle) }
-                                    return@launch
-                                }
-                                Result.success(savedId)
-                            } else {
-                                Result.failure(raw.exceptionOrNull() ?: Exception("Failed to save draft"))
-                            }
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (t: Throwable) {
-                            Result.failure(t)
-                        }
-
+                    val result = executeDraftSave(stateSnapshot) ?: return@launch
                     result.fold(
                         onSuccess = { savedId ->
-                            // Preserve any edits made while the save network call was in flight
-                            val latestThread = _uiState.value.threadState
-                            val stillDirty = latestThread != stateSnapshot
-                            val updatedThread =
-                                if (stillDirty) {
-                                    latestThread.copy(draftId = savedId, isDirty = true)
-                                } else {
-                                    composerReduce(latestThread, ComposerAction.MarkSaved(savedId))
-                                }
-                            _uiState.update {
-                                it.copy(
-                                    threadState = updatedThread,
-                                    draftSaveStatus = DraftSaveStatus.Saved,
-                                    autosaveDisabledForLimit = false,
-                                )
-                            }
-                            persistState(updatedThread)
-                            if (closeOnSuccess && !stillDirty) {
-                                _events.emit(ComposerEvent.CloseComposer)
-                            } else if (stillDirty && !latestThread.hasUnresolvedPhotos) {
-                                scheduleAutosave()
-                            }
+                            succeeded = true
+                            handleDraftSaveSuccess(savedId, stateSnapshot, closeOnSuccess)
                         },
                         onFailure = { err ->
-                            val isLimit = err is DraftRepository.DraftLimitReachedException
-                            val message = err.message ?: "Failed to save draft"
-                            Timber.w(err, "Draft save failed (autosave=$isAutosave)")
-                            _uiState.update {
-                                it.copy(
-                                    draftSaveStatus = DraftSaveStatus.Error(message = message, isLimitReached = isLimit),
-                                    autosaveDisabledForLimit = it.autosaveDisabledForLimit || isLimit,
-                                )
-                            }
-                            if (!isAutosave) {
-                                _events.emit(ComposerEvent.ShowToast(message))
-                            }
+                            handleDraftSaveFailure(err, isAutosave)
                         },
                     )
                 }
             activeSaveJob = saveJob
             saveJob.join()
+            return succeeded
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private suspend fun executeDraftSave(stateSnapshot: ComposerThreadState): Result<String>? =
+            try {
+                val raw = draftRepository.save(stateSnapshot, existingId = stateSnapshot.draftId)
+                if (raw.isSuccess) {
+                    val savedId = (raw as Result<Any?>).getOrNull() as? String
+                    if (savedId.isNullOrBlank()) {
+                        // Guard against unstubbed relaxed mocks in unrelated unit tests
+                        _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Idle) }
+                        null
+                    } else {
+                        Result.success(savedId)
+                    }
+                } else {
+                    Result.failure(raw.exceptionOrNull() ?: Exception("Failed to save draft"))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+
+        private suspend fun handleDraftSaveSuccess(
+            savedId: String,
+            stateSnapshot: ComposerThreadState,
+            closeOnSuccess: Boolean,
+        ) {
+            // Preserve any edits made while the save network call was in flight
+            val latestThread = _uiState.value.threadState
+            val stillDirty = latestThread != stateSnapshot
+            val updatedThread =
+                if (stillDirty) {
+                    latestThread.copy(draftId = savedId, isDirty = true)
+                } else {
+                    composerReduce(latestThread, ComposerAction.MarkSaved(savedId))
+                }
+            _uiState.update {
+                it.copy(
+                    threadState = updatedThread,
+                    draftSaveStatus = DraftSaveStatus.Saved,
+                    autosaveDisabledForLimit = false,
+                )
+            }
+            persistState(updatedThread)
+            if (closeOnSuccess && !stillDirty) {
+                _events.emit(ComposerEvent.CloseComposer)
+            } else if (stillDirty && !latestThread.hasUnresolvedPhotos) {
+                scheduleAutosave()
+            }
+        }
+
+        private suspend fun handleDraftSaveFailure(
+            err: Throwable,
+            isAutosave: Boolean,
+        ) {
+            val isLimit = err is DraftRepository.DraftLimitReachedException
+            val message =
+                if (isLimit) {
+                    "You've reached the draft limit. Delete an existing draft to save a new one."
+                } else {
+                    UiErrorMapper
+                        .map(
+                            throwable = err,
+                            fallbackTitle = "Couldn't save draft",
+                            fallbackMessage = "We couldn't save your draft right now. Please try again.",
+                        ).message
+                }
+            Timber.w(err, "Draft save failed (autosave=$isAutosave)")
+            _uiState.update {
+                it.copy(
+                    draftSaveStatus = DraftSaveStatus.Error(message = message, isLimitReached = isLimit),
+                    autosaveDisabledForLimit = it.autosaveDisabledForLimit || isLimit,
+                )
+            }
+            if (!isAutosave) {
+                _events.emit(ComposerEvent.ShowToast(message))
+            }
         }
 
         fun openDrafts() {
@@ -1045,7 +1087,11 @@ class PostComposerViewModel
 
         fun closeDrafts() {
             _uiState.update {
-                if (it.activePanel == ComposerPanel.DRAFTS) it.copy(activePanel = ComposerPanel.NONE) else it
+                if (it.activePanel == ComposerPanel.DRAFTS) {
+                    it.copy(activePanel = ComposerPanel.NONE, pendingDraftSelection = null)
+                } else {
+                    it
+                }
             }
         }
 
@@ -1070,12 +1116,19 @@ class PostComposerViewModel
                             )
                         }
                     }.onFailure { err ->
+                        Timber.e(err, "Failed to load drafts")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = err,
+                                fallbackTitle = "Couldn't load drafts",
+                                fallbackMessage = "We couldn't load your drafts right now. Please try again.",
+                            )
                         _uiState.update {
                             it.copy(
                                 draftsPanelState =
                                     it.draftsPanelState.copy(
                                         isLoading = false,
-                                        errorMessage = err.message ?: "Failed to load drafts",
+                                        errorMessage = mapped.message,
                                     ),
                             )
                         }
@@ -1084,7 +1137,72 @@ class PostComposerViewModel
         }
 
         fun selectDraft(summary: DraftSummary) {
-            if (_uiState.value.threadState.hasUnresolvedPhotos) return
+            val current = _uiState.value
+            if (current.threadState.hasUnresolvedPhotos) return
+            if (current.hasUnsavedDraftEdits) {
+                _uiState.update { it.copy(pendingDraftSelection = summary) }
+                return
+            }
+            loadAndReplaceDraft(summary)
+        }
+
+        fun saveAndSwitchDraft() {
+            val current = _uiState.value
+            val pending = current.pendingDraftSelection
+            val blocked =
+                pending == null ||
+                    current.isSavingDraft ||
+                    draftLoadJob?.isActive == true ||
+                    current.threadState.hasUnresolvedPhotos
+            if (blocked) return
+            autosaveJob?.cancel()
+            draftLoadJob =
+                viewModelScope.launch {
+                    activeSaveJob?.join()
+                    val saved =
+                        if (!_uiState.value.hasUnsavedDraftEdits) {
+                            true
+                        } else {
+                            performDraftSave(isAutosave = false, closeOnSuccess = false)
+                        }
+                    if (!saved) {
+                        _uiState.update {
+                            it.copy(
+                                pendingDraftSelection = null,
+                                activePanel = ComposerPanel.NONE,
+                            )
+                        }
+                        return@launch
+                    }
+                    _uiState.update { it.copy(pendingDraftSelection = null) }
+                    val restored =
+                        try {
+                            draftRepository.loadDraftState(pending)
+                        } catch (_: DraftRepository.MissingDraftMediaException) {
+                            _uiState.update { it.copy(activePanel = ComposerPanel.NONE, incompleteDraft = pending) }
+                            return@launch
+                        }
+                    replaceDraft(restored)
+                }
+        }
+
+        fun discardAndSwitchDraft() {
+            val current = _uiState.value
+            val pending = current.pendingDraftSelection ?: return
+            if (current.isSavingDraft) return
+            autosaveJob?.cancel()
+            videoUploadJobs.values.forEach { it.cancel() }
+            videoUploadJobs.clear()
+            _uiState.update { it.copy(pendingDraftSelection = null) }
+            loadAndReplaceDraft(pending)
+        }
+
+        fun cancelPendingDraftSwitch() {
+            if (_uiState.value.isSavingDraft) return
+            _uiState.update { it.copy(pendingDraftSelection = null) }
+        }
+
+        private fun loadAndReplaceDraft(summary: DraftSummary) {
             draftLoadJob?.cancel()
             draftLoadJob =
                 viewModelScope.launch {
@@ -1107,10 +1225,13 @@ class PostComposerViewModel
             val summary = _uiState.value.incompleteDraft ?: return
             val copy = DraftRecovery.textCopy(summary.draft) ?: return
             dismissIncompleteDraft()
-            draftLoadJob = viewModelScope.launch { replaceDraft(copy) }
+            draftLoadJob = viewModelScope.launch { replaceDraft(copy, preserveDirty = true) }
         }
 
-        private suspend fun replaceDraft(restored: ComposerThreadState) {
+        private suspend fun replaceDraft(
+            restored: ComposerThreadState,
+            preserveDirty: Boolean = false,
+        ) {
             // Let a save of the previous composer finish before it can assign its id to a copy.
             activeSaveJob?.join()
             if (_uiState.value.threadState.hasUnresolvedPhotos) return
@@ -1122,20 +1243,27 @@ class PostComposerViewModel
             videoMetadataBackfillJobs.clear()
             selections.clear()
             activeMentionToken = null
-            _uiState.update { it.copy(threadState = restored, pendingCursorSelection = null) }
-            persistState(restored)
+            val nextThread =
+                if (preserveDirty) {
+                    restored
+                } else {
+                    composerReduce(_uiState.value.threadState, ComposerAction.RestoreFromDraft(restored))
+                }
+            _uiState.update { it.copy(threadState = nextThread, pendingCursorSelection = null) }
+            persistState(nextThread)
             // Restored videos come back Idle with no job; without this Post waits forever.
             reconcileVideoUploads()
             _uiState.update {
                 it.copy(
                     activePanel = ComposerPanel.NONE,
-                    draftSaveStatus = if (restored.isDirty) DraftSaveStatus.Idle else DraftSaveStatus.Saved,
+                    pendingDraftSelection = null,
+                    draftSaveStatus = if (nextThread.isDirty) DraftSaveStatus.Idle else DraftSaveStatus.Saved,
                     mentionSuggestions = emptyList(),
                     mentionQueryActive = false,
                 )
             }
-            if (restored.isDirty) scheduleAutosave()
-            restored.posts.forEach { post ->
+            if (nextThread.isDirty) scheduleAutosave()
+            nextThread.posts.forEach { post ->
                 val uri = post.quoteUri
                 if (uri != null && post.quotePreview?.authorHandle.isNullOrBlank()) {
                     resolveQuoteMetadata(post.id, uri)
@@ -1165,7 +1293,16 @@ class PostComposerViewModel
                     draftRepository
                         .delete(summary.id, unused)
                         .onSuccess { detachDeletedDraft(summary.id) }
-                        .onFailure { err -> _events.emit(ComposerEvent.ShowToast(err.message ?: "Failed to delete draft")) }
+                        .onFailure { err ->
+                            Timber.e(err, "Failed to delete draft ${summary.id}")
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = err,
+                                    fallbackTitle = "Couldn't delete draft",
+                                    fallbackMessage = "We couldn't delete that draft right now. Please try again.",
+                                )
+                            _events.emit(ComposerEvent.ShowToast(mapped.message))
+                        }
                 } finally {
                     _uiState.update { it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = null)) }
                 }
@@ -1264,13 +1401,20 @@ class PostComposerViewModel
                             )
                         }
                     }.onFailure { err ->
+                        Timber.e(err, "Failed to load GIFs")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = err,
+                                fallbackTitle = "Couldn't load GIFs",
+                                fallbackMessage = "We couldn't load GIFs right now. Please try again.",
+                            )
                         _uiState.update { ui ->
                             ui.copy(
                                 gifPanelState =
                                     ui.gifPanelState.copy(
                                         isLoading = false,
                                         isPaging = false,
-                                        errorMessage = err.message ?: "Failed to load GIFs",
+                                        errorMessage = mapped.message,
                                     ),
                             )
                         }
@@ -2079,10 +2223,16 @@ class PostComposerViewModel
                         throw e
                     } catch (e: Exception) {
                         Timber.e(e, "Video upload pipeline failed for $postId")
+                        val mapped =
+                            UiErrorMapper.map(
+                                throwable = e,
+                                fallbackTitle = "Video processing failed",
+                                fallbackMessage = "We couldn't process your video right now. Please try again.",
+                            )
                         val errorState =
                             ComposerVideoState.Error(
                                 uri = uri.toString(),
-                                message = e.message ?: "Video processing failed",
+                                message = mapped.message,
                             )
                         dispatch(ComposerAction.SetVideoState(postId, errorState))
                         _uiState.update { it.copy(publishQueued = false) }
@@ -2106,44 +2256,41 @@ class PostComposerViewModel
                     _uiState.value.threadState.posts
                         .firstOrNull { it.id == postId }
                         ?.video ?: return@launch
-                val outcome =
+                val (caption, validationError) =
                     withContext(ioDispatcher) {
                         runCatching {
                             val displayName = queryDisplayName(contentResolver, uri)
                             val mimeType = runCatching { contentResolver.getType(uri) }.getOrNull()
                             val bytes =
                                 contentResolver.openInputStream(uri)?.use(VideoCaptionRules::readCapped)
-                                    ?: throw IllegalStateException("Couldn't read the caption file")
+                                    ?: return@runCatching null to "Couldn't read the caption file"
                             when (val result = VideoCaptionRules.validate(video.captions, lang, displayName, mimeType, bytes)) {
                                 is VideoCaptionRules.Result.Invalid ->
-                                    Result.failure<VideoCaption>(
-                                        IllegalArgumentException(result.reason.message),
-                                    )
+                                    null to result.reason.message
                                 is VideoCaptionRules.Result.Valid -> {
                                     val dir = File(context.filesDir, CAPTION_STAGING_DIR).apply { mkdirs() }
                                     val file = File(dir, "${UUID.randomUUID()}.vtt")
                                     file.writeBytes(bytes)
-                                    Result.success(VideoCaption(lang = result.lang, vttUri = Uri.fromFile(file).toString()))
+                                    VideoCaption(lang = result.lang, vttUri = Uri.fromFile(file).toString()) to null
                                 }
                             }
                         }.getOrElse { e ->
                             if (e is CancellationException) throw e
                             Timber.w(e, "Failed to read caption file")
-                            Result.failure(IllegalStateException("Couldn't read the caption file"))
+                            null to "Couldn't read the caption file"
                         }
                     }
-                outcome.fold(
-                    onSuccess = { caption ->
-                        val current =
-                            _uiState.value.threadState.posts
-                                .firstOrNull { it.id == postId }
-                                ?.video
-                                ?: return@fold
-                        dispatch(ComposerAction.SetVideoCaptions(postId, current.captions + caption))
-                        _uiState.update { it.copy(captionError = null) }
-                    },
-                    onFailure = { e -> _uiState.update { it.copy(captionError = e.message) } },
-                )
+                if (caption != null) {
+                    val current =
+                        _uiState.value.threadState.posts
+                            .firstOrNull { it.id == postId }
+                            ?.video
+                            ?: return@launch
+                    dispatch(ComposerAction.SetVideoCaptions(postId, current.captions + caption))
+                    _uiState.update { it.copy(captionError = null) }
+                } else {
+                    _uiState.update { it.copy(captionError = validationError ?: "Couldn't read the caption file") }
+                }
             }
         }
 
@@ -2377,6 +2524,7 @@ class PostComposerViewModel
             _uiState.update {
                 it.copy(
                     isPosting = true,
+                    publishStage = null,
                     error = null,
                     canQueueOffline = false,
                     errorIsTransient = false,
@@ -2389,7 +2537,7 @@ class PostComposerViewModel
                         _uiState.value.threadState.posts
                             .filterNot { it.isEmpty }
                     if (nonTrailingPosts.isEmpty()) {
-                        _uiState.update { it.copy(isPosting = false) }
+                        _uiState.update { it.copy(isPosting = false, publishStage = null) }
                         return@launch
                     }
 
@@ -2419,7 +2567,7 @@ class PostComposerViewModel
                         }
 
                         savedStateHandle.remove<String>("composerState")
-                        _uiState.update { it.copy(isPosting = false, postedUri = rootUri) }
+                        _uiState.update { it.copy(isPosting = false, publishStage = null, postedUri = rootUri) }
                         _events.emit(ComposerEvent.PostSuccess(rootUri))
                     } else {
                         val failure = result.exceptionOrNull()
@@ -2435,6 +2583,7 @@ class PostComposerViewModel
                         _uiState.update {
                             it.copy(
                                 isPosting = false,
+                                publishStage = null,
                                 isOnline = online,
                                 error = err,
                                 canQueueOffline = eligibleForOutbox,
@@ -2452,6 +2601,7 @@ class PostComposerViewModel
                     _uiState.update {
                         it.copy(
                             isPosting = false,
+                            publishStage = null,
                             isOnline = online,
                             error =
                                 ComposerErrorCopy.publishErrorMessage(
@@ -2463,6 +2613,8 @@ class PostComposerViewModel
                             errorIsTransient = transient,
                         )
                     }
+                } finally {
+                    _uiState.update { it.copy(publishStage = null) }
                 }
             }
         }

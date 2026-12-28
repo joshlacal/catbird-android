@@ -40,12 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.FeedPost
@@ -359,7 +361,7 @@ fun FeedRowItem(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "by @${feed.creator.handle}",
+                        text = stringResource(R.string.search_by, feed.creator.handle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

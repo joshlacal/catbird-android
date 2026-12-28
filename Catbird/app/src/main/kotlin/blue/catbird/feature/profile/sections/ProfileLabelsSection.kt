@@ -20,12 +20,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.LabelerDetails
 import blue.catbird.services.moderation.InterpretedLabelDefinition
+import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,14 +86,14 @@ fun ProfileLabelsSection(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Labels are annotations on users and content. They can be used to hide, warn, and categorize the network.",
+                    text = stringResource(R.string.profile_labels_are_annotations_on_users_and),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (!isSubscribed) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Subscribe to @$labelerHandle to use these labels.",
+                        text = stringResource(R.string.profile_subscribe_to_to_use_these_labels, labelerHandle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
@@ -100,7 +103,8 @@ fun ProfileLabelsSection(
         }
 
         if (definitions.isEmpty()) {
-            ProfileEmptyState(
+            CatbirdEmptyState(
+                title = "No custom labels",
                 message = "This labeler has not defined any custom labels.",
             )
         } else {

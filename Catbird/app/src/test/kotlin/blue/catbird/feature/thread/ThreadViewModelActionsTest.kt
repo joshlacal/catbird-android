@@ -13,6 +13,7 @@ import blue.catbird.data.repository.ThreadMuteRepository
 import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.data.repository.ThreadgateRepository
 import blue.catbird.data.repository.UnifiedChatRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.domain.model.ThreadV2
 import blue.catbird.petrel.core.types.ATProtocolDate
@@ -56,6 +57,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -63,6 +66,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.URLEncoder
+import java.net.UnknownHostException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -259,7 +263,7 @@ class ThreadViewModelActionsTest {
             advanceUntilIdle()
             coVerify(exactly = 1) { profileRepository.blockUser("did:plc:test") }
             val error = feedback.filterIsInstance<PostActionFeedback.Error>().firstOrNull()
-            assertEquals("Blocked failed", error?.message)
+            assertEquals("Failed to block account", error?.message)
             job.cancel()
         }
 
@@ -587,6 +591,50 @@ class ThreadViewModelActionsTest {
                     .isEmpty(),
             )
             assertEquals(listOf(rawUri, botReplyUri, humanReplyUri), postUris())
+            collector.cancel()
+        }
+
+    @Test
+    fun `thread load failure maps through UiErrorMapper without leaking raw exception and recovers on retry`() =
+        runTest(testDispatcher) {
+            val rawException = UnknownHostException("Unable to resolve host pds.internal secret=abc")
+            val expected = UiErrorMapper.map(rawException)
+            coEvery { threadRepository.getThreadV2(rawUri, any(), any(), any(), any()) } returnsMany
+                listOf(
+                    Result.failure(rawException),
+                    Result.success(
+                        ThreadV2(
+                            items =
+                                listOf(
+                                    ThreadItemV2(
+                                        uri = rawUri,
+                                        depth = 0,
+                                        post = createPostView(rawUri, recordFixtureCid("focus-retry")),
+                                        isAnchor = true,
+                                    ),
+                                ),
+                            hasOtherReplies = false,
+                        ),
+                    ),
+                )
+
+            val viewModel = createViewModel()
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+
+            val error = viewModel.uiState.value.error
+            assertNotNull(error)
+            assertEquals(expected.message, error)
+            assertEquals(expected.title, viewModel.uiState.value.errorTitle)
+            assertFalse(error!!.contains("UnknownHostException"))
+            assertFalse(error.contains("secret=abc"))
+
+            viewModel.loadThread()
+            advanceUntilIdle()
+
+            val recovered = viewModel.uiState.value
+            assertNull(recovered.error)
+            assertTrue(recovered.displayItems.isNotEmpty())
             collector.cancel()
         }
 

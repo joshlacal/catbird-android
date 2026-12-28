@@ -5,12 +5,14 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.MutedWord
 import blue.catbird.data.prefs.model.MutedWordTarget
+import blue.catbird.domain.error.UiErrorMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
@@ -98,7 +100,14 @@ class MutedWordsViewModel @Inject constructor(
                     _uiState.update { it.copy(field = "", isSaving = false) }
                 }
                 .onFailure { e ->
-                    _uiState.update { it.copy(isSaving = false, error = e.message ?: "Failed to add muted word") }
+                    Timber.e(e, "Failed to add muted word")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't add muted word",
+                            fallbackMessage = "We couldn't add that muted word right now. Please try again.",
+                        )
+                    _uiState.update { it.copy(isSaving = false, error = mapped.message) }
                 }
         }
     }
@@ -112,7 +121,14 @@ class MutedWordsViewModel @Inject constructor(
                     _uiState.update { it.copy(isSaving = false) }
                 }
                 .onFailure { e ->
-                    _uiState.update { it.copy(isSaving = false, error = e.message ?: "Failed to remove muted word") }
+                    Timber.e(e, "Failed to remove muted word")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't remove muted word",
+                            fallbackMessage = "We couldn't remove that muted word right now. Please try again.",
+                        )
+                    _uiState.update { it.copy(isSaving = false, error = mapped.message) }
                 }
         }
     }
@@ -129,7 +145,14 @@ class MutedWordsViewModel @Inject constructor(
                     _uiState.update { it.copy(isSaving = false) }
                 }
                 .onFailure { e ->
-                    _uiState.update { it.copy(isSaving = false, error = e.message ?: "Failed to renew muted word") }
+                    Timber.e(e, "Failed to renew muted word")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't renew muted word",
+                            fallbackMessage = "We couldn't renew that muted word right now. Please try again.",
+                        )
+                    _uiState.update { it.copy(isSaving = false, error = mapped.message) }
                 }
         }
     }

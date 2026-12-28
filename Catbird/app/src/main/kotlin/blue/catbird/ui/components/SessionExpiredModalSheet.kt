@@ -27,11 +27,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 
 /**
@@ -106,7 +108,7 @@ internal fun SessionExpiredSheetContent(
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = "Sign in again",
+            text = stringResource(R.string.misc_sign_in_again),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -117,7 +119,7 @@ internal fun SessionExpiredSheetContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Your session expired. Sign in again to continue where you left off. Your drafts and queued posts are safely saved.",
+            text = stringResource(R.string.misc_session_expired_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -154,7 +156,7 @@ internal fun SessionExpiredSheetContent(
                 )
             } else {
                 Text(
-                    text = "Sign in again",
+                    text = stringResource(R.string.misc_sign_in_again),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -173,7 +175,7 @@ internal fun SessionExpiredSheetContent(
                     .testTag("session_expired_switch_account_button"),
         ) {
             Text(
-                text = "Switch account",
+                text = stringResource(R.string.settings_switch_account),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,

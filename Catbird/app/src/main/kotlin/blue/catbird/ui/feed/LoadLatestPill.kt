@@ -23,9 +23,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.theme.LocalAccessibilityPreferences
 import kotlinx.coroutines.launch
@@ -115,7 +117,7 @@ fun LoadLatestPill(
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 Text(
-                    text = if (hasNewPosts) "Load new posts" else "Back to top",
+                    text = if (hasNewPosts) stringResource(R.string.feed_load_new_posts) else stringResource(R.string.feed_back_to_top),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                 )

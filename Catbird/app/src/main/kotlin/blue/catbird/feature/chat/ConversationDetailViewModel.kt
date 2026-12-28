@@ -24,6 +24,7 @@ import blue.catbird.feature.chat.voice.VoiceMessagePlayer
 import blue.catbird.feature.chat.voice.VoicePlaybackState
 import blue.catbird.feature.chat.voice.sendVoiceMessageResult
 import blue.catbird.mls.ConversationSecurityNotice
+import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSBlobCrypto
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.mls.MLSClient
@@ -46,6 +47,7 @@ import blue.catbird.ui.components.MentionSuggestionsState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -58,6 +60,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 data class ChatMessageItem(
@@ -93,6 +96,7 @@ data class QuarantineState(
     val reasonTag: String,
     val sinceMs: Long?,
     val suspectedDids: List<String>,
+    val suspectedMemberLabels: List<String> = emptyList(),
 ) {
     val description: String
         get() =
@@ -102,6 +106,58 @@ data class QuarantineState(
                 "equivocation" -> "A security check paused this chat after conflicting message records"
                 else -> "This conversation is paused"
             }
+
+    companion object {
+        internal fun buildMemberLabelMap(members: List<MemberEntity>): Map<String, String> =
+            buildMap {
+                for (member in members) {
+                    val canonicalDid = MlsSdkManager.stripDidFragment(member.did).trim().lowercase()
+                    if (canonicalDid.isBlank()) continue
+                    formatMemberLabel(member.displayName, member.handle)?.let { label ->
+                        put(canonicalDid, label)
+                    }
+                }
+            }
+
+        internal fun formatMemberLabel(
+            displayName: String?,
+            handle: String?,
+        ): String? {
+            val cleanDisplayName =
+                displayName
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.startsWith("did:", ignoreCase = true) }
+            val cleanHandle =
+                handle
+                    ?.trim()
+                    ?.removePrefix("@")
+                    ?.takeIf { it.isNotBlank() && !it.startsWith("did:", ignoreCase = true) }
+            return when {
+                cleanDisplayName != null && cleanHandle != null -> {
+                    if (cleanDisplayName.equals(cleanHandle, ignoreCase = true) ||
+                        cleanDisplayName.equals("@$cleanHandle", ignoreCase = true)
+                    ) {
+                        "@$cleanHandle"
+                    } else {
+                        "$cleanDisplayName (@$cleanHandle)"
+                    }
+                }
+                cleanDisplayName != null -> cleanDisplayName
+                cleanHandle != null -> "@$cleanHandle"
+                else -> null
+            }
+        }
+
+        internal fun resolveSuspectedMemberLabels(
+            suspectedDids: List<String>,
+            memberLabels: Map<String, String>,
+        ): List<String> =
+            suspectedDids
+                .map { rawDid ->
+                    val canonicalDid = MlsSdkManager.stripDidFragment(rawDid).trim().lowercase()
+                    memberLabels[canonicalDid] ?: EncryptedChatCopy.QUARANTINE_UNRECOGNIZED_DEVICE_LABEL
+                }.distinct()
+    }
 }
 
 data class ConversationDetailUiState(
@@ -172,6 +228,15 @@ class ConversationDetailViewModel
 
         /** Failed messages the user retried; hidden from the timeline (see [retryMessage]). */
         private val retriedFailedIds = MutableStateFlow<Set<String>>(emptySet())
+        private val pendingSendsFlow = MutableStateFlow<List<PendingMlsSend>>(emptyList())
+        private val pendingTempIdSeq = AtomicLong(0L)
+        private val sendQueueLock = Any()
+        private var isSendWorkerRunning = false
+        private var sendWorkerJob: Job? = null
+
+        @Volatile
+        private var lastObservedMessageIds: Set<String> = emptySet()
+
         private val restoredReplyTarget: ReplyTarget? = savedStateHandle[KEY_REPLY_TARGET]
 
         private val _uiState =
@@ -188,6 +253,7 @@ class ConversationDetailViewModel
         val mentionState: StateFlow<MentionSuggestionsState> = mentionController.state
 
         private val senderNames = mutableMapOf<String, String>()
+        private val memberLabels = mutableMapOf<String, String>()
         private val memberDids = MutableStateFlow<Set<String>>(emptySet())
         private val messageLimit = MutableStateFlow(INITIAL_MESSAGE_LIMIT)
         private var lastComposerText: String = ""
@@ -218,19 +284,36 @@ class ConversationDetailViewModel
                     mlsSdkManager.observeMessages(conversationId),
                     retriedFailedIds,
                     mlsSdkManager.observeConversationSecurityNotices(conversationId).onStart { emit(emptyList()) },
-                ) { limit, entities, retried, securityNotices ->
+                    pendingSendsFlow,
+                ) { limit, entities, retried, securityNotices, pendingSends ->
                     // The Rust store returns the newest sequences first. The timeline consumes oldest first.
                     val bounded = entities.take(limit).asReversed()
                     lastLoadedCount = bounded.size
+                    val observedIds = entities.mapTo(HashSet(entities.size)) { it.messageID }
+                    lastObservedMessageIds = observedIds
                     val baseItems =
                         bounded
                             .map { it.toChatItem(userDid, senderNames) }
                             .filterNot { it.id in retried && it.deliveryStatus.isFailed }
-                    mergeMessagesWithSecurityNotices(baseItems, securityNotices)
+                    val pendingItems =
+                        pendingSends
+                            .filterNot { it.deliveredMessageId != null && it.deliveredMessageId in observedIds }
+                            .map { it.toChatItem(userDid, senderNames) }
+                    (mergeMessagesWithSecurityNotices(baseItems, securityNotices) + pendingItems) to observedIds
                 }.flowOn(ioDispatcher)
-                    .collect { items ->
+                    .collect { (items, observedIds) ->
+                        pruneReconciledPendingSends(observedIds)
                         _uiState.update { it.copy(messages = items, isLoading = false) }
                     }
+            }
+        }
+
+        private fun pruneReconciledPendingSends(observedIds: Set<String>) {
+            if (pendingSendsFlow.value.none { it.deliveredMessageId != null && it.deliveredMessageId in observedIds }) {
+                return
+            }
+            pendingSendsFlow.update { list ->
+                list.filterNot { it.deliveredMessageId != null && it.deliveredMessageId in observedIds }
             }
         }
 
@@ -316,11 +399,12 @@ class ConversationDetailViewModel
             viewModelScope.launch {
                 mlsSdkManager.observeConversation(conversationId).collect { entity ->
                     if (entity != null) {
-                        _uiState.value =
-                            _uiState.value.copy(
+                        _uiState.update { current ->
+                            current.copy(
                                 mutedUntil = entity.mutedUntil,
-                                quarantine = entity.toQuarantineState(),
+                                quarantine = entity.toQuarantineState(memberLabels),
                             )
+                        }
                     }
                 }
             }
@@ -329,6 +413,7 @@ class ConversationDetailViewModel
                 mlsSdkManager.observeMembers(conversationId).collect { members ->
                     if (members.isNotEmpty() || observed) {
                         observed = true
+                        updateMemberLabels(members)
                         mentionController.updateMlsMembers(members)
                     }
                 }
@@ -338,19 +423,23 @@ class ConversationDetailViewModel
         private fun loadConversationInfo() {
             viewModelScope.launch {
                 val activeMembers = mlsSdkManager.getActiveMembersSnapshot(conversationId)
-                if (activeMembers.isNotEmpty()) mentionController.updateMlsMembers(activeMembers)
+                if (activeMembers.isNotEmpty()) {
+                    updateMemberLabels(activeMembers)
+                    mentionController.updateMlsMembers(activeMembers)
+                }
                 mlsSdkManager.getConversationSnapshot(conversationId)?.let { convo ->
                     val header = resolveConversationHeaderInfo(convo, activeMembers, sessionManager.getSession()?.did)
                     memberDids.value = header.otherMemberDids
                     senderNames.putAll(header.groupSenderNames)
-                    _uiState.value =
-                        _uiState.value.copy(
+                    _uiState.update { current ->
+                        current.copy(
                             conversationName = header.title,
                             isGroup = header.isGroup,
                             memberCount = header.memberCount,
                             mutedUntil = header.mutedUntil,
                             peerDid = header.peerDid,
                         )
+                    }
                 }
                 launch(ioDispatcher) {
                     val pendingDevice =
@@ -363,6 +452,21 @@ class ConversationDetailViewModel
                         _uiState.update { it.copy(isPendingDeviceAccess = true) }
                     }
                 }
+            }
+        }
+
+        private fun updateMemberLabels(members: List<MemberEntity>) {
+            if (members.isEmpty()) return
+            memberLabels.putAll(QuarantineState.buildMemberLabelMap(members))
+            _uiState.update { current ->
+                val quarantine = current.quarantine ?: return@update current
+                current.copy(
+                    quarantine =
+                        quarantine.copy(
+                            suspectedMemberLabels =
+                                QuarantineState.resolveSuspectedMemberLabels(quarantine.suspectedDids, memberLabels),
+                        ),
+                )
             }
         }
 
@@ -458,10 +562,38 @@ class ConversationDetailViewModel
          * failed record itself is owned by the Rust store.
          */
         fun retryMessage(messageId: String) {
-            val targetMessage = _uiState.value.messages.firstOrNull { it.id == messageId && it.isOwn && it.deliveryStatus.isFailed }
-            if (targetMessage == null || messageId in retriedFailedIds.value) return
             val state = _uiState.value
             if (state.isPendingInvitation || state.quarantine != null || state.isPendingDeviceAccess) return
+            if (!retryQueuedSend(messageId)) {
+                retryPersistedFailedMessage(messageId, state)
+            }
+        }
+
+        private fun retryQueuedSend(messageId: String): Boolean {
+            val entry = pendingSendsFlow.value.firstOrNull { it.tempId == messageId } ?: return false
+            if (entry.status.isFailed) {
+                pendingSendsFlow.update { list ->
+                    list.map { item ->
+                        if (item.tempId == messageId && item.status.isFailed) {
+                            item.copy(status = MessageDeliveryStatus.PENDING, errorMessage = null)
+                        } else {
+                            item
+                        }
+                    }
+                }
+                _uiState.update { it.copy(error = null) }
+                ensureSendWorkerRunning()
+            }
+            return true
+        }
+
+        private fun retryPersistedFailedMessage(
+            messageId: String,
+            state: ConversationDetailUiState,
+        ) {
+            val targetMessage =
+                state.messages.firstOrNull { it.id == messageId && it.isOwn && it.deliveryStatus.isFailed }
+            if (targetMessage == null || messageId in retriedFailedIds.value) return
             retriedFailedIds.update { it + messageId }
             _uiState.update { current -> current.copy(messages = current.messages.filterNot { it.id == messageId }) }
             viewModelScope.launch {
@@ -554,55 +686,158 @@ class ConversationDetailViewModel
             }
 
             // Snapshot + clear the reply target up-front so the composer bar
-            // disappears immediately and a failed send doesn't silently re-target.
-            // If send fails, replyTarget is restored alongside the draft.
+            // disappears immediately and the next message starts with a clean slate.
             val replyTarget = _uiState.value.replyTarget
             typingIndicatorManager?.onLocalMessageSent { }
 
-            // Clear saved draft and reply target up-front so that in-flight messages
-            // immediately clear the composer draft state. If send fails in the coroutine
-            // below, the draft and reply target are restored in the catch block.
             clearPersistedDraft()
             lastComposerText = ""
             mentionController.reset()
 
-            _uiState.update { it.copy(isSending = true, error = null, replyTarget = null, draftRestored = null) }
-            viewModelScope.launch {
+            val entry =
+                PendingMlsSend(
+                    tempId = nextPendingTempId(),
+                    text = text,
+                    replyTo = replyTarget?.let { MLSReplyRef(it.messageId) },
+                    createdAtMs = System.currentTimeMillis(),
+                )
+            pendingSendsFlow.update { it + entry }
+            _uiState.update { it.copy(error = null, replyTarget = null, draftRestored = null) }
+            ensureSendWorkerRunning()
+        }
+
+        private fun nextPendingTempId(): String = "pending_${System.currentTimeMillis()}_${pendingTempIdSeq.incrementAndGet()}"
+
+        private fun hasPendingQueuedSends(): Boolean =
+            pendingSendsFlow.value.any { it.status == MessageDeliveryStatus.PENDING && it.deliveredMessageId == null }
+
+        private fun ensureSendWorkerRunning() {
+            synchronized(sendQueueLock) {
+                if (isSendWorkerRunning) return
+                isSendWorkerRunning = true
+            }
+            sendWorkerJob =
+                viewModelScope.launch(ioDispatcher) {
+                    try {
+                        drainSendQueue()
+                    } finally {
+                        val shouldRestart =
+                            synchronized(sendQueueLock) {
+                                isSendWorkerRunning = false
+                                hasPendingQueuedSends()
+                            }
+                        if (shouldRestart) {
+                            ensureSendWorkerRunning()
+                        }
+                    }
+                }
+        }
+
+        private fun nextPendingQueuedSend(): PendingMlsSend? =
+            pendingSendsFlow.value.firstOrNull {
+                it.status == MessageDeliveryStatus.PENDING && it.deliveredMessageId == null
+            }
+
+        private suspend fun drainSendQueue() {
+            var next = nextPendingQueuedSend()
+            var keepDraining = true
+            while (next != null && keepDraining) {
+                val current = next
                 try {
-                    withContext(ioDispatcher) {
+                    val entity =
                         messageProcessor.sendMessage(
                             conversationId,
-                            text,
-                            replyTo = replyTarget?.let { MLSReplyRef(it.messageId) },
+                            current.text,
+                            replyTo = current.replyTo,
                         )
-                    }
-                    _uiState.update { it.copy(isSending = false) }
+                    markPendingSendDelivered(current.tempId, entity.messageID)
+                    next = nextPendingQueuedSend()
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val nextDraft = getDraft()
-                    val restored = if (nextDraft.isEmpty()) text else "$text\n$nextDraft"
-                    persistDraft(restored)
-                    val restoredTarget = _uiState.value.replyTarget ?: replyTarget
-                    savedStateHandle[KEY_REPLY_TARGET] = restoredTarget
+                    handleQueuedSendFailure(current, e)
+                    keepDraining = false
+                }
+            }
+        }
 
-                    val errString = e.message.orEmpty()
-                    val isInvitationPending =
-                        errString.contains("Accept this invitation") ||
-                            (e is MlsException.InvalidArgument && errString.contains("Accept this invitation"))
-                    val pendingAccess = MlsSdkManager.isPendingDeviceAccessError(e)
-
-                    _uiState.update {
-                        it.copy(
-                            isSending = false,
-                            error = userFriendlySendError(e),
-                            draftRestored = restored,
-                            replyTarget = restoredTarget,
-                            isPendingInvitation = if (isInvitationPending) true else it.isPendingInvitation,
-                            isPendingDeviceAccess = if (pendingAccess) true else it.isPendingDeviceAccess,
-                        )
+        private fun markPendingSendDelivered(
+            tempId: String,
+            messageId: String,
+        ) {
+            val observed = lastObservedMessageIds
+            pendingSendsFlow.update { list ->
+                if (messageId.isBlank() || messageId in observed) {
+                    list.filterNot { it.tempId == tempId }
+                } else {
+                    list.map { item ->
+                        if (item.tempId == tempId) {
+                            item.copy(
+                                status = MessageDeliveryStatus.DELIVERED,
+                                errorMessage = null,
+                                deliveredMessageId = messageId,
+                            )
+                        } else {
+                            item
+                        }
                     }
                 }
+            }
+        }
+
+        private fun handleQueuedSendFailure(
+            entry: PendingMlsSend,
+            e: Exception,
+        ) {
+            val errString = e.message.orEmpty()
+            val isInvitationPending =
+                errString.contains("Accept this invitation") ||
+                    (e is MlsException.InvalidArgument && errString.contains("Accept this invitation"))
+            val pendingAccess = MlsSdkManager.isPendingDeviceAccessError(e)
+            val friendlyError = userFriendlySendError(e)
+
+            if (isInvitationPending) {
+                pendingSendsFlow.update { list -> list.filterNot { it.tempId == entry.tempId } }
+                val nextDraft = getDraft()
+                val restored = if (nextDraft.isEmpty()) entry.text else "${entry.text}\n$nextDraft"
+                persistDraft(restored)
+                val restoredTarget =
+                    _uiState.value.replyTarget
+                        ?: entry.replyTo?.let { buildReplyTarget(it.messageId, _uiState.value.messages) }
+                if (restoredTarget != null) {
+                    savedStateHandle[KEY_REPLY_TARGET] = restoredTarget
+                }
+                _uiState.update {
+                    it.copy(
+                        error = friendlyError,
+                        draftRestored = restored,
+                        replyTarget = restoredTarget,
+                        isPendingInvitation = true,
+                        isPendingDeviceAccess = if (pendingAccess) true else it.isPendingDeviceAccess,
+                    )
+                }
+                return
+            }
+
+            pendingSendsFlow.update { list ->
+                list.map { item ->
+                    if (item.tempId == entry.tempId ||
+                        (item.status == MessageDeliveryStatus.PENDING && item.deliveredMessageId == null)
+                    ) {
+                        item.copy(
+                            status = MessageDeliveryStatus.FAILED_RETRYABLE,
+                            errorMessage = friendlyError,
+                        )
+                    } else {
+                        item
+                    }
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    error = friendlyError,
+                    isPendingDeviceAccess = if (pendingAccess) true else it.isPendingDeviceAccess,
+                )
             }
         }
 
@@ -878,6 +1113,37 @@ class ConversationDetailViewModel
         }
     }
 
+private data class PendingMlsSend(
+    val tempId: String,
+    val text: String,
+    val replyTo: MLSReplyRef?,
+    val createdAtMs: Long,
+    val status: MessageDeliveryStatus = MessageDeliveryStatus.PENDING,
+    val errorMessage: String? = null,
+    val deliveredMessageId: String? = null,
+)
+
+private fun PendingMlsSend.toChatItem(
+    userDid: String,
+    senderNames: Map<String, String>,
+): ChatMessageItem {
+    val bareSender = MlsSdkManager.stripDidFragment(userDid)
+    return ChatMessageItem(
+        id = deliveredMessageId ?: tempId,
+        senderDid = bareSender,
+        senderName = senderNames[bareSender] ?: senderNames[userDid],
+        text = text,
+        timestamp = createdAtMs,
+        isOwn = true,
+        isDelivered = status == MessageDeliveryStatus.DELIVERED,
+        deliveryStatus = status,
+        errorMessage = errorMessage,
+        isSystem = false,
+        parsedMessage = ParsedMlsMessage.PlainText(text),
+        replyTo = replyTo,
+    )
+}
+
 private data class ConversationHeaderInfo(
     val title: String,
     val isGroup: Boolean,
@@ -935,16 +1201,19 @@ private fun mergeMessagesWithSecurityNotices(
     return (baseItems + noticeItems).sortedBy { it.timestamp }
 }
 
-private fun ConversationEntity.toQuarantineState(): QuarantineState? =
+private fun ConversationEntity.toQuarantineState(memberLabels: Map<String, String>): QuarantineState? =
     if (isQuarantined) {
+        val suspectedDids =
+            quarantineSuspectedDids
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
         QuarantineState(
             reasonTag = quarantineReasonTag ?: "unknown",
             sinceMs = quarantineSinceMs,
-            suspectedDids =
-                quarantineSuspectedDids
-                    ?.split(',')
-                    ?.filter { it.isNotBlank() }
-                    ?: emptyList(),
+            suspectedDids = suspectedDids,
+            suspectedMemberLabels = QuarantineState.resolveSuspectedMemberLabels(suspectedDids, memberLabels),
         )
     } else {
         null

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +77,7 @@ import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
@@ -212,7 +211,7 @@ internal fun NotificationsContent(
                     title = {
                         val titleStyle = expressiveTopAppBarTitleStyle()
                         Text(
-                            "Notifications",
+                            stringResource(R.string.settings_row_notifications),
                             style = titleStyle,
                             autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = titleStyle.fontSize),
                             maxLines = 1,
@@ -284,7 +283,7 @@ internal fun NotificationsContent(
                                     modifier = Modifier.heightIn(min = 48.dp),
                                     selected = true,
                                     onClick = onTogglePriority,
-                                    label = { Text("Following only") },
+                                    label = { Text(stringResource(R.string.misc_following_only)) },
                                     trailingIcon = {
                                         Icon(Icons.Default.Close, contentDescription = "Remove filter", modifier = Modifier.size(16.dp))
                                     },
@@ -339,39 +338,11 @@ internal fun NotificationsContent(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Card(
-                                shape = RoundedCornerShape(24.dp),
-                                colors =
-                                    CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    ),
-                                modifier =
-                                    Modifier
-                                        .padding(horizontal = 24.dp)
-                                        .fillMaxWidth(),
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(24.dp),
-                                ) {
-                                    Text(
-                                        text = uiState.error ?: "Failed to load notifications",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    Button(
-                                        onClick = onRefresh,
-                                        shape = CircleShape,
-                                    ) {
-                                        Text("Retry")
-                                    }
-                                }
-                            }
+                            CatbirdErrorState(
+                                title = uiState.errorTitle ?: stringResource(R.string.misc_failed_to_load_notifications),
+                                message = uiState.error,
+                                onRetry = onRefresh,
+                            )
                         }
                     }
 
@@ -408,12 +379,12 @@ internal fun NotificationsContent(
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "Mentions disabled",
+                                                    text = stringResource(R.string.misc_mentions_disabled),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                                 )
                                                 Text(
-                                                    text = "Reply, quote, and mention notifications are off.",
+                                                    text = stringResource(R.string.misc_reply_quote_and_mention_notifications_are),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                                 )
@@ -421,7 +392,7 @@ internal fun NotificationsContent(
                                                     onClick = onSettingsClick,
                                                     modifier = Modifier.align(Alignment.End),
                                                 ) {
-                                                    Text("Settings")
+                                                    Text(stringResource(R.string.settings_title))
                                                 }
                                             }
                                         }
@@ -528,7 +499,14 @@ internal fun NotificationsContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (hasNewNotifications) "New notifications" else "Back to top",
+                            text =
+                                if (hasNewNotifications) {
+                                    stringResource(
+                                        R.string.misc_new_notifications,
+                                    )
+                                } else {
+                                    stringResource(R.string.misc_back_to_top)
+                                },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = pillFg,

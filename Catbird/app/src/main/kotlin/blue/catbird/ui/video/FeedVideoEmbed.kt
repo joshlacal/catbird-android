@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +59,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import blue.catbird.R
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.ui.components.AltBadge
 import blue.catbird.ui.components.GifBadge
@@ -157,7 +159,7 @@ fun FeedVideoEmbed(
                             .background(Color.Black.copy(alpha = 0.6f)),
                 ) {
                     Text(
-                        text = "Couldn't play video",
+                        text = stringResource(R.string.misc_couldn_t_play_video),
                         color = Color.White,
                         style = MaterialTheme.typography.bodySmall,
                     )

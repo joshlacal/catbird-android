@@ -38,7 +38,6 @@ import blue.catbird.feature.auth.LoginUiState
 import blue.catbird.feature.chat.ConversationInboxContent
 import blue.catbird.feature.chat.ConversationListUiState
 import blue.catbird.feature.settings.AboutScreen
-import blue.catbird.feature.settings.SupportLinks
 import blue.catbird.ui.components.CATBIRD_WORDMARK_TEXT
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
@@ -537,7 +536,6 @@ class CatbirdBrandParityTest {
             CatbirdTheme(darkTheme = false, dynamicColor = false) {
                 AboutScreen(
                     onBack = {},
-                    supporterUrl = SupportLinks.SUPPORTER_WEB_URL,
                     companionSlot = { Text("SUPPORT_BIRD", modifier = Modifier.testTag("about_companion_slot")) },
                 )
             }
@@ -615,7 +613,6 @@ class CatbirdBrandParityTest {
             ) {
                 AboutScreen(
                     onBack = {},
-                    supporterUrl = SupportLinks.SUPPORTER_WEB_URL,
                 )
             }
         }
@@ -651,7 +648,6 @@ class CatbirdBrandParityTest {
             ) {
                 AboutScreen(
                     onBack = {},
-                    supporterUrl = SupportLinks.SUPPORTER_WEB_URL,
                 )
             }
         }

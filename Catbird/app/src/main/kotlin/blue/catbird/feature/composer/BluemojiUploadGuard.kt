@@ -17,7 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 
 internal class BluemojiUploadGuard {
     var dirty = false
@@ -37,10 +39,10 @@ private fun ConfirmDiscardBluemoji(
     val keepEditing = { guard.confirmingDiscard = false }
     AlertDialog(
         onDismissRequest = keepEditing,
-        title = { Text("Discard new Bluemoji?") },
+        title = { Text(stringResource(R.string.composer_discard_new_bluemoji)) },
         text = {
             Text(
-                "You’ll lose the image and details you added. Nothing will be published.",
+                stringResource(R.string.composer_you_ll_lose_the_image_and),
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         },
@@ -49,9 +51,12 @@ private fun ConfirmDiscardBluemoji(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = keepEditing, modifier = Modifier.heightIn(min = 48.dp)) { Text("Keep editing") }
+                TextButton(
+                    onClick = keepEditing,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.photo_import_edit)) }
                 TextButton(onClick = onDiscard, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.photo_import_discard), color = MaterialTheme.colorScheme.error)
                 }
             }
         },

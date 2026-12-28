@@ -24,8 +24,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 
@@ -96,7 +98,7 @@ fun MuteDurationContent(
                 }
             }
             Text(
-                "Mute notifications",
+                stringResource(R.string.chat_mute_notifications),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -160,7 +162,7 @@ fun MuteDurationContent(
                         }
                     }
                     Text(
-                        "Unmute",
+                        stringResource(R.string.lists_unmute),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,

@@ -7,6 +7,7 @@ import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.mls.InitiatorQrState
 import blue.catbird.mls.QrRendezvousCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 data class LoginUiState(
@@ -292,9 +294,16 @@ class LoginViewModel private constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Timber.e(e, "Login failed")
                 awaitingAddAccountCallback = false
                 sawCallbackLoading = false
-                _uiState.update { it.copy(isLoading = false, error = e.message) }
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't sign in",
+                        fallbackMessage = "We couldn't sign you in right now. Please try again.",
+                    )
+                _uiState.update { it.copy(isLoading = false, error = mapped.message) }
             }
         }
     }
@@ -334,9 +343,16 @@ class LoginViewModel private constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Timber.e(e, "Sign up failed")
                 awaitingAddAccountCallback = false
                 sawCallbackLoading = false
-                _uiState.update { it.copy(isLoading = false, error = e.message) }
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't create account",
+                        fallbackMessage = "We couldn't start account creation right now. Please try again.",
+                    )
+                _uiState.update { it.copy(isLoading = false, error = mapped.message) }
             }
         }
     }
@@ -351,9 +367,16 @@ class LoginViewModel private constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Timber.e(e, "OAuth completion failed")
                 awaitingAddAccountCallback = false
                 sawCallbackLoading = false
-                _uiState.update { it.copy(isLoading = false, error = e.message) }
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = e,
+                        fallbackTitle = "Couldn't finish sign-in",
+                        fallbackMessage = "We couldn't complete sign-in right now. Please try again.",
+                    )
+                _uiState.update { it.copy(isLoading = false, error = mapped.message) }
             }
         }
     }

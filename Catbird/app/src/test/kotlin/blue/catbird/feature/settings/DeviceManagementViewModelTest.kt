@@ -106,7 +106,7 @@ class DeviceManagementViewModelTest {
 
         val state = viewModel.uiState.value
         assertTrue(state.devices.any { it.deviceId == "device-1" })
-        assertEquals("server rejected removal", state.error)
+        assertEquals("We couldn't remove this device right now. Please try again.", state.error)
     }
 
     @Test

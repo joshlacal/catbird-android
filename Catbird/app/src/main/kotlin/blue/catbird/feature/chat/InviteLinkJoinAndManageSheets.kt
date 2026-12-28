@@ -55,8 +55,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.mls.InviteLinkInfo
 import blue.catbird.mls.InviteLinkModeDto
 import blue.catbird.mls.InviteLinkPreviewInfo
@@ -108,9 +110,9 @@ internal fun ManageGroupInviteLinksSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Text("Encrypted Invite Links", style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.chat_encrypted_invite_links), style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "Links carry the group preview secret in the URL fragment so servers never learn the group title.",
+                    stringResource(R.string.chat_links_carry_the_group_preview_secret),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -125,14 +127,22 @@ internal fun ManageGroupInviteLinksSheet(
                         shape = CatbirdCornerShapes.pill,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
-                        Text(if (!approvalRequired) "✓ Open Join" else "Open Join")
+                        Text(if (!approvalRequired) stringResource(R.string.chat_open_join) else stringResource(R.string.chat_open_join_2))
                     }
                     OutlinedButton(
                         onClick = { approvalRequired = true },
                         shape = CatbirdCornerShapes.pill,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
-                        Text(if (approvalRequired) "✓ Admin Approval" else "Admin Approval")
+                        Text(
+                            if (approvalRequired) {
+                                stringResource(
+                                    R.string.chat_admin_approval,
+                                )
+                            } else {
+                                stringResource(R.string.chat_admin_approval_2)
+                            },
+                        )
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -143,12 +153,12 @@ internal fun ManageGroupInviteLinksSheet(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Default.Link, contentDescription = null)
-                    Text(if (busy) "  Creating…" else "  Create Invite Link")
+                    Text(if (busy) stringResource(R.string.chat_creating) else stringResource(R.string.chat_create_invite_link))
                 }
             }
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                Text("Active Links (${links.size})", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.chat_active_links, links.size), style = MaterialTheme.typography.titleSmall)
             }
             items(links, key = { it.inviteLinkId }) { link ->
                 InviteLinkRowCard(
@@ -180,9 +190,9 @@ private fun InviteLinkRowCard(
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val modeText = if (link.mode == InviteLinkModeDto.APPROVAL_REQUIRED) "Approval required" else "Open link"
-            Text("$modeText · ${link.useCount} use(s)", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.chat_use_s, modeText, link.useCount), style = MaterialTheme.typography.titleSmall)
             Text(
-                text = url ?: "Link ID ${link.inviteLinkId.take(8)}… (created on another device)",
+                text = url ?: stringResource(R.string.chat_link_id_created_on_another_device, link.inviteLinkId.take(8)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -237,8 +247,7 @@ internal fun EncryptedChatReportDialog(
                     Icon(Icons.Default.Lock, contentDescription = null, tint = semantic.encryptionShield, modifier = Modifier.size(18.dp))
                     Text(
                         text =
-                            "Catbird receives only the conversation/account identifier and category — " +
-                                "never encrypted message text, media, or keys.",
+                            stringResource(R.string.chat_catbird_receives_only_the_conversation_account),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -271,10 +280,10 @@ internal fun EncryptedChatReportDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
                 TextButton(onClick = { onSubmit(selected.reasonType) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Submit Report")
+                    Text(stringResource(R.string.chat_submit_report))
                 }
             }
         },
@@ -309,7 +318,7 @@ internal fun InviteLinkJoinDialog(
 
     AlertDialog(
         onDismissRequest = { if (!uiState.joining) onDismiss() },
-        title = { Text(uiState.preview?.title ?: "Encrypted Group Invite") },
+        title = { Text(uiState.preview?.title ?: stringResource(R.string.chat_encrypted_group_invite)) },
         text = { InviteLinkJoinDialogBody(uiState) },
         confirmButton = {
             InviteLinkJoinConfirmButton(
@@ -341,7 +350,7 @@ internal fun InviteLinkJoinDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !uiState.joining, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Close")
+                Text(stringResource(R.string.common_close))
             }
         },
     )
@@ -356,7 +365,10 @@ private fun InviteLinkJoinDialogBody(uiState: InviteJoinUiState) {
         uiState.preview?.let { info ->
             if (!info.active) {
                 Text(
-                    "This invite link is no longer active (${info.inactiveReason ?: "unavailable"}).",
+                    stringResource(
+                        R.string.chat_invite_link_inactive,
+                        info.inactiveReason ?: stringResource(R.string.chat_invite_reason_unavailable),
+                    ),
                     color = MaterialTheme.colorScheme.error,
                 )
             } else {
@@ -394,7 +406,7 @@ private fun InviteLinkJoinConfirmButton(
             modifier = Modifier.heightIn(min = 48.dp),
             onClick = onJoin,
         ) {
-            Text(if (uiState.joining) "Joining…" else "Join Group")
+            Text(if (uiState.joining) stringResource(R.string.chat_joining) else stringResource(R.string.chat_join_group))
         }
     } else if (!clientOpen && !uiState.loading) {
         Button(
@@ -402,7 +414,7 @@ private fun InviteLinkJoinConfirmButton(
             shape = CatbirdCornerShapes.pill,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Enable Encrypted Chat")
+            Text(stringResource(R.string.chat_enable_encrypted_chat))
         }
     }
 }

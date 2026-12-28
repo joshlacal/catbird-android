@@ -26,8 +26,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.data.repository.FollowProgressState
 
 @Composable
@@ -74,7 +77,7 @@ fun FollowProgressCard(
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        text = "Follow ${state.goal} accounts",
+                        text = pluralStringResource(R.plurals.feed_follow_progress_title, state.goal, state.goal),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -92,7 +95,7 @@ fun FollowProgressCard(
             }
 
             Text(
-                text = "Bluesky is better with friends! Follow ${state.goal} accounts to personalize your Home feed.",
+                text = pluralStringResource(R.plurals.feed_follow_progress_body, state.goal, state.goal),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -125,7 +128,7 @@ fun FollowProgressCard(
                 shape = CircleShape,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Find people to follow")
+                Text(stringResource(R.string.onboarding_accounts))
             }
         }
     }

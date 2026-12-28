@@ -26,9 +26,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.feature.composer.PostInteractionSettingsForm
 import blue.catbird.ui.components.CatbirdTopAppBar
 
@@ -45,7 +47,7 @@ fun PostInteractionDefaultsScreen(
     Scaffold(
         topBar = {
             CatbirdTopAppBar(
-                title = "Post Interaction Settings",
+                title = stringResource(R.string.composer_post_interaction_settings_2),
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onNavigateBack) {
@@ -88,9 +90,7 @@ fun PostInteractionDefaultsScreen(
                             .padding(vertical = 12.dp),
                 ) {
                     Text(
-                        text =
-                            "The following settings will be used as your defaults when creating new posts. " +
-                                "You can edit these for a specific post from the composer.",
+                        text = stringResource(R.string.composer_the_following_settings_will_be_used),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -141,7 +141,7 @@ fun PostInteractionDefaultsScreen(
                             strokeWidth = 2.dp,
                         )
                     } else {
-                        Text("Save defaults")
+                        Text(stringResource(R.string.composer_save_defaults))
                     }
                 }
             }

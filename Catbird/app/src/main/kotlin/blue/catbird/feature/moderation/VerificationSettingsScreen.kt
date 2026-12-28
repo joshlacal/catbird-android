@@ -33,10 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.catbird.R
 import blue.catbird.feature.settings.SettingsGroupCard
 import blue.catbird.feature.settings.SettingsSwitchRow
 import blue.catbird.ui.components.CatbirdTopAppBar
@@ -62,7 +64,7 @@ fun VerificationSettingsScreen(
     Scaffold(
         topBar = {
             CatbirdTopAppBar(
-                title = "Verification Settings",
+                title = stringResource(R.string.thread_mod_verification_settings),
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack) {
@@ -102,7 +104,7 @@ fun VerificationSettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Verifications on Bluesky work differently than on other platforms.",
+                            text = stringResource(R.string.thread_mod_verifications_on_bluesky_work_differently_than),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -117,7 +119,7 @@ fun VerificationSettingsScreen(
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             Text(
-                                text = "Learn more here.",
+                                text = stringResource(R.string.thread_mod_learn_more_here),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -129,7 +131,7 @@ fun VerificationSettingsScreen(
 
                 SettingsGroupCard {
                     SettingsSwitchRow(
-                        title = "Hide verification badges",
+                        title = stringResource(R.string.thread_mod_hide_verification_badges),
                         checked = state.hideBadges,
                         enabled = !state.saving,
                         onCheckedChange = { viewModel.setHideBadges(it) },

@@ -14,7 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.util.embed.EmbedPlayerSource
 
@@ -29,27 +31,30 @@ fun EmbedConsentDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.adaptiveDialogWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        shape =
+            androidx.compose.foundation.shape
+                .RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                "External Media",
+                stringResource(R.string.misc_external_media),
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             )
         },
         text = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
             ) {
                 Text(
-                    text = "This content is hosted by ${source.label}. Do you want to enable external media?",
+                    text = stringResource(R.string.misc_this_content_is_hosted_by_do, source.label),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "External media may allow websites to collect information about you and your device. No information is sent or requested until you press the play button.",
+                    text = stringResource(R.string.misc_external_media_may_allow_websites_to),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -62,7 +67,7 @@ fun EmbedConsentDialog(
                     shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Enable external media")
+                    Text(stringResource(R.string.misc_enable_external_media))
                 }
                 Spacer(Modifier.height(6.dp))
                 FilledTonalButton(
@@ -70,7 +75,7 @@ fun EmbedConsentDialog(
                     shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Enable ${source.label} only")
+                    Text(stringResource(R.string.misc_enable_only, source.label))
                 }
                 Spacer(Modifier.height(4.dp))
                 TextButton(
@@ -78,7 +83,7 @@ fun EmbedConsentDialog(
                     shape = androidx.compose.foundation.shape.CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("No thanks")
+                    Text(stringResource(R.string.misc_no_thanks))
                 }
             }
         },

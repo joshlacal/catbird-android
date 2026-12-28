@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ThreadRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.LikeUser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,11 +64,17 @@ class LabelerLikedByViewModel @Inject constructor(
                 }
                 .onFailure { e ->
                     Timber.e(e, "Failed to load likes for labeler $did")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't load likes",
+                            fallbackMessage = "We couldn't load likes right now. Please try again.",
+                        )
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             isLoadingMore = false,
-                            error = e.message ?: "Failed to load likes"
+                            error = mapped.message,
                         )
                     }
                 }

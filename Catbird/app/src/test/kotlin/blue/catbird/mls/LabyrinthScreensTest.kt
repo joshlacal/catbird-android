@@ -446,4 +446,94 @@ class LabyrinthScreensTest {
         assertNull(rawDecoded?.code)
         assertNull(PairingPayloadCodec.decode("not-a-valid-payload"))
     }
+
+    @Test
+    fun `QuarantineLearnMoreDialog shows resolved member labels, hides jargon, and keeps technical details collapsed`() {
+        val quarantine =
+            QuarantineState(
+                reasonTag = "peer_bad_commit",
+                sinceMs = 1_700_000_000_000L,
+                suspectedDids = listOf("did:plc:maya123", "did:plc:unknown999"),
+                suspectedMemberLabels =
+                    listOf(
+                        "Maya Lin (@maya.bsky.social)",
+                        EncryptedChatCopy.QUARANTINE_UNRECOGNIZED_DEVICE_LABEL,
+                    ),
+            )
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                blue.catbird.feature.chat.QuarantineLearnMoreDialog(
+                    quarantine = quarantine,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Why is this conversation paused?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Accounts involved:").assertIsDisplayed()
+        composeTestRule.onNodeWithText("• Maya Lin (@maya.bsky.social)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("• Unrecognized device").assertIsDisplayed()
+        composeTestRule.onNodeWithText("fresh encrypted session", substring = true).assertIsDisplayed()
+
+        // Default view hides raw DIDs, reason tags, and internal protocol jargon.
+        listOf(
+            "did:plc:",
+            "peer_bad_commit",
+            "MLS group",
+            "MLS",
+            "server-mediated",
+            "sequencer",
+            "epoch",
+        ).forEach { forbidden ->
+            assertEquals(
+                "QuarantineLearnMoreDialog default view must not expose '$forbidden'",
+                0,
+                composeTestRule
+                    .onAllNodesWithText(forbidden, substring = true, ignoreCase = true)
+                    .fetchSemanticsNodes()
+                    .size,
+            )
+        }
+
+        // Expanding Technical details reveals raw reasonTag and suspectedDids.
+        composeTestRule.onNodeWithTag("quarantine_technical_details_toggle").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("quarantine_technical_details_content").performScrollTo().assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("peer_bad_commit", substring = true)
+            .assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("did:plc:maya123", substring = true)
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `QuarantineResetConfirmDialog uses plain English without MLS or server-mediated jargon`() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                blue.catbird.feature.chat.QuarantineResetConfirmDialog(
+                    onConfirm = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Reset conversation?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("fresh encrypted session", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("once the reset finishes", substring = true).assertIsDisplayed()
+
+        listOf("MLS group", "MLS", "server-mediated", "sequencer", "epoch").forEach { forbidden ->
+            assertEquals(
+                "QuarantineResetConfirmDialog must not expose '$forbidden'",
+                0,
+                composeTestRule
+                    .onAllNodesWithText(forbidden, substring = true, ignoreCase = true)
+                    .fetchSemanticsNodes()
+                    .size,
+            )
+        }
+    }
 }

@@ -7,6 +7,7 @@ import blue.catbird.data.prefs.model.SavedFeedType
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedGenerator
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 sealed interface ModuleState<out T> {
@@ -188,8 +190,15 @@ class ExploreViewModel @Inject constructor(
             }
             _uiState.update { it.copy(trending = ModuleState.Loaded(filtered)) }
         }.onFailure { err ->
+            Timber.e(err, "Failed to load trending topics")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = err,
+                    fallbackTitle = "Couldn't load trending topics",
+                    fallbackMessage = "We couldn't load trending topics right now. Please try again.",
+                )
             _uiState.update {
-                it.copy(trending = ModuleState.Error("Failed to load trending topics", err.message))
+                it.copy(trending = ModuleState.Error(mapped.title, mapped.message))
             }
         }
     }
@@ -205,8 +214,15 @@ class ExploreViewModel @Inject constructor(
             val filtered = feeds.filterNot { it.uri in savedFeedValues }
             _uiState.update { it.copy(suggestedFeeds = ModuleState.Loaded(filtered)) }
         }.onFailure { err ->
+            Timber.e(err, "Failed to load suggested feeds")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = err,
+                    fallbackTitle = "Couldn't load suggested feeds",
+                    fallbackMessage = "We couldn't load suggested feeds right now. Please try again.",
+                )
             _uiState.update {
-                it.copy(suggestedFeeds = ModuleState.Error("Failed to load suggested feeds", err.message))
+                it.copy(suggestedFeeds = ModuleState.Error(mapped.title, mapped.message))
             }
         }
     }
@@ -219,8 +235,15 @@ class ExploreViewModel @Inject constructor(
             val finalUsers = if (category == null) filtered.take(5) else filtered
             _uiState.update { it.copy(suggestedUsers = ModuleState.Loaded(finalUsers)) }
         }.onFailure { err ->
+            Timber.e(err, "Failed to load suggested users")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = err,
+                    fallbackTitle = "Couldn't load suggested users",
+                    fallbackMessage = "We couldn't load suggested users right now. Please try again.",
+                )
             _uiState.update {
-                it.copy(suggestedUsers = ModuleState.Error("Failed to load suggested users", err.message))
+                it.copy(suggestedUsers = ModuleState.Error(mapped.title, mapped.message))
             }
         }
     }
@@ -231,8 +254,15 @@ class ExploreViewModel @Inject constructor(
         result.onSuccess { packs ->
             _uiState.update { it.copy(starterPacks = ModuleState.Loaded(packs)) }
         }.onFailure { err ->
+            Timber.e(err, "Failed to load suggested starter packs")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = err,
+                    fallbackTitle = "Couldn't load starter packs",
+                    fallbackMessage = "We couldn't load suggested starter packs right now. Please try again.",
+                )
             _uiState.update {
-                it.copy(starterPacks = ModuleState.Error("Failed to load suggested starter packs", err.message))
+                it.copy(starterPacks = ModuleState.Error(mapped.title, mapped.message))
             }
         }
     }

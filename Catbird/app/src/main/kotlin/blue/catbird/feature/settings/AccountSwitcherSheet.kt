@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +45,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import blue.catbird.R
 import blue.catbird.data.auth.Account
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
@@ -191,7 +193,7 @@ fun AccountSwitcherSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Switch Account",
+                text = stringResource(R.string.settings_detail_switch_account),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -316,7 +318,7 @@ fun AccountSwitcherSheet(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Add another account")
+                Text(stringResource(R.string.settings_add_another_account))
             }
         }
     }
@@ -347,7 +349,7 @@ private fun AccountSwitchErrorCard(
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
             TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) {
-                Text("Try again")
+                Text(stringResource(R.string.streamplace_retry))
             }
         }
     }

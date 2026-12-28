@@ -34,10 +34,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
 import blue.catbird.domain.model.ListMember
 
 /** Full-screen centered loading indicator shared by collection detail screens. */
@@ -73,7 +75,7 @@ fun DetailErrorState(
         )
         Spacer(modifier = Modifier.height(8.dp))
         TextButton(onClick = onRetry) {
-            Text("Retry")
+            Text(stringResource(R.string.common_retry))
         }
     }
 }
@@ -218,7 +220,7 @@ fun CollectionDetailHeaderCard(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Text(
-                            text = "by @$creatorHandle",
+                            text = stringResource(R.string.lists_by, creatorHandle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )

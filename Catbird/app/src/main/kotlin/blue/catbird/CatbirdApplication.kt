@@ -36,6 +36,9 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
     @Inject
     lateinit var workerFactory: androidx.hilt.work.HiltWorkerFactory
 
+    @Inject
+    lateinit var supportTipStore: blue.catbird.services.billing.SupportTipStore
+
     override val workManagerConfiguration: androidx.work.Configuration
         get() = androidx.work.Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -62,6 +65,7 @@ class CatbirdApplication : Application(), androidx.work.Configuration.Provider, 
         Timber.i("Catbird application initialized (version ${BuildConfig.VERSION_NAME})")
 
         restoreSession()
+        supportTipStore.start()
     }
 
     override fun newImageLoader(context: android.content.Context): ImageLoader = injectedImageLoader.get()

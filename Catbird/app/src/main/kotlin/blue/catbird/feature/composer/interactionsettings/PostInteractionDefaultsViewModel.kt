@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.feature.composer.ListRef
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.feature.composer.toActorDefsAllowUnion
@@ -140,9 +141,16 @@ class PostInteractionDefaultsViewModel @Inject constructor(
                         )
                     }
                 } else {
-                    val err = result.exceptionOrNull()?.message ?: "Failed to save settings. Please try again."
+                    val failure = result.exceptionOrNull()
+                    Timber.e(failure, "Failed to save interaction defaults")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = failure ?: IllegalStateException("Failed to save interaction defaults"),
+                            fallbackTitle = "Couldn't save settings",
+                            fallbackMessage = "We couldn't save your settings right now. Please try again.",
+                        )
                     _uiState.update {
-                        it.copy(isSaving = false, error = err)
+                        it.copy(isSaving = false, error = mapped.message)
                     }
                 }
             } catch (e: Exception) {

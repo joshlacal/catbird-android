@@ -72,7 +72,7 @@ fun AccessibilitySettingsScreen(
         topBar = {
             TopAppBar(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text("Accessibility", style = expressiveTopAppBarTitleStyle()) },
+                title = { Text(stringResource(R.string.settings_row_accessibility), style = expressiveTopAppBarTitleStyle()) },
                 navigationIcon = {
                     if (showBackButton) {
                         IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
@@ -274,23 +274,35 @@ internal fun AccessibilityLivePreviewCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = if (largeAltBadgeEnabled) "Large ALT badge active" else "Standard ALT badge",
+                        text =
+                            if (largeAltBadgeEnabled) {
+                                stringResource(
+                                    R.string.settings_detail_large_alt_badge_active,
+                                )
+                            } else {
+                                stringResource(R.string.settings_detail_standard_alt_badge)
+                            },
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text =
                             if (effectiveReduceMotion) {
-                                "Instant snap motion active"
+                                stringResource(R.string.settings_detail_instant_snap_motion_active)
                             } else {
-                                "Expressive motion active"
+                                stringResource(R.string.settings_detail_expressive_motion_active)
                             },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("accessibility_preview_motion_status"),
                     )
                     Text(
-                        text = if (hapticsDisabled) "Haptics muted" else "Haptics enabled",
+                        text =
+                            if (hapticsDisabled) {
+                                stringResource(R.string.settings_detail_haptics_muted)
+                            } else {
+                                stringResource(R.string.settings_detail_haptics_enabled)
+                            },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -324,7 +336,7 @@ internal fun AccessibilityLivePreviewCard(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(
-                        text = "Test transition",
+                        text = stringResource(R.string.settings_detail_test_transition),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -340,7 +352,12 @@ internal fun AccessibilityLivePreviewCard(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(
-                        text = if (hapticsDisabled) "Haptics muted" else "Test haptics",
+                        text =
+                            if (hapticsDisabled) {
+                                stringResource(R.string.settings_detail_haptics_muted)
+                            } else {
+                                stringResource(R.string.settings_detail_test_haptics)
+                            },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

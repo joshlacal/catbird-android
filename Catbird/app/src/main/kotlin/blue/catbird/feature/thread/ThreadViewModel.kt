@@ -17,6 +17,7 @@ import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.data.repository.toFeedPost
 import blue.catbird.di.ApplicationScope
 import blue.catbird.di.DefaultDispatcher
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ThreadItemV2
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedPost
@@ -70,6 +71,7 @@ data class ThreadUiState(
     val threadgateHiddenReplies: Set<String> = emptySet(),
     val isLoading: Boolean = true,
     val error: String? = null,
+    val errorTitle: String? = null,
 )
 
 @HiltViewModel
@@ -212,14 +214,18 @@ class ThreadViewModel
         private data class LoadingErrorState(
             val isLoading: Boolean = true,
             val error: String? = null,
+            val errorTitle: String? = null,
         )
+
+        private val _errorTitle = MutableStateFlow<String?>(null)
 
         private val loadingErrorState =
             combine(
                 _isLoading,
                 _error,
-            ) { loading, err ->
-                LoadingErrorState(loading, err)
+                _errorTitle,
+            ) { loading, err, title ->
+                LoadingErrorState(loading, err, title)
             }
 
         private fun resolveThreadRootUri(
@@ -333,6 +339,7 @@ class ThreadViewModel
                     threadgateHiddenReplies = localHiddenForRoot,
                     isLoading = loadErr.isLoading,
                     error = loadErr.error,
+                    errorTitle = loadErr.errorTitle,
                 )
             }.stateIn(
                 viewModelScope,
@@ -378,6 +385,7 @@ class ThreadViewModel
                 viewModelScope.launch {
                     _isLoading.value = true
                     _error.value = null
+                    _errorTitle.value = null
 
                     val currentView = effectiveView()
                     val currentSort = effectiveSort()
@@ -398,11 +406,19 @@ class ThreadViewModel
                             _hasServerOtherReplies.value = thread.hasOtherReplies
                             _isLoading.value = false
                             _error.value = null
+                            _errorTitle.value = null
                         }.onFailure { e ->
                             if (e is CancellationException) throw e
                             Timber.e(e, "Failed to load thread: $currentUri")
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = e,
+                                    fallbackTitle = "Couldn't load thread",
+                                    fallbackMessage = "We couldn't load this thread right now. Please try again.",
+                                )
                             _isLoading.value = false
-                            _error.value = e.message ?: "Failed to load thread"
+                            _errorTitle.value = mapped.title
+                            _error.value = mapped.message
                         }
                 }
         }
@@ -514,7 +530,7 @@ class ThreadViewModel
                         Timber.e(e, "toggleThreadMute failed")
                         _actionFeedback.emit(
                             PostActionFeedback.Error(
-                                message = e.message ?: "Failed to update thread mute",
+                                message = UiErrorMapper.map(e, fallbackMessage = "Failed to update thread mute").message,
                                 retry = { toggleThreadMute(post, record, onResult) },
                             ),
                         )
@@ -531,7 +547,7 @@ class ThreadViewModel
                         Timber.e(e, "hidePost failed")
                         _actionFeedback.emit(
                             PostActionFeedback.Error(
-                                message = e.message ?: "Failed to hide post",
+                                message = UiErrorMapper.map(e, fallbackMessage = "Failed to hide post").message,
                                 retry = { hidePostForMe(uri) },
                             ),
                         )
@@ -555,9 +571,10 @@ class ThreadViewModel
                         )
                     }.onFailure { e ->
                         Timber.e(e, "toggleReplyVisibility failed")
+                        val fallback = if (hide) "Failed to hide reply" else "Failed to show reply"
                         _actionFeedback.emit(
                             PostActionFeedback.Error(
-                                message = e.message ?: if (hide) "Failed to hide reply" else "Failed to show reply",
+                                message = UiErrorMapper.map(e, fallbackMessage = fallback).message,
                                 retry = { toggleReplyVisibility(replyUri, hide, rootPostUri) },
                             ),
                         )
@@ -581,9 +598,10 @@ class ThreadViewModel
                         )
                     }.onFailure { e ->
                         Timber.e(e, "toggleQuoteDetach failed")
+                        val fallback = if (detach) "Failed to detach quote" else "Failed to re-attach quote"
                         _actionFeedback.emit(
                             PostActionFeedback.Error(
-                                message = e.message ?: if (detach) "Failed to detach quote" else "Failed to re-attach quote",
+                                message = UiErrorMapper.map(e, fallbackMessage = fallback).message,
                                 retry = { toggleQuoteDetach(quotingPostUri, quotedPostUri, detach) },
                             ),
                         )
@@ -608,9 +626,10 @@ class ThreadViewModel
                         )
                     }.onFailure { e ->
                         Timber.e(e, "setPinnedPost failed")
+                        val fallback = if (pin) "Failed to pin post" else "Failed to unpin post"
                         _actionFeedback.emit(
                             PostActionFeedback.Error(
-                                message = e.message ?: if (pin) "Failed to pin post" else "Failed to unpin post",
+                                message = UiErrorMapper.map(e, fallbackMessage = fallback).message,
                                 retry = { setPinnedPost(postUri, postCid, pin) },
                             ),
                         )
@@ -632,7 +651,7 @@ class ThreadViewModel
                         Timber.e(e, "deletePost failed")
                         _actionFeedback.emit(
                             PostActionFeedback.Error(
-                                message = e.message ?: "Failed to delete post",
+                                message = UiErrorMapper.map(e, fallbackMessage = "Failed to delete post").message,
                                 retry = { deletePost(uri, onSuccess) },
                             ),
                         )
@@ -651,7 +670,7 @@ class ThreadViewModel
                         Timber.e(e, "muteAuthor failed")
                         _actionFeedback.emit(
                             PostActionFeedback.Error(
-                                message = e.message ?: "Failed to mute account",
+                                message = UiErrorMapper.map(e, fallbackMessage = "Failed to mute account").message,
                                 retry = { muteAuthor(did) },
                             ),
                         )
@@ -670,7 +689,7 @@ class ThreadViewModel
                         Timber.e(e, "blockAuthor failed")
                         _actionFeedback.emit(
                             PostActionFeedback.Error(
-                                message = e.message ?: "Failed to block account",
+                                message = UiErrorMapper.map(e, fallbackMessage = "Failed to block account").message,
                                 retry = { blockAuthor(did) },
                             ),
                         )

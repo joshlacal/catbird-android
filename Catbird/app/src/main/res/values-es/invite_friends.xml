@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_invite_title">Invitar a amigos</string>
+    <string name="profile_invite_back">Atrás</string>
+    <string name="profile_invite_qr">Código QR del perfil</string>
+    <string name="profile_invite_theme">Tema de la tarjeta</string>
+    <string name="profile_invite_share">Compartir enlace de invitación</string>
+    <string name="profile_invite_copy">Copiar enlace</string>
+    <string name="profile_invite_copied">Enlace copiado</string>
+    <string name="profile_invite_scan">Escanear con la cámara</string>
+    <string name="profile_invite_pick">Escanear desde una foto</string>
+    <string name="profile_invite_camera_missing">Cámara no disponible. Elige una foto del código QR.</string>
+    <string name="profile_invite_unreadable">No se encontró ningún código de perfil de Bluesky. Centra el código QR completo en la foto e inténtalo de nuevo.</string>
+    <string name="profile_invite_select_photo_failed">No se pudo abrir esta imagen. Elige otra foto.</string>
+    <string name="profile_invite_dawn">Amanecer</string>
+    <string name="profile_invite_sunlight">Luz solar</string>
+    <string name="profile_invite_day">Día</string>
+    <string name="profile_invite_dusk">Atardecer</string>
+    <string name="profile_invite_twilight">Crepúsculo</string>
+    <string name="profile_invite_night">Noche</string>
+    <string name="profile_invite_manual">Introducir usuario manualmente</string>
+    <string name="profile_invite_handle">Usuario de Bluesky</string>
+    <string name="profile_invite_open">Abrir perfil</string>
+</resources>
