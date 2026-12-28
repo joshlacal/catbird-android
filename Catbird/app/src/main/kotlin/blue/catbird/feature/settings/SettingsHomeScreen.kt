@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -36,13 +35,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,10 +62,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.navigation.Routes
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
-import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,39 +103,20 @@ internal fun SettingsHomeContent(
     var showAccountSwitcher by remember { mutableStateOf(false) }
     var showSignOutAllDialog by remember { mutableStateOf(false) }
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
+    SettingsScreenScaffold(
+        title = stringResource(R.string.settings_title),
+        onBack = onBack,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            val isScrolled = scrollBehavior.state.overlappedFraction > 0.01f
-            TopAppBar(
-                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        style =
-                            if (isScrolled) {
-                                topBarInlineTitleStyle()
-                            } else {
-                                expressiveTopAppBarTitleStyle()
-                            },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.settings_back))
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                scrollBehavior = scrollBehavior,
-            )
-        },
+        scrolledTitleStyle = topBarInlineTitleStyle(),
+        titleMaxLines = 1,
+        titleOverflow = TextOverflow.Ellipsis,
+        backContentDescription = stringResource(R.string.settings_back),
+        scrollBehavior = scrollBehavior,
+        topBarColors =
+            TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            ),
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
         LazyColumn(

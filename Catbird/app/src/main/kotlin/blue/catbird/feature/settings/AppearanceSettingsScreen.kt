@@ -24,18 +24,14 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,9 +59,7 @@ import blue.catbird.data.settings.ThemeMode
 import blue.catbird.theme.AccentColor
 import blue.catbird.theme.CatbirdEditorialTypography
 import blue.catbird.theme.SystemTypography
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.rememberHighlightedPostText
-import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,24 +70,10 @@ fun AppearanceSettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            TopAppBar(
-                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text(stringResource(R.string.settings_row_appearance), style = expressiveTopAppBarTitleStyle()) },
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                            )
-                        }
-                    }
-                },
-            )
-        },
+    SettingsScreenScaffold(
+        title = stringResource(R.string.settings_row_appearance),
+        onBack = onBack,
+        showBackButton = showBackButton,
     ) { paddingValues ->
         LazyColumn(
             modifier =

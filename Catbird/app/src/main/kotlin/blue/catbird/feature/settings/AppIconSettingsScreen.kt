@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -28,9 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,8 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
-import blue.catbird.ui.components.CatbirdTopAppBar
-import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.util.AppIconVariant
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,23 +56,11 @@ fun AppIconSettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedToConfirm by remember { mutableStateOf<AppIconVariant?>(null) }
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            CatbirdTopAppBar(
-                title = stringResource(R.string.settings_detail_app_icon),
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                            )
-                        }
-                    }
-                },
-            )
-        },
+    SettingsScreenScaffold(
+        title = stringResource(R.string.settings_detail_app_icon),
+        onBack = onBack,
+        showBackButton = showBackButton,
+        titleStyle = null,
     ) { paddingValues ->
         Column(
             modifier =

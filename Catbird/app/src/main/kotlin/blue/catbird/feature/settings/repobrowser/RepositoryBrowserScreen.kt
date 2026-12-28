@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -34,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -59,8 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
-import blue.catbird.ui.components.CatbirdTopAppBar
-import blue.catbird.ui.insets.CatbirdWindowInsets
+import blue.catbird.feature.settings.SettingsScreenScaffold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,27 +101,16 @@ internal fun RepositoryBrowserContent(
     showBackButton: Boolean = true,
 ) {
     val messages = remember { SnackbarHostState() }
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            CatbirdTopAppBar(
-                title = stringResource(R.string.archive_browser_title),
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                stringResource(R.string.profile_invite_back),
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    if (state.load is ArchiveLoad.Ready) {
-                        IconButton(onClick = onOpen) { Icon(Icons.Default.FolderOpen, stringResource(R.string.archive_browser_open)) }
-                    }
-                },
-            )
+    SettingsScreenScaffold(
+        title = stringResource(R.string.archive_browser_title),
+        onBack = onBack,
+        showBackButton = showBackButton,
+        titleStyle = null,
+        backContentDescription = stringResource(R.string.profile_invite_back),
+        actions = {
+            if (state.load is ArchiveLoad.Ready) {
+                IconButton(onClick = onOpen) { Icon(Icons.Default.FolderOpen, stringResource(R.string.archive_browser_open)) }
+            }
         },
         snackbarHost = { SnackbarHost(messages) },
     ) { padding ->
