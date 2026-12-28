@@ -283,10 +283,6 @@ android {
         )
 
         testInstrumentationRunner = "blue.catbird.ProtocolFixtureTestRunner"
-
-        vectorDrawables {
-            useSupportLibrary = true
-        }
     }
 
     signingConfigs {
@@ -890,7 +886,6 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         optIn.addAll(
-            "kotlin.RequiresOptIn",
             "kotlinx.coroutines.ExperimentalCoroutinesApi",
             "kotlinx.coroutines.FlowPreview",
         )
