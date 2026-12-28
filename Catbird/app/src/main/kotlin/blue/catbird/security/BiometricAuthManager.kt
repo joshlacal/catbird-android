@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,6 +41,9 @@ class BiometricAuthManager
         private val _isChatUnlocked = MutableStateFlow(false)
         val isChatUnlocked: StateFlow<Boolean> = _isChatUnlocked.asStateFlow()
 
+        private val _appLockPausedNotice = MutableStateFlow(false)
+        val appLockPausedNotice: StateFlow<Boolean> = _appLockPausedNotice.asStateFlow()
+
         private var lastBackgroundTimestamp: Long = 0L
 
         fun checkBiometricAvailability(): BiometricStatus {
@@ -54,6 +58,25 @@ class BiometricAuthManager
             }
         }
 
+        fun isCredentialEnrollmentMissing(status: BiometricStatus = checkBiometricAvailability()): Boolean =
+            status == BiometricStatus.NotEnrolled || status == BiometricStatus.NoHardware
+
+        fun recoverIfCredentialsUnavailable(): Boolean {
+            if (!settingsRepository.isAppLockEnabled || !isCredentialEnrollmentMissing()) {
+                return false
+            }
+            Timber.w("Device screen lock or biometric credentials unavailable; pausing App Lock")
+            settingsRepository.isAppLockEnabled = false
+            _isAppLocked.value = false
+            _isChatUnlocked.value = true
+            _appLockPausedNotice.value = true
+            return true
+        }
+
+        fun consumeAppLockPausedNotice() {
+            _appLockPausedNotice.value = false
+        }
+
         fun onAppBackgrounded(timestamp: Long = System.currentTimeMillis()) {
             lastBackgroundTimestamp = timestamp
         }
@@ -63,20 +86,20 @@ class BiometricAuthManager
                 _isAppLocked.value = false
                 return
             }
-
-            val elapsed = timestamp - lastBackgroundTimestamp
-            val gracePeriodMs = settingsRepository.appLockTimeout.durationMs
-
-            if (settingsRepository.lockScope == LockScope.PRIVATE_CHATS_ONLY) {
-                _isAppLocked.value = false
-                if (lastBackgroundTimestamp == 0L || elapsed > gracePeriodMs) {
-                    lockChat()
-                }
+            if (recoverIfCredentialsUnavailable()) {
                 return
             }
 
-            // If fresh start (lastBackgroundTimestamp == 0) or elapsed exceeds grace period
-            if (lastBackgroundTimestamp == 0L || elapsed > gracePeriodMs) {
+            val elapsed = timestamp - lastBackgroundTimestamp
+            val gracePeriodMs = settingsRepository.appLockTimeout.durationMs
+            val shouldRelock = lastBackgroundTimestamp == 0L || elapsed > gracePeriodMs
+
+            if (settingsRepository.lockScope == LockScope.PRIVATE_CHATS_ONLY) {
+                _isAppLocked.value = false
+                if (shouldRelock) {
+                    lockChat()
+                }
+            } else if (shouldRelock) {
                 _isAppLocked.value = true
             }
         }
@@ -87,10 +110,11 @@ class BiometricAuthManager
         }
 
         fun lockApp() {
-            if (settingsRepository.isAppLockEnabled) {
-                _isAppLocked.value = true
-                _isChatUnlocked.value = false
+            if (!settingsRepository.isAppLockEnabled || recoverIfCredentialsUnavailable()) {
+                return
             }
+            _isAppLocked.value = true
+            _isChatUnlocked.value = false
         }
 
         fun unlockChat() {
@@ -102,12 +126,12 @@ class BiometricAuthManager
         }
 
         fun isConversationLocked(
-            conversationId: String,
-            isMls: Boolean,
+            @Suppress("UNUSED_PARAMETER") conversationId: String,
+            @Suppress("UNUSED_PARAMETER") isMls: Boolean = false,
         ): Boolean {
-            if (!settingsRepository.isAppLockEnabled) return false
-            if (settingsRepository.lockScope == LockScope.ENTIRE_APP) return false // Handled at entire app level
-            if (settingsRepository.isMlsChatLockEnabled && isMls) return !_isChatUnlocked.value
-            return settingsRepository.lockedConversationIds.contains(conversationId) && !_isChatUnlocked.value
+            val isPrivateChatsScope =
+                settingsRepository.isAppLockEnabled &&
+                    settingsRepository.lockScope == LockScope.PRIVATE_CHATS_ONLY
+            return isPrivateChatsScope && !recoverIfCredentialsUnavailable() && !_isChatUnlocked.value
         }
     }

@@ -303,5 +303,7 @@
     <string name="settings_detail_haptics_enabled">Respuesta háptica activada</string>
     <string name="settings_detail_test_transition">Probar transición</string>
     <string name="settings_detail_lock_scope">Ámbito de bloqueo</string>
+    <string name="settings_detail_lock_scope_entire_app_summary">Protege toda la aplicación Catbird</string>
+    <string name="settings_detail_lock_scope_private_chats_summary">Protege los chats cifrados y los mensajes directos</string>
     <string name="settings_detail_auto_lock_timeout">Tiempo de bloqueo automático</string>
 </resources>

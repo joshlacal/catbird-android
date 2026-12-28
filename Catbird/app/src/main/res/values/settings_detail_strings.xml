@@ -307,5 +307,7 @@
     <string name="settings_detail_haptics_enabled">Haptics enabled</string>
     <string name="settings_detail_test_transition">Test transition</string>
     <string name="settings_detail_lock_scope">Lock scope</string>
+    <string name="settings_detail_lock_scope_entire_app_summary">Protects the entire Catbird app</string>
+    <string name="settings_detail_lock_scope_private_chats_summary">Protects encrypted chats and direct messages</string>
     <string name="settings_detail_auto_lock_timeout">Auto-lock timeout</string>
 </resources>

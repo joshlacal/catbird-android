@@ -1,5 +1,6 @@
 package blue.catbird.security
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
@@ -16,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import javax.crypto.KeyGenerator
@@ -37,6 +39,8 @@ class AdversarialSecurityHardeningChallengeTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        shadowOf(keyguardManager).setIsDeviceSecure(true)
         settingsRepository = SettingsRepository(context)
         // Reset settings
         settingsRepository.isAppLockEnabled = false

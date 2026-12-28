@@ -107,8 +107,6 @@ import blue.catbird.feature.chat.components.TypingIndicatorBubble
 import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.senderColorForDid
-import blue.catbird.security.BiometricPromptHelper
-import blue.catbird.security.findFragmentActivity
 import blue.catbird.security.rememberBiometricAuthManager
 import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
@@ -125,7 +123,7 @@ import blue.catbird.ui.components.handleMentionKeyEvent
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
-import blue.catbird.ui.security.AppLockOverlay
+import blue.catbird.ui.security.ConversationLockOverlay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -183,38 +181,14 @@ fun BskyConversationScreen(
         .collectAsStateWithLifecycle()
     val isConversationLocked =
         !isChatUnlocked && biometricAuthManager?.isConversationLocked(convoId, isMls = false) == true
-    var isAuthenticatingUnlock by remember { mutableStateOf(false) }
-
-    val triggerChatUnlock: () -> Unit = {
-        val activity = context.findFragmentActivity()
-        if (activity != null && !isAuthenticatingUnlock) {
-            isAuthenticatingUnlock = true
-            coroutineScope.launch {
-                try {
-                    val result =
-                        BiometricPromptHelper.authenticate(
-                            activity = activity,
-                            title = "Unlock chat",
-                            subtitle = "Confirm biometric or device credential",
-                        )
-                    if (result is BiometricPromptHelper.AuthResult.Success) {
-                        biometricAuthManager?.unlockChat()
-                    }
-                } finally {
-                    isAuthenticatingUnlock = false
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(isConversationLocked, convoId) {
-        if (isConversationLocked) {
-            triggerChatUnlock()
-        }
-    }
 
     if (isConversationLocked) {
-        AppLockOverlay(onUnlockClick = triggerChatUnlock)
+        ConversationLockOverlay(
+            conversationId = convoId,
+            biometricAuthManager = biometricAuthManager,
+            showBackButton = showBackButton,
+            onBack = onBack,
+        )
         return
     }
     IncomingMessageFeedbackEffect(

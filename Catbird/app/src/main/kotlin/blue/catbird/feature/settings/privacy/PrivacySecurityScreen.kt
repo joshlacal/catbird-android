@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
-import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -169,10 +168,19 @@ fun PrivacySecurityScreen(
                     biometricStatus = uiState.biometricStatus,
                     lockScope = uiState.lockScope,
                     appLockTimeout = uiState.appLockTimeout,
-                    isMlsChatLockEnabled = uiState.isMlsChatLockEnabled,
                     isAuthenticating = isAuthenticatingAppLock,
                     onToggleAppLock = { enable ->
-                        if (uiState.biometricStatus != BiometricStatus.Available || isAuthenticatingAppLock) {
+                        if (isAuthenticatingAppLock) {
+                            return@AppLockSettingsCard
+                        }
+                        val isCredentialMissing =
+                            uiState.biometricStatus == BiometricStatus.NotEnrolled ||
+                                uiState.biometricStatus == BiometricStatus.NoHardware
+                        if (!enable && isCredentialMissing) {
+                            viewModel.setAppLockEnabled(false)
+                            return@AppLockSettingsCard
+                        }
+                        if (enable && uiState.biometricStatus != BiometricStatus.Available) {
                             return@AppLockSettingsCard
                         }
                         val activity = context.findFragmentActivity()
@@ -219,7 +227,6 @@ fun PrivacySecurityScreen(
                     },
                     onLockScopeClick = { showLockScopeDialog = true },
                     onLockTimeoutClick = { showLockTimeoutDialog = true },
-                    onToggleMlsChatLock = { viewModel.setMlsChatLockEnabled(it) },
                 )
             }
 
@@ -470,12 +477,10 @@ private fun AppLockSettingsCard(
     biometricStatus: BiometricStatus,
     lockScope: LockScope,
     appLockTimeout: AppLockTimeout,
-    isMlsChatLockEnabled: Boolean,
     isAuthenticating: Boolean,
     onToggleAppLock: (Boolean) -> Unit,
     onLockScopeClick: () -> Unit,
     onLockTimeoutClick: () -> Unit,
-    onToggleMlsChatLock: (Boolean) -> Unit,
 ) {
     val isBiometricAvailable = biometricStatus == BiometricStatus.Available
     val appLockSubtitle =
@@ -489,6 +494,11 @@ private fun AppLockSettingsCard(
                 "Biometric hardware is currently unavailable."
             BiometricStatus.SecurityUpdateRequired ->
                 "A security update is required to use biometric unlock."
+        }
+    val lockScopeSummary =
+        when (lockScope) {
+            LockScope.ENTIRE_APP -> stringResource(R.string.settings_detail_lock_scope_entire_app_summary)
+            LockScope.PRIVATE_CHATS_ONLY -> stringResource(R.string.settings_detail_lock_scope_private_chats_summary)
         }
 
     Surface(
@@ -504,7 +514,7 @@ private fun AppLockSettingsCard(
                 title = "App Lock",
                 description = appLockSubtitle,
                 checked = isAppLockEnabled,
-                enabled = isBiometricAvailable && !isAuthenticating,
+                enabled = (isBiometricAvailable || isAppLockEnabled) && !isAuthenticating,
                 onCheckedChange = onToggleAppLock,
                 leadingContent = {
                     PrivacyIconBadge(
@@ -530,7 +540,16 @@ private fun AppLockSettingsCard(
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(stringResource(R.string.settings_detail_lock_scope)) },
-                    supportingContent = { Text(lockScope.label) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(lockScope.label)
+                            Text(
+                                text = lockScopeSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
                     leadingContent = {
                         PrivacyIconBadge(
                             icon = Icons.Filled.Tune,
@@ -569,33 +588,6 @@ private fun AppLockSettingsCard(
                     },
                     modifier = Modifier.clickable(onClick = onLockTimeoutClick),
                 )
-
-                if (lockScope == LockScope.PRIVATE_CHATS_ONLY) {
-                    SettingsGroupDivider(startIndent = 72.dp, endIndent = 16.dp, verticalPadding = 0.dp)
-                    SettingsSwitchRow(
-                        title = "Lock encrypted chats",
-                        description = "Require unlock before opening MLS chats",
-                        checked = isMlsChatLockEnabled,
-                        onCheckedChange = onToggleMlsChatLock,
-                        leadingContent = {
-                            PrivacyIconBadge(
-                                icon = Icons.Filled.EnhancedEncryption,
-                                containerColor =
-                                    if (isMlsChatLockEnabled) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    },
-                                contentColor =
-                                    if (isMlsChatLockEnabled) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                            )
-                        },
-                    )
-                }
             }
         }
     }
@@ -614,6 +606,13 @@ private fun LockScopeSelectionDialog(
         text = {
             Column(modifier = Modifier.selectableGroup()) {
                 LockScope.entries.forEach { scope ->
+                    val scopeDescription =
+                        when (scope) {
+                            LockScope.ENTIRE_APP ->
+                                stringResource(R.string.settings_detail_lock_scope_entire_app_summary)
+                            LockScope.PRIVATE_CHATS_ONLY ->
+                                stringResource(R.string.settings_detail_lock_scope_private_chats_summary)
+                        }
                     Row(
                         modifier =
                             Modifier
@@ -631,10 +630,17 @@ private fun LockScopeSelectionDialog(
                             onClick = null,
                         )
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = scope.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = scope.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = scopeDescription,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -52,14 +53,19 @@ import blue.catbird.mls.MLSInitializer
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.navigation.DeepLinkHandler
 import blue.catbird.navigation.Routes
+import blue.catbird.security.AppLockErrorUi
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricPromptHelper
+import blue.catbird.security.isMissingCredentialErrorCode
+import blue.catbird.security.mapBiometricAuthError
+import blue.catbird.security.openDeviceSecuritySettings
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.AccountScopedShell
 import blue.catbird.ui.CatbirdScaffold
 import blue.catbird.ui.components.LocalHideVerificationBadges
 import blue.catbird.ui.components.LocalRequestReauthentication
 import blue.catbird.ui.components.SessionExpiredModalSheet
+import blue.catbird.ui.security.AppLockMode
 import blue.catbird.ui.security.AppLockOverlay
 import blue.catbird.ui.video.pip.LocalVideoPipManager
 import blue.catbird.ui.video.pip.PipVideoSurface
@@ -115,6 +121,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingDeepLink by mutableStateOf<DeepLinkHandler.DeepLinkResult?>(null)
     private var pendingInviteLinkUrl by mutableStateOf<String?>(null)
     private var isActivityResumed by mutableStateOf(false)
+    private var appLockError by mutableStateOf<AppLockErrorUi?>(null)
+    private var isAuthenticatingAppLock by mutableStateOf(false)
 
     private val pipActionReceiver =
         object : BroadcastReceiver() {
@@ -308,6 +316,19 @@ class MainActivity : AppCompatActivity() {
             }
 
             val isAppLocked by biometricAuthManager.isAppLocked.collectAsStateWithLifecycle()
+            val appLockPausedNotice by biometricAuthManager.appLockPausedNotice.collectAsStateWithLifecycle()
+
+            LaunchedEffect(appLockPausedNotice) {
+                if (appLockPausedNotice) {
+                    Toast
+                        .makeText(
+                            this@MainActivity,
+                            getString(R.string.misc_app_lock_paused_screen_lock_removed),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    biometricAuthManager.consumeAppLockPausedNotice()
+                }
+            }
 
             CatbirdTheme(
                 darkTheme = darkTheme,
@@ -372,6 +393,11 @@ class MainActivity : AppCompatActivity() {
                             if (isAppLocked) {
                                 AppLockOverlay(
                                     onUnlockClick = { triggerBiometricPrompt() },
+                                    mode = AppLockMode.FULL_APP,
+                                    errorMessage = appLockError?.message,
+                                    showDeviceSettingsAction = appLockError?.showDeviceSettingsAction == true,
+                                    onOpenDeviceSettings = { openDeviceSecuritySettings(this@MainActivity) },
+                                    isAuthenticating = isAuthenticatingAppLock,
                                 )
                             } else if (isAuthenticated && sessionExpired != null) {
                                 val reauthScope = rememberCoroutineScope()
@@ -470,16 +496,53 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun triggerBiometricPrompt() {
+        if (isAuthenticatingAppLock) return
+        if (biometricAuthManager.recoverIfCredentialsUnavailable()) {
+            appLockError = null
+            tryExecutePendingDeepLink()
+            return
+        }
+        isAuthenticatingAppLock = true
+        appLockError = null
         lifecycleScope.launch {
-            val result =
-                BiometricPromptHelper.authenticate(
-                    activity = this@MainActivity,
-                    title = "Unlock Catbird",
-                    subtitle = "Confirm biometric or device credential",
-                )
-            if (result is BiometricPromptHelper.AuthResult.Success) {
-                biometricAuthManager.unlockApp()
-                tryExecutePendingDeepLink()
+            try {
+                val result =
+                    BiometricPromptHelper.authenticate(
+                        activity = this@MainActivity,
+                        title = getString(R.string.misc_catbird_is_locked),
+                        subtitle = getString(R.string.misc_unlock_using_your_biometric_or_device),
+                    )
+                when (result) {
+                    BiometricPromptHelper.AuthResult.Success -> {
+                        appLockError = null
+                        biometricAuthManager.unlockApp()
+                        tryExecutePendingDeepLink()
+                    }
+
+                    BiometricPromptHelper.AuthResult.Cancelled -> Unit
+
+                    BiometricPromptHelper.AuthResult.Failed -> {
+                        appLockError =
+                            AppLockErrorUi(
+                                message = getString(R.string.misc_biometric_auth_failed),
+                                showDeviceSettingsAction = false,
+                            )
+                    }
+
+                    is BiometricPromptHelper.AuthResult.Error -> {
+                        val recovered =
+                            isMissingCredentialErrorCode(result.errorCode) &&
+                                biometricAuthManager.recoverIfCredentialsUnavailable()
+                        if (recovered) {
+                            appLockError = null
+                            tryExecutePendingDeepLink()
+                        } else {
+                            appLockError = mapBiometricAuthError(this@MainActivity, result.errorCode, result.errString)
+                        }
+                    }
+                }
+            } finally {
+                isAuthenticatingAppLock = false
             }
         }
     }
