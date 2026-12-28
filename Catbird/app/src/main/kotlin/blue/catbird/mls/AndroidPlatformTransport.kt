@@ -303,10 +303,16 @@ class AndroidPlatformTransport(
                         nsid == MlsWorkspaceBridge.REQUEST_WORKSPACE_ADMISSION_NSID
                 )
             ) {
+                val aud =
+                    if (nsid == MlsWorkspaceBridge.REQUEST_WORKSPACE_ADMISSION_NSID) {
+                        "$DEFAULT_NEST_GATEWAY_DID#atproto_gateway"
+                    } else {
+                        DEFAULT_NEST_GATEWAY_DID
+                    }
                 return mintChatServiceAuthHeader(
                     pdsEndpoint = pdsEndpoint,
                     sessionAuthHeader = sessionAuth,
-                    aud = DEFAULT_NEST_GATEWAY_DID,
+                    aud = aud,
                     lxm = nsid,
                 )
             }

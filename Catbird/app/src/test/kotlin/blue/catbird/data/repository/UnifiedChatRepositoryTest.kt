@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class UnifiedChatRepositoryTest {
     private val mlsSdkManager: MlsSdkManager = mockk(relaxed = true)
     private val mlsEnabledFlow = MutableStateFlow(true)
+    private val workspaceChannelIdsFlow = MutableStateFlow<Set<String>>(emptySet())
     private val blueskyRepo: BlueskyConversationRepository = mockk(relaxed = true)
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val currentConvoTracker = CurrentConvoTracker()
@@ -182,6 +183,7 @@ class UnifiedChatRepositoryTest {
     private fun createRepo(scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined)): UnifiedChatRepository {
         every { chatEventBus.events } returns MutableSharedFlow<ChatEventBus.BusEvent>()
         every { mlsSdkManager.mlsEnabledFlow } returns mlsEnabledFlow
+        every { mlsSdkManager.workspaceChannelIdsFlow } returns workspaceChannelIdsFlow
         return UnifiedChatRepository(
             mlsSdkManager = mlsSdkManager,
             blueskyConversationDao = blueskyDao,
@@ -198,7 +200,9 @@ class UnifiedChatRepositoryTest {
     fun setUp() {
         blueskyDao = FakeBlueskyConversationDao()
         mlsEnabledFlow.value = true
+        workspaceChannelIdsFlow.value = emptySet()
         every { mlsSdkManager.mlsEnabledFlow } returns mlsEnabledFlow
+        every { mlsSdkManager.workspaceChannelIdsFlow } returns workspaceChannelIdsFlow
         every { mlsSdkManager.observeConversationsForOwner(any()) } returns flowOf(emptyList())
         every { mlsSdkManager.peekMessagesSnapshot(any()) } returns emptyList()
         every { mlsSdkManager.getActiveMembersSnapshot(any()) } returns emptyList()
@@ -271,6 +275,23 @@ class UnifiedChatRepositoryTest {
             assertEquals("mls2", combined[1].id) // 3000L
             assertEquals("bsky1", combined[2].id) // 2000L
             assertEquals("mls1", combined[3].id) // 1000L
+        }
+
+    @Test
+    fun `workspace channels are excluded from unified DMs list`() =
+        runTest {
+            val unifiedChatRepository = createRepo()
+            val userDid = "did:plc:user"
+            every { sessionManager.getSession() } returns SessionData(did = userDid, email = null, handle = null)
+
+            val dmConvo = createMlsConvo("convo-dm-1", "Alice DM", 2000L)
+            val channelConvo = createMlsConvo("convo-ch-general", "#general", 3000L)
+            every { mlsSdkManager.observeConversationsForOwner(userDid) } returns flowOf(listOf(dmConvo, channelConvo))
+            workspaceChannelIdsFlow.value = setOf("convo-ch-general")
+
+            val combined = unifiedChatRepository.conversations(userDid).first()
+            assertEquals(1, combined.size)
+            assertEquals("convo-dm-1", combined.first().id)
         }
 
     @Test

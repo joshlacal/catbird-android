@@ -454,4 +454,64 @@ class WorkspaceViewModelTest {
             adminAll.copy(bindingStatus = WorkspaceBindingStatus.UnverifiedWorkspaceBinding("groupDid mismatch")).canViewerPost,
         )
     }
+
+    @Test
+    fun `openOrJoinChannel auto-inspects drift for admin and moderator verified channels only`() =
+        runTest {
+            val adminWs = sampleWorkspace(viewerRole = MemberRole.ADMIN)
+            val verifiedChannel = adminWs.channels.first()
+            val unverifiedChannel =
+                verifiedChannel.copy(
+                    rkey = "ch-unverified",
+                    conversationId = "convo-unverified",
+                    bindingStatus = WorkspaceBindingStatus.UnverifiedWorkspaceBinding("mismatch"),
+                )
+            val modWs = adminWs.copy(groupDid = "did:plc:modws00000000000000001", viewerMlsRole = MemberRole.MODERATOR)
+            val memberWs = adminWs.copy(groupDid = "did:plc:memws00000000000000001", viewerMlsRole = MemberRole.MEMBER)
+            coEvery {
+                mlsClient.inspectWorkspaceChannelDrift(any(), any(), any(), any(), any(), any())
+            } returns sampleDriftReport(adminWs, verifiedChannel)
+
+            workspacesFlow.value = listOf(adminWs, modWs, memberWs)
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+
+            // Member opening a verified channel must NOT auto-run drift inspection.
+            viewModel.openOrJoinChannel(memberWs, verifiedChannel) {}
+            advanceUntilIdle()
+            coVerify(exactly = 0) { mlsClient.inspectWorkspaceChannelDrift(any(), any(), any(), any(), any(), any()) }
+
+            // Admin opening an unverified channel must NOT auto-run drift inspection.
+            viewModel.openOrJoinChannel(adminWs, unverifiedChannel) {}
+            advanceUntilIdle()
+            coVerify(exactly = 0) { mlsClient.inspectWorkspaceChannelDrift(any(), any(), any(), any(), any(), any()) }
+
+            // Admin opening a verified channel auto-triggers drift inspection.
+            viewModel.openOrJoinChannel(adminWs, verifiedChannel) {}
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                mlsClient.inspectWorkspaceChannelDrift(
+                    adminWs.groupDid,
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                    verifiedChannel.conversationId,
+                )
+            }
+
+            // Moderator opening a verified channel also auto-triggers drift inspection.
+            viewModel.openOrJoinChannel(modWs, verifiedChannel) {}
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                mlsClient.inspectWorkspaceChannelDrift(
+                    modWs.groupDid,
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                    verifiedChannel.conversationId,
+                )
+            }
+        }
 }

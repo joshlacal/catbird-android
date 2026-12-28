@@ -53,41 +53,48 @@ class UnifiedChatRepository @Inject constructor(
     }
 
     fun conversations(userDid: String): Flow<List<UnifiedConversation>> {
-        val mlsFlow = combine(
-            mlsSdkManager.mlsEnabledFlow,
-            mlsSdkManager.observeConversationsForOwner(userDid),
-        ) { mlsEnabled, list ->
-            if (!mlsEnabled) {
-                emptyList()
-            } else {
-                list.filter { it.isActive }
-                    .map { convo ->
-                        val activeMembers = mlsSdkManager.getActiveMembersSnapshot(convo.conversationID)
-                        val latestMsg = mlsSdkManager.peekMessagesSnapshot(convo.conversationID).lastOrNull()
-                        val unreadCount = mlsSdkManager.peekMessagesSnapshot(convo.conversationID)
-                            .count { !it.isRead && !it.isSent }
-                        UnifiedConversation.Mls(
-                            id = convo.conversationID,
-                            title = convo.title ?: "Conversation",
-                            lastMessagePreview = latestMsg?.displayText,
-                            lastActivityAt = convo.lastMessageAt?.time ?: convo.createdAt.time,
-                            unreadCount = unreadCount,
-                            avatarUrl = convo.avatarURL,
-                            mutedUntil = convo.mutedUntil,
-                            isGroup = activeMembers.size > 2,
-                            isActive = convo.isActive,
-                            needsRejoin = convo.needsRejoin,
-                            memberCount = activeMembers.size,
-                        )
-                    }
+        val mlsFlow =
+            combine(
+                mlsSdkManager.mlsEnabledFlow,
+                mlsSdkManager.observeConversationsForOwner(userDid),
+                mlsSdkManager.workspaceChannelIdsFlow,
+            ) { mlsEnabled, list, workspaceChannelIds ->
+                if (!mlsEnabled) {
+                    emptyList()
+                } else {
+                    list
+                        .filter { it.isActive && it.conversationID !in workspaceChannelIds }
+                        .map { convo ->
+                            val activeMembers = mlsSdkManager.getActiveMembersSnapshot(convo.conversationID)
+                            val latestMsg = mlsSdkManager.peekMessagesSnapshot(convo.conversationID).lastOrNull()
+                            val unreadCount =
+                                mlsSdkManager
+                                    .peekMessagesSnapshot(convo.conversationID)
+                                    .count { !it.isRead && !it.isSent }
+                            UnifiedConversation.Mls(
+                                id = convo.conversationID,
+                                title = convo.title ?: "Conversation",
+                                lastMessagePreview = latestMsg?.displayText,
+                                lastActivityAt = convo.lastMessageAt?.time ?: convo.createdAt.time,
+                                unreadCount = unreadCount,
+                                avatarUrl = convo.avatarURL,
+                                mutedUntil = convo.mutedUntil,
+                                isGroup = activeMembers.size > 2,
+                                isActive = convo.isActive,
+                                needsRejoin = convo.needsRejoin,
+                                memberCount = activeMembers.size,
+                            )
+                        }
+                }
             }
-        }
 
         // Cache-first: Bluesky rows are served from Room so a cold start paints
         // last-known conversations immediately; refreshBluesky() reconciles in
         // the background.
-        val blueskyFlow = blueskyConversationDao.getConversations(userDid)
-            .map { rows -> rows.map { it.toUnified() } }
+        val blueskyFlow =
+            blueskyConversationDao
+                .getConversations(userDid)
+                .map { rows -> rows.map { it.toUnified() } }
 
         return combine(mlsFlow, blueskyFlow) { mlsList, blueskyList ->
             (mlsList + blueskyList).sortedByDescending { it.lastActivityAt }
@@ -99,8 +106,9 @@ class UnifiedChatRepository @Inject constructor(
      * Pages listConversations (status="accepted") up to 10 pages.
      */
     suspend fun refreshBluesky(fullPagination: Boolean = true): Result<Unit> {
-        val userDid = sessionManager.getSession()?.did
-            ?: return Result.failure(IllegalStateException("No session DID found"))
+        val userDid =
+            sessionManager.getSession()?.did
+                ?: return Result.failure(IllegalStateException("No session DID found"))
 
         return runCatching {
             val allConvos = mutableListOf<BlueskyConvo>()
@@ -109,10 +117,11 @@ class UnifiedChatRepository @Inject constructor(
             val maxPages = if (fullPagination) 10 else 1
 
             while (pagesLoaded < maxPages) {
-                val result = blueskyRepo.listConversations(
-                    cursor = cursor,
-                    status = "accepted",
-                )
+                val result =
+                    blueskyRepo.listConversations(
+                        cursor = cursor,
+                        status = "accepted",
+                    )
                 if (result.isSuccess) {
                     val page = result.getOrThrow()
                     val acceptedOnly = page.conversations.filter { it.status != "request" }
@@ -146,10 +155,12 @@ class UnifiedChatRepository @Inject constructor(
                             is ChatLogEntry.ConvoLeft,
                             is ChatLogEntry.ConvoMuteChanged,
                             is ChatLogEntry.ConvoAccepted,
-                            is ChatLogEntry.ConvoBegan -> actionableIds.add(entry.convoId)
+                            is ChatLogEntry.ConvoBegan,
+                            -> actionableIds.add(entry.convoId)
                             is ChatLogEntry.MessageDeleted,
                             is ChatLogEntry.ReactionChanged,
-                            is ChatLogEntry.Ignored -> Unit
+                            is ChatLogEntry.Ignored,
+                            -> Unit
                         }
                     }
                     if (actionableIds.isEmpty()) return@withLock
@@ -173,7 +184,8 @@ class UnifiedChatRepository @Inject constructor(
                                 }
                             }
                             is ChatLogEntry.ConvoAccepted,
-                            is ChatLogEntry.ConvoBegan -> {
+                            is ChatLogEntry.ConvoBegan,
+                            -> {
                                 needsRemoteFetch.add(entry.convoId)
                                 presentIds.add(entry.convoId)
                             }
@@ -185,37 +197,42 @@ class UnifiedChatRepository @Inject constructor(
                             is ChatLogEntry.ConvoMuteChanged,
                             is ChatLogEntry.MessageDeleted,
                             is ChatLogEntry.ReactionChanged,
-                            is ChatLogEntry.Ignored -> Unit
+                            is ChatLogEntry.Ignored,
+                            -> Unit
                         }
                     }
 
                     // 3. Fetch missing/newly accepted conversations concurrently OUTSIDE any Room transaction
-                    val fetchedById: Map<String, BlueskyConvo> = if (needsRemoteFetch.isEmpty()) {
-                        emptyMap()
-                    } else {
-                        val semaphore = Semaphore(permits = MAX_CONCURRENT_CONVO_FETCHES)
-                        coroutineScope {
-                            needsRemoteFetch.map { convoId ->
-                                async {
-                                    semaphore.withPermit {
-                                        try {
-                                            blueskyRepo.getConversation(convoId).getOrNull()?.let { convo ->
-                                                convoId to convo
+                    val fetchedById: Map<String, BlueskyConvo> =
+                        if (needsRemoteFetch.isEmpty()) {
+                            emptyMap()
+                        } else {
+                            val semaphore = Semaphore(permits = MAX_CONCURRENT_CONVO_FETCHES)
+                            coroutineScope {
+                                needsRemoteFetch
+                                    .map { convoId ->
+                                        async {
+                                            semaphore.withPermit {
+                                                try {
+                                                    blueskyRepo.getConversation(convoId).getOrNull()?.let { convo ->
+                                                        convoId to convo
+                                                    }
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (e: Exception) {
+                                                    Timber.w(
+                                                        e,
+                                                        "UnifiedChatRepository: getConversation($convoId) threw during log batch",
+                                                    )
+                                                    null
+                                                }
                                             }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            Timber.w(
-                                                e,
-                                                "UnifiedChatRepository: getConversation($convoId) threw during log batch",
-                                            )
-                                            null
                                         }
-                                    }
-                                }
-                            }.awaitAll().filterNotNull().toMap()
+                                    }.awaitAll()
+                                    .filterNotNull()
+                                    .toMap()
+                            }
                         }
-                    }
 
                     // 4. Fold all entries in exact arrival order in memory
                     val stateById = cachedById.toMutableMap()
@@ -230,12 +247,13 @@ class UnifiedChatRepository @Inject constructor(
                                 val existing = stateById[entry.convoId]
                                 val shouldIncrement = activeConvoId != entry.convoId
                                 if (existing != null) {
-                                    stateById[entry.convoId] = existing.copy(
-                                        lastMessagePreview = entry.message.text,
-                                        lastActivityAt = entry.message.sentAt.time,
-                                        unreadCount = if (shouldIncrement) existing.unreadCount + 1 else existing.unreadCount,
-                                        updatedAt = nowMs,
-                                    )
+                                    stateById[entry.convoId] =
+                                        existing.copy(
+                                            lastMessagePreview = entry.message.text,
+                                            lastActivityAt = entry.message.sentAt.time,
+                                            unreadCount = if (shouldIncrement) existing.unreadCount + 1 else existing.unreadCount,
+                                            updatedAt = nowMs,
+                                        )
                                     dirtyUpsertIds.add(entry.convoId)
                                     dirtyDeleteIds.remove(entry.convoId)
                                 } else {
@@ -273,7 +291,8 @@ class UnifiedChatRepository @Inject constructor(
                             }
 
                             is ChatLogEntry.ConvoAccepted,
-                            is ChatLogEntry.ConvoBegan -> {
+                            is ChatLogEntry.ConvoBegan,
+                            -> {
                                 val fetched = fetchedById[entry.convoId]
                                 if (fetched != null && fetched.status != "request") {
                                     stateById[entry.convoId] = fetched.toEntity(userDid)
@@ -284,7 +303,8 @@ class UnifiedChatRepository @Inject constructor(
 
                             is ChatLogEntry.MessageDeleted,
                             is ChatLogEntry.ReactionChanged,
-                            is ChatLogEntry.Ignored -> Unit
+                            is ChatLogEntry.Ignored,
+                            -> Unit
                         }
                     }
 
@@ -304,8 +324,9 @@ class UnifiedChatRepository @Inject constructor(
     }
 
     suspend fun setConvoRead(convoId: String): Result<Unit> {
-        val userDid = sessionManager.getSession()?.did
-            ?: return Result.failure(IllegalStateException("No session DID"))
+        val userDid =
+            sessionManager.getSession()?.did
+                ?: return Result.failure(IllegalStateException("No session DID"))
 
         return runCatching {
             blueskyConversationDao.markAsRead(userDid, convoId)
@@ -318,8 +339,9 @@ class UnifiedChatRepository @Inject constructor(
     }
 
     suspend fun leaveBlueskyConvo(convoId: String): Result<Unit> {
-        val userDid = sessionManager.getSession()?.did
-            ?: return Result.failure(IllegalStateException("No session DID"))
+        val userDid =
+            sessionManager.getSession()?.did
+                ?: return Result.failure(IllegalStateException("No session DID"))
 
         return runCatching {
             blueskyConversationDao.deleteByConvoId(userDid, convoId)
@@ -330,9 +352,13 @@ class UnifiedChatRepository @Inject constructor(
         }
     }
 
-    suspend fun setBlueskyMuted(convoId: String, muted: Boolean): Result<Unit> {
-        val userDid = sessionManager.getSession()?.did
-            ?: return Result.failure(IllegalStateException("No session DID"))
+    suspend fun setBlueskyMuted(
+        convoId: String,
+        muted: Boolean,
+    ): Result<Unit> {
+        val userDid =
+            sessionManager.getSession()?.did
+                ?: return Result.failure(IllegalStateException("No session DID"))
 
         return runCatching {
             blueskyConversationDao.setMuted(userDid, convoId, muted)
@@ -362,18 +388,19 @@ class UnifiedChatRepository @Inject constructor(
         )
 
     private fun BlueskyConversationEntity.toUnified(): UnifiedConversation.Bluesky {
-        val convo = runCatching { BlueskyConvoCache.decode(convoJson) }
-            .onFailure { Timber.w(it, "Failed to decode cached BlueskyConvo $convoId") }
-            .getOrNull()
-            ?: BlueskyConvo(
-                id = convoId,
-                rev = "",
-                members = emptyList(),
-                lastMessage = null,
-                unreadCount = unreadCount,
-                muted = isMuted,
-                status = null,
-            )
+        val convo =
+            runCatching { BlueskyConvoCache.decode(convoJson) }
+                .onFailure { Timber.w(it, "Failed to decode cached BlueskyConvo $convoId") }
+                .getOrNull()
+                ?: BlueskyConvo(
+                    id = convoId,
+                    rev = "",
+                    members = emptyList(),
+                    lastMessage = null,
+                    unreadCount = unreadCount,
+                    muted = isMuted,
+                    status = null,
+                )
         return UnifiedConversation.Bluesky(
             id = convoId,
             title = title,

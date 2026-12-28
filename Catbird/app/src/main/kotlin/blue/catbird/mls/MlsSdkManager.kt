@@ -2265,7 +2265,11 @@ class MlsSdkManager private constructor(
 
     /** Called after the authenticated session has supplied current PDS capability and consent. */
     internal fun enrollChatDeviceIfEligible(did: String) {
-        if (!isMlsChatEnabled() || !_spacesStatusFlow.value.eligible) return
+        val isGroupSession =
+            synchronized(clientLock) {
+                activeApprovingMemberDid != null && canonicalDidEquals(did, activeDid)
+            }
+        if (isGroupSession || !isMlsChatEnabled() || !_spacesStatusFlow.value.eligible) return
         val session = checkNotNull(recoverySession()) { "Could not open encrypted chat for this account." }
         check(canonicalDidEquals(did, session.did)) { "The active account changed during chat setup." }
         ensureChatEnrollment(session)

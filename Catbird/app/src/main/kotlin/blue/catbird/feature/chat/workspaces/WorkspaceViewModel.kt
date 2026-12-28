@@ -425,6 +425,7 @@ class WorkspaceViewModel private constructor(
         val secret = channel.inviteSecret
         if (channel.conversationId in _uiState.value.joinedConversationIds || linkId.isNullOrBlank() || secret.isNullOrBlank()) {
             onOpenConversation(channel.conversationId)
+            maybeAutoInspectChannelDrift(workspace, channel)
             return
         }
         launchChannelMutation("Couldn't join #${channel.name}.") {
@@ -445,6 +446,25 @@ class WorkspaceViewModel private constructor(
                 current.copy(isMutatingChannel = false, joinedConversationIds = current.joinedConversationIds + channel.conversationId)
             }
             onOpenConversation(channel.conversationId)
+            maybeAutoInspectChannelDrift(workspace, channel)
+        }
+    }
+
+    /** Auto-checks `GroupRosterReconciler` drift when an Admin/Moderator opens a verified joined `#channel`. */
+    fun onChannelOpened(conversationId: String) {
+        val pair = findWorkspaceAndChannel(conversationId) ?: return
+        val state = _uiState.value
+        if (conversationId in state.joinedConversationIds && conversationId !in state.driftReportsByConversationId) {
+            maybeAutoInspectChannelDrift(pair.first, pair.second)
+        }
+    }
+
+    private fun maybeAutoInspectChannelDrift(
+        workspace: WorkspaceSummary,
+        channel: ChannelRecordDto,
+    ) {
+        if (shouldAutoInspectChannelDrift(_uiState.value, workspace, channel, mlsClient.isInitialized)) {
+            inspectChannelDrift(workspace, channel)
         }
     }
 

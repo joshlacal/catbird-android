@@ -1,7 +1,9 @@
 package blue.catbird.feature.chat.workspaces
 
 import blue.catbird.data.auth.SessionData
+import blue.catbird.mls.ChannelRecordDto
 import blue.catbird.mls.CreateWorkspaceInput
+import blue.catbird.mls.MemberRole
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.MlsSessionRouting
 import blue.catbird.mls.MlsWorkspaceBridge
@@ -158,6 +160,22 @@ private fun resolveActingAsHandles(
                 signInRequiredMember = null,
             )
     }
+
+internal fun shouldAutoInspectChannelDrift(
+    state: WorkspaceUiState,
+    workspace: WorkspaceSummary,
+    channel: ChannelRecordDto,
+    isMlsInitialized: Boolean,
+): Boolean {
+    val canManageRoster =
+        workspace.viewerMlsRole == MemberRole.ADMIN || workspace.viewerMlsRole == MemberRole.MODERATOR
+    val isVerified = channel.bindingStatus is WorkspaceBindingStatus.Verified
+    return isMlsInitialized &&
+        canManageRoster &&
+        isVerified &&
+        state.sessionState !is WorkspaceSessionState.ActingAsGroupMemberSignInRequired &&
+        channel.conversationId !in state.reconcilingConversationIds
+}
 
 internal fun buildChannelTranscriptContext(
     state: WorkspaceUiState,

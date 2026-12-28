@@ -133,6 +133,10 @@ fun ConversationAdaptiveScaffold(
         }
     }
 
+    LaunchedEffect(selectedMlsId) {
+        selectedMlsId?.let(workspaceViewModel::onChannelOpened)
+    }
+
     val openMlsConversation: (String) -> Unit = { id ->
         coroutineScope.launch {
             navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SelectedConversation.Mls(id))
