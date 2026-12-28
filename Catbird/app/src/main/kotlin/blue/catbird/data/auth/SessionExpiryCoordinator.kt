@@ -6,6 +6,7 @@ import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -19,6 +20,8 @@ import javax.inject.Singleton
 data class SessionExpiryEvent(
     val did: String,
     val timestampMs: Long = System.currentTimeMillis(),
+    val isCompletingReauth: Boolean = false,
+    val reauthErrorMessage: String? = null,
 )
 
 @Singleton
@@ -77,6 +80,48 @@ class SessionExpiryCoordinator
         fun requestReauthentication(activeDid: String? = activeDidProvider?.invoke()): Boolean =
             emitIfActiveDid(requestDid = activeDid, activeDid = activeDid, reason = "user-requested")
 
+        /**
+         * Marks an in-place re-authentication callback exchange as in progress for the active
+         * session-expiry event, clearing any stale error message.
+         */
+        fun startReauthCompletion() {
+            _sessionExpired.update { current ->
+                current?.copy(isCompletingReauth = true, reauthErrorMessage = null)
+            }
+        }
+
+        /**
+         * Clears the in-progress completion indicator without altering any recorded error message.
+         */
+        fun finishReauthCompletion() {
+            _sessionExpired.update { current ->
+                current?.copy(isCompletingReauth = false)
+            }
+        }
+
+        /**
+         * Records a plain-language re-authentication failure message scoped to the active
+         * session-expiry event and clears the in-progress indicator.
+         */
+        fun recordReauthFailure(message: String) {
+            val normalized = message.trim().takeIf { it.isNotEmpty() } ?: return
+            _sessionExpired.update { current ->
+                current?.copy(
+                    isCompletingReauth = false,
+                    reauthErrorMessage = normalized,
+                )
+            }
+        }
+
+        /**
+         * Clears any recorded re-authentication error message on the active session-expiry event.
+         */
+        fun clearReauthError() {
+            _sessionExpired.update { current ->
+                current?.copy(reauthErrorMessage = null)
+            }
+        }
+
         fun dismiss() {
             _sessionExpired.value = null
         }
@@ -116,31 +161,33 @@ class SessionExpiryCoordinator
             return result
         }
 
-        private fun isRuntimeSessionExpiredThrowable(root: Throwable): Boolean {
-            val visited = ArrayList<Throwable>(MAX_CAUSE_DEPTH)
-            var current: Throwable? = root
-            var found: Boolean? = null
-            while (current != null && found == null && visited.size < MAX_CAUSE_DEPTH) {
-                if (current in visited) break
-                visited.add(current)
-                found =
-                    when (current) {
-                        is GatewayException.SessionExpired -> true
-                        is ResponseException -> current.response.status.value == HTTP_UNAUTHORIZED
-                        else -> null
-                    }
-                current = current.cause
-            }
-            return found == true
-        }
-
-        private fun sameDid(
-            a: String,
-            b: String,
-        ): Boolean = a == b || MlsSdkManager.canonicalDidEquals(a, b)
-
         private companion object {
             const val HTTP_UNAUTHORIZED = 401
-            const val MAX_CAUSE_DEPTH = 6
         }
     }
+
+private const val HTTP_UNAUTHORIZED_STATUS = 401
+private const val MAX_CAUSE_DEPTH = 6
+
+private fun isRuntimeSessionExpiredThrowable(root: Throwable): Boolean {
+    val visited = ArrayList<Throwable>(MAX_CAUSE_DEPTH)
+    var current: Throwable? = root
+    var found: Boolean? = null
+    while (current != null && found == null && visited.size < MAX_CAUSE_DEPTH) {
+        if (current in visited) break
+        visited.add(current)
+        found =
+            when (current) {
+                is GatewayException.SessionExpired -> true
+                is ResponseException -> current.response.status.value == HTTP_UNAUTHORIZED_STATUS
+                else -> null
+            }
+        current = current.cause
+    }
+    return found == true
+}
+
+private fun sameDid(
+    a: String,
+    b: String,
+): Boolean = a == b || MlsSdkManager.canonicalDidEquals(a, b)

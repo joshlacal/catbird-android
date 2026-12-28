@@ -14,6 +14,7 @@ import blue.catbird.petrel.auth.oauth.AuthenticationService
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.gatewayAs
 import blue.catbird.petrel.client.gatewayCheckSession
+import blue.catbird.petrel.client.gatewayHandleCallback
 import blue.catbird.petrel.client.gatewayLogoutViaStrategy
 import blue.catbird.petrel.client.gatewayRestoreSession
 import blue.catbird.petrel.client.gatewayStartOAuthFlow
@@ -2324,6 +2325,182 @@ class AuthRepositoryTest {
             repo.reportRuntimeSessionExpiry(GatewayException.SessionExpired(), requestDid = "did:plc:alice")
             assertNotNull(repo.sessionExpired.value)
             assertTrue(repo.authState.value is AuthState.Authenticated)
+        }
+
+    @Test
+    fun `completeGatewayLogin under preserveShell shows progress and surfaces plain-language callback errors`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "session-token"
+            every { sessionManager.getSession() } returns
+                SessionData(
+                    did = "did:plc:alice",
+                    accessToken = "",
+                    refreshToken = "",
+                    gatewaySessionId = "session-token",
+                    email = "",
+                    handle = "alice.bsky.social",
+                )
+            every { sessionManager.getGatewaySession() } returns
+                GatewaySessionData(
+                    did = "did:plc:alice",
+                    gatewaySessionId = "session-token",
+                    handle = "alice.bsky.social",
+                )
+
+            repo.restoreSession()
+            repo.reportRuntimeHttpStatus(statusCode = 401, hasAuthorizationHeader = true, requestDid = "did:plc:alice")
+            assertNotNull(repo.sessionExpired.value)
+
+            coEvery { client.gatewayStartOAuthFlow("alice.bsky.social") } returns "https://nest.catbird.blue/auth/start"
+            val exchangeStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val releaseExchange = kotlinx.coroutines.CompletableDeferred<Unit>()
+            coEvery { client.gatewayHandleCallback("https://catbird.blue/oauth/callback?code=valid123") } coAnswers {
+                exchangeStarted.complete(Unit)
+                releaseExchange.await()
+                throw IllegalStateException("internal_token_exchange_error secret_token_xyz")
+            }
+
+            repo.beginReauthGatewayLogin()
+            assertTrue(repo.hasPendingGatewayLogin())
+
+            val job =
+                launch(kotlinx.coroutines.Dispatchers.Default) {
+                    repo.completeGatewayLogin("https://catbird.blue/oauth/callback?code=valid123")
+                }
+
+            exchangeStarted.await()
+            assertTrue(repo.sessionExpired.value?.isCompletingReauth == true)
+            assertTrue(repo.authState.value is AuthState.Authenticated)
+
+            releaseExchange.complete(Unit)
+            job.join()
+
+            val afterFailure = repo.sessionExpired.value
+            assertNotNull(afterFailure)
+            assertFalse(afterFailure!!.isCompletingReauth)
+            assertEquals(AuthRepository.REAUTH_CALLBACK_INTERRUPTED_ERROR, afterFailure.reauthErrorMessage)
+            assertFalse(afterFailure.reauthErrorMessage!!.contains("IllegalStateException"))
+            assertFalse(afterFailure.reauthErrorMessage!!.contains("secret_token_xyz"))
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+
+            // Clearing coordinator error resets only reauthErrorMessage while keeping the prompt open
+            repo.clearSessionExpiredReauthError()
+            assertNotNull(repo.sessionExpired.value)
+            assertNull(repo.sessionExpired.value?.reauthErrorMessage)
+        }
+
+    @Test
+    fun `completeGatewayLogin under preserveShell surfaces session commit failure without tearing down shell`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "session-token"
+            every { sessionManager.getSession() } returns
+                SessionData(
+                    did = "did:plc:alice",
+                    accessToken = "",
+                    refreshToken = "",
+                    gatewaySessionId = "session-token",
+                    email = "",
+                    handle = "alice.bsky.social",
+                )
+            every { sessionManager.getGatewaySession() } returns
+                GatewaySessionData(
+                    did = "did:plc:alice",
+                    gatewaySessionId = "session-token",
+                    handle = "alice.bsky.social",
+                )
+
+            repo.restoreSession()
+            repo.reportRuntimeHttpStatus(statusCode = 401, hasAuthorizationHeader = true, requestDid = "did:plc:alice")
+
+            coEvery { client.gatewayStartOAuthFlow("alice.bsky.social") } returns "https://nest.catbird.blue/auth/start"
+            coEvery { client.gatewayHandleCallback("https://catbird.blue/oauth/callback?code=commitfail") } answers {
+                // Remove persisted session so session commit throws IllegalStateException
+                fakeSessions.remove("did:plc:alice")
+                blue.catbird.petrel.auth.gateway.GatewayCallbackResult(
+                    did = "did:plc:alice",
+                    handle = "alice.bsky.social",
+                    pdsUrl = "https://bsky.social",
+                )
+            }
+
+            repo.beginReauthGatewayLogin()
+            repo.completeGatewayLogin("https://catbird.blue/oauth/callback?code=commitfail")
+
+            val afterFailure = repo.sessionExpired.value
+            assertNotNull(afterFailure)
+            assertFalse(afterFailure!!.isCompletingReauth)
+            assertEquals(AuthRepository.REAUTH_CALLBACK_INTERRUPTED_ERROR, afterFailure.reauthErrorMessage)
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+        }
+
+    @Test
+    fun `missing code reauth callback reports plain-language error while stray callback is ignored`() =
+        runTest {
+            val (repo, client) = createRepository()
+            fakeCurrentDid = "did:plc:alice"
+            fakeSessions["did:plc:alice"] = "session-token"
+            every { sessionManager.getSession() } returns
+                SessionData(
+                    did = "did:plc:alice",
+                    accessToken = "",
+                    refreshToken = "",
+                    gatewaySessionId = "session-token",
+                    email = "",
+                    handle = "alice.bsky.social",
+                )
+            every { sessionManager.getGatewaySession() } returns
+                GatewaySessionData(
+                    did = "did:plc:alice",
+                    gatewaySessionId = "session-token",
+                    handle = "alice.bsky.social",
+                )
+
+            repo.restoreSession()
+            repo.reportRuntimeHttpStatus(statusCode = 401, hasAuthorizationHeader = true, requestDid = "did:plc:alice")
+            assertNotNull(repo.sessionExpired.value)
+            assertFalse(repo.hasPendingGatewayLogin())
+
+            // Stray callback with pendingGatewayLogin == false must be dropped silently
+            repo.completeGatewayLogin("https://catbird.blue/oauth/callback?error=access_denied")
+            assertNull(repo.sessionExpired.value?.reauthErrorMessage)
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+
+            repo.completeGatewayLogin("https://catbird.blue/oauth/callback?code=forged123")
+            assertNull(repo.sessionExpired.value?.reauthErrorMessage)
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+            coVerify(exactly = 0) { client.gatewayHandleCallback(any()) }
+
+            // Pending re-auth callback with error=access_denied consumes flag and surfaces plain-language cancellation
+            coEvery { client.gatewayStartOAuthFlow("alice.bsky.social") } returns "https://nest.catbird.blue/auth/start"
+            repo.beginReauthGatewayLogin()
+            assertTrue(repo.hasPendingGatewayLogin())
+
+            repo.completeGatewayLogin("https://catbird.blue/oauth/callback?error=access_denied&error_description=raw_oauth_code")
+
+            assertFalse(repo.hasPendingGatewayLogin())
+            val canceled = repo.sessionExpired.value
+            assertNotNull(canceled)
+            assertEquals(AuthRepository.REAUTH_CALLBACK_CANCELED_ERROR, canceled!!.reauthErrorMessage)
+            assertFalse(canceled.reauthErrorMessage!!.contains("access_denied"))
+            assertFalse(canceled.reauthErrorMessage!!.contains("raw_oauth_code"))
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
+
+            // Pending re-auth callback omitting code without access_denied surfaces interrupted error
+            repo.beginReauthGatewayLogin()
+            assertTrue(repo.hasPendingGatewayLogin())
+
+            repo.completeGatewayLogin("https://catbird.blue/oauth/callback?error=server_error")
+
+            assertFalse(repo.hasPendingGatewayLogin())
+            val interrupted = repo.sessionExpired.value
+            assertNotNull(interrupted)
+            assertEquals(AuthRepository.REAUTH_CALLBACK_INTERRUPTED_ERROR, interrupted!!.reauthErrorMessage)
+            assertFalse(interrupted.reauthErrorMessage!!.contains("server_error"))
+            assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
         }
 }
 
