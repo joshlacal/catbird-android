@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,6 +35,9 @@ fun ConversationLockOverlay(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+    val chatLockedTitle = stringResource(R.string.misc_chat_is_locked)
+    val verifyIdentitySubtitle = stringResource(R.string.misc_verify_identity_view_conversation)
+    val authFailedMessage = stringResource(R.string.misc_biometric_auth_failed)
     var isAuthenticating by remember(conversationId) { mutableStateOf(false) }
     var errorState by remember(conversationId) { mutableStateOf<AppLockErrorUi?>(null) }
 
@@ -61,8 +65,8 @@ fun ConversationLockOverlay(
                         val result =
                             BiometricPromptHelper.authenticate(
                                 activity = activity,
-                                title = context.getString(R.string.misc_chat_is_locked),
-                                subtitle = context.getString(R.string.misc_verify_identity_view_conversation),
+                                title = chatLockedTitle,
+                                subtitle = verifyIdentitySubtitle,
                             )
                         when (result) {
                             BiometricPromptHelper.AuthResult.Success -> {
@@ -75,7 +79,7 @@ fun ConversationLockOverlay(
                             BiometricPromptHelper.AuthResult.Failed -> {
                                 errorState =
                                     AppLockErrorUi(
-                                        message = context.getString(R.string.misc_biometric_auth_failed),
+                                        message = authFailedMessage,
                                         showDeviceSettingsAction = false,
                                     )
                             }
