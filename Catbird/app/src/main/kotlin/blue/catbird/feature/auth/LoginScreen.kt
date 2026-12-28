@@ -66,10 +66,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -436,7 +436,12 @@ private fun QrLoginDialog(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val qrSize = (LocalConfiguration.current.screenHeightDp * 0.30f).dp.coerceIn(160.dp, 220.dp)
+    val windowHeight =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.height
+                .toDp()
+        }
+    val qrSize = (windowHeight * 0.30f).coerceIn(160.dp, 220.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("login_qr_dialog"),

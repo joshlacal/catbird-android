@@ -64,8 +64,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -113,8 +114,12 @@ fun QrCodeScannerDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
-    val cameraPreviewHeight = (screenHeightDp * 0.25f).dp.coerceIn(160.dp, 240.dp)
+    val windowHeight =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.height
+                .toDp()
+        }
+    val cameraPreviewHeight = (windowHeight * 0.25f).coerceIn(160.dp, 240.dp)
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
