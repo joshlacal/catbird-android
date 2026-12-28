@@ -432,17 +432,6 @@
 
     <issue
         id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains.kotlin.android than 2.4.21 is available: 2.5.0"
-        errorLine1="kotlin = &quot;2.4.21&quot;"
-        errorLine2="         ~~~~~~~~">
-        <location
-            file="$HOME/Developer/Catbird+Petrel/.jj-ws/stitch-integrated/Catbird/gradle/libs.versions.toml"
-            line="5"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
         message="A newer version of org.jetbrains.kotlin.jvm than 2.4.21 is available: 2.5.0"
         errorLine1="kotlin = &quot;2.4.21&quot;"
         errorLine2="         ~~~~~~~~">
