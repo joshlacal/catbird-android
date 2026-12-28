@@ -105,6 +105,7 @@ import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.services.media.MediaShareService
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.PostSpacing
 import blue.catbird.theme.accentTextColor
@@ -117,6 +118,8 @@ import blue.catbird.ui.lightbox.LightboxImage
 import blue.catbird.ui.lightbox.LightboxPrefetcher
 import blue.catbird.ui.lightbox.LightboxRequest
 import blue.catbird.ui.lightbox.LocalLightboxController
+import blue.catbird.ui.lightbox.lightboxSharedBounds
+import blue.catbird.ui.lightbox.lightboxSharedElementKey
 import blue.catbird.ui.moderation.ModeratedPostContent
 import blue.catbird.ui.richtext.LocalRichTextLinkHandler
 import blue.catbird.ui.richtext.RichLinkTarget
@@ -1229,7 +1232,7 @@ fun PostEmbed(
             )
         is FeedEmbed.Images -> {
             if (embed.images.isNotEmpty()) {
-                ImageEmbed(images = embed.images, modifier = modifier)
+                ImageEmbed(images = embed.images, postUri = postUri, modifier = modifier)
             }
         }
         is FeedEmbed.LinkedRecord -> {
@@ -1508,12 +1511,18 @@ private fun QuoteMediaThumbnails(
 @Composable
 private fun ImageEmbed(
     images: List<FeedImage>,
+    postUri: String = "",
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(16.dp)
     val ctx = LocalContext.current
     val lightbox = LocalLightboxController.current
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val sourceKey =
+        remember(postUri, images) {
+            "post:${postUri.ifBlank { images.first().fullsize }}"
+        }
 
     val lightboxImages =
         remember(images) {
@@ -1528,7 +1537,7 @@ private fun ImageEmbed(
         }
 
     if (images.size > 4) {
-        GalleryImageStrip(images, lightboxImages, modifier)
+        GalleryImageStrip(images = images, lightboxImages = lightboxImages, sourceKey = sourceKey, modifier = modifier)
         return
     }
     when (images.size) {
@@ -1544,6 +1553,7 @@ private fun ImageEmbed(
                         .build()
                 }
             val maxImageHeight = rememberResponsiveSingleImageMaxHeight()
+            val sharedKey = lightboxSharedElementKey(sourceKey, img.fullsize, 0)
             Box(
                 modifier =
                     modifier
@@ -1554,17 +1564,18 @@ private fun ImageEmbed(
                 Box(
                     modifier =
                         Modifier
-                            .aspectRatio(ratio.coerceIn(0.5f, 3f), matchHeightConstraintsFirst = true)
+                            .aspectRatio(ratio.coerceIn(2f / 3f, 3f / 2f), matchHeightConstraintsFirst = true)
+                            .lightboxSharedBounds(key = sharedKey, reduceMotion = reduceMotion)
                             .clip(shape)
                             .background(placeholderColor, shape)
-                            .clickable {
+                            .clickable(role = Role.Button) {
                                 LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
-                                lightbox.open(LightboxRequest(lightboxImages, 0))
+                                lightbox.open(LightboxRequest(lightboxImages, 0, sourceKey = sourceKey))
                             },
                 ) {
                     AsyncImage(
                         model = request,
-                        contentDescription = img.alt.ifBlank { null },
+                        contentDescription = img.alt.ifBlank { stringResource(R.string.gallery_image_position, 1, 1) },
                         placeholder =
                             remember(placeholderColor) {
                                 ColorPainter(placeholderColor)
@@ -1599,6 +1610,7 @@ private fun ImageEmbed(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((columnIndex, img) in row.withIndex()) {
                             val currentIndex = rowIndex * 2 + columnIndex
+                            val sharedKey = lightboxSharedElementKey(sourceKey, img.fullsize, currentIndex)
                             val request =
                                 remember(img.thumb) {
                                     ImageRequest
@@ -1612,16 +1624,20 @@ private fun ImageEmbed(
                                     Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)
+                                        .lightboxSharedBounds(key = sharedKey, reduceMotion = reduceMotion)
                                         .clip(shape)
                                         .background(placeholderColor, shape)
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
-                                            lightbox.open(LightboxRequest(lightboxImages, currentIndex))
+                                            lightbox.open(LightboxRequest(lightboxImages, currentIndex, sourceKey = sourceKey))
                                         },
                             ) {
                                 AsyncImage(
                                     model = request,
-                                    contentDescription = img.alt.ifBlank { null },
+                                    contentDescription =
+                                        img.alt.ifBlank {
+                                            stringResource(R.string.gallery_image_position, currentIndex + 1, images.size)
+                                        },
                                     placeholder =
                                         remember(placeholderColor) {
                                             ColorPainter(placeholderColor)

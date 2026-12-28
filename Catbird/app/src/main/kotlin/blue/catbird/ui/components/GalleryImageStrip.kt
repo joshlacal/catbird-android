@@ -24,10 +24,13 @@ import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import blue.catbird.R
 import blue.catbird.domain.model.FeedImage
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.adaptive.rememberResponsiveSingleImageMaxHeight
 import blue.catbird.ui.lightbox.LightboxImage
 import blue.catbird.ui.lightbox.LightboxRequest
 import blue.catbird.ui.lightbox.LocalLightboxController
+import blue.catbird.ui.lightbox.lightboxSharedBounds
+import blue.catbird.ui.lightbox.lightboxSharedElementKey
 import coil3.compose.AsyncImage
 
 @Composable
@@ -35,8 +38,10 @@ internal fun GalleryImageStrip(
     images: List<FeedImage>,
     lightboxImages: List<LightboxImage>,
     modifier: Modifier = Modifier,
+    sourceKey: String? = null,
 ) {
     val lightbox = LocalLightboxController.current
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     val expanded = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val height = rememberResponsiveSingleImageMaxHeight(if (expanded) 300.dp else 200.dp)
     LazyRow(
@@ -46,14 +51,16 @@ internal fun GalleryImageStrip(
         // A post may intentionally include the same image more than once.
         itemsIndexed(images, key = { index, image -> "$index:${image.fullsize}" }) { index, image ->
             val aspect = image.aspectRatio?.let { (width, height) -> width.toFloat() / height } ?: 1f
+            val sharedKey = lightboxSharedElementKey(sourceKey, image.fullsize, index)
             Box(
                 Modifier
                     .width(height * aspect.coerceIn(2f / 3f, 3f / 2f))
                     .height(height)
+                    .lightboxSharedBounds(key = sharedKey, reduceMotion = reduceMotion)
                     .clip(MaterialTheme.shapes.medium)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable(role = Role.Button) {
-                        lightbox.open(LightboxRequest(lightboxImages, index))
+                        lightbox.open(LightboxRequest(lightboxImages, index, sourceKey = sourceKey))
                     },
             ) {
                 AsyncImage(
