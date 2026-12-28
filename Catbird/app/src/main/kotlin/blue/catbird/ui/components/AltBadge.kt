@@ -1,20 +1,25 @@
 package blue.catbird.ui.components
 
 import android.content.ClipData
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -96,17 +101,68 @@ fun AltBadge(
 internal fun AltTextButton(
     text: String,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    onDialogVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     var open by rememberSaveable(text) { mutableStateOf(false) }
-    FilledTonalButton(
-        onClick = { open = true },
-        modifier = modifier.heightIn(min = 48.dp),
-    ) {
-        Text(stringResource(R.string.media_description_badge), style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.media_description_read))
+
+    fun setDialogOpen(next: Boolean) {
+        if (open != next) {
+            open = next
+            onDialogVisibilityChanged(next)
+        }
     }
-    if (open) MediaDescriptionDialog(text) { open = false }
+
+    if (compact) {
+        val colorScheme = MaterialTheme.colorScheme
+        val highContrast = isHighContrastOverlayEnabled()
+        val description = stringResource(R.string.media_description_view)
+        val border =
+            if (highContrast) {
+                BorderStroke(1.5.dp, colorScheme.inverseOnSurface)
+            } else {
+                null
+            }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+                modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = description,
+                    ) { setDialogOpen(true) },
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.inverseSurface,
+                contentColor = colorScheme.inverseOnSurface,
+                border = border,
+                modifier = Modifier.height(40.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.media_description_badge),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    } else {
+        FilledTonalButton(
+            onClick = { setDialogOpen(true) },
+            modifier = modifier.heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(R.string.media_description_badge), style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.media_description_read))
+        }
+    }
+    if (open) MediaDescriptionDialog(text) { setDialogOpen(false) }
 }
 
 @Composable

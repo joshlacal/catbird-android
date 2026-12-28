@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeMute
@@ -29,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +47,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -63,6 +60,8 @@ import blue.catbird.R
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.ui.components.AltBadge
 import blue.catbird.ui.components.GifBadge
+import blue.catbird.ui.components.MediaOverlayIconBadge
+import blue.catbird.ui.components.MediaOverlayIconButton
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -178,24 +177,13 @@ fun FeedVideoEmbed(
                 }
             } else {
                 // Centered play button for inactive video
-                Box(
-                    modifier =
-                        Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black)
-                            .clickable {
-                                coordinator.requestActivation(key)
-                            },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play video",
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
+                MediaOverlayIconButton(
+                    onClick = { coordinator.requestActivation(key) },
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "Play video",
+                    visualSize = 56.dp,
+                    iconSize = 32.dp,
+                )
             }
 
             // Alt badge on inactive thumbnail
@@ -299,22 +287,13 @@ fun FeedVideoEmbed(
                 if (video.isGifPresentation) {
                     // GIF presentation overlay: center play/pause indicator when paused, GIF badge + ALT badge bottom-right
                     if (!isPlaying) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.5f))
-                                    .align(Alignment.Center),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = "Play GIF",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
+                        MediaOverlayIconBadge(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Play GIF",
+                            badgeSize = 48.dp,
+                            iconSize = 28.dp,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
                     }
 
                     Row(
@@ -331,34 +310,22 @@ fun FeedVideoEmbed(
                     }
                 } else {
                     // Standard video overlay:
-                    // Play/Pause pill + time pill (bottom-left)
+                    // Play/Pause button + remaining time pill (bottom-left)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier =
                             Modifier
                                 .align(Alignment.BottomStart)
-                                .padding(8.dp),
+                                .padding(4.dp),
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black,
-                            modifier =
-                                Modifier
-                                    .clickable(role = Role.Button) {
-                                        if (player.isPlaying) player.pause() else player.play()
-                                    }.minimumInteractiveComponentSize()
-                                    .size(32.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = if (isPlaying) "Pause" else "Play",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
+                        MediaOverlayIconButton(
+                            onClick = { if (player.isPlaying) player.pause() else player.play() },
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            visualSize = 32.dp,
+                            iconSize = 18.dp,
+                        )
 
                         if (remainingTimeMs > 0L) {
                             val totalSeconds = remainingTimeMs / 1000
@@ -374,7 +341,7 @@ fun FeedVideoEmbed(
                                     text = timeStr,
                                     color = Color.White,
                                     fontSize = 11.sp,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                 )
                             }
@@ -383,48 +350,31 @@ fun FeedVideoEmbed(
 
                     // Open this video in the vertical video feed (top-start).
                     if (videoFeedLauncher != null) {
-                        IconButton(
+                        MediaOverlayIconButton(
                             onClick = { videoFeedLauncher.openAt(postUri) },
-                            modifier = Modifier.align(Alignment.TopStart),
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Black,
-                                modifier = Modifier.size(32.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.VideoLibrary,
-                                        contentDescription = "Open in video feed",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
+                            imageVector = Icons.Default.VideoLibrary,
+                            contentDescription = "Open in video feed",
+                            visualSize = 32.dp,
+                            iconSize = 18.dp,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(4.dp),
+                        )
                     }
 
-                    // Mute/unmute pill (bottom-right)
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black,
+                    // Mute/unmute button (bottom-right)
+                    MediaOverlayIconButton(
+                        onClick = { coordinator.setMuted(!muted) },
+                        imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = if (muted) "Unmute" else "Mute",
+                        visualSize = 32.dp,
+                        iconSize = 18.dp,
                         modifier =
                             Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                                .clickable(role = Role.Button) { coordinator.setMuted(!muted) }
-                                .minimumInteractiveComponentSize()
-                                .size(32.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = if (muted) "Unmute" else "Mute",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
+                                .padding(4.dp),
+                    )
 
                     // ALT badge (top-right)
                     if (!video.alt.isNullOrBlank()) {
