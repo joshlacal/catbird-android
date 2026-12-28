@@ -69,6 +69,8 @@
     <string name="misc_enter_this_2_digit_check_code">Introduce este código de verificación de 2 dígitos en tu dispositivo de confianza y confirma con biometría o bloqueo de pantalla:</string>
     <string name="misc_waiting_for_approval">Esperando aprobación…</string>
     <string name="misc_completing_sign_in_and_linking_encrypted">Completando inicio de sesión y vinculando chat cifrado…</string>
+    <string name="misc_continuing_sign_in_with_encrypted_handoff_ready">Continuando el inicio de sesión con la vinculación de chat cifrado lista…</string>
+    <string name="misc_continuing_browser_sign_in_without_handoff">Continuando al inicio de sesión en el navegador sin paquete de transferencia de chat cifrado…</string>
     <string name="misc_try_again">Reintentar</string>
     <string name="misc_go_back">Volver</string>
     <string name="misc_failed_to_load_posts">No se pudieron cargar las publicaciones</string>

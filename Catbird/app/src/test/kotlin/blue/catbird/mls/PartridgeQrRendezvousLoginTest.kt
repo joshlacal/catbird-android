@@ -2,11 +2,22 @@ package blue.catbird.mls
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AndroidGatewaySessionStore
 import blue.catbird.data.auth.AuthRepository
@@ -15,10 +26,13 @@ import blue.catbird.data.auth.SessionManager
 import blue.catbird.di.DatabaseProvider
 import blue.catbird.feature.auth.LoginContent
 import blue.catbird.feature.auth.LoginUiState
+import blue.catbird.feature.settings.QrCodeScannerDialog
 import blue.catbird.petrel.client.ATProtoClient
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
@@ -31,19 +45,63 @@ import okio.Buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE])
 class PartridgeQrRendezvousLoginTest {
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private fun testWrappingKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+
+    private fun createRealMlsManager(
+        mockClient: CatbirdMlsClient?,
+        mlsOptIn: Boolean = true,
+        eligible: Boolean = true,
+    ): MlsSdkManager {
+        val manager =
+            MlsSdkManager.forTesting(
+                filesDir = tempFolder.newFolder("qr-files-${System.nanoTime()}"),
+                databasesDir = tempFolder.newFolder("qr-dbs-${System.nanoTime()}"),
+                keyStore = AndroidKeyStoreBridge.inMemoryForTesting(testWrappingKey()),
+                transport = AndroidPlatformTransport(OkHttpClient(), authHeaderProvider = { "Bearer test-token" }),
+                mlsOptInProvider = { mlsOptIn },
+            )
+        if (mockClient != null) {
+            every { mockClient.labyrinthStatus() } returns
+                LabyrinthBackupStatus(
+                    backupEnabled = true,
+                    mailboxSpaceUri = "at:space/did:plc:alice123/blue.catbird.partridge.mailbox/self",
+                    hasRecoveryCode = false,
+                    hasPasskeyPrf = false,
+                    recoveryNeedsAttention = false,
+                    epochSeq = 7uL,
+                    activeDeviceIds = listOf("self-dev"),
+                    recoveryMethodStale = false,
+                    rotationExclusions = emptyList(),
+                    pendingDirectoryEpoch = null,
+                    directoryPublicationStalled = false,
+                    directoryPublicationRetryCount = 0uL,
+                    directoryPublicationError = null,
+                )
+            manager.setActiveClientForTesting(mockClient, "did:plc:alice123", eligible = eligible)
+        }
+        return manager
+    }
 
     @Test
     fun `generateBindingNonceBase64Url produces unique 32-byte unpadded base64url nonces`() {
@@ -234,6 +292,356 @@ class PartridgeQrRendezvousLoginTest {
         composeTestRule.onNodeWithTag("login_qr_check_code").assertIsDisplayed()
         composeTestRule.onNodeWithText("47").assertIsDisplayed()
         assertFalse(qrClicked)
+    }
+
+    @Test
+    fun `LabyrinthViewModel confirmPendingQrApproval sends Partridge handoff when MLS is active`() =
+        runTest {
+            val relay = InMemoryRelayTransport()
+            val mockClient = mockk<CatbirdMlsClient>(relaxed = true)
+            val approvalCertJson =
+                """{"approverDeviceId":"self-dev","signature":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"""
+            every { mockClient.issuedSiblingLeafApproval(any()) } returns null
+            every { mockClient.signSiblingLeafApproval(any(), any(), any()) } returns approvalCertJson
+
+            val sdkManager = createRealMlsManager(mockClient, mlsOptIn = true, eligible = true)
+            val authRepository = mockk<AuthRepository>(relaxed = true)
+            every { authRepository.currentAuthenticatedDidOrNull() } returns "did:plc:alice123"
+
+            val mockResponder = createMockResponder()
+            val (channelUrl, qrJson) = createStubbedChannelForRealManager(relay, mockResponder)
+            val spiedSdk = io.mockk.spyk(sdkManager)
+            every { spiedSdk.parseQrRendezvous(qrJson) } returns
+                QrRendezvousQrPayload(v = 1u, r = channelUrl, k = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+            every { spiedSdk.acceptQrRendezvousOffer(qrJson, any()) } returns mockResponder
+
+            val wiredCoordinator = QrRendezvousCoordinator(spiedSdk, authRepository, relay)
+            val viewModel =
+                LabyrinthViewModel(
+                    sdkManager = spiedSdk,
+                    authRepository = authRepository,
+                    ioDispatcher = Dispatchers.Unconfined,
+                    qrCoordinator = wiredCoordinator,
+                )
+
+            viewModel.handleScannedQrOnTrustedDevice(qrJson)
+            assertNotNull(viewModel.feedback.value.pendingQrApproval)
+
+            var approvedCallbackInvoked = false
+            viewModel.confirmPendingQrApproval(
+                enteredCheckCode = "47",
+                biometricVerified = true,
+                onApproved = { approvedCallbackInvoked = true },
+            )
+
+            assertTrue(approvedCallbackInvoked)
+            assertEquals(
+                "Approved Pixel 9 (Android). Encrypted chat handoff sent.",
+                viewModel.feedback.value.statusBanner,
+            )
+            assertEquals("\"3\"", relay.currentEtag(channelUrl))
+            verify(exactly = 1) {
+                mockResponder.sealConfirmedHandoff(
+                    "47",
+                    match {
+                        it.delegatedAuthCode == null &&
+                            it.did == "did:plc:alice123" &&
+                            it.appHandoff != null &&
+                            it.appHandoff?.siblingLeafCertJson == approvalCertJson
+                    },
+                )
+            }
+        }
+
+    @Test
+    fun `LabyrinthViewModel confirmPendingQrApproval degrades cleanly when MLS is inactive`() =
+        runTest {
+            val relay = InMemoryRelayTransport()
+            val sdkManager = createRealMlsManager(mockClient = null, mlsOptIn = false, eligible = false)
+            val spiedSdk = io.mockk.spyk(sdkManager)
+            val authRepository = mockk<AuthRepository>(relaxed = true)
+            every { authRepository.currentAuthenticatedDidOrNull() } returns "did:plc:alice123"
+
+            val mockResponder = createMockResponder()
+            val (channelUrl, qrJson) = createStubbedChannelForRealManager(relay, mockResponder)
+            every { spiedSdk.parseQrRendezvous(qrJson) } returns
+                QrRendezvousQrPayload(v = 1u, r = channelUrl, k = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+            every { spiedSdk.acceptQrRendezvousOffer(qrJson, any()) } returns mockResponder
+
+            val wiredCoordinator = QrRendezvousCoordinator(spiedSdk, authRepository, relay)
+            val viewModel =
+                LabyrinthViewModel(
+                    sdkManager = spiedSdk,
+                    authRepository = authRepository,
+                    ioDispatcher = Dispatchers.Unconfined,
+                    qrCoordinator = wiredCoordinator,
+                )
+
+            viewModel.handleScannedQrOnTrustedDevice(qrJson)
+            viewModel.confirmPendingQrApproval(enteredCheckCode = "47", biometricVerified = true)
+
+            assertEquals(
+                "Approved Pixel 9 (Android). Continue browser sign-in on your new device " +
+                    "(encrypted chat handoff not included).",
+                viewModel.feedback.value.statusBanner,
+            )
+            assertEquals("\"3\"", relay.currentEtag(channelUrl))
+            verify(exactly = 1) {
+                mockResponder.sealConfirmedHandoff(
+                    "47",
+                    match {
+                        it.delegatedAuthCode == null &&
+                            it.did == "did:plc:alice123" &&
+                            it.appHandoff == null
+                    },
+                )
+            }
+        }
+
+    @Test
+    fun `QrRendezvousCoordinator propagates hasPendingPartridgeHandoff on ContinueWithStandardOAuth`() =
+        runTest {
+            suspend fun runWithHandoff(handoff: PartridgeAppHandoff?): InitiatorQrState.ContinueWithStandardOAuth {
+                val relay = InMemoryRelayTransport()
+                val sdkManager = mockk<MlsSdkManager>(relaxed = true)
+                val authRepository = mockk<AuthRepository>(relaxed = true)
+                val initiator = mockk<QrRendezvousInitiatorHandle>(relaxed = true)
+                every { initiator.offerBytes() } returns byteArrayOf(1, 2)
+                every { initiator.qrPayloadJson(any()) } returns """{"v":1,"r":"https://chat.catbird.blue/rendezvous/test","k":"abc"}"""
+                every { initiator.acceptKemReply(any()) } returns "47"
+                val bundle =
+                    RendezvousHandoffBundle(
+                        v = 1u,
+                        did = "did:plc:alice123",
+                        issuer = null,
+                        tokenEndpoint = null,
+                        delegatedAuthCode = null,
+                        scope = null,
+                        appHandoff = handoff,
+                    )
+                every { initiator.finishHandoff(any()) } returns bundle
+                every { sdkManager.startQrRendezvousInitiator(any(), any(), any()) } returns initiator
+                coEvery { authRepository.stageQrPartridgeHandoff(bundle) } returns
+                    Result.success(
+                        QrPartridgeHandoffOutcome.RequiresStandardOAuth(
+                            did = "did:plc:alice123",
+                            pendingAppHandoff = handoff,
+                        ),
+                    )
+
+                val coordinator = QrRendezvousCoordinator(sdkManager, authRepository, relay)
+                val states = mutableListOf<InitiatorQrState>()
+                coordinator.runInitiatorSession(
+                    relayBaseUrl = "https://chat.catbird.blue",
+                    pollIntervalMs = 5L,
+                    maxPollDurationMs = 5_000L,
+                ) { state ->
+                    states += state
+                    when (state) {
+                        is InitiatorQrState.ShowingQr -> {
+                            relay.advanceForTest(state.channelUrl, byteArrayOf(3, 4))
+                        }
+                        is InitiatorQrState.ShowingCheckCode -> {
+                            relay.advanceForTest(state.channelUrl, byteArrayOf(5, 6))
+                        }
+                        else -> Unit
+                    }
+                }
+                return states.filterIsInstance<InitiatorQrState.ContinueWithStandardOAuth>().single()
+            }
+
+            val withHandoff = runWithHandoff(samplePartridgeHandoff())
+            assertEquals("did:plc:alice123", withHandoff.did)
+            assertTrue(withHandoff.hasPendingPartridgeHandoff)
+
+            val withoutHandoff = runWithHandoff(null)
+            assertEquals("did:plc:alice123", withoutHandoff.did)
+            assertFalse(withoutHandoff.hasPendingPartridgeHandoff)
+        }
+
+    @Test
+    fun `AuthRepository applyPendingQrAppHandoffIfMatched stores proof after OAuth and handles failure non-fatally`() =
+        runTest {
+            val sampleHandoff = samplePartridgeHandoff()
+            val mockMls = mockk<MlsSdkManager>(relaxed = true)
+            val realAuthRepo =
+                AuthRepository(
+                    context = mockk<Context>(relaxed = true),
+                    atProtoClient = mockk<ATProtoClient>(relaxed = true),
+                    sessionManager = mockk<SessionManager>(relaxed = true),
+                    databaseProvider = mockk<DatabaseProvider>(relaxed = true),
+                    gatewaySessionStore = mockk<AndroidGatewaySessionStore>(relaxed = true),
+                    accountManager = mockk<AccountManager>(relaxed = true),
+                ).apply {
+                    mlsSdkManagerOverrideForTesting = mockMls
+                }
+            val bundle =
+                RendezvousHandoffBundle(
+                    v = 1u,
+                    did = "did:plc:alice123",
+                    issuer = null,
+                    tokenEndpoint = null,
+                    delegatedAuthCode = null,
+                    scope = null,
+                    appHandoff = sampleHandoff,
+                )
+            realAuthRepo.stageQrPartridgeHandoff(bundle).getOrThrow()
+
+            // Non-matching account leaves staged proof untouched
+            assertFalse(realAuthRepo.applyPendingQrAppHandoffIfMatched("did:plc:other999"))
+            verify(exactly = 0) { mockMls.storeOwnAdmissionProof(any()) }
+
+            // Non-fatal failure does not throw and keeps proof for retry
+            every { mockMls.storeOwnAdmissionProof(any()) } throws IllegalStateException("MLS not ready")
+            assertFalse(realAuthRepo.applyPendingQrAppHandoffIfMatched("did:plc:alice123"))
+
+            // Subsequent call succeeds and clears pending handoff
+            every { mockMls.storeOwnAdmissionProof(any()) } returns Unit
+            assertTrue(realAuthRepo.applyPendingQrAppHandoffIfMatched("did:plc:alice123"))
+            verify(exactly = 2) { mockMls.storeOwnAdmissionProof("""{"deviceId":"new-dev-1"}""") }
+            assertFalse(realAuthRepo.applyPendingQrAppHandoffIfMatched("did:plc:alice123"))
+        }
+
+    @Test
+    fun `QrLoginDialog renders truthful copy for ContinueWithStandardOAuth with and without handoff`() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                LoginContent(
+                    uiState =
+                        LoginUiState(
+                            showQrLoginDialog = true,
+                            qrLoginState =
+                                InitiatorQrState.ContinueWithStandardOAuth(
+                                    did = "did:plc:alice123",
+                                    hasPendingPartridgeHandoff = true,
+                                ),
+                        ),
+                    onSubmit = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule
+            .onNodeWithText("Continuing to sign in with encrypted chat linking ready…")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `QrLoginDialog omits encrypted linking copy when ContinueWithStandardOAuth has no handoff`() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                LoginContent(
+                    uiState =
+                        LoginUiState(
+                            showQrLoginDialog = true,
+                            qrLoginState =
+                                InitiatorQrState.ContinueWithStandardOAuth(
+                                    did = "did:plc:alice123",
+                                    hasPendingPartridgeHandoff = false,
+                                ),
+                        ),
+                    onSubmit = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule
+            .onNodeWithText("Continuing to browser sign-in without an encrypted chat handoff bundle…")
+            .assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Continuing to sign in with encrypted chat linking ready…")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `QrLoginDialog scrolls cleanly without clipping on compact viewport and 2x font scale`() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 2.0f)) {
+                MaterialTheme {
+                    LoginContent(
+                        uiState =
+                            LoginUiState(
+                                showQrLoginDialog = true,
+                                qrLoginState =
+                                    InitiatorQrState.ShowingQr(
+                                        qrJson = """{"v":1,"r":"https://chat.catbird.blue/rendezvous/abc","k":"def"}""",
+                                        channelUrl = "https://chat.catbird.blue/rendezvous/abc",
+                                        expiresInSeconds = 180L,
+                                    ),
+                            ),
+                        onSubmit = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("login_qr_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("login_qr_image").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("login_qr_cancel_button").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun `QrCodeScannerDialog keeps pinned footer visible and body scrollable in landscape with 2x font scale and IME constraint`() {
+        var submittedPayload: String? = null
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 2.0f)) {
+                MaterialTheme {
+                    Box(modifier = Modifier.size(width = 640.dp, height = 300.dp)) {
+                        QrCodeScannerDialog(
+                            encryptedHandoffReady = true,
+                            onScanned = { submittedPayload = it },
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("qr_scanner_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("qr_scanner_handoff_indicator").performScrollTo().assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Encrypted chat handoff ready. Your new device will receive encrypted chat access after approval.")
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("qr_scanner_pick_photo_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("qr_scanner_manual_input").performScrollTo().performTextInput("catbird-pair://v1?s=aabbccdd&c=123456")
+        composeTestRule
+            .onNodeWithTag("qr_scanner_submit_manual_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals("catbird-pair://v1?s=aabbccdd&c=123456", submittedPayload)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `QrCodeScannerDialog shows standard browser sign-in indicator when MLS handoff is off`() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                QrCodeScannerDialog(
+                    encryptedHandoffReady = false,
+                    onScanned = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("qr_scanner_handoff_indicator").performScrollTo().assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Standard browser sign-in only. Encrypted chat handoff is off on this device.")
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("qr_scanner_submit_manual_button").assertIsDisplayed()
+    }
+
+    private suspend fun createStubbedChannelForRealManager(
+        relay: InMemoryRelayTransport,
+        @Suppress("UNUSED_PARAMETER") mockResponder: QrRendezvousResponderHandle,
+    ): Pair<String, String> {
+        val created = relay.createChannel("https://chat.catbird.blue", byteArrayOf(11, 22))
+        val commitment = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        val qrJson = """{"v":1,"r":"${created.channelUrl}","k":"$commitment"}"""
+        return created.channelUrl to qrJson
     }
 
     private fun createMockResponder(): QrRendezvousResponderHandle {
@@ -432,5 +840,14 @@ class PartridgeQrRendezvousLoginTest {
         fun currentEtag(channelUrl: String): String? = channels[channelUrl]?.let { "\"${it.seq}\"" }
 
         fun isDeleted(channelUrl: String): Boolean = !channels.containsKey(channelUrl)
+
+        fun advanceForTest(
+            channelUrl: String,
+            payloadBytes: ByteArray,
+        ) {
+            val entry = channels[channelUrl] ?: error("Channel not found")
+            entry.bytes = payloadBytes.copyOf()
+            entry.seq += 1
+        }
     }
 }

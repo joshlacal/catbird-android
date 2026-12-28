@@ -56,6 +56,7 @@ sealed interface InitiatorQrState {
 
     data class ContinueWithStandardOAuth(
         val did: String,
+        val hasPendingPartridgeHandoff: Boolean = false,
     ) : InitiatorQrState
 
     data class Failed(
@@ -288,7 +289,12 @@ class QrRendezvousCoordinator internal constructor(
                     ),
                 )
             is QrPartridgeHandoffOutcome.RequiresStandardOAuth ->
-                onState(InitiatorQrState.ContinueWithStandardOAuth(did = outcome.did))
+                onState(
+                    InitiatorQrState.ContinueWithStandardOAuth(
+                        did = outcome.did,
+                        hasPendingPartridgeHandoff = outcome.pendingAppHandoff != null,
+                    ),
+                )
         }
     }
 
@@ -364,7 +370,12 @@ class QrRendezvousCoordinator internal constructor(
                     ?: sdkManager.currentDidOrNull()
                     ?: throw IllegalStateException("Sign in to your account before approving a new device.")
 
-            val partridgeHandoff = appHandoffProvider?.invoke(activeDid)
+            val partridgeHandoff =
+                runCatching { appHandoffProvider?.invoke(activeDid) }
+                    .onFailure { e ->
+                        if (e is CancellationException || e is Error) throw e
+                        Timber.w(e, "QR Partridge app handoff provider failed; falling back to standard OAuth handoff")
+                    }.getOrNull()
 
             val bundle =
                 RendezvousHandoffBundle(

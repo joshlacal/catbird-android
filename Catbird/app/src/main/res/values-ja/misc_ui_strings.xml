@@ -69,6 +69,8 @@
     <string name="misc_enter_this_2_digit_check_code">信頼済みデバイスでこの 2 桁の確認コードを入力し、生体認証または画面ロックで承認してください:</string>
     <string name="misc_waiting_for_approval">承認を待っています…</string>
     <string name="misc_completing_sign_in_and_linking_encrypted">サインインと暗号化チャットの連携を完了中…</string>
+    <string name="misc_continuing_sign_in_with_encrypted_handoff_ready">暗号化チャットの連携準備が整った状態でサインインを続行中…</string>
+    <string name="misc_continuing_browser_sign_in_without_handoff">暗号化チャットの引き継ぎバンドルなしでブラウザサインインを続行中…</string>
     <string name="misc_try_again">再試行</string>
     <string name="misc_go_back">戻る</string>
     <string name="misc_failed_to_load_posts">投稿を読み込めませんでした</string>

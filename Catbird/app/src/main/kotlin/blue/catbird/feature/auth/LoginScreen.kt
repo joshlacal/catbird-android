@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -435,6 +436,7 @@ private fun QrLoginDialog(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val qrSize = (LocalConfiguration.current.screenHeightDp * 0.30f).dp.coerceIn(160.dp, 220.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("login_qr_dialog"),
@@ -446,7 +448,10 @@ private fun QrLoginDialog(
                 text =
                     when (state) {
                         is InitiatorQrState.ShowingCheckCode -> stringResource(R.string.misc_confirm_check_code)
-                        is InitiatorQrState.CompletingHandoff -> stringResource(R.string.misc_signing_you_in)
+                        is InitiatorQrState.CompletingHandoff,
+                        is InitiatorQrState.HandoffComplete,
+                        is InitiatorQrState.ContinueWithStandardOAuth,
+                        -> stringResource(R.string.misc_signing_you_in)
                         is InitiatorQrState.Failed -> stringResource(R.string.misc_qr_sign_in_unavailable)
                         else -> stringResource(R.string.misc_sign_in_with_another_device)
                     },
@@ -456,110 +461,14 @@ private fun QrLoginDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                when (state) {
-                    InitiatorQrState.Idle,
-                    InitiatorQrState.CreatingChannel,
-                    -> {
-                        CircularProgressIndicator()
-                        Text(
-                            text = stringResource(R.string.misc_preparing_secure_sign_in_qr_code),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    is InitiatorQrState.ShowingQr -> {
-                        val qrBitmap =
-                            remember(state.qrJson) {
-                                runCatching { QrCodeGenerator.generate(state.qrJson, sizePx = 560) }.getOrNull()
-                            }
-                        if (qrBitmap != null) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(Color.White)
-                                        .padding(12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Image(
-                                    bitmap = qrBitmap.asImageBitmap(),
-                                    contentDescription = "Sign-in QR code",
-                                    filterQuality = FilterQuality.None,
-                                    modifier =
-                                        Modifier
-                                            .size(220.dp)
-                                            .testTag("login_qr_image"),
-                                )
-                            }
-                        }
-                        Text(
-                            text =
-                                stringResource(R.string.misc_on_a_device_already_signed_into),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    is InitiatorQrState.ShowingCheckCode -> {
-                        Text(
-                            text = stringResource(R.string.misc_enter_this_2_digit_check_code),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = state.checkCode,
-                                fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.displaySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier =
-                                    Modifier
-                                        .padding(horizontal = 28.dp, vertical = 14.dp)
-                                        .testTag("login_qr_check_code"),
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Text(
-                                text = stringResource(R.string.misc_waiting_for_approval),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    InitiatorQrState.CompletingHandoff,
-                    is InitiatorQrState.HandoffComplete,
-                    is InitiatorQrState.ContinueWithStandardOAuth,
-                    -> {
-                        CircularProgressIndicator()
-                        Text(
-                            text = stringResource(R.string.misc_completing_sign_in_and_linking_encrypted),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    is InitiatorQrState.Failed -> {
-                        Text(
-                            text = state.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
+                QrLoginDialogBody(state = state, qrSize = qrSize)
             }
         },
         confirmButton = {
@@ -567,6 +476,7 @@ private fun QrLoginDialog(
                 Button(
                     onClick = onRetry,
                     shape = CatbirdCornerShapes.pill,
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.misc_try_again))
                 }
@@ -576,12 +486,144 @@ private fun QrLoginDialog(
             TextButton(
                 onClick = onDismiss,
                 shape = CatbirdCornerShapes.pill,
-                modifier = Modifier.testTag("login_qr_cancel_button"),
+                modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("login_qr_cancel_button"),
             ) {
                 Text(stringResource(R.string.common_cancel))
             }
         },
     )
+}
+
+@Composable
+private fun QrLoginDialogBody(
+    state: InitiatorQrState,
+    qrSize: androidx.compose.ui.unit.Dp,
+) {
+    when (state) {
+        InitiatorQrState.Idle,
+        InitiatorQrState.CreatingChannel,
+        -> {
+            CircularProgressIndicator()
+            Text(
+                text = stringResource(R.string.misc_preparing_secure_sign_in_qr_code),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
+        is InitiatorQrState.ShowingQr -> {
+            val qrBitmap =
+                remember(state.qrJson) {
+                    runCatching { QrCodeGenerator.generate(state.qrJson, sizePx = 560) }.getOrNull()
+                }
+            if (qrBitmap != null) {
+                Box(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.White)
+                            .padding(12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        bitmap = qrBitmap.asImageBitmap(),
+                        contentDescription = "Sign-in QR code",
+                        filterQuality = FilterQuality.None,
+                        modifier =
+                            Modifier
+                                .size(qrSize)
+                                .testTag("login_qr_image"),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.misc_on_a_device_already_signed_into),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        is InitiatorQrState.ShowingCheckCode -> {
+            Text(
+                text = stringResource(R.string.misc_enter_this_2_digit_check_code),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.padding(vertical = 4.dp),
+            ) {
+                Text(
+                    text = state.checkCode,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 28.dp, vertical = 14.dp)
+                            .testTag("login_qr_check_code"),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                    text = stringResource(R.string.misc_waiting_for_approval),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        InitiatorQrState.CompletingHandoff -> {
+            CircularProgressIndicator()
+            Text(
+                text = stringResource(R.string.misc_signing_you_in),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
+        is InitiatorQrState.HandoffComplete -> {
+            CircularProgressIndicator()
+            Text(
+                text =
+                    if (state.appliedPartridgeHandoff) {
+                        stringResource(R.string.misc_completing_sign_in_and_linking_encrypted)
+                    } else {
+                        stringResource(R.string.misc_continuing_browser_sign_in_without_handoff)
+                    },
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
+        is InitiatorQrState.ContinueWithStandardOAuth -> {
+            CircularProgressIndicator()
+            Text(
+                text =
+                    if (state.hasPendingPartridgeHandoff) {
+                        stringResource(R.string.misc_continuing_sign_in_with_encrypted_handoff_ready)
+                    } else {
+                        stringResource(R.string.misc_continuing_browser_sign_in_without_handoff)
+                    },
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
+        is InitiatorQrState.Failed -> {
+            Text(
+                text = state.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
