@@ -240,7 +240,12 @@ class ProfileRepositoryImpl
                 if (response.responseCode !in 200..299) {
                     throw IllegalStateException("getProfile failed with HTTP ${response.responseCode}")
                 }
-                response.data?.toDomain() ?: throw IllegalStateException("getProfile returned null body")
+                val profile = response.data?.toDomain() ?: throw IllegalStateException("getProfile returned null body")
+                val myDid = atProtoClient.networkService.getDid()?.let(MlsSdkManager::stripDidFragment)
+                if (!myDid.isNullOrBlank() && MlsSdkManager.canonicalDidEquals(myDid, profile.did)) {
+                    followProgressGuideRepository?.syncFollowCount(myDid, profile.followsCount)
+                }
+                profile
             }
 
         override suspend fun getAuthorFeed(
@@ -414,6 +419,10 @@ class ProfileRepositoryImpl
         override suspend fun unfollowUser(followUri: String): Result<Unit> =
             runCatching {
                 deleteRecord(followUri)
+                val myDid = atProtoClient.networkService.getDid()?.let(MlsSdkManager::stripDidFragment)
+                if (!myDid.isNullOrBlank()) {
+                    followProgressGuideRepository?.recordUnfollow(myDid)
+                }
             }
 
         override suspend fun blockUser(did: String): Result<String> =

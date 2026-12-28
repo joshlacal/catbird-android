@@ -11,7 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
@@ -26,6 +29,8 @@ import androidx.navigation.navArgument
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.feed.FeedConstants
+import blue.catbird.data.repository.FollowProgressGuideRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.auth.LoginScreen
 import blue.catbird.feature.bookmarks.BookmarksScreen
@@ -86,6 +91,8 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * SavedStateHandle key on the [Routes.HOME] back-stack entry. CatbirdScaffold
@@ -126,6 +133,50 @@ internal interface CatbirdNavHostAuthEntryPoint {
     fun accountManager(): AccountManager
 
     fun sessionManager(): SessionManager
+
+    fun profileRepository(): ProfileRepository
+
+    fun followProgressGuideRepository(): FollowProgressGuideRepository
+}
+
+private const val POST_LOGIN_PROFILE_HYDRATION_TIMEOUT_MS = 3_000L
+
+internal suspend fun resolvePostLoginDestination(
+    activeDid: String?,
+    settingsRepo: SettingsRepository,
+    followProgressGuideRepository: FollowProgressGuideRepository?,
+    profileRepository: ProfileRepository?,
+    timeoutMs: Long = POST_LOGIN_PROFILE_HYDRATION_TIMEOUT_MS,
+): String {
+    val did = activeDid?.trim()?.takeIf { it.isNotEmpty() }
+    val skipOnboarding =
+        when {
+            settingsRepo.isOnboardingCompleted(activeDid) -> true
+            did == null -> false
+            followProgressGuideRepository?.currentState(did)?.let { it.isHydrated && it.isComplete } == true -> {
+                settingsRepo.setOnboardingCompleted(did, true)
+                true
+            }
+            else -> {
+                val profile =
+                    profileRepository?.let { repo ->
+                        withTimeoutOrNull(timeoutMs) {
+                            repo.getProfile(did).getOrNull()
+                        }
+                    }
+                if (profile != null) {
+                    followProgressGuideRepository?.syncFollowCount(did, profile.followsCount)
+                    val established = profile.followsCount >= FollowProgressGuideRepository.TARGET_FOLLOWS
+                    if (established) {
+                        settingsRepo.setOnboardingCompleted(did, true)
+                    }
+                    established
+                } else {
+                    false
+                }
+            }
+        }
+    return if (skipOnboarding) Routes.HOME else Routes.ONBOARDING
 }
 
 @Composable
@@ -394,27 +445,39 @@ fun CatbirdNavHost(
                                 }.getOrNull()
                             }
                         val settingsRepo = remember(ctx, authEntryPoint) { authEntryPoint?.settingsRepository() ?: SettingsRepository(ctx) }
+                        val coroutineScope = rememberCoroutineScope()
+                        var resolvingLogin by remember { mutableStateOf(false) }
                         LoginScreen(
                             onLoginSuccess = {
+                                if (resolvingLogin) return@LoginScreen
+                                resolvingLogin = true
                                 val activeDid =
                                     authEntryPoint?.accountManager()?.currentDid?.value
                                         ?: authEntryPoint?.sessionManager()?.getSession()?.did
-                                val target = if (!settingsRepo.isOnboardingCompleted(activeDid)) Routes.ONBOARDING else Routes.HOME
-                                navController.navigate(target) {
-                                    popUpTo(0) { inclusive = true }
-                                    launchSingleTop = true
-                                }
-                                if (target == Routes.HOME) {
-                                    val pendingPack = settingsRepo.pendingStarterPack
-                                    if (pendingPack != null) {
-                                        settingsRepo.pendingStarterPack = null
-                                        val packRoute =
-                                            when {
-                                                !pendingPack.uri.isNullOrBlank() -> Routes.starterPack(pendingPack.uri)
-                                                !pendingPack.shortCode.isNullOrBlank() -> Routes.starterPackShort(pendingPack.shortCode)
-                                                else -> null
-                                            }
-                                        packRoute?.let { navController.navigate(it) }
+                                coroutineScope.launch {
+                                    val target =
+                                        resolvePostLoginDestination(
+                                            activeDid = activeDid,
+                                            settingsRepo = settingsRepo,
+                                            followProgressGuideRepository = authEntryPoint?.followProgressGuideRepository(),
+                                            profileRepository = authEntryPoint?.profileRepository(),
+                                        )
+                                    navController.navigate(target) {
+                                        popUpTo(0) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                    if (target == Routes.HOME) {
+                                        val pendingPack = settingsRepo.pendingStarterPack
+                                        if (pendingPack != null) {
+                                            settingsRepo.pendingStarterPack = null
+                                            val packRoute =
+                                                when {
+                                                    !pendingPack.uri.isNullOrBlank() -> Routes.starterPack(pendingPack.uri)
+                                                    !pendingPack.shortCode.isNullOrBlank() -> Routes.starterPackShort(pendingPack.shortCode)
+                                                    else -> null
+                                                }
+                                            packRoute?.let { navController.navigate(it) }
+                                        }
                                     }
                                 }
                             },
@@ -445,15 +508,27 @@ fun CatbirdNavHost(
                                 }.getOrNull()
                             }
                         val settingsRepo = remember(ctx, authEntryPoint) { authEntryPoint?.settingsRepository() ?: SettingsRepository(ctx) }
+                        val coroutineScope = rememberCoroutineScope()
+                        var resolvingAddAccount by remember { mutableStateOf(false) }
                         LoginScreen(
                             onLoginSuccess = {
+                                if (resolvingAddAccount) return@LoginScreen
+                                resolvingAddAccount = true
                                 val activeDid =
                                     authEntryPoint?.accountManager()?.currentDid?.value
                                         ?: authEntryPoint?.sessionManager()?.getSession()?.did
-                                val target = if (!settingsRepo.isOnboardingCompleted(activeDid)) Routes.ONBOARDING else Routes.HOME
-                                navController.navigate(target) {
-                                    popUpTo(0) { inclusive = true }
-                                    launchSingleTop = true
+                                coroutineScope.launch {
+                                    val target =
+                                        resolvePostLoginDestination(
+                                            activeDid = activeDid,
+                                            settingsRepo = settingsRepo,
+                                            followProgressGuideRepository = authEntryPoint?.followProgressGuideRepository(),
+                                            profileRepository = authEntryPoint?.profileRepository(),
+                                        )
+                                    navController.navigate(target) {
+                                        popUpTo(0) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
                                 }
                             },
                             onOpenAuthUrl = { url ->

@@ -73,7 +73,7 @@ fun FeedInterstitialHost(
             if (uiState.followProgress.isVisible) {
                 FollowProgressCard(
                     state = uiState.followProgress,
-                    onFindPeopleClick = { onNavigateToRoute(Routes.SEARCH) },
+                    onFindPeopleClick = { onNavigateToRoute(Routes.search(tab = "people")) },
                     onDismiss = viewModel::dismissProgressGuide,
                     modifier = modifier,
                 )
