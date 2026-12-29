@@ -22,15 +22,15 @@ Keystore passwords are read strictly from an environment variable
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
 import os
-from pathlib import Path
 import re
 import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
+from pathlib import Path
 
 DEFAULT_MIN_SDK_VERSION = 26
 DEFAULT_STOREPASS_ENV = "CATBIRD_RELEASE_STORE_PASSWORD"
@@ -185,7 +185,7 @@ def _format_failure_details(
 ) -> str:
     combined = "\n".join(part for part in (proc.stdout.strip(), proc.stderr.strip()) if part)
     scrubbed = _scrub_secrets(combined, secrets_to_scrub)
-    return scrubbed if scrubbed else f"exit code {proc.returncode}"
+    return scrubbed or f"exit code {proc.returncode}"
 
 
 def parse_apksigner_sha256(output: str) -> str:
@@ -295,9 +295,10 @@ def validate_jarsigner_output(output: str) -> None:
             continue
         if section == "error":
             errors.append(stripped)
-        elif section == "warning":
-            if not any(stripped.startswith(prefix) for prefix in _BENIGN_JARSIGNER_WARNING_PREFIXES):
-                unexpected_warnings.append(stripped)
+        elif section == "warning" and not any(
+            stripped.startswith(prefix) for prefix in _BENIGN_JARSIGNER_WARNING_PREFIXES
+        ):
+            unexpected_warnings.append(stripped)
 
     if errors:
         raise VerificationError(f"jarsigner reported verification errors: {'; '.join(errors)}")
@@ -403,7 +404,7 @@ def verify_aab(
             tmp_pass = secrets.token_hex(24)
             run_env = os.environ.copy()
             run_env[tmp_env_var] = tmp_pass
-            scrub = secrets_to_scrub + (tmp_pass,)
+            scrub = (*secrets_to_scrub, tmp_pass)
             truststore_path = _build_temp_truststore_from_aab(
                 aab_path,
                 keytool,

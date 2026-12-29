@@ -6,17 +6,17 @@ from __future__ import annotations
 import contextlib
 import io
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 import zipfile
+from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
-import verify_release_signatures as vrs  # noqa: E402
+import verify_release_signatures as vrs
 
 SAMPLE_DIGEST_A = "a6f69776a99aec08ce76167d7a3ab90b9a6e092af4fcaa29b253995189ef1d87"
 SAMPLE_DIGEST_A_COLON = ":".join(

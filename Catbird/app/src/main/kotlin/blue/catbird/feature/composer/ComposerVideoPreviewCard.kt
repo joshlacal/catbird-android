@@ -1,5 +1,6 @@
 package blue.catbird.feature.composer
 
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,15 +41,22 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,25 +76,25 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import blue.catbird.R
 import blue.catbird.feature.composer.state.ComposerVideoState
+import blue.catbird.theme.LocalAccessibilityPreferences
+import blue.catbird.ui.components.isHighContrastOverlayEnabled
+import blue.catbird.ui.delight.isSystemReduceMotionEnabled
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import timber.log.Timber
-import java.util.Locale
 
 private val VideoPlaceholderSurface = Color(0xFF1A1F2B)
-private val VideoOverlayScrim = Color.Black.copy(alpha = 0.62f)
-private val VideoCenterButtonScrim = Color.Black.copy(alpha = 0.55f)
+private val VideoOverlaySurface = Color(0xFF171C21)
+private val VideoScrubberVignetteBottom = Color(0xD9171C21)
+private val VideoScrubberVignetteMid = Color(0x66171C21)
 private const val PLAYBACK_POLL_INTERVAL_MS = 200L
-private const val MILLIS_PER_SECOND = 1000L
-private const val SECONDS_PER_MINUTE = 60L
+private const val SCRUB_SEEK_THROTTLE_MS = 60L
 
-internal fun formatVideoDuration(durationMs: Long): String {
-    if (durationMs <= 0L) return ""
-    val totalSeconds = durationMs / MILLIS_PER_SECOND
-    val minutes = totalSeconds / SECONDS_PER_MINUTE
-    val seconds = totalSeconds % SECONDS_PER_MINUTE
-    return String.format(Locale.US, "%d:%02d", minutes, seconds)
-}
+private data class VideoSeekRequest(
+    val fraction: Float,
+    val sequence: Long,
+    val coalesce: Boolean,
+)
 
 @Composable
 internal fun ComposerVideoPreviewCard(
@@ -99,42 +107,60 @@ internal fun ComposerVideoPreviewCard(
     onEditCaptions: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
-    inlinePlayerContent: @Composable (
-        uri: String,
-        isMuted: Boolean,
-        onProgress: (Float) -> Unit,
-        onFirstFrame: () -> Unit,
-        onBackgroundPause: () -> Unit,
-    ) -> Unit = { uri, isMuted, onProgress, onFirstFrame, onBackgroundPause ->
-        ComposerInlineTextureVideoPlayer(
-            uri = uri,
-            isMuted = isMuted,
-            onProgress = onProgress,
-            onFirstFrame = onFirstFrame,
-            onBackgroundPause = onBackgroundPause,
-        )
-    },
+    onSeekToFraction: (Float) -> Unit = {},
+    inlinePlayerContent: (
+        @Composable (
+            uri: String,
+            isMuted: Boolean,
+            onProgress: (Float) -> Unit,
+            onFirstFrame: () -> Unit,
+            onBackgroundPause: () -> Unit,
+        ) -> Unit
+    )? = null,
 ) {
     var isMuted by remember(video.uri) { mutableStateOf(true) }
     var playbackProgress by remember(video.uri) { mutableFloatStateOf(0f) }
+    var isScrubbing by remember(video.uri) { mutableStateOf(false) }
+    var resolvedDurationMs by remember(video.uri, video.durationMs) { mutableLongStateOf(video.durationMs) }
+    var seekSequence by remember(video.uri) { mutableLongStateOf(0L) }
+    var pendingSeekRequest by remember(video.uri) { mutableStateOf<VideoSeekRequest?>(null) }
     var hasRenderedFirstFrame by remember(video.uri, isPlaybackActive) { mutableStateOf(false) }
     var thumbnailFailed by remember(video.thumbnailUri) { mutableStateOf(false) }
 
     LaunchedEffect(isPlaybackActive) {
         if (!isPlaybackActive) {
-            playbackProgress = 0f
             hasRenderedFirstFrame = false
         }
     }
 
-    val durationLabel = remember(video.durationMs) { formatVideoDuration(video.durationMs) }
-    val uploadProgress: Float? =
-        when (video) {
-            is ComposerVideoState.Transcoding -> video.progress.coerceIn(0f, 1f)
-            is ComposerVideoState.Uploading -> video.progress.coerceIn(0f, 1f)
-            is ComposerVideoState.Processing -> video.progress.coerceIn(0f, 1f)
-            else -> null
+    val effectiveDurationMs = if (resolvedDurationMs > 0L) resolvedDurationMs else video.durationMs
+    val showElapsedTimecode = isPlaybackActive || isScrubbing || playbackProgress > 0f
+    val elapsedMs =
+        if (effectiveDurationMs > 0L) {
+            (playbackProgress.coerceIn(0f, 1f) * effectiveDurationMs).toLong()
+        } else {
+            0L
         }
+    val timecodeLabel =
+        remember(elapsedMs, effectiveDurationMs, showElapsedTimecode) {
+            formatVideoTimecodeLabel(
+                elapsedMs = elapsedMs,
+                durationMs = effectiveDurationMs,
+                showElapsed = showElapsedTimecode,
+            )
+        }
+
+    fun dispatchSeek(
+        fraction: Float,
+        coalesce: Boolean,
+    ) {
+        val clamped = fraction.coerceIn(0f, 1f)
+        playbackProgress = clamped
+        val nextSeq = seekSequence + 1L
+        seekSequence = nextSeq
+        pendingSeekRequest = VideoSeekRequest(fraction = clamped, sequence = nextSeq, coalesce = coalesce)
+        onSeekToFraction(clamped)
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -150,13 +176,39 @@ internal fun ComposerVideoPreviewCard(
         Box(modifier = Modifier.fillMaxSize()) {
             // 1. Inline TextureView ExoPlayer when active
             if (isPlaybackActive) {
-                inlinePlayerContent(
-                    video.uri,
-                    isMuted,
-                    { progress -> playbackProgress = progress },
-                    { hasRenderedFirstFrame = true },
-                    onStopPlayback,
-                )
+                if (inlinePlayerContent != null) {
+                    inlinePlayerContent(
+                        video.uri,
+                        isMuted,
+                        { progress ->
+                            if (!isScrubbing) {
+                                playbackProgress = progress.coerceIn(0f, 1f)
+                            }
+                        },
+                        { hasRenderedFirstFrame = true },
+                        onStopPlayback,
+                    )
+                } else {
+                    ComposerInlineTextureVideoPlayer(
+                        uri = video.uri,
+                        isMuted = isMuted,
+                        isScrubbing = isScrubbing,
+                        fallbackDurationMs = effectiveDurationMs,
+                        seekRequest = pendingSeekRequest,
+                        onProgress = { progress ->
+                            if (!isScrubbing) {
+                                playbackProgress = progress.coerceIn(0f, 1f)
+                            }
+                        },
+                        onDurationResolved = { durationMs ->
+                            if (durationMs > 0L) {
+                                resolvedDurationMs = durationMs
+                            }
+                        },
+                        onFirstFrame = { hasRenderedFirstFrame = true },
+                        onBackgroundPause = onStopPlayback,
+                    )
+                }
             }
 
             // 2. Thumbnail or dark placeholder fallback (stays visible until first video frame renders)
@@ -169,7 +221,26 @@ internal fun ComposerVideoPreviewCard(
                 )
             }
 
-            // 3. Top-left: Transcoding / Uploading / Processing / Error status overlay
+            // 3. Subtle dark bottom gradient vignette behind bottom controls and scrub rail
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(92.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors =
+                                    listOf(
+                                        Color.Transparent,
+                                        VideoScrubberVignetteMid,
+                                        VideoScrubberVignetteBottom,
+                                    ),
+                            ),
+                        ),
+            )
+
+            // 4. Top-left: Transcoding / Uploading / Processing / Error status overlay
             ComposerVideoStatusOverlay(
                 video = video,
                 modifier =
@@ -178,7 +249,7 @@ internal fun ComposerVideoPreviewCard(
                         .padding(start = 10.dp, top = 10.dp, end = 60.dp),
             )
 
-            // 4. Top-right: Remove button (48dp touch target)
+            // 5. Top-right: Remove button (48dp touch target)
             ComposerVideoRemoveButton(
                 onClick = {
                     onStopPlayback()
@@ -187,21 +258,21 @@ internal fun ComposerVideoPreviewCard(
                 modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
             )
 
-            // 5. Center: Play / Pause toggle (48dp touch target)
+            // 6. Center: Play / Pause toggle (56dp touch target)
             ComposerVideoPlayToggleButton(
                 isPlaybackActive = isPlaybackActive,
                 onClick = onTogglePlayback,
                 modifier = Modifier.align(Alignment.Center),
             )
 
-            // 6. Bottom-left: ALT and CC chips
+            // 7. Bottom-left: ALT and CC chips positioned cleanly above the 48dp scrub rail
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier =
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 8.dp, bottom = 10.dp),
+                        .padding(start = 8.dp, bottom = 48.dp),
             ) {
                 AltBadgeChip(
                     altText = video.altText,
@@ -216,22 +287,27 @@ internal fun ComposerVideoPreviewCard(
                 )
             }
 
-            // 7. Bottom-right: Mute toggle + Duration pill
+            // 8. Bottom-right: Mute toggle + tabular timecode pill above the 48dp scrub rail
             ComposerVideoBottomRightControls(
                 isMuted = isMuted,
-                durationLabel = durationLabel,
+                durationLabel = timecodeLabel,
                 onToggleMute = { isMuted = !isMuted },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 10.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 48.dp),
             )
 
-            // 8. Bottom edge: Thin playback scrubber or upload progress bar
-            val barProgress = if (isPlaybackActive) playbackProgress else uploadProgress
-            if (barProgress != null) {
-                ComposerVideoProgressBar(
-                    progress = barProgress,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
+            // 9. Bottom edge: 48dp interactive scrub rail
+            ComposerVideoScrubber(
+                progress = playbackProgress,
+                durationMs = effectiveDurationMs,
+                isScrubbing = isScrubbing,
+                onScrubStart = { isScrubbing = true },
+                onSeekToFraction = { fraction -> dispatchSeek(fraction, coalesce = isScrubbing) },
+                onScrubEnd = { finalFraction ->
+                    isScrubbing = false
+                    dispatchSeek(finalFraction, coalesce = false)
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }
@@ -279,6 +355,7 @@ private fun ComposerVideoRemoveButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val highContrast = isHighContrastOverlayEnabled()
     IconButton(
         onClick = onClick,
         modifier =
@@ -286,20 +363,21 @@ private fun ComposerVideoRemoveButton(
                 .size(48.dp)
                 .testTag("video_remove_button"),
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(VideoOverlayScrim),
-            contentAlignment = Alignment.Center,
+        Surface(
+            shape = CircleShape,
+            color = VideoOverlaySurface,
+            contentColor = Color.White,
+            border = if (highContrast) BorderStroke(1.5.dp, Color.White) else null,
+            modifier = Modifier.size(32.dp),
         ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = "Remove video",
-                tint = Color.White,
-                modifier = Modifier.size(18.dp),
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Remove video",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -311,6 +389,7 @@ private fun ComposerVideoPlayToggleButton(
     modifier: Modifier = Modifier,
 ) {
     val actionLabel = if (isPlaybackActive) "Pause video" else "Play video"
+    val highContrast = isHighContrastOverlayEnabled()
     Box(
         modifier =
             modifier
@@ -326,20 +405,21 @@ private fun ComposerVideoPlayToggleButton(
                 }.testTag("video_play_toggle"),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(VideoCenterButtonScrim),
-            contentAlignment = Alignment.Center,
+        Surface(
+            shape = CircleShape,
+            color = VideoOverlaySurface,
+            contentColor = Color.White,
+            border = if (highContrast) BorderStroke(1.5.dp, Color.White) else null,
+            modifier = Modifier.size(48.dp),
         ) {
-            Icon(
-                imageVector = if (isPlaybackActive) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(28.dp),
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (isPlaybackActive) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
         }
     }
 }
@@ -351,9 +431,11 @@ private fun ComposerVideoBottomRightControls(
     onToggleMute: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val highContrast = isHighContrastOverlayEnabled()
+    val overlayBorder = if (highContrast) BorderStroke(1.5.dp, Color.White) else null
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
     ) {
         IconButton(
@@ -363,65 +445,44 @@ private fun ComposerVideoBottomRightControls(
                     .size(48.dp)
                     .testTag("video_mute_toggle"),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(VideoOverlayScrim),
-                contentAlignment = Alignment.Center,
+            Surface(
+                shape = CircleShape,
+                color = VideoOverlaySurface,
+                contentColor = Color.White,
+                border = overlayBorder,
+                modifier = Modifier.size(30.dp),
             ) {
-                Icon(
-                    imageVector =
-                        if (isMuted) {
-                            Icons.AutoMirrored.Filled.VolumeOff
-                        } else {
-                            Icons.AutoMirrored.Filled.VolumeUp
-                        },
-                    contentDescription = if (isMuted) "Unmute video" else "Mute video",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector =
+                            if (isMuted) {
+                                Icons.AutoMirrored.Filled.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Filled.VolumeUp
+                            },
+                        contentDescription = if (isMuted) "Unmute video" else "Mute video",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
         if (durationLabel.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = VideoOverlayScrim,
+                color = VideoOverlaySurface,
                 contentColor = Color.White,
+                border = overlayBorder,
                 modifier = Modifier.testTag("video_duration_badge"),
             ) {
                 Text(
                     text = durationLabel,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ComposerVideoProgressBar(
-    progress: Float,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(Color.White.copy(alpha = 0.3f))
-                .testTag("video_progress_bar"),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                    .background(MaterialTheme.colorScheme.primary),
-        )
     }
 }
 
@@ -432,8 +493,8 @@ private fun ComposerVideoStatusOverlay(
 ) {
     val label =
         when (video) {
-            is ComposerVideoState.Transcoding -> "Transcoding ${(video.progress * 100).toInt()}%"
-            is ComposerVideoState.Uploading -> "Uploading ${(video.progress * 100).toInt()}%"
+            is ComposerVideoState.Transcoding -> "Transcoding ${(video.progress.coerceIn(0f, 1f) * 100).toInt()}%"
+            is ComposerVideoState.Uploading -> "Uploading ${(video.progress.coerceIn(0f, 1f) * 100).toInt()}%"
             is ComposerVideoState.Processing -> "Processing..."
             is ComposerVideoState.Error -> video.message.ifBlank { "Video upload failed" }
             is ComposerVideoState.Idle,
@@ -441,50 +502,108 @@ private fun ComposerVideoStatusOverlay(
             -> return
         }
 
+    val determinateProgress: Float? =
+        when (video) {
+            is ComposerVideoState.Transcoding -> video.progress.coerceIn(0f, 1f)
+            is ComposerVideoState.Uploading -> video.progress.coerceIn(0f, 1f)
+            else -> null
+        }
+
     val isError = video is ComposerVideoState.Error
-    val containerColor =
-        if (isError) {
-            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f)
-        } else {
-            VideoOverlayScrim
-        }
-    val contentColor =
-        if (isError) {
-            MaterialTheme.colorScheme.onErrorContainer
-        } else {
-            Color.White
-        }
+    val highContrast = isHighContrastOverlayEnabled()
+    val containerColor = if (isError) MaterialTheme.colorScheme.errorContainer else VideoOverlaySurface
+    val contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer else Color.White
 
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = containerColor,
         contentColor = contentColor,
+        border = if (!isError && highContrast) BorderStroke(1.5.dp, Color.White) else null,
         modifier = modifier.testTag("video_status_overlay"),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
-            if (isError) {
-                Icon(
-                    imageVector = Icons.Default.ErrorOutline,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                )
-            } else {
-                CircularProgressIndicator(
-                    color = contentColor,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-            Spacer(modifier = Modifier.width(6.dp))
+            ComposerVideoStatusIndicator(
+                isError = isError,
+                determinateProgress = determinateProgress,
+                contentColor = contentColor,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComposerVideoStatusIndicator(
+    isError: Boolean,
+    determinateProgress: Float?,
+    contentColor: Color,
+) {
+    if (isError) {
+        Icon(
+            imageVector = Icons.Default.ErrorOutline,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        return
+    }
+    val reduceMotion =
+        LocalAccessibilityPreferences.current.reduceMotion ||
+            isSystemReduceMotionEnabled(LocalContext.current)
+    val ringColor = MaterialTheme.colorScheme.primary
+    val trackColor = Color.White.copy(alpha = 0.25f)
+    val density = LocalDensity.current
+    val stroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }, cap = StrokeCap.Round) }
+
+    when {
+        determinateProgress != null && reduceMotion -> {
+            CircularProgressIndicator(
+                progress = { determinateProgress },
+                color = ringColor,
+                trackColor = trackColor,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp).testTag("video_status_progress_static"),
+            )
+        }
+
+        determinateProgress != null -> {
+            CircularWavyProgressIndicator(
+                progress = { determinateProgress },
+                color = ringColor,
+                trackColor = trackColor,
+                stroke = stroke,
+                trackStroke = stroke,
+                wavelength = 8.dp,
+                modifier = Modifier.size(18.dp).testTag("video_status_progress_wavy"),
+            )
+        }
+
+        reduceMotion -> {
+            CircularProgressIndicator(
+                color = contentColor,
+                trackColor = trackColor,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp).testTag("video_status_progress_indeterminate"),
+            )
+        }
+
+        else -> {
+            CircularWavyProgressIndicator(
+                color = contentColor,
+                trackColor = trackColor,
+                stroke = stroke,
+                trackStroke = stroke,
+                wavelength = 8.dp,
+                modifier = Modifier.size(18.dp).testTag("video_status_progress_indeterminate"),
             )
         }
     }
@@ -495,12 +614,19 @@ private fun ComposerVideoStatusOverlay(
 private fun ComposerInlineTextureVideoPlayer(
     uri: String,
     isMuted: Boolean,
+    isScrubbing: Boolean,
+    fallbackDurationMs: Long,
+    seekRequest: VideoSeekRequest?,
     onProgress: (Float) -> Unit,
+    onDurationResolved: (Long) -> Unit,
     onFirstFrame: () -> Unit,
     onBackgroundPause: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentIsScrubbing by rememberUpdatedState(isScrubbing)
+    val currentSeekRequest by rememberUpdatedState(seekRequest)
+    val currentFallbackDurationMs by rememberUpdatedState(fallbackDurationMs)
 
     val player =
         remember(uri) {
@@ -520,6 +646,12 @@ private fun ComposerInlineTextureVideoPlayer(
     LaunchedEffect(player, isMuted) {
         player?.volume = if (isMuted) 0f else 1f
     }
+
+    ComposerVideoSeekEffect(
+        player = player,
+        seekRequest = currentSeekRequest,
+        fallbackDurationMs = currentFallbackDurationMs,
+    )
 
     DisposableEffect(player, lifecycleOwner) {
         if (player == null) {
@@ -553,8 +685,11 @@ private fun ComposerInlineTextureVideoPlayer(
         while (true) {
             val duration = player.duration
             if (duration > 0L) {
-                val position = player.currentPosition.coerceIn(0L, duration)
-                onProgress(position.toFloat() / duration.toFloat())
+                onDurationResolved(duration)
+                if (!currentIsScrubbing) {
+                    val position = player.currentPosition.coerceIn(0L, duration)
+                    onProgress(position.toFloat() / duration.toFloat())
+                }
             }
             delay(PLAYBACK_POLL_INTERVAL_MS)
         }
@@ -589,5 +724,39 @@ private fun ComposerInlineTextureVideoPlayer(
                     .fillMaxSize()
                     .testTag("video_texture_player"),
         )
+    }
+}
+
+@Composable
+private fun ComposerVideoSeekEffect(
+    player: ExoPlayer?,
+    seekRequest: VideoSeekRequest?,
+    fallbackDurationMs: Long,
+) {
+    val currentSeekRequest by rememberUpdatedState(seekRequest)
+    val currentFallbackDurationMs by rememberUpdatedState(fallbackDurationMs)
+
+    LaunchedEffect(player) {
+        if (player == null) return@LaunchedEffect
+        var lastAppliedSequence = -1L
+        var lastSeekElapsedMs = 0L
+        snapshotFlow { currentSeekRequest }
+            .collect { request ->
+                if (request == null || request.sequence == lastAppliedSequence) return@collect
+                if (request.coalesce) {
+                    val remainingDelay = SCRUB_SEEK_THROTTLE_MS - (SystemClock.elapsedRealtime() - lastSeekElapsedMs)
+                    if (remainingDelay > 0L) {
+                        delay(remainingDelay)
+                    }
+                }
+                val latest = currentSeekRequest ?: return@collect
+                val duration = player.duration.takeIf { it > 0L } ?: currentFallbackDurationMs
+                if (duration > 0L) {
+                    val targetMs = (latest.fraction.coerceIn(0f, 1f) * duration).toLong().coerceIn(0L, duration)
+                    player.seekTo(targetMs)
+                }
+                lastAppliedSequence = latest.sequence
+                lastSeekElapsedMs = SystemClock.elapsedRealtime()
+            }
     }
 }

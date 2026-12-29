@@ -36,8 +36,10 @@ class AddToListsViewModel
 
         override fun keyOf(item: AppList): String = item.uri
 
-        override suspend fun fetchMembership(targetDid: String) =
-            listRepository.getListsWithMembership(targetDid, null).map { (items, cursor) ->
-                items.map { it.list to it.membershipItemUri } to cursor
-            }
+        override suspend fun fetchMembership(
+            targetDid: String,
+            cursor: String?,
+        ) = listRepository.getListsWithMembership(targetDid, cursor).map { (items, nextCursor) ->
+            items.map { it.list to it.membershipItemUri } to nextCursor
+        }
     }
