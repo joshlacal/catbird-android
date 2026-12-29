@@ -40,21 +40,33 @@ fun MediaOverlayIconButton(
     contentDescription: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    selected: Boolean = false,
     visualSize: Dp = 40.dp,
     iconSize: Dp = 20.dp,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val highContrast = isHighContrastOverlayEnabled()
-    val containerColor = colorScheme.inverseSurface
+    val containerColor =
+        if (selected) {
+            colorScheme.primaryContainer
+        } else {
+            colorScheme.inverseSurface
+        }
+    val baseContentColor =
+        if (selected) {
+            colorScheme.onPrimaryContainer
+        } else {
+            colorScheme.inverseOnSurface
+        }
     val contentColor =
         if (enabled) {
-            colorScheme.inverseOnSurface
+            baseContentColor
         } else {
-            colorScheme.inverseOnSurface.copy(alpha = 0.38f)
+            baseContentColor.copy(alpha = 0.38f)
         }
     val border =
         if (highContrast) {
-            BorderStroke(1.5.dp, colorScheme.inverseOnSurface)
+            BorderStroke(1.5.dp, baseContentColor)
         } else {
             null
         }
