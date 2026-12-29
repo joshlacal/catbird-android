@@ -24,9 +24,9 @@
     <string name="settings_detail_pds_host">PDS ホスト</string>
     <string name="settings_detail_unknown">不明</string>
     <string name="settings_detail_export_my_data">データをエクスポート</string>
-    <string name="settings_detail_download_your_at_protocol_repository_archive">AT Protocol リポジトリのアーカイブ（.car）をダウンロード</string>
+    <string name="settings_detail_download_your_at_protocol_repository_archive">公開されている Bluesky のレコード（.car ファイル）をダウンロード</string>
     <string name="settings_detail_browse_a_repository_backup">リポジトリのバックアップを閲覧</string>
-    <string name="settings_detail_open_a_local_car_archive_to">ローカルの .car アーカイブを開いてレコードを確認</string>
+    <string name="settings_detail_open_a_local_car_archive_to">保存した .car ファイルを開いて公開レコードを確認</string>
     <string name="settings_detail_deactivate_account">アカウントを無効化</string>
     <string name="settings_detail_temporarily_hide_your_profile_and_posts">プロフィールと投稿を一時的に非表示にする</string>
     <string name="settings_detail_delete_account">アカウントを削除</string>
@@ -250,11 +250,11 @@
     <string name="settings_detail_deactivating">無効化中…</string>
     <string name="settings_detail_deactivate">無効化</string>
     <string name="settings_detail_delete_account_2">アカウントを削除</string>
-    <string name="settings_detail_deleting_your_account_will_permanently_erase">アカウントを削除すると、まず暗号化 MLS チャット履歴、デバイス鍵、Partridge 暗号化バックアップが完全に消去され、続いて AT Protocol のプロフィール・投稿・リポジトリデータが削除されます。この操作は取り消せません。</string>
+    <string name="settings_detail_deleting_your_account_will_permanently_erase">アカウントを削除すると、まず暗号化チャット履歴、デバイス鍵、暗号化されたメッセージバックアップが完全に消去され、続いて Bluesky のプロフィール・投稿・アカウントデータが削除されます。この操作は取り消せません。</string>
     <string name="settings_detail_enter_the_verification_code_sent_to">メールに送信された確認コードとアカウントのパスワードを入力してください:</string>
     <string name="settings_detail_confirmation_code">確認コード</string>
     <string name="settings_detail_account_password">アカウントのパスワード</string>
-    <string name="settings_detail_all_encrypted_mls_chat_data_device">すべての暗号化 MLS チャットデータ、デバイス鍵、Partridge 暗号化バックアップ、および AT Protocol アカウントデータが完全に消去されます。</string>
+    <string name="settings_detail_all_encrypted_mls_chat_data_device">すべての暗号化チャットデータ、デバイス鍵、暗号化バックアップ、およびアカウントデータが完全に消去されます。</string>
     <string name="settings_detail_permanently_delete">完全に削除</string>
     <string name="settings_detail_deactivate_instead">代わりに無効化する</string>
     <string name="settings_detail_verify_email">メールを確認</string>
@@ -271,7 +271,7 @@
     <string name="settings_detail_security_code_if_required">セキュリティコード（必要な場合）</string>
     <string name="settings_detail_your_email_has_been_updated_successfully">メールアドレスが正常に更新されました！</string>
     <string name="settings_detail_export_your_data">データをエクスポート</string>
-    <string name="settings_detail_you_can_download_a_full_archive">公開 AT Protocol リポジトリ（投稿、いいね、フォロー、プロフィールデータ）の完全なアーカイブを CAR ファイル形式でダウンロードできます。</string>
+    <string name="settings_detail_you_can_download_a_full_archive">公開されている Bluesky のレコード（投稿、いいね、フォロー、プロフィールの詳細）を .car ファイルとしてダウンロードできます。このエクスポートには非公開チャットや設定は含まれません。</string>
     <string name="settings_detail_this_file_will_be_saved_to">このファイルはデバイスの「ダウンロード」フォルダに保存されます。</string>
     <string name="settings_detail_downloading_archive">アーカイブをダウンロード中…</string>
     <string name="settings_detail_download_profile_data">プロフィールデータをダウンロード</string>
@@ -280,7 +280,7 @@
     <string name="settings_detail_passwords_for_other_apps_are_managed">他のアプリ用のパスワードは Catbird ではなくアカウントのホストによって管理されます。作成や取り消しは bsky.app を開いてアカウントのパスワードでサインインしてください。</string>
     <string name="settings_detail_privacy_and_security">プライバシーとセキュリティ</string>
     <string name="settings_detail_allow_others_to_be_notified_of">他のユーザーに自分の投稿通知を許可する</string>
-    <string name="settings_detail_at_protocol_is_an_open_and">AT Protocol はオープンな公開ネットワークです。ここの設定の多くはクライアント側のリクエストであり、公開投稿・プロフィール・ブロックはネットワーク上で公開参照可能です。</string>
+    <string name="settings_detail_at_protocol_is_an_open_and">Bluesky はオープンな公開ネットワークです。ここの設定の多くはクライアント側のリクエストであり、公開投稿・プロフィール・ブロックはネットワーク上で公開参照可能です。</string>
     <string name="settings_detail_disable_email_2fa">メール 2FA を無効化</string>
     <string name="settings_detail_enter_the_security_code_sent_to">二要素認証を無効にするため、メールに送信されたセキュリティコードを入力してください:</string>
     <string name="settings_detail_security_code">セキュリティコード</string>
