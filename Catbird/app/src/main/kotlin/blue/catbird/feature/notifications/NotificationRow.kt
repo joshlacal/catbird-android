@@ -278,8 +278,8 @@ private fun AggregatedNotificationRow(
     item: NotificationItem,
     onClick: () -> Unit,
     onAuthorClick: (String) -> Unit,
-    onFollowToggle: (NotificationAuthor) -> Unit = {},
     modifier: Modifier = Modifier,
+    onFollowToggle: (NotificationAuthor) -> Unit = {},
     isSelected: Boolean = false,
 ) {
     var isExpanded by rememberSaveable(item.key) { mutableStateOf(false) }
