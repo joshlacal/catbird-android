@@ -60,16 +60,17 @@ fun CatbirdPullToRefreshBox(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val effectiveRefreshing = isRefreshing && !isInitialLoading
+    val canSignalPull = enabled && !isInitialLoading && !isRefreshing
     val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     val hapticController = rememberHapticFeedbackController()
     val currentHapticController by rememberUpdatedState(hapticController)
-    val currentEffectiveRefreshing by rememberUpdatedState(effectiveRefreshing)
+    val currentCanSignalPull by rememberUpdatedState(canSignalPull)
 
     LaunchedEffect(state) {
         snapshotFlow { state.distanceFraction >= 1f }
             .distinctUntilChanged()
             .collect { crossedThreshold ->
-                if (crossedThreshold && !currentEffectiveRefreshing) {
+                if (crossedThreshold && currentCanSignalPull) {
                     currentHapticController.performTap()
                 }
             }
@@ -83,7 +84,7 @@ fun CatbirdPullToRefreshBox(
         contentAlignment = contentAlignment,
         enabled = enabled && !isInitialLoading,
         indicator = {
-            if (effectiveRefreshing || state.distanceFraction > 0f) {
+            if (effectiveRefreshing || (canSignalPull && state.distanceFraction > 0f)) {
                 if (reduceMotion) {
                     ReducedMotionPullToRefreshIndicator(
                         containerColor = containerColor,

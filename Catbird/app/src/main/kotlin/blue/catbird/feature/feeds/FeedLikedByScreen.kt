@@ -58,6 +58,8 @@ import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.rememberHighlightedPostText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,6 +88,9 @@ class FeedLikedByViewModel
         private val _uiState = MutableStateFlow(FeedLikedByUiState())
         val uiState: StateFlow<FeedLikedByUiState> = _uiState.asStateFlow()
 
+        private var initialLoadJob: Job? = null
+        private var loadMoreJob: Job? = null
+
         init {
             if (feedUri.isNotBlank()) {
                 loadLikes(initial = true)
@@ -108,58 +113,111 @@ class FeedLikedByViewModel
             initial: Boolean,
             isRefresh: Boolean = false,
         ) {
-            viewModelScope.launch {
-                val current = _uiState.value
-                if (initial) {
-                    _uiState.value =
-                        current.copy(
-                            isLoading = !isRefresh,
-                            isRefreshing = isRefresh,
-                            error = null,
-                        )
-                } else {
-                    if (current.isLoadingMore || current.cursor == null) return@launch
-                    _uiState.value = current.copy(isLoadingMore = true)
-                }
-                try {
-                    val response =
-                        client.app.bsky.feed.getLikes(
-                            AppBskyFeedGetLikesParameters(
-                                uri = ATProtocolURI(feedUri),
-                                limit = 30,
-                                cursor = if (initial) null else current.cursor,
-                            ),
-                        )
-                    val likes = response.data?.likes ?: emptyList()
-                    val newProfiles = likes.map { it.actor }
-                    val nextCursor = response.data?.cursor
+            val current = _uiState.value
+            if (!canStartLoad(initial = initial, current = current)) return
+            beginLoadState(initial = initial, isRefresh = isRefresh, current = current)
 
-                    _uiState.value =
-                        _uiState.value.copy(
-                            profiles = if (initial) newProfiles else _uiState.value.profiles + newProfiles,
-                            cursor = nextCursor,
-                            isLoading = false,
-                            isRefreshing = false,
-                            isLoadingMore = false,
-                        )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to load feed likes")
-                    _uiState.value =
-                        _uiState.value.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                            isLoadingMore = false,
-                            error =
-                                UiErrorMapper.map(
-                                    throwable = e,
-                                    fallbackTitle = "Couldn't load likes",
-                                    fallbackMessage = "We couldn't load likes right now. Please try again.",
+            val requestCursor = if (initial) null else current.cursor
+            val job =
+                viewModelScope.launch {
+                    try {
+                        val response =
+                            client.app.bsky.feed.getLikes(
+                                AppBskyFeedGetLikesParameters(
+                                    uri = ATProtocolURI(feedUri),
+                                    limit = 30,
+                                    cursor = requestCursor,
                                 ),
+                            )
+                        ensureActive()
+                        applyLikesSuccess(
+                            initial = initial,
+                            requestCursor = requestCursor,
+                            newProfiles = (response.data?.likes ?: emptyList()).map { it.actor },
+                            rawCursor = response.data?.cursor,
                         )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        applyLikesError(e)
+                    }
                 }
+            if (initial) {
+                initialLoadJob = job
+            } else {
+                loadMoreJob = job
             }
+        }
+
+        private fun canStartLoad(
+            initial: Boolean,
+            current: FeedLikedByUiState,
+        ): Boolean =
+            if (initial) {
+                initialLoadJob?.isActive != true
+            } else {
+                val hasActiveJob = initialLoadJob?.isActive == true || loadMoreJob?.isActive == true
+                val isStateBusy = current.isLoading || current.isRefreshing || current.isLoadingMore
+                !hasActiveJob && !isStateBusy && current.cursor != null
+            }
+
+        private fun beginLoadState(
+            initial: Boolean,
+            isRefresh: Boolean,
+            current: FeedLikedByUiState,
+        ) {
+            if (initial) {
+                loadMoreJob?.cancel()
+                loadMoreJob = null
+                _uiState.value =
+                    current.copy(
+                        isLoading = !isRefresh,
+                        isRefreshing = isRefresh,
+                        isLoadingMore = false,
+                        error = null,
+                    )
+            } else {
+                _uiState.value = current.copy(isLoadingMore = true)
+            }
+        }
+
+        private fun applyLikesSuccess(
+            initial: Boolean,
+            requestCursor: String?,
+            newProfiles: List<AppBskyActorDefsProfileView>,
+            rawCursor: String?,
+        ) {
+            val nextCursor = rawCursor?.takeUnless { !initial && it == requestCursor }
+            val updatedProfiles =
+                if (initial) {
+                    newProfiles.distinctBy { it.did.toString() }
+                } else {
+                    (_uiState.value.profiles + newProfiles).distinctBy { it.did.toString() }
+                }
+            _uiState.value =
+                _uiState.value.copy(
+                    profiles = updatedProfiles,
+                    cursor = nextCursor,
+                    isLoading = false,
+                    isRefreshing = false,
+                    isLoadingMore = false,
+                )
+        }
+
+        private fun applyLikesError(e: Exception) {
+            Timber.w(e, "Failed to load feed likes")
+            _uiState.value =
+                _uiState.value.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    isLoadingMore = false,
+                    error =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't load likes",
+                            fallbackMessage = "We couldn't load likes right now. Please try again.",
+                        ),
+                )
         }
     }
 
@@ -183,7 +241,8 @@ fun FeedLikedByScreen(
                     ?.index ?: 0
             total > 0 && last >= total - 3
         }.collect { nearEnd ->
-            if (nearEnd && !uiState.isLoadingMore && uiState.cursor != null) {
+            val canLoadMore = !uiState.isLoading && !uiState.isRefreshing && !uiState.isLoadingMore
+            if (nearEnd && canLoadMore && uiState.cursor != null) {
                 viewModel.loadLikes(initial = false)
             }
         }

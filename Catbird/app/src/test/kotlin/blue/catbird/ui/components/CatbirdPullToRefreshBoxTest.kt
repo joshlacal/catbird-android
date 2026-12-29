@@ -210,6 +210,86 @@ class CatbirdPullToRefreshBoxTest {
     }
 
     @Test
+    fun disabledPull_suppressesHapticAndIndicatorWhenPulled() {
+        val recordedHaptics = mutableListOf<HapticFeedbackType>()
+        val recorder =
+            object : HapticFeedback {
+                override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                    recordedHaptics += hapticFeedbackType
+                }
+            }
+        val pullState = PullToRefreshState()
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                CompositionLocalProvider(
+                    LocalAccessibilityPreferences provides AccessibilityPreferences(hapticsDisabled = false),
+                    LocalHapticFeedback provides recorder,
+                ) {
+                    CatbirdPullToRefreshBox(
+                        isRefreshing = false,
+                        enabled = false,
+                        onRefresh = {},
+                        state = pullState,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Text("Disabled content")
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        runBlocking { pullState.snapTo(1.2f) }
+        composeTestRule.waitForIdle()
+
+        assertEquals(0, recordedHaptics.size)
+        composeTestRule
+            .onNodeWithTag(CATBIRD_PULL_TO_REFRESH_EXPRESSIVE_INDICATOR_TAG)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun initialLoadingPull_suppressesHapticAndIndicatorWhenPulled() {
+        val recordedHaptics = mutableListOf<HapticFeedbackType>()
+        val recorder =
+            object : HapticFeedback {
+                override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                    recordedHaptics += hapticFeedbackType
+                }
+            }
+        val pullState = PullToRefreshState()
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                CompositionLocalProvider(
+                    LocalAccessibilityPreferences provides AccessibilityPreferences(hapticsDisabled = false),
+                    LocalHapticFeedback provides recorder,
+                ) {
+                    CatbirdPullToRefreshBox(
+                        isRefreshing = false,
+                        isInitialLoading = true,
+                        onRefresh = {},
+                        state = pullState,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Text("Initial loading content")
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        runBlocking { pullState.snapTo(1.2f) }
+        composeTestRule.waitForIdle()
+
+        assertEquals(0, recordedHaptics.size)
+        composeTestRule
+            .onNodeWithTag(CATBIRD_PULL_TO_REFRESH_EXPRESSIVE_INDICATOR_TAG)
+            .assertDoesNotExist()
+    }
+
+    @Test
     fun indicatorContrast_meetsMinimum3To1AcrossThemesAndAccents() {
         val baseSchemes =
             listOf(
